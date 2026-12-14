@@ -5,6 +5,10 @@ import { ForkDecisionReading } from "./ForkDecisionPrompt";
 import type { PendingUserInput } from "../../session-logic";
 import { ForkCredentialCard } from "./ForkCredentialCard";
 import type { SecretRequestItem } from "@t3tools/client-runtime/secret-request";
+import { CommaDraftCard } from "./CommaDraftCard";
+import type { ForkDraftItem } from "./forkInboxCredentials";
+import { useForkBotQuestions } from "../../state/forkBots";
+import ChatMarkdown from "../ChatMarkdown";
 import { ThreadTimeline } from "./ThreadTimeline";
 
 export function ForkThreadTimeline({
@@ -13,7 +17,7 @@ export function ForkThreadTimeline({
   ...props
 }: ComponentProps<typeof ThreadTimeline> & {
   reader: {
-    request: PendingUserInput | SecretRequestItem;
+    request: PendingUserInput | SecretRequestItem | ForkDraftItem;
     threadRef: ScopedThreadRef;
     cwd: string | undefined;
   } | null;
@@ -22,20 +26,28 @@ export function ForkThreadTimeline({
   const request = reader?.request;
   const choice = request && "questions" in request ? request : null;
   const credential = request && "secretStatus" in request ? request : null;
+  const draft = request && "draftStatus" in request ? request : null;
   const q = choice?.questions[0];
-  const reading = !!q?.forkContext || !!credential;
+  const reading = !!q?.forkContext || !!credential || !!draft;
   return (
     <ForkInboxNavigation value={openRequest}>
       <div className={reading ? "invisible contents" : "contents"} inert={reading}>
         <ThreadTimeline {...props} />
       </div>
-      {reader && credential && (
+      {reader && (credential || draft) && (
         <div
+          key={reader.threadRef.environmentId + ":" + (draft ?? credential)?.id}
           className="absolute inset-x-0 top-0 flex flex-col overflow-y-auto scrollbar-gutter-both bg-background"
           style={{ bottom: props.contentInsetEndAdjustment }}
         >
           <div className="mx-auto mt-auto w-full max-w-(--chat-content-max-width) p-4">
-            <ForkCredentialCard item={credential} environmentId={reader.threadRef.environmentId} />
+            {credential && (
+              <ForkCredentialCard
+                item={credential}
+                environmentId={reader.threadRef.environmentId}
+              />
+            )}
+            {draft && <DraftReader item={draft} threadRef={reader.threadRef} cwd={reader.cwd} />}
           </div>
         </div>
       )}
@@ -54,5 +66,32 @@ export function ForkThreadTimeline({
         </div>
       )}
     </ForkInboxNavigation>
+  );
+}
+
+function DraftReader({
+  item,
+  threadRef,
+  cwd,
+}: {
+  item: ForkDraftItem;
+  threadRef: ScopedThreadRef;
+  cwd: string | undefined;
+}) {
+  const { drafts } = useForkBotQuestions();
+  const source = drafts.find(
+    (d) =>
+      d.environmentId === threadRef.environmentId &&
+      d.threadId === threadRef.threadId &&
+      d.turnItemId === item.id &&
+      d.version?.draftId === item.draftId &&
+      d.version.draftUpdatedAt === item.draftUpdatedAt,
+  );
+  const context = item.forkContext ?? source?.context.join("\n\n");
+  return (
+    <div className="flex min-w-0 flex-col gap-4">
+      {context && <ChatMarkdown text={context} cwd={cwd} threadRef={threadRef} />}
+      <CommaDraftCard item={item} environmentId={threadRef.environmentId} />
+    </div>
   );
 }

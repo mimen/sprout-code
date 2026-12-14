@@ -17,6 +17,12 @@ export const CommaDraftInput = Schema.Struct({
       "A phone number or email in any format, a Comma chat GUID, or a Comma conversation id.",
   }),
   text: Schema.String.annotate({ description: "The message, exactly as it would be sent." }),
+  context: Schema.optional(
+    TrimmedNonEmptyString.check(Schema.isMaxLength(8000)).annotate({
+      description:
+        "Markdown for the T3 reviewer explaining what this answers and why. Never sent to Comma.",
+    }),
+  ),
   note: Schema.optional(
     Schema.String.annotate({
       description: "Private context shown above the draft in Comma's own composer. Never sent.",
@@ -50,7 +56,7 @@ export const CommaDraftToolkit = Toolkit.make(
       ThreadManagementService.ThreadManagementService,
     ],
     description:
-      "Put a message draft in Comma, the user's messaging app (iMessage, Gmail, Slack), for the user to send. Nothing is sent. When the user is working with you in this thread, the draft also shows here as a card they edit and send from, and you are told when it goes out; otherwise it waits in Comma's Drafts. Before calling, write in your reply what the draft answers and why; the card shows only the message.",
+      "Prepare an iMessage, Gmail or Slack draft in Comma for the user to edit and send. Include context so they can review it independently in T3 Inbox. Without a thread card it waits in Comma Drafts. Nothing is sent.",
     parameters: CommaDraftInput,
     success: CommaDraftResult,
   }).annotate(Tool.Destructive, false),

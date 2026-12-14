@@ -87,9 +87,15 @@ export function OwnerBotBreadcrumb(props: { readonly threadRef: ScopedThreadRef 
 }
 
 export function useForkQuestionCrumb(
-  request: PendingUserInput | { readonly label: string } | null,
+  request:
+    | PendingUserInput
+    | { readonly label: string }
+    | { readonly recipientName: string }
+    | null,
 ) {
   const phone = useMediaQuery("(max-width: 767px)");
+  if (request && "recipientName" in request)
+    return { phone, title: request.recipientName, question: request.recipientName };
   if (request && "label" in request)
     return { phone, title: request.label, question: request.label };
   const question = request?.questions[0];

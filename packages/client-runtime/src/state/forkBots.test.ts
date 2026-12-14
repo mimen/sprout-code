@@ -5,16 +5,57 @@ import {
   ProjectId,
   ProviderInstanceId,
   ThreadId,
+  TurnItemId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
-import { forkBackgroundActions } from "./forkBots.ts";
+import {
+  commaDraftAfterAction,
+  commaDraftEdit,
+  commaDraftEdits,
+  commaDraftFields,
+  forkBackgroundActions,
+} from "./forkBots.ts";
 import { applyOrchestrationV2ProjectionEvent } from "./orchestrationV2Projection.ts";
 
 const now = DateTime.makeUnsafe("2026-11-23T00:00:00.000Z");
 const later = DateTime.makeUnsafe("2026-11-23T01:00:00.000Z");
 const threadId = ThreadId.make("thread-bot");
+it("keeps the mobile email subject only through the acknowledged body save", () => {
+  const environmentId = EnvironmentId.make("primary");
+  const item = {
+    threadId,
+    id: TurnItemId.make("item:email"),
+    draftId: "email",
+    recipientAddress: "studio@example.invalid",
+    draftUpdatedAt: 1,
+    text: "Original",
+    subject: "Original subject",
+  };
+  const edit = commaDraftEdit(
+    item,
+    { subject: "Release" },
+    commaDraftEdit(item, { text: "Friday" }, null),
+  );
+  const saved = { ...item, draftUpdatedAt: 2, text: "Friday" };
+  const ack = commaDraftAfterAction(
+    item,
+    { type: "save", text: "Friday" },
+    { outcome: "saved", savedVersion: { draftId: item.draftId, draftUpdatedAt: 2 } },
+    edit,
+  );
+  expect(commaDraftFields(saved, ack)).toEqual({ text: "Friday", subject: "Release" });
+  expect(commaDraftFields({ ...saved, draftUpdatedAt: 3 }, ack).subject).toBe(item.subject);
+  expect(commaDraftFields({ ...saved, subject: "Remote" }, ack).subject).toBe("Remote");
+  const edits = commaDraftEdits(environmentId, item);
+  expect(commaDraftEdits(environmentId, saved)).toBe(edits);
+  expect(commaDraftEdits(EnvironmentId.make("other"), item)).not.toBe(edits);
+  expect(
+    commaDraftEdits(environmentId, { ...item, recipientAddress: "other@example.invalid" }),
+  ).not.toBe(edits);
+});
+
 it("tracks only live local human waits and never surfaces commands in the Inbox", () => {
   const wait = {
     taskId: "auth",

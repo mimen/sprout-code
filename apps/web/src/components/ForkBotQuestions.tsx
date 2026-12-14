@@ -139,6 +139,7 @@ import { Popover, PopoverTrigger, PopoverPopup } from "./ui/popover";
 import { ScrollArea } from "./ui/scroll-area";
 import { SidebarInset } from "./ui/sidebar";
 import { Spinner } from "./ui/spinner";
+import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
 import { toastManager } from "./ui/toast";
 import { WorkspacePageContainer } from "./WorkspacePageContainer";
@@ -840,7 +841,7 @@ function ForkBotQuestionCard(props: {
           ? {
               type: "send",
               text: choice.text,
-              ...(draft.subject === undefined ? {} : { subject: draft.subject }),
+              ...(draft.subject === undefined ? {} : { subject: choice.subject ?? draft.subject }),
             }
           : { type: "discard" },
       },
@@ -856,9 +857,11 @@ function ForkBotQuestionCard(props: {
       return gt`The draft to ${{ name }} was edited in Comma. Check the new text and submit again.`;
     }
     if (result.value.outcome === "gone") {
-      return isSend ? gt`The draft to ${{ name }} is no longer in Comma.` : null;
+      return gt`The draft to ${{ name }} is no longer in Comma.`;
     }
-    return null;
+    return result.value.outcome === (isSend ? "sent" : "discarded")
+      ? null
+      : gt`Failed to send the answer.`;
   };
 
   /** Hides the card, holds it for the undo window, then settles its drafts and picker. */
@@ -1604,31 +1607,41 @@ function DraftBlock(props: {
           {gt`Draft`}
         </Badge>
         <Icon className="size-4 shrink-0" />
-        <span className="min-w-0 truncate text-sm font-medium">{name}</span>
-        {draft.recipientAddress !== "" && draft.recipientAddress !== name ? (
-          <span className="min-w-0 truncate text-xs text-muted-foreground tabular-nums">
-            {draft.recipientAddress}
-          </span>
-        ) : null}
+        <div className="flex min-w-0 flex-col wrap-anywhere">
+          <span className="text-sm font-medium">{name}</span>
+          {draft.recipientAddress !== "" && draft.recipientAddress !== name ? (
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {draft.recipientAddress}
+            </span>
+          ) : null}
+        </div>
         <Button
           size="xs"
           variant="ghost-muted"
           className="ms-auto shrink-0"
           render={<a href={draft.url} target="_blank" rel="noopener noreferrer" />}
         >
-          {gt`Open in Comma`}
+          <span className="max-sm:sr-only">{gt`Open in Comma`}</span>
           <ArrowUpRightIcon aria-hidden />
         </Button>
       </div>
       {draft.subject === undefined ? null : (
-        <p className="text-sm wrap-anywhere">
-          <span className="text-muted-foreground">{gt`Subject:`}</span> {draft.subject}
-        </p>
+        <label className="flex flex-col gap-1 text-sm text-muted-foreground">
+          {gt`Subject:`}
+          <Input
+            value={choice.subject ?? draft.subject}
+            onChange={(event) =>
+              setForkBotDraftChoice(draft, { subject: event.currentTarget.value, decision: null })
+            }
+          />
+        </label>
       )}
       <Textarea
         aria-label={gt`Message to ${{ name }}`}
         value={choice.text}
-        onChange={(event) => setForkBotDraftChoice(draft, { text: event.currentTarget.value })}
+        onChange={(event) =>
+          setForkBotDraftChoice(draft, { text: event.currentTarget.value, decision: null })
+        }
       />
       {draft.attachments.length > 0 ? (
         <div className="flex flex-wrap gap-1.5">

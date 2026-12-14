@@ -23,6 +23,12 @@ import { formatShortTimestamp } from "../../timestampFormat";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
+import {
+  forkBotDraftChoice,
+  forkBotDraftKey,
+  setForkBotDraftChoice,
+  useForkBotQuestionsSession,
+} from "../ForkBotQuestions.logic";
 import { WorkLogRow } from "./WorkLog";
 
 type CommaDraftItem = Extract<OrchestrationV2TurnItem, { readonly type: "comma_draft" }>;
@@ -65,6 +71,16 @@ export function CommaDraftCard(props: {
   // Two clicks can land before a render.
   const inFlight = useRef(false);
   const Icon = COMMA_DRAFT_ICON[item.platform];
+  const draft = {
+    environmentId: props.environmentId,
+    threadId: item.threadId,
+    turnItemId: item.id,
+    version: { draftId: item.draftId, draftUpdatedAt: item.draftUpdatedAt },
+    text: item.text,
+    recipientAddress: item.recipientAddress,
+    platform: item.platform,
+    subject: item.subject,
+  };
 
   const run = async (action: ForkCommaDraftAction) => {
     if (inFlight.current) return;
@@ -84,6 +100,13 @@ export function CommaDraftCard(props: {
       setBusy(false);
     });
     if (result._tag === "Success") {
+      if (action.type === "save" && result.value.outcome === "saved" && result.value.savedVersion) {
+        const edits = useForkBotQuestionsSession.getState().draftChoices;
+        const previous = forkBotDraftChoice(edits, draft);
+        const next = { ...draft, text: action.text, version: result.value.savedVersion };
+        if (previous.subject !== undefined && !edits.has(forkBotDraftKey(next)))
+          setForkBotDraftChoice(next, { subject: previous.subject });
+      }
       setEditedInComma(result.value.outcome === "changed");
       return;
     }
@@ -149,6 +172,7 @@ export function CommaDraftCard(props: {
       // A new draft text from Comma or another device starts the editor over from it.
       key={`${item.draftId}:${item.draftUpdatedAt}`}
       item={item}
+      draft={draft}
       Icon={Icon}
       busy={busy}
       canAct={canAct}
@@ -161,6 +185,7 @@ export function CommaDraftCard(props: {
 
 function OpenDraft(props: {
   readonly item: CommaDraftItem;
+  readonly draft: Parameters<typeof forkBotDraftKey>[0];
   readonly Icon: Icon;
   readonly busy: boolean;
   readonly canAct: boolean;
@@ -170,8 +195,13 @@ function OpenDraft(props: {
 }) {
   const { item, Icon } = props;
   const m = useMessages();
-  const [text, setText] = useState(item.text);
-  const [subject, setSubject] = useState(item.subject ?? "");
+  const draft = props.draft;
+  const choice = useForkBotQuestionsSession((state) =>
+    state.draftChoices.get(forkBotDraftKey(draft)),
+  );
+  const stored = choice?.base === draft.text ? choice : undefined;
+  const text = stored?.text ?? item.text;
+  const subject = stored?.subject ?? item.subject ?? "";
   const disabled = props.busy || !props.canAct;
   const canSend = !disabled && text.trim().length > 0;
 
@@ -199,9 +229,9 @@ function OpenDraft(props: {
       <div className="flex min-w-0 items-center gap-3">
         <Icon className="size-6 shrink-0" />
         <div className="flex min-w-0 flex-1 flex-col">
-          <p className="truncate text-sm font-medium text-foreground">{item.recipientName}</p>
+          <p className="wrap-anywhere text-sm font-medium text-foreground">{item.recipientName}</p>
           {item.recipientAddress !== "" && item.recipientAddress !== item.recipientName ? (
-            <p className="truncate text-xs text-muted-foreground tabular-nums">
+            <p className="wrap-anywhere text-xs text-muted-foreground tabular-nums">
               {item.recipientAddress}
             </p>
           ) : null}
@@ -211,7 +241,9 @@ function OpenDraft(props: {
           variant="ghost-muted"
           render={<a href={item.url} target="_blank" rel="noopener noreferrer" />}
         >
-          <T>Open in Comma</T>
+          <span className="max-sm:sr-only">
+            <T>Open in Comma</T>
+          </span>
           <ArrowUpRightIcon aria-hidden />
         </Button>
       </div>
@@ -221,15 +253,20 @@ function OpenDraft(props: {
             aria-label={m(msg("Subject"))}
             value={subject}
             disabled={disabled}
-            onChange={(event) => setSubject(event.currentTarget.value)}
+            onChange={(event) =>
+              setForkBotDraftChoice(draft, { subject: event.currentTarget.value, decision: null })
+            }
           />
         ) : null}
         <Textarea
           aria-label={m(msg`Message to ${{ name: item.recipientName }}`)}
           value={text}
           disabled={disabled}
-          onChange={(event) => setText(event.currentTarget.value)}
-          onBlur={() => {
+          onChange={(event) =>
+            setForkBotDraftChoice(draft, { text: event.currentTarget.value, decision: null })
+          }
+          onBlur={(event) => {
+            if (event.currentTarget.closest("section")?.contains(event.relatedTarget)) return;
             if (text !== item.text && text.trim().length > 0) {
               void props.onAction({ type: "save", text });
             }

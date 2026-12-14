@@ -160,12 +160,12 @@ vi.mock("./entities", () => ({ useEnvironmentServerConfig: () => null }));
 // fork: inbox
 vi.mock("./server", async () => {
   const { Atom } = await import("effect/reactivity");
+  const permissionAtom = (environmentId: string) =>
+    Atom.make(state.grantedEnvironments.has(environmentId));
   return {
     serverEnvironment: {
-      answerSecretRequest: {
-        permissionAtom: (environmentId: string) =>
-          Atom.make(state.grantedEnvironments.has(environmentId)),
-      },
+      answerSecretRequest: { permissionAtom },
+      actOnCommaDraft: { permissionAtom },
     },
   };
 });

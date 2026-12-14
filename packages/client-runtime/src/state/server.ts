@@ -2646,7 +2646,8 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:fork-comma-drafts:act",
       tag: WS_METHODS.forkCommaDraftAct,
       concurrency: {
-        mode: "singleFlight",
+        // Save, send and discard must never receive another action's result.
+        mode: "serial",
         key: ({ environmentId, input }) =>
           JSON.stringify([environmentId, input.threadId, input.turnItemId]),
       },

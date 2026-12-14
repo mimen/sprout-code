@@ -5,8 +5,8 @@ import {
 import type { RuntimeRequestId } from "@t3tools/contracts";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { createContext, useState } from "react";
-import { forkCredentialChoice } from "./forkInboxCredentials";
-import type { SecretRequestItem } from "@t3tools/client-runtime/secret-request";
+import { forkCardChoice } from "./forkInboxCredentials";
+
 import type { PendingUserInput } from "../../session-logic";
 import { snoozedQuestionUntil } from "./ForkInboxSnooze.logic";
 
@@ -16,7 +16,7 @@ export function useForkInboxCursor(
   scope: string,
   requests: readonly PendingUserInput[],
   now: string,
-  credentials: readonly SecretRequestItem[],
+  cards: readonly Parameters<typeof forkCardChoice>[0][],
 ) {
   const [cursor, setCursor] = useState<(QuestionCursor & { scope: string }) | null>(null);
   const time = Date.parse(now);
@@ -30,7 +30,7 @@ export function useForkInboxCursor(
           cursor.reviewing) ||
         !snoozedQuestionUntil(request.questions[0], time),
     ),
-    ...credentials.map(forkCredentialChoice),
+    ...cards.map(forkCardChoice),
   ];
   const openRequest = useStableCallback((target: RuntimeRequestId) => {
     const pos = requests.findIndex((r) => r.requestId === target);
@@ -57,7 +57,7 @@ export function useForkInboxCursor(
   };
   const active = reviewing ? ready[index] : null;
   return {
-    credential: active && "credential" in active ? active.credential : null,
+    card: active && "card" in active ? active.card : null,
     selected: reviewing ? (id ?? null) : null,
     openRequest,
     ready,

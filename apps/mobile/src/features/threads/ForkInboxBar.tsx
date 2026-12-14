@@ -11,7 +11,7 @@ import { ForkSnoozedMenu } from "./ForkQuestionLater";
 export interface ForkInboxBarProps extends ReturnType<typeof useForkReviewCursor> {
   readonly backToChat?: (() => void) | undefined;
   readonly task?: Task | undefined;
-  readonly secret?: OrchestrationV2ProjectedTurnItem | undefined;
+  readonly card?: OrchestrationV2ProjectedTurnItem | undefined;
   readonly wakeActions: readonly {
     readonly id: string;
     readonly title: string;

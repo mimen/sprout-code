@@ -1,12 +1,46 @@
 import type { ComponentProps } from "react";
+import { useAtomValue } from "@effect/atom-react";
 import { ScrollView, View } from "react-native";
 import { useControlTheme } from "../../components/ui/useControlTheme";
+import { forkInbox } from "../../state/fork-inbox";
+import { CommaDraftCard } from "./CommaDraftCard";
+import { QuestionText } from "./PendingUserInputCard";
 import { SecretRequestCard } from "./SecretRequestCard";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import type { ForkInboxBarProps } from "./ForkInboxBar";
 import { InboxContext } from "./ForkTimelineRequest";
 import { ThreadFeed } from "./ThreadFeed";
 import { ForkRequestReader } from "./ForkRequestReader";
+
+function DraftReader({
+  workspaceRoot,
+  ...props
+}: ComponentProps<typeof CommaDraftCard> & { workspaceRoot: string | null }) {
+  const { drafts } = useAtomValue(forkInbox.inboxAtom);
+  const context = drafts
+    .find(
+      (draft) =>
+        draft.environmentId === props.environmentId &&
+        draft.threadId === props.threadId &&
+        draft.turnItemId === props.projectedItem.item.id,
+    )
+    ?.context.join("\n\n");
+  return (
+    <>
+      {context && (
+        <QuestionText
+          markdown={context}
+          environmentId={props.environmentId}
+          threadId={props.threadId}
+          workspaceRoot={workspaceRoot}
+          setDirection={undefined}
+          preserveSoftBreaks
+        />
+      )}
+      <CommaDraftCard {...props} />
+    </>
+  );
+}
 
 export function ForkThreadFeed({
   inboxBar,
@@ -47,21 +81,30 @@ export function ForkThreadFeed({
             readerStyle,
           ]}
         >
-          {inboxBar?.secret ? (
+          {inboxBar?.card ? (
             <ScrollView
-              key={JSON.stringify([feed.environmentId, feed.threadId, inboxBar.secret.item.id])}
+              key={JSON.stringify([feed.environmentId, feed.threadId, inboxBar.card.item.id])}
               className="min-h-0 flex-1"
               keyboardDismissMode="on-drag"
               keyboardShouldPersistTaps="handled"
               contentContainerClassName="grow items-center justify-end"
             >
-              <View className="w-full px-4 py-2" style={{ maxWidth: feed.contentMaxWidth }}>
-                <SecretRequestCard
-                  environmentId={feed.environmentId}
-                  threadId={feed.threadId}
-                  projectedItem={inboxBar.secret}
-                  iconColor={iconColor}
-                />
+              <View className="w-full gap-3 px-4 py-2" style={{ maxWidth: feed.contentMaxWidth }}>
+                {inboxBar.card.item.type === "comma_draft" ? (
+                  <DraftReader
+                    environmentId={feed.environmentId}
+                    threadId={feed.threadId}
+                    projectedItem={inboxBar.card}
+                    workspaceRoot={feed.workspaceRoot ?? null}
+                  />
+                ) : (
+                  <SecretRequestCard
+                    environmentId={feed.environmentId}
+                    threadId={feed.threadId}
+                    projectedItem={inboxBar.card}
+                    iconColor={iconColor}
+                  />
+                )}
               </View>
             </ScrollView>
           ) : (

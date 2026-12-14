@@ -13,9 +13,15 @@ import type {
 } from "@t3tools/contracts";
 import { T, msg, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
-import { Atom } from "effect/reactivity";
 import { AuthOrchestrationOperateScope, type ThreadId } from "@t3tools/contracts";
-import { forkBotDraftClarificationMessage } from "@t3tools/client-runtime/state/fork-bots";
+import {
+  commaDraftEdits,
+  commaDraftBusy,
+  commaDraftEdit,
+  commaDraftAfterAction,
+  commaDraftFields,
+  forkBotDraftClarificationMessage,
+} from "@t3tools/client-runtime/state/fork-bots";
 import * as Dialog from "../../components/ui/Dialog";
 import { refreshForkWaiting, useForkReply } from "../../state/fork-inbox";
 import { appAtomRegistry } from "../../state/atom-registry";
@@ -89,8 +95,6 @@ function failureMessage(failure: unknown): string | null {
     : null;
 }
 
-const draftBusy = Atom.family((_key: string) => Atom.make(false));
-
 export function CommaDraftCard(props: {
   readonly threadId: ThreadId;
   readonly environmentId: EnvironmentId;
@@ -122,7 +126,8 @@ function CommaDraft(props: {
   const canAct = permitted && props.local;
   const canReply = useEnvironmentScope(props.environmentId, AuthOrchestrationOperateScope);
   const reply = useForkReply(props.environmentId, item.threadId);
-  const busyAtom = draftBusy(JSON.stringify([props.environmentId, item.threadId, item.id]));
+  const busyAtom = commaDraftBusy(props.environmentId, item);
+  const edits = commaDraftEdits(props.environmentId, item);
   const busy = useAtomValue(busyAtom);
   const [error, setError] = useState<string | null>(null);
   const [editedInComma, setEditedInComma] = useState(false);
@@ -154,6 +159,9 @@ function CommaDraft(props: {
       appAtomRegistry.set(busyAtom, false);
     });
     if (result._tag === "Success") {
+      appAtomRegistry.update(edits, (edit) =>
+        commaDraftAfterAction(item, action, result.value, edit),
+      );
       refreshForkWaiting(props.environmentId);
       setEditedInComma(result.value.outcome === "changed");
       return;
@@ -213,8 +221,8 @@ function CommaDraft(props: {
 
   return (
     <OpenDraft
-      // A new draft text from Comma or another device starts the editor over from it.
       key={`${item.draftId}:${item.draftUpdatedAt}`}
+      edits={edits}
       item={item}
       busy={busy}
       canAct={canAct}
@@ -227,6 +235,7 @@ function CommaDraft(props: {
 }
 
 function OpenDraft(props: {
+  readonly edits: ReturnType<typeof commaDraftEdits>;
   readonly item: CommaDraftItem;
   readonly busy: boolean;
   readonly canAct: boolean;
@@ -238,8 +247,13 @@ function OpenDraft(props: {
   const { item } = props;
   const m = useMessages();
   const gt = useGT();
-  const [text, setText] = useState(item.text);
-  const [subject, setSubject] = useState(item.subject ?? "");
+  const edit = useAtomValue(props.edits);
+  const { text, subject } = commaDraftFields(item, props.canAct ? edit : null);
+  const latest = () => commaDraftFields(item, appAtomRegistry.get(props.edits));
+  const update = (change: { text: string } | { subject: string }) => {
+    if (!props.canAct) return;
+    appAtomRegistry.update(props.edits, (edit) => commaDraftEdit(item, change, edit));
+  };
   const disabled = props.busy || !props.canAct;
 
   return (
@@ -247,13 +261,9 @@ function OpenDraft(props: {
       <View className="flex-row items-center gap-3">
         <CommaServiceIcon platform={item.platform} size={28} />
         <View className="flex-1">
-          <Text className="font-t3-bold text-base text-foreground" numberOfLines={1}>
-            {item.recipientName}
-          </Text>
+          <Text className="font-t3-bold text-base text-foreground">{item.recipientName}</Text>
           {item.recipientAddress !== "" && item.recipientAddress !== item.recipientName ? (
-            <Text className="font-sans text-xs text-foreground-muted" numberOfLines={1}>
-              {item.recipientAddress}
-            </Text>
+            <Text className="font-sans text-xs text-foreground-muted">{item.recipientAddress}</Text>
           ) : null}
         </View>
         <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(item.url)}>
@@ -266,20 +276,22 @@ function OpenDraft(props: {
         <TextInput
           accessibilityLabel={gt`Subject`}
           value={subject}
-          onChangeText={setSubject}
+          onChangeText={(subject) => update({ subject })}
           editable={!disabled}
         />
       ) : null}
       <TextInput
         accessibilityLabel={m(msg`Message to ${{ name: item.recipientName }}`)}
         value={text}
-        onChangeText={setText}
+        onChangeText={(text) => update({ text })}
         editable={!disabled}
         multiline
         className="min-h-24"
         onBlur={() => {
-          if (text !== item.text && text.trim().length > 0) {
-            void props.onAction({ type: "save", text });
+          if (disabled) return;
+          const body = latest().text;
+          if (body !== item.text && body.trim().length > 0) {
+            void props.onAction({ type: "save", text: body });
           }
         }}
       />

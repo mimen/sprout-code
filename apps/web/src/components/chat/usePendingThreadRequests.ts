@@ -1,5 +1,5 @@
 import { useNowMinute } from "../../hooks/useNowMinute"; // fork: inbox
-import { forkPendingCredentials } from "./forkInboxCredentials"; // fork: inbox
+import { forkPendingCards } from "./forkInboxCredentials"; // fork: inbox
 import { useForkInboxCursor } from "./forkInboxCursor"; // fork: inbox
 import { msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
@@ -354,7 +354,7 @@ export function usePendingThreadRequests(input: {
     displacedDraftKey,
     choices,
     now,
-    forms.length ? [] : forkPendingCredentials(serverProjection, activeThreadId),
+    forms.length ? [] : forkPendingCards(serverProjection, activeThreadId),
   );
   const pendingUserInputs = cursor.selected
     ? choices.filter((request) => request.requestId === cursor.selected)

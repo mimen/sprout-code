@@ -11,6 +11,9 @@ import {
   forkBotResolution,
   isForkBotItemSnoozed,
   type ForkBotDraft,
+  type ForkCommaDraftAction,
+  type ForkCommaDraftActResult,
+  type OrchestrationV2TurnItem,
   type ForkBotQueueEntry,
   type ScopedThreadRef,
   type TurnItemId,
@@ -353,4 +356,71 @@ export function forkBotDraftClarificationMessage(
   const qualifierText = qualifiers.length > 0 ? ` (${qualifiers.join(", ")})` : "";
   // oxlint-disable-next-line t3code/no-untranslated-copy, t3code/no-em-dash-copy -- message sent to the bot thread, not UI copy
   return `Draft to ${recipient}${qualifierText} — do not send yet: ${clarification.trim()}`;
+}
+
+type CommaDraftItem = Pick<
+  Extract<OrchestrationV2TurnItem, { readonly type: "comma_draft" }>,
+  "threadId" | "id" | "draftId" | "draftUpdatedAt" | "recipientAddress" | "subject" | "text"
+>;
+const draftBusy = Atom.family((_key: string) => Atom.make(false));
+type DraftEdit = {
+  readonly version: number;
+  readonly savedVersion?: number;
+  readonly text: string;
+  readonly subject: string;
+  readonly originalSubject: string | undefined;
+};
+const draftEdits = Atom.family((_key: string) =>
+  Atom.make<DraftEdit | null>(null).pipe(Atom.setIdleTTL(30 * 60_000)),
+);
+
+export function commaDraftFields(item: CommaDraftItem, edit: DraftEdit | null) {
+  // Comma saves the body on blur, but accepts a subject edit only at send time.
+  if (
+    edit &&
+    edit.originalSubject === item.subject &&
+    (edit.version === item.draftUpdatedAt ||
+      (edit.savedVersion === item.draftUpdatedAt && edit.text === item.text))
+  ) {
+    return { text: edit.text, subject: edit.subject };
+  }
+  return { text: item.text, subject: item.subject ?? "" };
+}
+
+export function commaDraftBusy(environmentId: EnvironmentId, item: CommaDraftItem) {
+  return draftBusy(JSON.stringify([environmentId, item.threadId, item.id]));
+}
+
+export function commaDraftEdits(environmentId: EnvironmentId, item: CommaDraftItem) {
+  return draftEdits(
+    JSON.stringify([environmentId, item.threadId, item.id, item.draftId, item.recipientAddress]),
+  );
+}
+
+export function commaDraftEdit(
+  item: CommaDraftItem,
+  patch: { text: string } | { subject: string },
+  previous: DraftEdit | null,
+): DraftEdit {
+  return {
+    version: item.draftUpdatedAt,
+    originalSubject: item.subject,
+    ...commaDraftFields(item, previous),
+    ...patch,
+  };
+}
+
+export function commaDraftAfterAction(
+  item: CommaDraftItem,
+  action: ForkCommaDraftAction,
+  result: ForkCommaDraftActResult,
+  edit: DraftEdit | null,
+): DraftEdit | null {
+  if (!edit || (edit.version !== item.draftUpdatedAt && edit.savedVersion !== item.draftUpdatedAt))
+    return edit;
+  if (result.outcome !== "saved") return null;
+  const saved = result.savedVersion;
+  if (saved?.draftId !== item.draftId || action.type !== "save" || action.text !== edit.text)
+    return edit;
+  return { ...edit, savedVersion: saved.draftUpdatedAt };
 }

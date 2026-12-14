@@ -37,6 +37,7 @@ type CardFields = Pick<
   | "platform"
   | "recipientName"
   | "recipientAddress"
+  | "forkContext"
   | "subject"
   | "text"
   | "attachments"
@@ -55,6 +56,7 @@ export interface CommaConfig {
 export interface PrepareDraftInput {
   readonly to: string;
   readonly text: string;
+  readonly context?: string | undefined;
   readonly note?: string | undefined;
   readonly attachments?: ReadonlyArray<string> | undefined;
   readonly force?: boolean | undefined;
@@ -141,7 +143,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
   const http = yield* HttpClient.HttpClient;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  // One action at a time, so two devices answering one card cannot interleave their writes.
+  // Preparing a replacement mutates the existing Comma draft in place, including its attachments.
   const acting = yield* Semaphore.make(1);
   let config: CommaConfig | undefined;
   const getConfig = Effect.suspend(() =>
@@ -287,45 +289,48 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
   ) {
     const { appOrigin } = yield* getConfig;
     const attachments = yield* Effect.forEach(input.attachments ?? [], upload);
-    const prepared = yield* call(
-      "prepare",
-      {
-        to: input.to,
-        text: input.text,
-        ...(input.note === undefined ? {} : { note: input.note }),
-        ...(attachments.length === 0 ? {} : { attachments }),
-        ...(input.force === true ? { force: true } : {}),
-      },
-      decodePrepare,
-    );
-    const target = caller.threadId === undefined ? undefined : yield* cardRun(caller.threadId);
-    if (target !== undefined) {
-      // Comma keeps one agent draft per conversation, so this one replaced any earlier card's.
-      for (const earlier of yield* loadCards(target.threadId)) {
-        const earlierTarget = targetOf(earlier);
-        if (
-          earlier.conversationId === prepared.conversationId &&
-          earlier.draftStatus === "open" &&
-          earlierTarget !== undefined
-        ) {
-          yield* record(earlierTarget, earlier.id, {
-            ...cardOf(earlier),
-            draftStatus: "superseded",
+    return yield* acting.withPermit(
+      Effect.gen(function* () {
+        const prepared = yield* call(
+          "prepare",
+          {
+            to: input.to,
+            text: input.text,
+            ...(input.note === undefined ? {} : { note: input.note }),
+            ...(attachments.length === 0 ? {} : { attachments }),
+            ...(input.force === true ? { force: true } : {}),
+          },
+          decodePrepare,
+        );
+        const target = caller.threadId === undefined ? undefined : yield* cardRun(caller.threadId);
+        if (target !== undefined) {
+          // Comma keeps one agent draft per conversation, so this one replaced any earlier card's.
+          for (const earlier of yield* loadCards(target.threadId)) {
+            const earlierTarget = targetOf(earlier);
+            if (
+              earlier.conversationId === prepared.conversationId &&
+              earlier.draftStatus === "open" &&
+              earlierTarget !== undefined
+            ) {
+              yield* record(earlierTarget, earlier.id, {
+                ...cardOf(earlier),
+                draftStatus: "superseded",
+              });
+            }
+          }
+          yield* record(target, TurnItemId.make(`comma-draft:${yield* random.uuidV7()}`), {
+            ...cardFields(prepared, input.text, appOrigin, "open"),
+            ...(input.context ? { forkContext: input.context } : {}),
           });
         }
-      }
-      yield* record(
-        target,
-        TurnItemId.make(`comma-draft:${yield* random.uuidV7()}`),
-        cardFields(prepared, input.text, appOrigin, "open"),
-      );
-    }
-    return {
-      conversationId: prepared.conversationId,
-      recipient: prepared.recipient.name,
-      platform: prepared.platform,
-      card: target !== undefined,
-    };
+        return {
+          conversationId: prepared.conversationId,
+          recipient: prepared.recipient.name,
+          platform: prepared.platform,
+          card: target !== undefined,
+        };
+      }),
+    );
   });
 
   /** Tells the thread's agent what went out: now if it is working, else with its next run. */
@@ -369,9 +374,8 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
   const act = Effect.fn("CommaDrafts.act")(function* (input: ForkCommaDraftActInput) {
     return yield* acting.withPermit(
       Effect.gen(function* () {
-        const item = (yield* loadCards(input.threadId)).find(
-          (candidate) => candidate.id === input.turnItemId,
-        );
+        const cards = yield* loadCards(input.threadId);
+        const item = cards.find((candidate) => candidate.id === input.turnItemId);
         const target = item === undefined ? undefined : targetOf(item);
         if (item === undefined || target === undefined) {
           return yield* new ForkCommaDraftError({ reason: "not_found" });
@@ -386,6 +390,21 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
           if (item.draftStatus === "open" || item.draftStatus === "sent") {
             return yield* new ForkCommaDraftError({ reason: "not_open" });
           }
+          if (
+            cards.some(
+              (card) => card.conversationId === item.conversationId && card.draftStatus === "open",
+            )
+          ) {
+            return yield* failed(
+              "Resolve the open draft for this conversation before restoring another.",
+            );
+          }
+          // The card only retains filenames. Preparing with no uploads would drop the originals.
+          if (item.attachments.length > 0) {
+            return yield* failed(
+              "Ask the agent to recreate this draft with its original attachments.",
+            );
+          }
           const { appOrigin } = yield* getConfig;
           const prepared = yield* call(
             "prepare",
@@ -394,6 +413,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
           );
           yield* record(target, item.id, {
             ...cardFields(prepared, item.text, appOrigin, "open"),
+            ...(item.forkContext ? { forkContext: item.forkContext } : {}),
             ...(item.subject === undefined ? {} : { subject: item.subject }),
           });
           return { outcome: "restored" as const };
@@ -414,15 +434,19 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
               text: action.text,
               draftUpdatedAt: saved.updatedAt,
             });
-            return { outcome: "saved" as const };
+            return {
+              outcome: "saved" as const,
+              savedVersion: { draftId: item.draftId, draftUpdatedAt: saved.updatedAt },
+            };
           }
           case "send": {
+            const subject = action.subject ?? item.subject;
             const sent = yield* call(
               "send",
               {
                 ...ids,
                 text: action.text,
-                ...(action.subject === undefined ? {} : { subject: action.subject }),
+                ...(subject === undefined ? {} : { subject }),
                 baseUpdatedAt: item.draftUpdatedAt,
                 clientKey: `t3:${item.id}:${item.draftId}`,
               },
@@ -450,9 +474,9 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
             return { outcome: "sent" as const };
           }
           case "discard": {
-            yield* call("discard", ids, decodeDiscard);
+            const discarded = yield* call("discard", ids, decodeDiscard);
             yield* record(target, item.id, { ...base, draftStatus: "discarded" });
-            return { outcome: "discarded" as const };
+            return { outcome: discarded.status };
           }
         }
       }),
@@ -466,6 +490,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
 function cardOf(item: CommaDraftItem): CardFields {
   return {
     type: item.type,
+    ...(item.forkContext ? { forkContext: item.forkContext } : {}),
     conversationId: item.conversationId,
     draftId: item.draftId,
     draftUpdatedAt: item.draftUpdatedAt,

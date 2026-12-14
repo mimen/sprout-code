@@ -41,6 +41,9 @@ interface PickerSource extends CardSource {
 
 /** An open Comma draft a bot wrote, which goes out or not with the card it sits on. */
 interface DraftSource extends CardSource {
+  readonly recipientAddress?: string | undefined;
+  readonly platform?: string | undefined;
+  readonly subject?: string | undefined;
   readonly version?: ForkCommaDraftVersion | undefined;
   readonly turnItemId: string;
   readonly createdAt: string;
@@ -836,18 +839,33 @@ export const forkBotRequestKey = (question: {
   readonly requestId: string;
 }) => key(question.environmentId, question.requestId);
 
-export const forkBotDraftKey = (draft: DraftSource) =>
+type DraftEditor = Pick<
+  DraftSource,
+  | "environmentId"
+  | "threadId"
+  | "turnItemId"
+  | "version"
+  | "text"
+  | "recipientAddress"
+  | "platform"
+  | "subject"
+>;
+export const forkBotDraftKey = (draft: DraftEditor) =>
   JSON.stringify([
     draft.environmentId,
     draft.threadId,
     draft.turnItemId,
     draft.version?.draftId,
     draft.version?.draftUpdatedAt,
+    draft.platform,
+    draft.recipientAddress,
+    draft.subject,
   ]);
 
 export type ForkBotDraftDecision = "send" | "discard" | "clarify";
 
 export interface ForkBotDraftChoice {
+  readonly subject?: string;
   readonly text: string;
   /** `null` until the user picks Send, Don't send, or Reply to agent. */
   readonly decision: ForkBotDraftDecision | null;
@@ -870,7 +888,7 @@ export {
 /** The user's choice for a draft; a new text from Comma starts it over. */
 export function forkBotDraftChoice(
   choices: ReadonlyMap<string, ForkBotDraftChoice & { readonly base: string }>,
-  draft: DraftSource,
+  draft: DraftEditor,
 ): ForkBotDraftChoice {
   const stored = choices.get(forkBotDraftKey(draft));
   return stored !== undefined && stored.base === draft.text
@@ -878,7 +896,7 @@ export function forkBotDraftChoice(
     : { text: draft.text, decision: null, clarification: "" };
 }
 
-export function setForkBotDraftChoice(draft: DraftSource, change: Partial<ForkBotDraftChoice>) {
+export function setForkBotDraftChoice(draft: DraftEditor, change: Partial<ForkBotDraftChoice>) {
   useForkBotQuestionsSession.setState((state) => ({
     draftChoices: new Map(state.draftChoices).set(forkBotDraftKey(draft), {
       ...forkBotDraftChoice(state.draftChoices, draft),

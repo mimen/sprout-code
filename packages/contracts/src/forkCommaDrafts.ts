@@ -28,6 +28,7 @@ export const ForkCommaDraftFields = {
   recipientName: Schema.String,
   /** Display-ready: a formatted phone number, an email address, or a Slack handle. */
   recipientAddress: Schema.String,
+  forkContext: Schema.optional(Schema.String),
   subject: Schema.optional(Schema.String),
   text: Schema.String,
   attachments: Schema.Array(Schema.String),
@@ -75,6 +76,7 @@ export type ForkCommaDraftActInput = typeof ForkCommaDraftActInput.Type;
 
 /** `changed`: the displayed version is stale or absent. No action was applied. */
 export const ForkCommaDraftActResult = Schema.Struct({
+  savedVersion: Schema.optional(ForkCommaDraftVersion),
   outcome: Schema.Literals(["saved", "sent", "discarded", "restored", "changed", "gone"]),
 });
 export type ForkCommaDraftActResult = typeof ForkCommaDraftActResult.Type;

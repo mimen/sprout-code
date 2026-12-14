@@ -942,6 +942,30 @@ describe("draft clarification choices", () => {
     ).toBe(true);
   });
 
+  it("shares edits on the same draft but never carries send to another recipient or revision", () => {
+    const entry = {
+      ...draft("t-email", "turn-draft", "2026-12-05T02:00:00Z"),
+      version: { draftId: "mail", draftUpdatedAt: 10 },
+    };
+    setForkBotDraftChoice(entry, { subject: "Friday", text: "At noon", decision: "send" });
+    const choices = useForkBotQuestionsSession.getState().draftChoices;
+    expect(forkBotDraftChoice(choices, { ...entry })).toMatchObject({
+      subject: "Friday",
+      text: "At noon",
+      decision: "send",
+    });
+    for (const changed of [
+      { ...entry, recipientAddress: "other@example.invalid" },
+      { ...entry, version: { ...entry.version, draftUpdatedAt: 11 } },
+    ]) {
+      expect(forkBotDraftChoice(choices, changed)).toEqual({
+        text: entry.text,
+        decision: null,
+        clarification: "",
+      });
+    }
+  });
+
   it("persists clarify decision and text across submit and undo, and resets when Comma updates draft text", () => {
     const entry = draft("t-email", "turn-draft", "2026-12-05T02:00:00Z");
     const cardKey = forkBotDraftKey(entry);

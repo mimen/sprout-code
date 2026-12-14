@@ -134,6 +134,52 @@ it.effect("a send goes out as edited, closes the card, and tells the idle thread
   }).pipe(Effect.provide(layer), Effect.provideService(FetchHttpClient.Fetch, comma.fetch));
 });
 
+it.effect(
+  "an edit returns the persisted version and an unchanged email subject stays explicit",
+  () => {
+    const comma = useComma({
+      update: { status: "saved", updatedAt: 200 },
+      send: { status: "queued" },
+    });
+    const email = { ...card, platform: "gmail", subject: "Re: Friday" } as OrchestrationV2TurnItem;
+    const before = harness([email], null);
+    const after = harness([{ ...email, draftUpdatedAt: 200 } as OrchestrationV2TurnItem], null);
+    return Effect.gen(function* () {
+      const result = yield* Effect.provide(
+        CommaDrafts.CommaDrafts.use((drafts) =>
+          drafts.act({
+            threadId,
+            turnItemId: card.id,
+            expected,
+            action: { type: "save", text: "Updated" },
+          }),
+        ),
+        before.layer,
+      );
+      expect(result.savedVersion).toEqual({ draftId: "draft1", draftUpdatedAt: 200 });
+      expect(records(before.dispatched)[0]?.draftUpdatedAt).toEqual(
+        result.savedVersion?.draftUpdatedAt,
+      );
+      const sent = yield* Effect.provide(
+        CommaDrafts.CommaDrafts.use((drafts) =>
+          drafts.act({
+            threadId,
+            turnItemId: card.id,
+            expected: result.savedVersion,
+            action: { type: "send", text: "Updated" },
+          }),
+        ),
+        after.layer,
+      );
+      expect(sent.outcome).toBe("sent");
+      expect(comma.calls.at(-1)).toMatchObject({
+        route: "send",
+        body: { subject: "Re: Friday", baseUpdatedAt: 200 },
+      });
+    }).pipe(Effect.provideService(FetchHttpClient.Fetch, comma.fetch));
+  },
+);
+
 it.effect("a draft edited in Comma since the card loaded sends nothing and shows that text", () => {
   const comma = useComma({ send: { status: "changed", text: "Edited in Comma", updatedAt: 200 } });
   const { layer, dispatched } = harness([card], RunId.make("run:1"));
@@ -197,6 +243,19 @@ it.effect("a draft Comma no longer has closes as discarded, and Restore puts it 
     );
     expect(staleRestore.outcome).toBe("changed");
     expect(records(restored.dispatched)).toEqual([]);
+    expect(comma.calls.map((call) => call.route)).toEqual(["send"]);
+
+    for (const blocked of [
+      [discarded, { ...card, id: TurnItemId.make("comma-draft:new") }],
+      [{ ...discarded, attachments: ["proof.pdf"] } as OrchestrationV2TurnItem],
+    ]) {
+      const attempt = harness(blocked, null);
+      const error = yield* CommaDrafts.CommaDrafts.use((drafts) =>
+        drafts.act({ threadId, turnItemId: card.id, expected, action: { type: "restore" } }),
+      ).pipe(Effect.provide(attempt.layer), Effect.flip);
+      expect(error.reason).toBe("comma_failed");
+      expect(records(attempt.dispatched)).toEqual([]);
+    }
     expect(comma.calls.map((call) => call.route)).toEqual(["send"]);
 
     const back = yield* Effect.provide(
@@ -276,11 +335,16 @@ it.effect("a bot thread's scheduled run gets a card, where another thread's does
   const bot = harness([], runId, { botId: "chief-of-staff", runs });
   const plain = harness([], runId, { runs });
   const prepare = CommaDrafts.CommaDrafts.use((drafts) =>
-    drafts.prepare({ to: "Jordan", text: "Running late" }, { threadId }),
+    drafts.prepare(
+      { to: "Jordan", text: "Running late", context: "The train was delayed" },
+      { threadId },
+    ),
   );
   return Effect.gen(function* () {
     const onBot = yield* Effect.provide(prepare, bot.layer);
     expect(onBot.card).toBe(true);
+    expect(records(bot.dispatched)[0]).toMatchObject({ forkContext: "The train was delayed" });
+    expect(JSON.stringify(comma.calls)).not.toContain("The train was delayed");
     expect(records(bot.dispatched).map((record) => [record.runId, record.draftStatus])).toEqual([
       [runId, "open"],
     ]);

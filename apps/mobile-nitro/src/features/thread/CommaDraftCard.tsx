@@ -1,5 +1,12 @@
 // fork: comma-drafts. apps/mobile's CommaDraftCard: a draft the agent placed in Comma.
-import { forkBotDraftClarificationMessage } from "@t3tools/client-runtime/state/fork-bots";
+import {
+  commaDraftAfterAction,
+  commaDraftBusy,
+  commaDraftEdit,
+  commaDraftEdits,
+  commaDraftFields,
+  forkBotDraftClarificationMessage,
+} from "@t3tools/client-runtime/state/fork-bots";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
 import { refreshInbox, sendInboxMessage } from "../../state/forkInbox.ts";
 import { environmentThreadDetails } from "../../state/threads.ts";
@@ -18,8 +25,8 @@ import type {
   OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
 import { msg } from "gt-i18n";
-import { useRef, useState } from "react";
-import { Image, Text, TextInput, View } from "nitro-ui-renderer";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Image, Text, TextInput, type TextInputRef, View } from "nitro-ui-renderer";
 import type { ImageLoader } from "nitro-ui-renderer/hybrids";
 
 import { m as mNow, useMessages } from "../../i18n/messages.ts";
@@ -85,17 +92,16 @@ function CommaDraft(props: {
     serverEnvironment.actOnCommaDraft.permissionAtom(props.environmentId),
   );
   const canReply = useEnvironmentScope(props.environmentId, AuthOrchestrationOperateScope);
-  const [busy, setBusy] = useState(false);
+  const busyAtom = commaDraftBusy(props.environmentId, item);
+  const edits = commaDraftEdits(props.environmentId, item);
+  const busy = useAtomValue(busyAtom);
   const [error, setError] = useState<string | null>(null);
   const [editedInComma, setEditedInComma] = useState(false);
   const [viewing, setViewing] = useState(false);
-  // Two taps can land before a re-render; this guard is synchronous.
-  const inFlight = useRef(false);
 
   const run = async (action: ForkCommaDraftAction, clarification?: string) => {
-    if (inFlight.current || !canAct) return;
-    inFlight.current = true;
-    setBusy(true);
+    if (!canAct || appAtomRegistry.get(busyAtom)) return;
+    appAtomRegistry.set(busyAtom, true);
     setError(null);
     try {
       if (clarification) {
@@ -137,6 +143,9 @@ function CommaDraft(props: {
         { reportFailure: false },
       );
       if (result._tag === "Success") {
+        appAtomRegistry.update(edits, (edit) =>
+          commaDraftAfterAction(item, action, result.value, edit),
+        );
         refreshInbox(props.environmentId);
         setEditedInComma(result.value.outcome === "changed");
         return;
@@ -144,8 +153,7 @@ function CommaDraft(props: {
       if (isAtomCommandInterrupted(result)) return;
       setError(failureMessage(squashAtomCommandFailure(result)));
     } finally {
-      inFlight.current = false;
-      setBusy(false);
+      appAtomRegistry.set(busyAtom, false);
     }
   };
 
@@ -196,9 +204,18 @@ function CommaDraft(props: {
   return (
     <OpenDraft
       // A new draft text from Comma or another device starts the editor over from it.
-      key={`${item.draftId}:${item.draftUpdatedAt}`}
+      key={JSON.stringify([
+        props.environmentId,
+        item.threadId,
+        item.id,
+        item.draftId,
+        item.draftUpdatedAt,
+        item.recipientAddress,
+      ])}
       item={item}
-      disabled={busy || !canAct}
+      edits={edits}
+      canAct={canAct}
+      busy={busy}
       error={error}
       editedInComma={editedInComma}
       canReply={canReply}
@@ -209,7 +226,9 @@ function CommaDraft(props: {
 
 function OpenDraft(props: {
   readonly item: CommaDraftItem;
-  readonly disabled: boolean;
+  readonly edits: ReturnType<typeof commaDraftEdits>;
+  readonly canAct: boolean;
+  readonly busy: boolean;
   readonly error: string | null;
   readonly editedInComma: boolean;
   readonly canReply: boolean;
@@ -218,25 +237,52 @@ function OpenDraft(props: {
   const { item } = props;
   const theme = useTheme();
   const m = useMessages();
-  const [text, setText] = useState(item.text);
-  const [subject, setSubject] = useState(item.subject ?? "");
+  const disabled = props.busy || !props.canAct;
+  const edit = useAtomValue(props.edits);
+  const { text, subject } = commaDraftFields(item, props.canAct ? edit : null);
+  const bodyInput = useRef<TextInputRef>(null);
+  const subjectInput = useRef<TextInputRef>(null);
+  // Nitro reads defaultValue only on mount. Another visible copy of the same draft can edit it.
+  useLayoutEffect(() => {
+    bodyInput.current?.setText(text);
+    subjectInput.current?.setText(subject);
+  }, [text, subject]);
+  const latest = () => commaDraftFields(item, appAtomRegistry.get(props.edits));
+  const changeFields = (patch: { text: string } | { subject: string }) => {
+    if (disabled) return;
+    appAtomRegistry.update(props.edits, (edit) => commaDraftEdit(item, patch, edit));
+  };
   // This renderer has no blur event, so an edit saves to Comma once typing pauses.
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useLayoutEffect(() => {
+    if (disabled) return;
+    return () => {
+      if (saveTimer.current !== null) clearTimeout(saveTimer.current);
+    };
+  }, [disabled]);
   const editable = (edit: { proposedText: string; text: string }) =>
-    props.disabled ? edit.text : edit.proposedText;
+    disabled ? edit.text : edit.proposedText;
 
-  const onTextChanged = (next: string) => {
-    setText(next);
+  const scheduleSave = (next: string) => {
     if (saveTimer.current !== null) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
       saveTimer.current = null;
-      if (next !== item.text && next.trim().length > 0) {
+      if (next !== item.text && next.trim().length > 0 && latest().text === next) {
         void props.onAction({ type: "save", text: next });
       }
     }, SAVE_AFTER_TYPING_MS);
   };
   const send = () => {
     if (saveTimer.current !== null) clearTimeout(saveTimer.current);
+    const current = latest();
+    if (
+      disabled ||
+      bodyInput.current?.markedTextRange ||
+      subjectInput.current?.markedTextRange ||
+      current.text !== text ||
+      current.subject !== subject
+    )
+      return;
     void props.onAction({
       type: "send",
       text,
@@ -251,7 +297,7 @@ function OpenDraft(props: {
       confirmText: m(msg("Reply and discard draft")),
     });
     if (!reply?.trim()) {
-      if (text !== item.text) onTextChanged(text);
+      if (text !== item.text && latest().text === text) scheduleSave(text);
       return;
     }
     await props.onAction({ type: "discard" }, reply);
@@ -267,11 +313,11 @@ function OpenDraft(props: {
       <View layout={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
         <ServiceIcon platform={item.platform} size={28} />
         <View layout={{ flex: 1, gap: 2 }}>
-          <Text fontSize={16} fontWeight="bold" color={theme.foreground} numberOfLines={1}>
+          <Text fontSize={16} fontWeight="bold" color={theme.foreground}>
             {item.recipientName}
           </Text>
           {item.recipientAddress !== "" && item.recipientAddress !== item.recipientName ? (
-            <Text fontSize={12} color={theme.muted} numberOfLines={1}>
+            <Text fontSize={12} color={theme.muted}>
               {item.recipientAddress}
             </Text>
           ) : null}
@@ -285,17 +331,25 @@ function OpenDraft(props: {
       {item.subject !== undefined ? (
         <TextInput
           placeholder={m(msg("Subject"))}
-          defaultValue={item.subject}
-          onTextChanged={(change) => setSubject(change.text)}
+          ref={subjectInput}
+          defaultValue={subject}
+          onTextChanged={(change) => changeFields({ subject: change.text })}
           onBeforeTextChange={editable}
           layout={{ height: 48, paddingLeft: 14, paddingRight: 14, borderWidth: 1 }}
           style={fieldStyle}
         />
       ) : null}
       <TextInput
-        defaultValue={item.text}
+        ref={bodyInput}
+        defaultValue={text}
         multiline
-        onTextChanged={(change) => onTextChanged(change.text)}
+        onTextChanged={(change) => {
+          if (disabled) return;
+          changeFields({ text: change.text });
+          if (change.markedTextRange) {
+            if (saveTimer.current !== null) clearTimeout(saveTimer.current);
+          } else scheduleSave(change.text);
+        }}
         onBeforeTextChange={editable}
         layout={{ minHeight: 96, padding: 14, borderWidth: 1 }}
         style={fieldStyle}
@@ -312,21 +366,21 @@ function OpenDraft(props: {
         label={m(msg("Send"))}
         tone="primary"
         fullWidth
-        disabled={props.disabled || text.trim().length === 0}
+        disabled={disabled || text.trim().length === 0}
         onPress={send}
       />
       {props.canReply && (
         <Button
           label={m(msg("Reply to agent"))}
           fullWidth
-          disabled={props.disabled}
+          disabled={disabled}
           onPress={() => void clarify()}
         />
       )}
       <Button
         label={m(msg("Discard"))}
         tone="text"
-        disabled={props.disabled}
+        disabled={disabled}
         onPress={() => {
           if (saveTimer.current !== null) clearTimeout(saveTimer.current);
           void props.onAction({ type: "discard" });

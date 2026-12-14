@@ -155,7 +155,9 @@ export const makeForkBotQuestions = Effect.gen(function* () {
         COALESCE(json_extract(t.payload_json, '$.botId'), 'thread:' || t.thread_id) AS "botId",
         i.ordinal AS ordinal, i.turn_item_id AS "turnItemId",
         json_extract(i.payload_json, '$.startedAt') AS "createdAt",
-        CASE WHEN json_extract(t.payload_json, '$.botId') IS NULL THEN '[]' ELSE ${contextBeforeItem} END AS context,
+        CASE WHEN json_type(i.payload_json, '$.forkContext') = 'text'
+          THEN json_array(json_extract(i.payload_json, '$.forkContext'))
+          WHEN json_extract(t.payload_json, '$.botId') IS NULL THEN '[]' ELSE ${contextBeforeItem} END AS context,
         json_extract(i.payload_json, '$.draftId') AS "draftId",
         json_extract(i.payload_json, '$.draftUpdatedAt') AS "draftUpdatedAt",
         json_extract(i.payload_json, '$.conversationId') AS "conversationId",

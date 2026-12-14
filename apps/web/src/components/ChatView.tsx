@@ -3907,7 +3907,7 @@ export default function ChatView(props: ChatViewProps) {
 
   // fork: inbox
   const visibleRequest =
-    inboxBar.credential ??
+    inboxBar.card ??
     (activePendingUserInput?.questions[0]?.forkContext ? activePendingUserInput : null);
   const inboxReader =
     !activePendingApproval &&
@@ -4368,9 +4368,7 @@ export default function ChatView(props: ChatViewProps) {
                               <ChatComposer
                                 // fork: keep navigation in the same place while the question drawer changes height.
                                 forkReadingContext={!!inboxReader}
-                                forkReadingCredential={
-                                  !!inboxBar.credential && !activePendingApproval
-                                }
+                                forkReadingCard={!!inboxBar.card && !activePendingApproval}
                                 forkInboxBar={
                                   isServerThread &&
                                   !activePendingApproval &&
