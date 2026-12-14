@@ -204,14 +204,20 @@ it.effect.each(["active", "unread", "recovered"] as const)(
               ),
             ),
             Story.when(Thread.respond(threadId, third, { answers: { "decision-2": "Second" } })),
-            Story.turnStarts(threadId, "[Inbox answer · Mix · v2]\nWhich intro?\nSecond"),
+            Story.turnStarts(
+              threadId,
+              `[Inbox answer · Mix · v2 · ${third}]\nWhich intro?\nSecond`,
+            ),
           ]),
       Story.when(Thread.respond(threadId, third, { answers: { "decision-2": "Other device" } })),
       Story.rejected("OrchestratorDispatchError", /resolved/i),
       Story.emit(Provider.turnCompleted(threadId)),
       ...(delivery === "unread"
         ? [
-            Story.turnStarts(threadId, "[Inbox answer · Mix · v2]\nWhich intro?\nSecond"),
+            Story.turnStarts(
+              threadId,
+              `[Inbox answer · Mix · v2 · ${third}]\nWhich intro?\nSecond`,
+            ),
             Story.emit(Provider.turnCompleted(threadId)),
           ]
         : []),
@@ -224,16 +230,25 @@ it.effect.each(["active", "unread", "recovered"] as const)(
         assert.equal(revised.forkPriorQuestions?.[0]?.question, "Which version?");
         assert.equal(revised.questions[0]?.question, "Which intro?");
         assert.lengthOf(
-          p.messages.filter((m) => m.text === "[Inbox answer · Mix · v2]\nWhich intro?\nSecond"),
+          p.messages.filter(
+            (m) => m.text === `[Inbox answer · Mix · v2 · ${third}]\nWhich intro?\nSecond`,
+          ),
           1,
         );
       }),
       ...(delivery === "active"
         ? [
             Story.when(verified),
+            Story.projection(threadId, (p) =>
+              assert.equal(
+                p.messages.find((m) => m.id === `async-answer:${forkInboxRequestId(askId, 3)}`)
+                  ?.createdBy,
+                "system",
+              ),
+            ),
             Story.turnStarts(
               threadId,
-              "[Verified sign-in · Sign in · v1]\nConnect demo?\nSigned in to demo.",
+              `[Verified sign-in · Sign in · v1 · ${forkInboxRequestId(askId, 3)}]\nConnect demo?\nSigned in to demo.`,
             ),
             Story.emit(Provider.turnCompleted(threadId)),
             Story.when(verified),

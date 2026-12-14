@@ -294,8 +294,8 @@ export const settleBotReply = Effect.fn("ForkInbox.settleBotReply")(function* (
   };
 });
 
-export function inboxReplyLabel(question: OrchestrationV2UserInputQuestion) {
+export function inboxReplyLabel(question: OrchestrationV2UserInputQuestion, requestId: string) {
   if (!question.forkRevision) return question.question;
   const kind = question.forkSignInInstanceId ? "Verified sign-in" : "Inbox answer";
-  return `[${kind} · ${question.header} · v${question.forkRevision}]\n${question.question}`;
+  return `[${kind} · ${question.header} · v${question.forkRevision} · ${requestId}]\n${question.question}`;
 }

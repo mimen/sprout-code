@@ -13220,7 +13220,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             Array.isArray(answer) &&
             answer.length === 0
           ) {
-            replies.push(`${question.question}\nNone selected`);
+            replies.push(`${inboxReplyLabel(question, command.requestId)}\nNone selected`); // fork: inbox
             continue;
           }
           const answered = isMessageQuestionAnswer(answer);
@@ -13234,11 +13234,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             });
           }
           if (!answered) {
-            replies.push(inboxReplyLabel(question)); // fork: inbox
+            replies.push(inboxReplyLabel(question, command.requestId)); // fork: inbox
             continue;
           }
           replies.push(
-            `${inboxReplyLabel(question)}\n${formatQuestionReplyText(question, answer)}`,
+            `${inboxReplyLabel(question, command.requestId)}\n${formatQuestionReplyText(question, answer)}`,
           );
         }
         if (replies.length === 0) {
@@ -13468,7 +13468,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           messageId: MessageId.make(`async-answer:${command.requestId}`),
           text: replies.join("\n\n"),
           attachments: Object.values(command.attachmentsByQuestionId ?? {}).flat(),
-          createdBy: "user" as const,
+          createdBy: command.createdBy ?? ("user" as const), // fork: inbox. Preserve verified system completions.
           creationSource: "server" as const,
           dispatchMode,
         };
