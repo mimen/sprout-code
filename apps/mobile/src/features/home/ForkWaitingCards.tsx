@@ -5,6 +5,7 @@ import {
 } from "@t3tools/client-runtime/state/thread-requests";
 import { forkBackgroundActions } from "@t3tools/client-runtime/state/fork-bots";
 import { forkInbox } from "../../state/fork-inbox";
+import type { AppSymbolName } from "../../components/ui/AppSymbol";
 import { ListFilterMenu } from "../layout/workspace/ListFilterMenu";
 import { useGT } from "gt-react-native";
 import { AppText } from "../../components/ui/AppText";
@@ -58,16 +59,26 @@ export function ForkWaitingCards(props: InboxProps) {
   const [department, setDepartment] = useState("all");
   const group = forkInboxDepartments(props.threads, useAtomValue(directory), department, gt`Chats`);
   const types = [
-    { value: "all", label: gt`All types` },
-    { value: "questions", label: gt`Questions` },
-    { value: "tasks", label: gt`Tasks` },
-    { value: "messages", label: gt`Messages` },
-    { value: "emails", label: gt`Emails` },
-    { value: "auth", label: gt`Authentication` },
+    { value: "all", image: "line.3.horizontal.decrease", label: gt`All types` },
+    {
+      value: "questions",
+      image: "questionmark.bubble",
+      imageColor: "#0284c7",
+      label: gt`Questions`,
+    },
+    { value: "tasks", image: "checkmark.square", imageColor: "#e11d48", label: gt`Tasks` },
+    { value: "messages", image: "bubble.left", imageColor: "#16a34a", label: gt`Messages` },
+    { value: "emails", image: "envelope", imageColor: "#7c3aed", label: gt`Emails` },
+    { value: "auth", image: "key", imageColor: "#d97706", label: gt`Authentication` },
   ] as const;
   const departments = [{ value: "all", label: gt`All departments` }, ...group.options];
   const menu = <T extends string>(
-    choices: readonly { value: T; label: string }[],
+    choices: readonly {
+      value: T;
+      label: string;
+      image?: Extract<AppSymbolName, string>;
+      imageColor?: string;
+    }[],
     selected: T,
     choose: (value: T) => void,
   ) => (
@@ -75,9 +86,14 @@ export function ForkWaitingCards(props: InboxProps) {
       label={choices.find((x) => x.value === selected)?.label ?? choices[0]!.label}
       accessibilityLabel={choices[0]!.label}
       active={selected !== "all"}
+      selectionIcon={
+        selected !== "all" ? choices.find((x) => x.value === selected)?.image : undefined
+      }
       actions={choices.map((x) => ({
         id: x.value,
         title: x.label,
+        ...(x.image ? { image: x.image } : {}),
+        ...(x.imageColor ? { imageColor: x.imageColor } : {}),
         state: x.value === selected ? "on" : "off",
       }))}
       onSelect={(id) => {
@@ -94,8 +110,8 @@ export function ForkWaitingCards(props: InboxProps) {
         style={{ flexGrow: 0, flexShrink: 0 }}
         contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 8, gap: 8 }}
       >
+        {menu(departments, group.active, setDepartment)}
         {menu(types, type, setType)}
-        {departments.length > 2 && menu(departments, group.active, setDepartment)}
       </ScrollView>
       <FilteredCards
         key={JSON.stringify([type, group.active])}

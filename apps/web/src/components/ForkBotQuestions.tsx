@@ -145,7 +145,8 @@ import { Button } from "./ui/button";
 import { CheckboxMark } from "./ui/checkbox";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "./ui/collapsible";
 import { Menu, MenuTrigger, MenuPopup, MenuItem } from "./ui/menu";
-import { ListFilterIcon, CheckIcon } from "lucide-react";
+import { Group, GroupSeparator } from "./ui/group";
+import { ListFilterIcon, CheckIcon, MailIcon, NetworkIcon, PlusIcon } from "lucide-react";
 import { Popover, PopoverTrigger, PopoverPopup } from "./ui/popover";
 import { ScrollArea } from "./ui/scroll-area";
 import { SidebarInset } from "./ui/sidebar";
@@ -163,6 +164,17 @@ function matchesType(card: Card, filter: ReturnType<typeof forkInboxFilter>) {
     card.drafts.some(filter.draft) ||
     (card.kind === "item" && filter.task(card.item)) ||
     (card.kind === "picker" && filter.question(card))
+  );
+}
+
+function InboxTypeIcon({ type }: { type: InboxType }) {
+  if (type === "all") return <ListFilterIcon />;
+  if (type === "emails") return <MailIcon className="size-4 text-primary" />;
+  if (type === "messages") return <MessageSquareIcon className="size-4 text-success" />;
+  return (
+    <ForkRequestIcon
+      kind={type === "tasks" ? "task" : type === "questions" ? "question" : "auth"}
+    />
   );
 }
 
@@ -374,7 +386,9 @@ export function ForkBotQuestionsPage() {
   const activeDepartment = totalCardCount > 0 ? selectedDepartment : null;
   const filter = forkInboxFilter(selectedType);
   const typedCards = allGroups.flat().filter((card) => matchesType(card, filter));
-  const departments = buildForkBotDepartments(typedCards, bots, activeDepartment);
+  const counts = new Map(buildForkBotDepartments(typedCards, bots).map((d) => [d.id, d.count]));
+  const departments = buildForkBotDepartments(allGroups.flat(), bots, activeDepartment);
+  const current = departments.find((d) => d.id === activeDepartment);
   const allDepartmentsCount =
     typedCards.length + (filter.auth ? credentials.length : 0) + (filter.tasks ? waits.length : 0);
   const departmentGroups =
@@ -421,61 +435,63 @@ export function ForkBotQuestionsPage() {
   const phone = useMediaQuery("(max-width: 767px)");
   const departmentFilters =
     departments.length > 1 || activeDepartment !== null ? (
-      <div
-        data-testid="fork-bot-department-filters"
-        role="group"
-        aria-label={gt`Filter by department`}
-        className="flex flex-wrap items-center gap-1.5"
-      >
-        <Button
-          size={phone ? "compact" : "xs"}
-          variant={activeDepartment === null ? "default" : "outline"}
-          aria-pressed={activeDepartment === null}
-          data-testid="fork-bot-department-tab"
-          data-department-id="all"
-          onClick={() => setSelectedDepartment(null)}
-        >
-          <T context="department filter, all departments">All</T>
-          <span
-            className={cn(
-              "tabular-nums",
-              activeDepartment === null ? "opacity-80" : "text-muted-foreground",
-            )}
-          >
-            {allDepartmentsCount}
-          </span>
-        </Button>
-        {departments.map((department) => (
-          <Button
-            key={department.id}
-            size={phone ? "compact" : "xs"}
-            variant={activeDepartment === department.id ? "default" : "outline"}
-            aria-pressed={activeDepartment === department.id}
-            data-testid="fork-bot-department-tab"
-            data-department-id={department.id}
-            onClick={() => setSelectedDepartment(department.id)}
-          >
-            <ForkBotIcon
-              bot={
-                department.iconBotKey === null ? null : (bots.get(department.iconBotKey) ?? null)
+      <Menu>
+        <MenuTrigger
+          render={
+            <Button
+              size={phone ? "compact" : "xs"}
+              variant={current ? "secondary" : "outline"}
+              aria-label={
+                gt`Filter by department` + " · " + (current?.label ?? gt`All departments`)
               }
-              className={cn(
-                "size-3.5",
-                activeDepartment === department.id && "text-primary-foreground",
-              )}
             />
-            <span>{department.label}</span>
-            <span
-              className={cn(
-                "tabular-nums",
-                activeDepartment === department.id ? "opacity-80" : "text-muted-foreground",
-              )}
-            >
-              {department.count}
-            </span>
-          </Button>
-        ))}
-      </div>
+          }
+        >
+          {current ? (
+            <ForkBotIcon
+              bot={current.iconBotKey ? (bots.get(current.iconBotKey) ?? null) : null}
+              className="size-4"
+            />
+          ) : (
+            <NetworkIcon />
+          )}
+          <span className="max-w-20 truncate md:max-w-48">
+            {current?.label ??
+              (phone ? (
+                <T context="department filter, all departments">All</T>
+              ) : (
+                gt`All departments`
+              ))}
+          </span>
+        </MenuTrigger>
+        <MenuPopup align="end" data-testid="fork-bot-department-filters">
+          {[null, ...departments].map((department) => {
+            const id = department?.id ?? null;
+            return (
+              <MenuItem
+                key={id ?? "all"}
+                data-testid="fork-bot-department-tab"
+                data-department-id={id ?? "all"}
+                onClick={() => setSelectedDepartment(id)}
+              >
+                {department ? (
+                  <ForkBotIcon
+                    bot={department.iconBotKey ? (bots.get(department.iconBotKey) ?? null) : null}
+                    className="size-4"
+                  />
+                ) : (
+                  <NetworkIcon />
+                )}
+                {department?.label ?? gt`All departments`}
+                {activeDepartment === id && <CheckIcon />}
+                <span className="ms-auto ps-4 tabular-nums text-muted-foreground">
+                  {id ? (counts.get(id) ?? 0) : allDepartmentsCount}
+                </span>
+              </MenuItem>
+            );
+          })}
+        </MenuPopup>
+      </Menu>
     ) : null;
   const typeFilter = (
     <Menu>
@@ -487,14 +503,15 @@ export function ForkBotQuestionsPage() {
           />
         }
       >
-        <ListFilterIcon />
-        {types[selectedType]}
+        <InboxTypeIcon type={selectedType} />
+        <span className="max-w-20 truncate md:max-w-48">{types[selectedType]}</span>
       </MenuTrigger>
       <MenuPopup align="end">
         {typeSchema.literals.map((type) => (
           <MenuItem key={type} onClick={() => setSelectedType(type)}>
-            <span className="w-4">{type === selectedType && <CheckIcon className="size-4" />}</span>
+            <InboxTypeIcon type={type} />
             {types[type]}
+            {type === selectedType && <CheckIcon />}
             <span className="ms-auto ps-4 tabular-nums text-muted-foreground">
               {typeCount(type)}
             </span>
@@ -524,6 +541,7 @@ export function ForkBotQuestionsPage() {
       <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
         <WorkspacePageHeader electron={isElectron} className="border-b">
           <h1 className="min-w-0 flex-1 truncate text-sm font-medium">{gt`Inbox`}</h1>
+          {departmentFilters}
           {typeFilter}
           {count > 0 ? (
             <span className="text-xs text-muted-foreground tabular-nums">
@@ -533,7 +551,6 @@ export function ForkBotQuestionsPage() {
         </WorkspacePageHeader>
         <ScrollArea className="min-h-0 flex-1" observeContent>
           <WorkspacePageContainer className="max-w-3xl gap-4 px-4 pt-4">
-            {departmentFilters}
             {count === 0 ? (
               <p className="flex items-center gap-2 text-sm text-muted-foreground">
                 {pending ? <Spinner size="xs" /> : null}
@@ -659,12 +676,13 @@ function PhoneInbox({
       </Button>
     </div>
   );
-  const more = !!filters || !!older.length || !!snoozed.length;
+  const more = !!older.length || !!snoozed.length;
   return (
     <SidebarInset className="relative h-dvh min-h-0 flex-row overflow-hidden overscroll-y-none">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
         <WorkspacePageHeader className="border-b">
           <h1 className="flex-1 truncate text-sm font-medium">{gt`Inbox`}</h1>
+          {filters}
           {typeFilter}
           {more && (
             <Popover>
@@ -675,7 +693,6 @@ function PhoneInbox({
               </PopoverTrigger>
               <PopoverPopup align="end" width="md" padding="compact">
                 <div className="flex max-h-[60dvh] flex-col gap-4 overflow-y-auto">
-                  {filters}
                   {older.length > 0 && <OlderAsks entries={older} />}
                   {snoozed.length > 0 && <SnoozedAsks entries={snoozed} now={now} />}
                 </div>
@@ -1184,27 +1201,39 @@ function ForkBotQuestionCard(props: {
       ? single
       : null;
   const actionSize = phone ? "sm-touch" : "xs";
-  const taskActions = task && (
-    <>
-      {reply && (
+  const taskActions =
+    task &&
+    (reply ? (
+      <Group aria-label={gt`Reply to agent`}>
         <Button
           type="button"
           size={actionSize}
-          variant="secondary"
+          disabled={!answerable}
+          onClick={() => submitTask(false)}
+        >{gt`Reply`}</Button>
+        <GroupSeparator />
+        <Button
+          type="button"
+          size={actionSize}
           disabled={!answerable}
           onClick={() => submitTask(true)}
-        >{gt`Reply & mark done`}</Button>
-      )}
+          aria-label={gt`Reply & mark done`}
+          title={gt`Reply & mark done`}
+        >
+          <span className="inline-flex min-w-8 items-center justify-center gap-1">
+            <PlusIcon className="size-3" />
+            <CheckIcon className="size-4" />
+          </span>
+        </Button>
+      </Group>
+    ) : (
       <Button
         type="button"
         size={actionSize}
         disabled={!answerable}
-        onClick={() => submitTask(!reply)}
-      >
-        {reply ? gt`Reply` : gt`Done`}
-      </Button>
-    </>
-  );
+        onClick={() => submitTask(true)}
+      >{gt`Done`}</Button>
+    ));
   const snoozeControl =
     card.kind === "item" && card.item.kind === "decide" ? (
       <ItemSnoozeMenu entry={card} disabled={!canOperate} size={actionSize} />

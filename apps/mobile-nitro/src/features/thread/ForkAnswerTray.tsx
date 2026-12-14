@@ -117,27 +117,77 @@ export function ForkAnswerTray(props: {
         )}
         {props.stop}
       </View>
-      {props.taskReply && (
-        <View layout={{ flexDirection: "row", gap: 8 }}>
-          {!!text.trim() && (
-            <Button
-              label={m(msg("Reply"))}
-              tone="primary"
-              disabled={props.disabled}
-              onPress={() => props.taskReply?.(text, false)}
+      {props.taskReply &&
+        (!text.trim() ? (
+          <Button
+            fullWidth
+            label={m(msg("Done"))}
+            tone="primary"
+            disabled={props.disabled}
+            onPress={() => props.taskReply?.(text, true)}
+          />
+        ) : (
+          <View
+            layout={{ flexDirection: "row", alignItems: "center", minHeight: 48 }}
+            style={{
+              background: theme.primary,
+              cornerRadius: 24,
+              opacity: props.disabled ? 0.5 : 1,
+            }}
+          >
+            <View
+              layout={{
+                flex: 1,
+                minHeight: 48,
+                alignItems: "center",
+                justifyContent: "center",
+                paddingHorizontal: 16,
+              }}
+            >
+              <Text
+                fontSize={16}
+                fontWeight="medium"
+                color={theme.primaryForeground}
+                textAlign="center"
+              >
+                {m(msg("Reply"))}
+              </Text>
+              {!props.disabled && (
+                <MenuOverlay
+                  items={[]}
+                  accessibilityTitle={m(msg("Reply"))}
+                  onPress={() => props.taskReply?.(text, false)}
+                  onSelect={() => {}}
+                />
+              )}
+            </View>
+            <View
+              layout={{ height: 24, width: 1 }}
+              style={{ background: theme.primaryForeground, opacity: 0.3 }}
             />
-          )}
-          <View layout={{ flex: 1 }}>
-            <Button
-              fullWidth
-              label={text.trim() ? m(msg("Reply & mark done")) : m(msg("Done"))}
-              tone={text.trim() ? "secondary" : "primary"}
-              disabled={props.disabled}
-              onPress={() => props.taskReply?.(text, true)}
-            />
+            <View
+              layout={{
+                width: 80,
+                minHeight: 48,
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 4,
+              }}
+            >
+              <Icon name="plus" size={13} color={theme.primaryForeground} />
+              <Icon name="checkmark" size={17} color={theme.primaryForeground} />
+              {!props.disabled && (
+                <MenuOverlay
+                  items={[]}
+                  accessibilityTitle={m(msg("Reply & mark done"))}
+                  onPress={() => props.taskReply?.(text, true)}
+                  onSelect={() => {}}
+                />
+              )}
+            </View>
           </View>
-        </View>
-      )}
+        ))}
     </View>
   );
 }

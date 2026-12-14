@@ -4,7 +4,8 @@ import {
   type ForkInboxType,
 } from "@t3tools/client-runtime/state/thread-requests";
 import { filterGroup } from "../../ui/NavigationBar.tsx";
-import { MenuChips } from "../../ui/MenuChips.tsx";
+import { Platform } from "nitro-ui-core";
+import { ChipRow, FilterMenuChip } from "../../ui/MenuChips.tsx";
 import { msg } from "gt-i18n";
 import { useMessages } from "../../i18n/messages.ts";
 import { useAtomValue } from "@effect/atom-react";
@@ -39,12 +40,12 @@ export function ForkWaitingCards(props: InboxProps) {
   const types = filterGroup<ForkInboxType>(
     m(msg("All types")),
     [
-      { value: "all", label: m(msg("All types")) },
-      { value: "questions", label: m(msg("Questions")) },
-      { value: "tasks", label: m(msg("Tasks")) },
-      { value: "messages", label: m(msg("Messages")) },
-      { value: "emails", label: m(msg("Emails")) },
-      { value: "auth", label: m(msg("Authentication")) },
+      { value: "all", systemImage: "line.3.horizontal.decrease", label: m(msg("All types")) },
+      { value: "questions", systemImage: "questionmark.bubble", label: m(msg("Questions")) },
+      { value: "tasks", systemImage: "checkmark.square", label: m(msg("Tasks")) },
+      { value: "messages", systemImage: "bubble.left", label: m(msg("Messages")) },
+      { value: "emails", systemImage: "envelope", label: m(msg("Emails")) },
+      { value: "auth", systemImage: "key", label: m(msg("Authentication")) },
     ],
     type,
     setType,
@@ -55,9 +56,42 @@ export function ForkWaitingCards(props: InboxProps) {
     group.active,
     setDepartment,
   );
+  const currentType = types.items.find((item) => item.on);
+  const currentDepartment = departments.items.find((item) => item.on);
+  // Android's PopupMenu only renders titles, while iOS supplies native system images.
+  const glyphs: Record<string, string> = {
+    "questionmark.bubble": "❓",
+    "checkmark.square": "☑",
+    "bubble.left": "💬",
+    envelope: "✉",
+    key: "🔑",
+  };
+  const menuItems =
+    Platform.OS === "android"
+      ? types.items.map((item) => {
+          const glyph = item.systemImage && glyphs[item.systemImage];
+          return glyph ? { ...item, title: glyph + "  " + item.title } : item;
+        })
+      : types.items;
   return (
     <>
-      <MenuChips groups={group.options.length > 1 ? [types, departments] : [types]} inset={20} />
+      <ChipRow inset={20}>
+        <FilterMenuChip
+          label={currentDepartment?.title ?? m(msg("All departments"))}
+          active={group.active !== "all"}
+          accessibilityTitle={m(msg("All departments"))}
+          items={departments.items}
+          onSelect={departments.select}
+        />
+        <FilterMenuChip
+          label={currentType?.title ?? m(msg("All types"))}
+          active={type !== "all"}
+          selectionIcon={type === "all" ? undefined : currentType?.systemImage}
+          accessibilityTitle={m(msg("All types"))}
+          items={menuItems}
+          onSelect={types.select}
+        />
+      </ChipRow>
       <FilteredCards
         key={JSON.stringify([type, group.active])}
         threads={group.threads}

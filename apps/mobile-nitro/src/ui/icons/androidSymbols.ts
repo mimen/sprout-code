@@ -32,6 +32,7 @@ import sym_car from "./android/car.svg";
 import sym_chart_bar from "./android/chart-bar.svg";
 import sym_check from "./android/check.svg";
 import sym_circle_check from "./android/circle-check.svg";
+import sym_square_check from "./android/square-check.svg";
 import sym_shield_check from "./android/shield-check.svg";
 import sym_chevron_down from "./android/chevron-down.svg";
 import sym_chevron_left from "./android/chevron-left.svg";
@@ -189,6 +190,7 @@ export const androidSymbolIcons: Record<string, ImageLoader> = {
   checkmark: sym_check,
   "checkmark.circle": sym_circle_check,
   "checkmark.circle.fill": sym_circle_check,
+  "checkmark.square": sym_square_check,
   "checkmark.shield": sym_shield_check,
   "chevron.down": sym_chevron_down,
   "chevron.left": sym_chevron_left,
@@ -213,6 +215,7 @@ export const androidSymbolIcons: Record<string, ImageLoader> = {
   ellipsis: sym_dots,
   "ellipsis.bubble": sym_message_dots,
   "ellipsis.circle": sym_dots_circle_horizontal,
+  envelope: sym_mail,
   "envelope.badge": sym_mail,
   exclamationmark: sym_exclamation_mark,
   "exclamationmark.circle": sym_alert_circle,

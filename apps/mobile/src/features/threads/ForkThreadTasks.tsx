@@ -27,7 +27,9 @@ import {
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { useGT } from "gt-react-native";
-import { View } from "react-native";
+import { Pressable, View } from "react-native";
+import { AppText } from "../../components/ui/AppText";
+import { SymbolView } from "../../components/ui/AppSymbol";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import { forkInbox, useForkReply } from "../../state/fork-inbox";
@@ -189,28 +191,55 @@ function TaskCard({ entry, ...props }: PendingUserInputCardProps & { readonly en
   };
   const text = draft?.customAnswer?.trim() ?? "";
   const sendTask = (done: boolean) => reply(forkBotTaskAnswer(question.id, text, done));
+  const disabled = !canOperate || sending;
   const taskActions =
-    entry.item.kind === "do" ? (
-      <View className="flex-row gap-2">
-        {!!text && (
-          <Button
-            label={gt`Reply`}
-            tone="primary"
-            disabled={!canOperate || sending}
-            onPress={() => void sendTask(false)}
+    entry.item.kind !== "do" ? null : !text ? (
+      <Button
+        fullWidth
+        label={gt`Done`}
+        tone="primary"
+        disabled={disabled}
+        onPress={() => void sendTask(true)}
+      />
+    ) : (
+      <View
+        className="flex-row overflow-hidden rounded-full bg-primary"
+        style={{ opacity: disabled ? 0.5 : 1 }}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={gt`Reply`}
+          accessibilityState={{ disabled }}
+          disabled={disabled}
+          className="min-h-12 flex-1 items-center justify-center px-4 active:bg-primary-foreground/15"
+          onPress={() => void sendTask(false)}
+        >
+          <AppText className="text-center font-t3-medium text-base text-primary-foreground">{gt`Reply`}</AppText>
+        </Pressable>
+        <View className="h-6 w-px self-center bg-primary-foreground/30" />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={gt`Reply & mark done`}
+          accessibilityState={{ disabled }}
+          disabled={disabled}
+          className="min-h-12 w-20 flex-row items-center justify-center gap-1 active:bg-primary-foreground/15"
+          onPress={() => void sendTask(true)}
+        >
+          <SymbolView
+            name="plus"
+            size={13}
+            weight="medium"
+            tintColorClassName="accent-primary-foreground"
           />
-        )}
-        <View className="flex-1">
-          <Button
-            fullWidth
-            label={text ? gt`Reply & mark done` : gt`Done`}
-            tone={text ? "secondary" : "primary"}
-            disabled={!canOperate || sending}
-            onPress={() => void sendTask(true)}
+          <SymbolView
+            name="checkmark"
+            size={17}
+            weight="semibold"
+            tintColorClassName="accent-primary-foreground"
           />
-        </View>
+        </Pressable>
       </View>
-    ) : null;
+    );
   return (
     <PendingUserInputCard
       {...props}
