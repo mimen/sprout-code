@@ -1,4 +1,4 @@
-import { recordInbox, snoozeInbox } from "./ForkInbox.ts"; // fork: inbox
+import { recordInbox, settleBotReply, snoozeInbox } from "./ForkInbox.ts"; // fork: inbox
 import type {
   OrchestrationV2ThreadLinkMetadata,
   GuestShareId,
@@ -18257,6 +18257,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       case "message.dispatch": {
         const thread = yield* refuseNativeSubagentMessage(command);
         yield* refuseMovedThread(command, thread.handoff);
+        if (command.forkBotResolutions) {
+          // fork: inbox
+          yield* emit(
+            events,
+            command,
+          )(yield* settleBotReply(command, thread).pipe(mapDispatchError(command)));
+        }
         const guestSend =
           command.guestMessageId === undefined
             ? undefined

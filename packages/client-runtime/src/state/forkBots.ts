@@ -5,6 +5,7 @@ import {
   type ForkBotAskItem,
   type ForkBotItem,
   isForkBotAskItem,
+  forkBotResolution,
   isForkBotItemSnoozed,
   type ForkBotDraft,
   type ForkBotQueueEntry,
@@ -13,7 +14,7 @@ import {
   type ServerSettings,
   WS_METHODS,
 } from "@t3tools/contracts";
-import { Atom, type AtomRegistry, AsyncResult } from "effect/reactivity";
+import { Atom, AsyncResult } from "effect/reactivity";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import { createEnvironmentRpcQueryAtomFamily } from "./runtime.ts";
@@ -40,7 +41,7 @@ export function createForkInboxAtoms<R, E>(
         .map(
           (thread) =>
             // The snoozes too: snoozing or waking an ask leaves `reportedAt` as the bot set it.
-            `${thread.id}:${thread.botReport?.reportedAt ?? ""}:${thread.archivedAt === null ? "" : "a"}:${thread.settledOverride ?? ""}:${thread.botReport?.snoozes?.map((snooze) => snooze.until).join("|") ?? ""}`,
+            `${thread.id}:${thread.botReport?.reportedAt ?? ""}:${thread.botReport?.asks ?? 0}:${thread.botReport?.owed ?? 0}:${thread.archivedAt === null ? "" : "a"}:${thread.settledOverride ?? ""}:${thread.botReport?.snoozes?.map((snooze) => snooze.until).join("|") ?? ""}`,
         )
         .sort()
         .join(","),
@@ -125,40 +126,8 @@ export function createForkInboxAtoms<R, E>(
     }),
   );
 
-  // A submitted report stays on the server until the bot reports again. Hide it
-  // in both native views, but never mask a later report reusing the same id.
-  const submitted = Atom.make<ReadonlyMap<string, string>>(new Map()).pipe(Atom.keepAlive);
-  const inboxAtom = Atom.make((get) => {
-    const inbox = get(botQuestionsAtom(get(inboxEnvironmentIdsAtom)));
-    const sent = get(submitted);
-    if (!sent.size) return inbox;
-    const reports = new Map(
-      get(shells)
-        .filter((t) => t.botId)
-        .map((t) => [t.environmentId + "\n" + t.id, t.botReport?.reportedAt ?? ""]),
-    );
-    return {
-      ...inbox,
-      items: inbox.items.filter((entry) => {
-        const report = sent.get(forkBotItemKey(entry));
-        return (
-          report === undefined ||
-          report !== reports.get(entry.environmentId + "\n" + entry.threadId)
-        );
-      }),
-    };
-  });
-  function markSubmitted(registry: AtomRegistry.AtomRegistry, entry: InboxEntry, report: string) {
-    const live = new Set(
-      registry
-        .get(botQuestionsAtom(registry.get(inboxEnvironmentIdsAtom)))
-        .items.map(forkBotItemKey),
-    );
-    const next = new Map([...registry.get(submitted)].filter(([id]) => live.has(id)));
-    next.set(forkBotItemKey(entry), report);
-    registry.set(submitted, next);
-  }
-  return { ...queries, inboxAtom, inboxEnvironmentIdsAtom, markSubmitted };
+  const inboxAtom = Atom.make((get) => get(botQuestionsAtom(get(inboxEnvironmentIdsAtom))));
+  return { ...queries, inboxAtom, inboxEnvironmentIdsAtom };
 }
 
 /** Text sent to a bot when the user drops a question from the questions view without answering. */
@@ -218,28 +187,32 @@ const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&
 /** Whether a picker names the item by id, so "ADS-3" matches "ADS-3: ship it?" but not "ADS-30". */
 export function pickerNamesItem(
   picker: {
-    readonly questions: ReadonlyArray<{ readonly header: string; readonly question: string }>;
+    readonly questions: ReadonlyArray<{
+      readonly header: string;
+      readonly question: string;
+      readonly forkRevision?: number | undefined;
+      readonly forkReportItemId?: string | undefined;
+    }>;
   },
   id: string,
 ): boolean {
   const pattern = new RegExp(`(^|[^A-Za-z0-9])${escapeRegExp(id)}(?![A-Za-z0-9])`);
-  return picker.questions.some(
-    (question) => pattern.test(question.header) || pattern.test(question.question),
+  return picker.questions.some((question) =>
+    question.forkRevision
+      ? question.forkReportItemId === id
+      : pattern.test(question.header) || pattern.test(question.question),
   );
 }
 
-/** Includes the question, so a bot that asks again under the same id gets a fresh card. */
+/** Preserve drafts across snoozes, but never apply them to changed options under the same id. */
 export const forkBotItemKey = (entry: {
   readonly environmentId: string;
   readonly threadId: string;
   readonly item: ForkBotItem;
 }) =>
-  [
-    entry.environmentId,
-    entry.threadId,
-    entry.item.id,
-    entry.item.kind === "do" ? entry.item.summary : (entry.item.question ?? ""),
-  ].join("\n");
+  [entry.environmentId, entry.threadId, entry.item.id, forkBotResolution(entry.item).revision].join(
+    "\n",
+  );
 
 type InboxEntry = ForkBotQueueEntry & { readonly environmentId: EnvironmentId };
 type Task = InboxEntry & {

@@ -1,4 +1,3 @@
-import { ForkQuestionLater } from "./ForkQuestionSnooze.tsx"; // fork: inbox
 import { ForkInboxSignIn } from "./ForkInboxSignIn.tsx"; // fork: inbox
 import { useAtomValue } from "@effect/atom-react";
 import { isPendingUserInputOptionSelected } from "@t3tools/client-runtime/state/pending-user-input";
@@ -38,6 +37,7 @@ import { Pressable } from "../../ui/Pressable.tsx";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { useTheme } from "../../ui/theme.ts";
 import { useScreenSize } from "./embedWidth.ts";
+import { ForkRequestActions } from "./ForkQuestionSnooze.tsx"; // fork: inbox
 import { MessageMarkdown } from "./MessageMarkdown.tsx";
 
 const NOOP_SELECT = () => {};
@@ -318,6 +318,7 @@ export function PendingUserInputCard(props: {
     readonly busy: boolean;
     readonly submit: (answers: Record<string, string | readonly string[]>) => void;
     readonly dismiss: () => void;
+    readonly snooze?: (until: string) => void;
     readonly footer: React.ReactNode;
   };
 }) {
@@ -331,6 +332,7 @@ export function PendingUserInputCard(props: {
   const answers = buildPendingUserInputAnswers(request.questions, drafts);
   const canRespond = request.responseCapability !== "not_resumable";
   const disabled = !canRespond || responding;
+  const inbox = !!props.task || request.questions[0]?.forkRevision !== undefined; // fork: inbox
   const stop = props.onStop ? (
     <View
       layout={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
@@ -399,6 +401,7 @@ export function PendingUserInputCard(props: {
         </Text>
       )}
       <ScrollView
+        key={request.questions[0]?.forkRevision} // fork: inbox
         contentInsetAdjustmentBehavior="never"
         isNestedScrollingEnabled
         layout={{ flex: undefined, flexShrink: 1 }}
@@ -410,14 +413,10 @@ export function PendingUserInputCard(props: {
             return (
               <View key={question.id} layout={{ gap: 8, paddingTop: 4 }}>
                 {/* fork: inbox — show context with its question */}
-                <MessageMarkdown
-                  threadRef={props.threadRef}
-                  text={
-                    question.forkContext
-                      ? question.question + "\n\n" + question.forkContext
-                      : question.question
-                  }
-                />
+                <MessageMarkdown threadRef={props.threadRef} text={question.question} />
+                {question.forkContext && (
+                  <MessageMarkdown threadRef={props.threadRef} text={question.forkContext} />
+                )}
                 {question.forkSignInInstanceId && (
                   <ForkInboxSignIn
                     threadRef={props.threadRef}
@@ -533,7 +532,7 @@ export function PendingUserInputCard(props: {
           })}
         </ScrollViewContent>
       </ScrollView>
-      <View layout={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+      <View layout={{ flexDirection: "row", alignItems: "center", gap: inbox ? 4 : 12 }}>
         {!props.inline && (
           <View
             layout={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
@@ -551,15 +550,17 @@ export function PendingUserInputCard(props: {
           </View>
         )}
         {/* fork: inbox */}
-        {request.questions[0]?.forkRevision !== undefined && (
-          <ForkQuestionLater
+        {inbox && (
+          <ForkRequestActions
             threadRef={props.threadRef}
             request={request}
             disabled={!props.canOperate || disabled}
+            task={props.task}
           />
         )}
         <View layout={{ flex: 1 }}>
           <Button
+            compact={inbox}
             label={m(msg("Submit answers"))}
             fullWidth
             tone={answers ? "primary" : "secondary"}
@@ -574,15 +575,13 @@ export function PendingUserInputCard(props: {
         {stop}
       </View>
       {/* fork: inbox */}
-      {request.dismissible && request.questions[0]?.forkRevision === undefined && (
+      {request.dismissible && !inbox && (
         <Button
           label={m(msg("Dismiss without answering"))}
           tone="text"
           fullWidth
           disabled={!props.canOperate || responding}
-          onPress={() =>
-            props.task ? props.task.dismiss() : void dismissUserInput(props.threadRef, request)
-          }
+          onPress={() => void dismissUserInput(props.threadRef, request)}
         />
       )}
       {props.task?.footer}

@@ -59,7 +59,10 @@ import {
   ForkBotId,
   ForkBotInboxAdd,
   ForkBotInboxMessage,
+  ForkBotItemId,
+  ForkBotItemDue,
   ForkBotItemSnoozeFields,
+  ForkBotResolutions,
   ForkBotReply,
   ForkBotReport,
 } from "./forkBots.ts"; // fork: bots
@@ -1730,6 +1733,8 @@ export type OrchestrationV2PlanStep = typeof OrchestrationV2PlanStep.Type;
 export const OrchestrationV2UserInputQuestion = Schema.Struct({
   forkSnoozedUntil: Schema.optional(Schema.NullOr(IsoDateTime)), // fork: inbox
   forkSignInInstanceId: Schema.optional(ProviderInstanceId), // fork: inbox
+  forkReportItemId: Schema.optional(ForkBotItemId), // fork: inbox
+  forkReportDue: Schema.optional(ForkBotItemDue), // fork: inbox
   forkContext: Schema.optional(Schema.String), // fork: inbox
   forkRevision: Schema.optional(PositiveInt), // fork: inbox
   id: TrimmedNonEmptyString,
@@ -3876,6 +3881,7 @@ export const OrchestrationV2Command = Schema.Union([
   }),
   Schema.Struct({
     type: Schema.Literal("message.dispatch"),
+    forkBotResolutions: Schema.optional(ForkBotResolutions), // fork: inbox
     notification: Schema.optional(OrchestrationV2Notification),
     /** Sends this pending guest message; the server uses the guest's text, not `text`. */
     guestMessageId: Schema.optional(GuestMessageId),

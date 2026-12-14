@@ -1,4 +1,4 @@
-import { ForkThreadTasks } from "./ForkThreadTasks"; // fork: inbox
+import { ForkRequestCard } from "./ForkThreadTasks"; // fork: inbox
 import { ForkInboxBar, type ForkInboxBarProps } from "./ForkInboxBar"; // fork: inbox
 import { ChildThreadApprovals } from "./ChildThreadApprovals";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
@@ -209,7 +209,6 @@ import { ManagedRuntimeModeNotice } from "./ManagedRuntimeModeNotice";
 import { FreshSessionNotice } from "./FreshSessionNotice";
 import { ComposerFeedback } from "./ComposerFeedback";
 import { ComposerUsageLimits } from "./ComposerUsageLimits";
-import { PendingUserInputCard } from "./PendingUserInputCard";
 import { ProviderSubagentBar } from "./ProviderSubagentBar";
 import { ThreadCreationFailedCard } from "./ThreadCreationFailedCard";
 import {
@@ -235,7 +234,8 @@ import {
   type ThreadComposerProps,
 } from "./ThreadComposer";
 import { ComposerPopoverHost } from "./ComposerPopoverHost";
-import { ThreadFeed, type ThreadFeedHistoryControls } from "./ThreadFeed";
+import type { ThreadFeedHistoryControls } from "./ThreadFeed";
+import { ForkThreadFeed } from "./ForkThreadFeed"; // fork: inbox
 import { WorkspaceMutationIdProvider } from "./WorkspaceMutationIdProvider";
 import { useThreadHasSubagents } from "./ThreadAgentsSheet";
 import { ComposerQueuedEditBanner } from "./ComposerQueuedEdit";
@@ -1199,8 +1199,11 @@ function ThreadDetailBody(
   // view translates, so it gets the full height while the keyboard is closed and never crosses
   // the header while the keyboard moves.
   const { height: keyboardTranslation } = useReanimatedKeyboardAnimation();
+  // fork: inbox
+  const readingRequest = !!props.activePendingUserInput && !!props.inboxBar?.choices.length;
   const pendingUserInputMaxHeight = useDerivedValue(() =>
     derivePendingUserInputMaxHeight({
+      fillAvailable: readingRequest,
       windowHeight: screenAreaHeight,
       keyboardHeight: keyboardStickyEnabled ? -keyboardTranslation.value : 0,
       navigationHeaderHeight,
@@ -1694,7 +1697,8 @@ function ThreadDetailBody(
             <WorkspaceMutationIdProvider threadRef={props.selectedThreadDetailRef}>
               <ColumnWidth width={columnWidth}>
                 <McpServerIconsProvider environmentId={props.environmentId}>
-                  <ThreadFeed
+                  <ForkThreadFeed
+                    inboxBar={props.inboxBar}
                     toolCallVisibility={toolCallVisibility}
                     windowsHost={props.serverConfig?.environment.platform.os === "windows"}
                     environmentId={props.environmentId}
@@ -2011,11 +2015,6 @@ function ThreadDetailBody(
                       </Animated.View>
                     ) : null}
                     {/* fork: inbox */}
-                    {props.selectedThread.botId &&
-                      !props.activePendingApproval &&
-                      !props.activePendingUserInput && (
-                        <ForkThreadTasks thread={props.selectedThread} />
-                      )}
                     {props.inboxBar &&
                       !props.activePendingApproval &&
                       !props.activePendingUserInput && <ForkInboxBar {...props.inboxBar} />}
@@ -2055,7 +2054,7 @@ function ThreadDetailBody(
                           </Animated.ScrollView>
                         ) : null}
                         {props.activePendingUserInput ? (
-                          <PendingUserInputCard
+                          <ForkRequestCard
                             inboxBar={
                               props.inboxBar?.choices.length
                                 ? { ...props.inboxBar, backToChat: handleToggleUserInputCollapsed }

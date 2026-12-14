@@ -8,6 +8,7 @@ export const ESTIMATED_KEYBOARD_HEIGHT = 336;
 export const USER_INPUT_TOGGLE_DURATION_MS = 220;
 
 export function derivePendingUserInputMaxHeight(input: {
+  readonly fillAvailable?: boolean; // fork: inbox
   readonly windowHeight: number;
   readonly keyboardHeight: number;
   readonly navigationHeaderHeight: number;
@@ -22,7 +23,7 @@ export function derivePendingUserInputMaxHeight(input: {
     PENDING_USER_INPUT_VERTICAL_GAP;
 
   return Math.min(
-    PENDING_USER_INPUT_MAX_HEIGHT,
+    input.fillAvailable ? input.windowHeight : PENDING_USER_INPUT_MAX_HEIGHT,
     Math.max(PENDING_USER_INPUT_MIN_HEIGHT, availableHeight),
   );
 }

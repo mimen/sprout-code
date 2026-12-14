@@ -1,8 +1,6 @@
 {
   "98194690af665904": "Introducir credenciales en el hilo",
   "d7fd5405856262ab": "Bandeja de entrada",
-  "bc66a3f1a134e901": "Cargando preguntas…",
-  "da28c78028efbbf7": "No hay preguntas pendientes.",
   "7b0aa21dde485b57": "Pendiente",
   "0626108ab74fb9ea": "Retirada",
   "58d2f89f470f1f63": "Descartada",
@@ -23699,5 +23697,13 @@
   "751493ddb261d70e": "To-dos",
   "89dcafaae296be07": "Showing all bots. Click to hide quiet ones",
   "a273501ee40134aa": "Or type a different answer",
-  "3d7bbc303ccd2dd1": "More actions"
+  "3d7bbc303ccd2dd1": "Más acciones",
+  "809d9fc88a15e7e0": "Cargando la bandeja…",
+  "1a6100b7bfe11669": "No hay solicitudes pendientes en este hilo.",
+  "f36453324ebb3447": "No hay solicitudes pendientes.",
+  "7158a4426927cf45": "Leer más",
+  "10a0da48508e461d": "Solicitud anterior",
+  "c3768311c0ec6b77": "Siguiente solicitud",
+  "bc54728615a2a7c2": "Todas las bandejas",
+  "fe0c473f5b35ad24": "Tareas y borradores"
 }

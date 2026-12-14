@@ -1,5 +1,6 @@
 import { CircleCheckIcon, CircleMinusIcon, MessageCircleQuestionIcon } from "lucide-react";
 import { forkInboxHistory, type OrchestrationV2TurnItem } from "@t3tools/contracts";
+import { ForkInboxNavigation } from "./forkInboxCursor";
 import { use } from "react";
 import { useGT } from "gt-react";
 import ChatMarkdown from "../ChatMarkdown";
@@ -16,6 +17,7 @@ export function ForkInboxHistory({
   const gt = useGT();
   const { threadRef, workspaceRoot } = use(TimelineRowCtx);
   const find = use(ThreadFindTimelineContext);
+  const openRequest = use(ForkInboxNavigation);
   const record = forkInboxHistory(item);
   if (!record) return null;
   const status =
@@ -41,6 +43,14 @@ export function ForkInboxHistory({
     >
       <summary
         className="-mx-1.5 flex w-fit max-w-full cursor-pointer list-none items-center gap-2 rounded-lg px-1.5 py-1.5 text-muted-foreground hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden"
+        onClick={(event) => {
+          if (
+            item.type === "user_input_request" &&
+            item.status === "waiting" &&
+            openRequest?.(item.requestId)
+          )
+            event.preventDefault();
+        }}
         aria-label={[status, record.question, record.answer].filter(Boolean).join(". ")}
       >
         <Icon

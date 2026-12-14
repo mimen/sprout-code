@@ -11,6 +11,7 @@ import { msg } from "gt-react";
 import { m } from "../i18n/messages";
 import {
   type ForkBotAskItem,
+  type ForkBotResolution,
   type ForkBotItem,
   forkBotItemDueMs,
   isForkBotAskItem,
@@ -32,6 +33,7 @@ interface PickerSource extends CardSource {
     readonly header: string;
     readonly question: string;
     readonly forkSnoozedUntil?: string | null | undefined;
+    readonly forkReportDue?: string | undefined;
     readonly forkRevision?: number | undefined;
   }>;
 }
@@ -87,7 +89,7 @@ export function buildForkBotCards<
     /** Bot threads keyed `environmentId\nthreadId`, in sidebar order. */
     readonly sidebarOrder: readonly string[];
     readonly answeredBots: ReadonlyMap<string, AnsweredBot>;
-    readonly answeredItems: ReadonlySet<string>;
+    readonly sendingItems: ReadonlySet<string>;
     readonly nowMs: number;
   },
 ) {
@@ -98,7 +100,7 @@ export function buildForkBotCards<
     input.answeredBots.get(key(source.environmentId, source.botId))?.header ?? null;
   const namedByPicker = (entry: I) =>
     pickers.some((picker) => sameThread(entry, picker) && pickerNamesItem(picker, entry.item.id));
-  const unanswered = items.filter((entry) => !input.answeredItems.has(forkBotItemKey(entry)));
+  const unanswered = items.filter((entry) => !input.sendingItems.has(forkBotItemKey(entry)));
   const snoozed = unanswered
     .filter((entry) => isForkBotItemSnoozed(entry.item, input.nowMs))
     .toSorted(
@@ -133,6 +135,8 @@ export function buildForkBotCards<
           ? (dueOf(entry.item) ?? [])
           : [],
       );
+      const reportDue = picker.questions[0]?.forkReportDue;
+      if (reportDue) dues.push(forkBotItemDueMs(reportDue));
       return {
         ...picker,
         kind: "picker" as const,
@@ -379,11 +383,15 @@ export interface ForkBotPendingUndoEntry {
 }
 
 export interface ForkBotBatchedSubmission {
-  readonly kind: ForkBotSubmissionKind;
+  readonly kind: "answer" | "dismiss";
+  readonly resolution: ForkBotResolution;
   readonly label: string;
   readonly threadKey: string;
   readonly text: string;
-  readonly send: (text: string) => Promise<string | null>;
+  readonly send: (
+    text: string,
+    resolutions: readonly ForkBotResolution[],
+  ) => Promise<string | null>;
   /** Called once the batch went out, with the error when it did not. */
   readonly settle: (error: string | null) => void;
   /** Called when the user undoes this entry before it dispatches. */
@@ -398,12 +406,9 @@ export interface ForkBotStandaloneSubmission {
   readonly restore: () => void;
 }
 
-interface PendingBatchedEntry extends ForkBotPendingUndoEntry {
+interface PendingBatchedEntry extends ForkBotBatchedSubmission {
+  readonly id: string;
   readonly mode: "batched";
-  readonly threadKey: string;
-  readonly text: string;
-  readonly settle: (error: string | null) => void;
-  readonly restore: () => void;
 }
 
 interface PendingStandaloneEntry extends ForkBotPendingUndoEntry {
@@ -417,8 +422,18 @@ type PendingBufferEntry = PendingBatchedEntry | PendingStandaloneEntry;
 
 interface PendingBatch {
   readonly entries: PendingBatchedEntry[];
-  send: (text: string) => Promise<string | null>;
   timer: ReturnType<typeof setTimeout>;
+}
+
+// Derive the text and revisions together, after any partial undo.
+async function sendBatch(entries: readonly PendingBatchedEntry[]) {
+  const last = entries.at(-1);
+  if (!last) return;
+  const error = await last.send(
+    entries.map((item) => item.text).join("\n"),
+    entries.map((item) => item.resolution),
+  );
+  for (const item of entries) item.settle(error);
 }
 
 /**
@@ -458,37 +473,23 @@ export function createForkBotSubmissionBuffer(windowMs: number) {
       if (removedIds.has(stack[index]!.id)) stack.splice(index, 1);
     }
     notify();
-    if (items.length === 0) return;
-    void batch.send(items.map((item) => item.text).join("\n")).then((error) => {
-      for (const item of items) item.settle(error);
-    });
+    void sendBatch(items);
   };
 
   const enqueueBatched = (submission: ForkBotBatchedSubmission): string => {
     const id = String(++nextId);
-    const entry: PendingBatchedEntry = {
-      id,
-      mode: "batched",
-      kind: submission.kind,
-      label: submission.label,
-      threadKey: submission.threadKey,
-      text: submission.text,
-      settle: submission.settle,
-      restore: submission.restore,
-    };
+    const entry: PendingBatchedEntry = { ...submission, id, mode: "batched" };
     stack.push(entry);
 
     const existing = batches.get(submission.threadKey);
     if (existing !== undefined) {
       clearTimeout(existing.timer);
       existing.entries.push(entry);
-      existing.send = submission.send;
       existing.timer = setTimeout(() => dispatchBatch(submission.threadKey), windowMs);
     } else {
       const timer = setTimeout(() => dispatchBatch(submission.threadKey), windowMs);
       batches.set(submission.threadKey, {
         entries: [entry],
-        send: submission.send,
         timer,
       });
     }
@@ -559,7 +560,7 @@ export function createForkBotSubmissionBuffer(windowMs: number) {
 
     const pendingBatches = [...batches.values()].map((batch) => {
       clearTimeout(batch.timer);
-      return { entries: [...batch.entries], send: batch.send };
+      return batch.entries;
     });
     const pendingStandalones = [...standalones.values()].map((entry) => {
       clearTimeout(entry.timer);
@@ -571,12 +572,7 @@ export function createForkBotSubmissionBuffer(windowMs: number) {
     stack.length = 0;
     notify();
 
-    for (const batch of pendingBatches) {
-      if (batch.entries.length === 0) continue;
-      void batch.send(batch.entries.map((item) => item.text).join("\n")).then((error) => {
-        for (const item of batch.entries) item.settle(error);
-      });
-    }
+    for (const batch of pendingBatches) void sendBatch(batch);
     for (const entry of pendingStandalones) {
       void entry.dispatch();
     }
@@ -709,7 +705,6 @@ interface AnsweredBot {
 export const useForkBotQuestionsSession = create<{
   readonly answeredBots: ReadonlyMap<string, AnsweredBot>;
   readonly answeredRequests: ReadonlySet<string>;
-  readonly answeredItems: ReadonlySet<string>;
   /** Logged asks answered and waiting in a batch to go out, already off the page. */
   readonly sendingItems: ReadonlySet<string>;
   readonly answeredDrafts: ReadonlySet<string>;
@@ -720,7 +715,6 @@ export const useForkBotQuestionsSession = create<{
 }>(() => ({
   answeredBots: new Map(),
   answeredRequests: new Set(),
-  answeredItems: new Set(),
   sendingItems: new Set(),
   answeredDrafts: new Set(),
   draftChoices: new Map(),
@@ -831,7 +825,6 @@ export function settleForkBotItem(
               header: entry.item.id,
             }),
           }),
-      answeredItems: new Set(state.answeredItems).add(itemKey),
     };
   });
 }

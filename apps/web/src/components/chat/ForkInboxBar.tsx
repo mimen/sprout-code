@@ -1,10 +1,10 @@
 import {
-  ClockIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   InboxIcon,
   MessageCircleIcon,
-  MessageCircleQuestionIcon,
+  EllipsisIcon,
+  ClockIcon,
 } from "lucide-react";
 import { ForkQuestionSnooze } from "./ForkInboxSnooze";
 import { snoozedQuestionUntil } from "./ForkInboxSnooze.logic";
@@ -14,8 +14,16 @@ import { Link } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 import type { RuntimeRequestId, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import type { PendingUserInput } from "../../session-logic";
-import { ComposerBanner } from "./ComposerBanner";
-import { Menu, MenuPopup, MenuTrigger } from "../ui/menu";
+
+import {
+  Menu,
+  MenuPopup,
+  MenuTrigger,
+  MenuItem,
+  MenuSub,
+  MenuSubPopup,
+  MenuSubTrigger,
+} from "../ui/menu";
 import { Button } from "../ui/button";
 
 const BotDecisions = lazy(() =>
@@ -25,8 +33,6 @@ export function ForkInboxBar(props: {
   environmentId: EnvironmentId;
   threadId: ThreadId;
   now: string;
-  botAsks: number;
-  dismiss: (id: RuntimeRequestId) => void;
   requests: readonly PendingUserInput[];
   selected: RuntimeRequestId | null;
   ready: readonly PendingUserInput[];
@@ -36,102 +42,59 @@ export function ForkInboxBar(props: {
   const gt = useGT();
   const [review, setReview] = useState(false);
   const { ready, index, move, selected } = props;
-  if (!props.requests.length && !props.botAsks) return null;
   const current = ready[index];
   const reviewing = !!selected;
-  const botOpen = review && props.botAsks > 0 && !reviewing;
+  if (review && reviewing) setReview(false);
+  const botOpen = review && !reviewing;
   const count = ready.length;
   const nowMs = Date.parse(props.now);
   const sleeping = props.requests.filter((r) => snoozedQuestionUntil(r.questions[0], nowMs));
   const switchTo = (i: number, answer: boolean) => {
-    setReview(false);
+    setReview(answer && !current);
     move(i, answer);
   };
-  const bar = (
+  const showInbox = reviewing || botOpen;
+  const step = (by: number) => {
+    setReview(false);
+    move((index + count + by) % count, true);
+  };
+  return (
     <>
       {botOpen && (
-        <Suspense fallback={<span>{gt`Loading questions…`}</span>}>
+        <Suspense fallback={<span>{gt`Loading inbox…`}</span>}>
           <BotDecisions environmentId={props.environmentId} threadId={props.threadId} />
         </Suspense>
       )}
       <div className="@container flex w-full min-w-0 items-center gap-1 px-2 py-1.5 text-xs text-muted-foreground">
-        {current && (
-          <>
-            <Button
-              size="xs"
-              variant={reviewing || botOpen ? "ghost" : "secondary"}
-              aria-pressed={!reviewing && !botOpen}
-              onClick={() => switchTo(index, false)}
-            >
-              <MessageCircleIcon className="hidden @min-[25rem]:block" />
-              {gt`Chat`}
-            </Button>
-            <Button
-              size="xs"
-              variant={reviewing ? "secondary" : "ghost"}
-              aria-pressed={reviewing}
-              onClick={() => switchTo(index, true)}
-            >
-              <MessageCircleQuestionIcon className="hidden @min-[23rem]:block" />
-              <span className="max-w-[clamp(4rem,calc(100cqw-16rem),12rem)] truncate">
-                {reviewing ? gt`Questions` : forkInboxLabel(current)}
-              </span>
-            </Button>
-          </>
-        )}
-        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {props.botAsks > 0 && (
-            <Button
-              size="xs"
-              variant={botOpen ? "secondary" : "ghost"}
-              aria-expanded={botOpen}
-              onClick={() => {
-                move(index, false);
-                setReview(!botOpen);
-              }}
-            >
-              {gt`Tasks`} · {props.botAsks}
-            </Button>
+        <Button
+          size="xs"
+          variant={!showInbox ? "secondary" : "ghost"}
+          aria-pressed={!showInbox}
+          onClick={() => switchTo(index, false)}
+        >
+          <MessageCircleIcon className="hidden @min-[25rem]:block" />
+          {gt`Chat`}
+        </Button>
+        <Button
+          size="xs"
+          variant={showInbox ? "secondary" : "ghost"}
+          aria-pressed={showInbox}
+          onClick={() => switchTo(index, true)}
+        >
+          <InboxIcon className="hidden @min-[25rem]:block" />
+          {gt`Inbox`}
+          {!showInbox && count > 0 && (
+            <span className="text-muted-foreground tabular-nums">{count}</span>
           )}
-          {sleeping.length > 0 && (
-            <Menu>
-              <MenuTrigger
-                render={
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    aria-label={gt({ context: "sidebar section" })`Snoozed`}
-                  />
-                }
-              >
-                <ClockIcon />
-                {sleeping.length}
-              </MenuTrigger>
-              <MenuPopup align="end" side="top">
-                {sleeping.map((request) => (
-                  <ForkQuestionSnooze
-                    key={request.requestId}
-                    environmentId={props.environmentId}
-                    threadId={props.threadId}
-                    request={request}
-                    wake={{
-                      now: props.now,
-                      until: request.questions[0]!.forkSnoozedUntil!,
-                      label: forkInboxLabel(request),
-                    }}
-                  />
-                ))}
-              </MenuPopup>
-            </Menu>
-          )}
-        </div>
-        {count > 1 && (
+        </Button>
+        <div className="min-w-0 flex-1" />
+        {reviewing && count > 1 && (
           <>
             <Button
               size="icon-xs"
               variant="ghost"
-              aria-label={gt`Previous question`}
-              onClick={() => switchTo((index + count - 1) % count, reviewing)}
+              aria-label={gt`Previous request`}
+              onClick={() => step(-1)}
             >
               <ChevronLeftIcon />
             </Button>
@@ -141,39 +104,60 @@ export function ForkInboxBar(props: {
             <Button
               size="icon-xs"
               variant="ghost"
-              aria-label={gt`Next question`}
-              onClick={() => switchTo((index + 1) % count, reviewing)}
+              aria-label={gt`Next request`}
+              onClick={() => step(1)}
             >
               <ChevronRightIcon />
             </Button>
           </>
         )}
-        {reviewing && current?.questions[0]?.forkRevision && (
-          <ForkQuestionSnooze
-            compact
-            dismiss={current.dismissible ? () => props.dismiss(current.requestId) : undefined}
-            environmentId={props.environmentId}
-            threadId={props.threadId}
-            request={current}
-          />
-        )}
-        {!reviewing && (
-          <Link
-            to="/bots/questions"
-            aria-label={gt`Inbox`}
-            className="grid size-7 shrink-0 place-items-center rounded-md hover:bg-muted hover:text-foreground"
+        <Menu>
+          <MenuTrigger
+            render={<Button size="icon-xs" variant="ghost" aria-label={gt`More actions`} />}
           >
-            <InboxIcon className="size-4" />
-          </Link>
-        )}
+            <EllipsisIcon />
+          </MenuTrigger>
+          <MenuPopup side="top" align="end">
+            <MenuItem render={<Link to="/bots/questions" />}>
+              <InboxIcon />
+              {gt`All inboxes`}
+            </MenuItem>
+            {current && (
+              <MenuItem
+                onClick={() => {
+                  move(index, false);
+                  setReview(true);
+                }}
+              >
+                {gt`Tasks and drafts`}
+              </MenuItem>
+            )}
+            {sleeping.length > 0 && (
+              <MenuSub>
+                <MenuSubTrigger>
+                  <ClockIcon />
+                  {gt({ context: "sidebar section" })`Snoozed`} · {sleeping.length}
+                </MenuSubTrigger>
+                <MenuSubPopup>
+                  {sleeping.map((request) => (
+                    <ForkQuestionSnooze
+                      key={request.requestId}
+                      environmentId={props.environmentId}
+                      threadId={props.threadId}
+                      request={request}
+                      wake={{
+                        now: props.now,
+                        until: request.questions[0]!.forkSnoozedUntil!,
+                        label: forkInboxLabel(request),
+                      }}
+                    />
+                  ))}
+                </MenuSubPopup>
+              </MenuSub>
+            )}
+          </MenuPopup>
+        </Menu>
       </div>
     </>
-  );
-  return botOpen ? (
-    <ComposerBanner.Surface detached className="mb-1">
-      {bar}
-    </ComposerBanner.Surface>
-  ) : (
-    bar
   );
 }

@@ -13,6 +13,8 @@ import {
   isForkBotAskItem,
   isForkBotItemSnoozed,
   forkBotReport,
+  forkBotResolution,
+  resolveForkBotItems,
   forkBotShellReport,
   forkBotSnoozeItem,
 } from "./forkBots.ts";
@@ -127,6 +129,27 @@ describe("snoozing an ask", () => {
   const snoozedIds = (report: typeof reported, nowMs: number) =>
     (report.items ?? []).filter((entry) => isForkBotItemSnoozed(entry, nowMs)).map((e) => e.id);
 
+  it("rejects stale batches atomically and permits fresh decisions under reused IDs", () => {
+    const [ask, other, task] = reported.items!.map(forkBotResolution);
+    expect(resolveForkBotItems(snoozed, [ask!, ask!], NOW)).toBeUndefined();
+    expect(
+      resolveForkBotItems(snoozed, [ask!, { ...other!, revision: "stale" }], NOW),
+    ).toBeUndefined();
+    const remaining = resolveForkBotItems(snoozed, [ask!, task!], NOW)!;
+    expect(remaining.items?.map((i) => i.id)).toEqual(["B"]);
+    expect(forkBotShellReport(remaining)).toEqual({
+      ...status,
+      asks: 1,
+      reportedAt: reported.reportedAt,
+    });
+    const updated = forkBotReport(
+      { ...status, items: [{ ...item("A", "decide"), summary: "A revised" }, item("C", "do")] },
+      LATER,
+      remaining,
+    );
+    expect(updated.items?.map((i) => i.id)).toEqual(["A"]);
+    expect(resolveForkBotItems(updated, [ask!], LATER)).toBeUndefined();
+  });
   it("hides the ask until its time, on every count a client reads, and brings it back after", () => {
     expect(snoozedIds(snoozed, at("2026-12-03T12:00:00Z"))).toEqual(["A"]);
     // The thread list carries no items, so the counts have to hold on the shell report alone.

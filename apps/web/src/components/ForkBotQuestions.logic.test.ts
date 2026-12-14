@@ -1,4 +1,4 @@
-import type { ForkBotItem } from "@t3tools/contracts";
+import { type ForkBotItem, type ForkBotResolution, forkBotResolution } from "@t3tools/contracts";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import {
@@ -72,11 +72,13 @@ const item = (
   return { environmentId: "env", botId, threadId, item: entry };
 };
 
+const resolution = (id: string) => forkBotResolution(item("ads", "t-ads", id).item);
+
 const NOW = Date.parse("2026-12-05T12:00:00Z");
 const noSession = {
   sidebarOrder: [],
   answeredBots: new Map(),
-  answeredItems: new Set<string>(),
+  sendingItems: new Set<string>(),
   nowMs: NOW,
 };
 
@@ -140,7 +142,7 @@ describe("buildForkBotCards", () => {
       {
         sidebarOrder: ["env\nt-first", "env\nt-follow", "env\nt-quiet", "env\nt-ads"],
         answeredBots: new Map([["env\nfollow", { header: "Venue" }]]),
-        answeredItems: new Set(),
+        sendingItems: new Set(),
         nowMs: NOW,
       },
     );
@@ -167,20 +169,20 @@ describe("buildForkBotCards", () => {
     expect(result.olderAsks.map((entry) => entry.item.id)).toEqual(["ADS-2"]);
   });
 
-  it("drops an answered ask until its bot asks something new under the same id", () => {
+  it("hides an in-flight revision without hiding a changed ask under the same id", () => {
     const answered = item("ads", "t-ads", "ADS-4");
-    const answeredItems = new Set([forkBotItemKey(answered)]);
+    const sendingItems = new Set([forkBotItemKey(answered)]);
     const asked = buildForkBotCards(
       [picker("ads", "t-ads", "2026-12-05T02:00:00Z", "ADS-30 budget?")],
       [item("ads", "t-ads", "ADS-3"), answered],
       [],
-      { ...noSession, answeredItems },
+      { ...noSession, sendingItems },
     );
     expect(shape(asked)).toEqual([["item:ADS-3", "picker:ads"]]);
     expect(pickerNamesItem(picker("a", "t", "", "Decide ADS-3."), "ADS-3")).toBe(true);
 
-    const followUp = { ...answered, item: { ...answered.item, question: "And the date?" } };
-    expect(shape(buildForkBotCards([], [followUp], [], { ...noSession, answeredItems }))).toEqual([
+    const followUp = { ...answered, item: { ...answered.item, context: "The budget changed." } };
+    expect(shape(buildForkBotCards([], [followUp], [], { ...noSession, sendingItems }))).toEqual([
       ["item:ADS-4"],
     ]);
   });
@@ -247,7 +249,8 @@ describe("snoozed asks", () => {
       questions: [
         {
           header: "Ads",
-          question: "ADS-2: release?",
+          question: "Ready to release?",
+          forkReportItemId: "ADS-2",
           forkRevision: 1,
           forkSnoozedUntil: "2026-12-05T15:00:00Z",
         },
@@ -285,9 +288,9 @@ describe("snoozed asks", () => {
     expect(cards.filter((card) => card.kind === "item").map((card) => card.drafts)).toEqual([[]]);
   });
 
-  it("stay off the snoozed list once answered here", () => {
-    const answeredItems = new Set([forkBotItemKey(items[0]!)]);
-    const result = buildForkBotCards([], items, [], { ...noSession, answeredItems });
+  it("stay off the snoozed list during submission", () => {
+    const sendingItems = new Set([forkBotItemKey(items[0]!)]);
+    const result = buildForkBotCards([], items, [], { ...noSession, sendingItems });
     expect(result.snoozed.map((entry) => entry.item.id)).toEqual(["CFO-1"]);
   });
 });
@@ -369,6 +372,7 @@ describe("answering a logged ask", () => {
       buffer.enqueueBatched({
         kind: "answer",
         label,
+        resolution: resolution(label),
         threadKey,
         text,
         send,
@@ -492,8 +496,10 @@ describe("dismissing a question", () => {
     const second = item("ads", "t-ads", "ADS-2");
     const failed = item("cfo", "t-cfo", "CFO-1");
     const sent: string[] = [];
-    const send = (text: string) => {
+    const resolved: Array<readonly ForkBotResolution[]> = [];
+    const send = (text: string, resolutions: readonly ForkBotResolution[]) => {
       sent.push(text);
+      resolved.push(resolutions);
       return Promise.resolve(text.startsWith("CFO-1:") ? "Offline" : null);
     };
 
@@ -507,6 +513,7 @@ describe("dismissing a question", () => {
     buffer.enqueueBatched({
       kind: "dismiss",
       label: first.item.id,
+      resolution: forkBotResolution(first.item),
       threadKey: "env\nt-ads",
       text: forkBotItemDismiss(first.item.id),
       send,
@@ -517,6 +524,7 @@ describe("dismissing a question", () => {
     buffer.enqueueBatched({
       kind: "answer",
       label: second.item.id,
+      resolution: forkBotResolution(second.item),
       threadKey: "env\nt-ads",
       text: forkBotItemAnswer(second.item.id, "A"),
       send,
@@ -526,6 +534,7 @@ describe("dismissing a question", () => {
     buffer.enqueueBatched({
       kind: "dismiss",
       label: failed.item.id,
+      resolution: forkBotResolution(failed.item),
       threadKey: "env\nt-cfo",
       text: forkBotItemDismiss(failed.item.id),
       send,
@@ -538,11 +547,13 @@ describe("dismissing a question", () => {
       `ADS-1: ${FORK_BOT_DISMISS_TEXT}\nADS-2: A`,
       `CFO-1: ${FORK_BOT_DISMISS_TEXT}`,
     ]);
+    expect(resolved).toEqual([
+      [forkBotResolution(first.item), forkBotResolution(second.item)],
+      [forkBotResolution(failed.item)],
+    ]);
     const state = useForkBotQuestionsSession.getState();
     expect(state.sendingItems.size).toBe(0);
-    expect(state.answeredItems.has(forkBotItemKey(first))).toBe(true);
-    expect(state.answeredItems.has(forkBotItemKey(second))).toBe(true);
-    expect(state.answeredItems.has(forkBotItemKey(failed))).toBe(false);
+    expect(state.errors.size).toBe(1);
     expect(state.errors.get(forkBotItemKey(failed))).toBe("Offline");
     expect(state.answeredBots.size).toBe(0);
   });
@@ -577,6 +588,7 @@ describe("submission buffer and undo", () => {
     buffer.enqueueBatched({
       kind: "answer",
       label: "ADS-1",
+      resolution: resolution("ADS-1"),
       threadKey: "env\nt-ads",
       text: "ADS-1: A",
       send: (text) => {
@@ -624,6 +636,7 @@ describe("submission buffer and undo", () => {
     buffer.enqueueBatched({
       kind: "answer",
       label: logged.item.id,
+      resolution: forkBotResolution(logged.item),
       threadKey: "env\nt-ads",
       text: "ADS-1: A",
       send: (text) => {
@@ -672,9 +685,6 @@ describe("submission buffer and undo", () => {
     expect(useForkBotQuestionsSession.getState().sendingItems.has(forkBotItemKey(logged))).toBe(
       false,
     );
-    expect(useForkBotQuestionsSession.getState().answeredItems.has(forkBotItemKey(logged))).toBe(
-      false,
-    );
     expect(useForkBotQuestionsSession.getState().errors.size).toBe(0);
 
     expect(buffer.undoLatest()).toBe(false);
@@ -689,14 +699,17 @@ describe("submission buffer and undo", () => {
     const buffer = createForkBotSubmissionBuffer(FORK_BOT_UNDO_WINDOW_MS);
     const sent: string[] = [];
     const restored: string[] = [];
-    const send = (text: string) => {
+    const resolved: Array<readonly ForkBotResolution[]> = [];
+    const send = (text: string, resolutions: readonly ForkBotResolution[]) => {
       sent.push(text);
+      resolved.push(resolutions);
       return Promise.resolve(null);
     };
 
     const firstId = buffer.enqueueBatched({
       kind: "answer",
       label: "ADS-1",
+      resolution: resolution("ADS-1"),
       threadKey: "env\nt-ads",
       text: "ADS-1: A",
       send,
@@ -706,6 +719,7 @@ describe("submission buffer and undo", () => {
     const secondId = buffer.enqueueBatched({
       kind: "answer",
       label: "ADS-2",
+      resolution: resolution("ADS-2"),
       threadKey: "env\nt-ads",
       text: "ADS-2: B",
       send,
@@ -717,12 +731,14 @@ describe("submission buffer and undo", () => {
     expect(restored).toEqual(["ADS-2"]);
     await vi.advanceTimersByTimeAsync(FORK_BOT_UNDO_WINDOW_MS);
     expect(sent).toEqual(["ADS-1: A"]);
+    expect(resolved).toEqual([[resolution("ADS-1")]]);
     expect(buffer.undo(firstId)).toBe(false);
 
     // Undoing every item in a batch clears its timer so nothing sends.
     const thirdId = buffer.enqueueBatched({
       kind: "answer",
       label: "ADS-3",
+      resolution: resolution("ADS-3"),
       threadKey: "env\nt-ads",
       text: "ADS-3: C",
       send,
@@ -732,6 +748,7 @@ describe("submission buffer and undo", () => {
     const fourthId = buffer.enqueueBatched({
       kind: "dismiss",
       label: "ADS-4",
+      resolution: resolution("ADS-4"),
       threadKey: "env\nt-ads",
       text: forkBotItemDismiss("ADS-4"),
       send,
@@ -776,9 +793,11 @@ describe("submission buffer and undo", () => {
     buffer.enqueueBatched({
       kind: "answer",
       label: "ADS-1",
+      resolution: resolution("ADS-1"),
       threadKey: "env\nt-ads",
       text: "ADS-1: A",
-      send: (text) => {
+      send: (text, resolutions) => {
+        expect(resolutions).toEqual([resolution("ADS-1")]);
         sent.push(text);
         return Promise.resolve(null);
       },

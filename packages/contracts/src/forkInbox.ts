@@ -1,3 +1,4 @@
+import { ForkBotItemId } from "./forkBots.ts";
 import { ProviderInstanceId } from "./providerInstance.ts";
 import * as Schema from "effect/Schema";
 import {
@@ -21,6 +22,7 @@ export type ForkInboxSnooze = typeof ForkInboxSnooze.Type;
 
 const label = TrimmedNonEmptyString.check(Schema.isMaxLength(240));
 export const ForkInboxQuestion = Schema.Struct({
+  reportItemId: Schema.optional(ForkBotItemId),
   signInInstanceId: Schema.optional(ProviderInstanceId),
   header: label,
   question: TrimmedNonEmptyString.check(Schema.isMaxLength(2000)),

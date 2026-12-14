@@ -1,6 +1,6 @@
 import { ForkInboxSignIn } from "./ForkInboxSignIn"; // fork: inbox
 import { useMediaQuery } from "~/hooks/useMediaQuery"; // fork: inbox
-import { ForkDecisionOption } from "./ForkDecisionPrompt"; // fork: inbox
+import { ForkDecisionOption, ForkRequestHeader, ForkRequestContext } from "./ForkDecisionPrompt"; // fork: inbox
 import { type RuntimeRequestId, type ScopedThreadRef } from "@t3tools/contracts";
 import { markdownProseDirection, textDirection } from "~/textDirection";
 import { useGT } from "gt-react";
@@ -244,12 +244,13 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
     >
       {/* fork: inbox */}
       {activeQuestion.forkRevision ? (
-        <div
-          className="px-4 pb-1 pt-1 text-base font-semibold leading-snug wrap-anywhere"
-          dir={markdownProseDirection(activeQuestion.question)}
-        >
-          {activeQuestion.question}
-        </div>
+        <ForkRequestHeader
+          question={activeQuestion.question}
+          prompt={prompt}
+          threadRef={threadRef}
+          disabled={responseDisabled}
+          onDismiss={onDismiss}
+        />
       ) : (
         <CollapsibleTrigger
           render={<ComposerBanner.Row render={<button type="button" />} />}
@@ -336,11 +337,12 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
         <ComposerBanner.Scroll>
           <ComposerBanner.Body className="ps-6 pe-4 pb-1 wrap-anywhere sm:ps-5.5">
             {/* fork: inbox — show context with its question */}
-            <ChatMarkdown
+            <ForkRequestContext
+              question={activeQuestion.question}
               text={activeQuestion.forkContext ?? activeQuestion.question}
+              expandable={!!activeQuestion.forkContext}
               cwd={cwd}
               threadRef={threadRef}
-              lineBreaks
               className={cn("pt-0.5 text-foreground/85", questionTextAlign)}
             />
             {activeQuestion.forkSignInInstanceId && (

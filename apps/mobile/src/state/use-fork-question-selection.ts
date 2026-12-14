@@ -1,3 +1,4 @@
+import type { useForkThreadTasks } from "../features/threads/ForkThreadTasks";
 import { useAtomValue } from "@effect/atom-react";
 import {
   forkInboxSelection,
@@ -10,6 +11,7 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
+import { useState } from "react";
 import { useGT } from "gt-react-native";
 import { useForkReviewCursor } from "./use-fork-review-cursor";
 import * as Dialog from "../components/ui/Dialog";
@@ -44,9 +46,11 @@ export function useForkQuestionSelection(
   thread: Thread | null,
   requests: readonly ThreadPendingUserInput[],
   first: boolean,
+  tasks?: ReturnType<typeof useForkThreadTasks>,
 ) {
   const gt = useGT();
   const scope = JSON.stringify([thread?.environmentId, thread?.id]);
+  const [waking, setWaking] = useState<{ scope: string; id: RuntimeRequestId } | null>(null);
   const busy = updating(scope);
   const updatingId = useAtomValue(busy);
   const canOperate = useEnvironmentScope(
@@ -66,9 +70,17 @@ export function useForkQuestionSelection(
       snoozed.push(pending);
     else available.push(pending);
   }
-  const cursor = useForkReviewCursor(scope, available, first);
-  const { choices, active } = forkInboxSelection(available, cursor.selected);
+  const all = tasks ? [...available, ...tasks.requests] : available;
+  const cursor = useForkReviewCursor(scope, all, first);
+  const { choices, active } = forkInboxSelection(all, cursor.selected);
+  // A successful wake can arrive before the updated thread projection.
+  if (waking && (waking.scope !== scope || !snoozed.some((r) => r.requestId === waking.id))) {
+    setWaking(null);
+    if (waking.scope === scope && choices.some((r) => r.requestId === waking.id))
+      cursor.select(waking.id);
+  }
   const request = active[0] ?? null;
+  const task = tasks?.entries[tasks.requests.findIndex((r) => r === request)];
   const change = async (target: ThreadPendingUserInput, until: string | null) => {
     const revision = target.questions[0]?.forkRevision;
     if (
@@ -90,7 +102,7 @@ export function useForkQuestionSelection(
       return;
     }
     refreshForkWaiting(environmentId);
-    if (until === null) cursor.select(target.requestId);
+    if (until === null) setWaking({ scope, id: target.requestId });
   };
   return {
     request,
@@ -98,22 +110,28 @@ export function useForkQuestionSelection(
     canSubmit: () =>
       thread !== null &&
       request !== null &&
+      !task &&
       appAtomRegistry.get(busy) !== request.requestId &&
       isCurrent(thread, request),
     inboxBar: {
       ...cursor,
       choices,
-      wakeActions: canOperate
-        ? snoozed.map((target) => ({
-            id: target.requestId,
-            title: target.questions[0]?.question ?? "",
-            disabled: updatingId !== null,
-            wake: () => void change(target, null),
-          }))
-        : [],
-      onLater: request?.questions[0]?.forkRevision
-        ? (until: string) => void change(request, until)
-        : undefined,
+      task,
+      wakeActions: [
+        ...snoozed.map((target) => ({
+          id: target.requestId,
+          title: target.questions[0]?.question ?? "",
+          disabled: !canOperate || updatingId !== null,
+          wake: () => void change(target, null),
+        })),
+        ...(tasks?.wakeActions ?? []),
+      ],
+      onLater:
+        task && tasks
+          ? (until: string) => void tasks.changeSnooze(task.item.id, until)
+          : request?.questions[0]?.forkRevision
+            ? (until: string) => void change(request, until)
+            : undefined,
     },
   };
 }

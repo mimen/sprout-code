@@ -1,18 +1,18 @@
 import type { ThreadPendingUserInput } from "@t3tools/client-runtime/state/thread-requests";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { AuthOrchestrationOperateScope, type ScopedThreadRef } from "@t3tools/contracts";
-import { msg } from "gt-i18n";
-import { useMessages } from "../../i18n/messages.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { readEnvironmentScope } from "../../state/server.ts";
 import { useThreadListNow } from "../../state/threadList.ts";
-import { dismissUserInput, whileResponding } from "../../state/threadRequests.ts";
-import { environmentThreadDetails, threadEnvironment } from "../../state/threads.ts";
+import { msg } from "gt-i18n";
 import { View } from "nitro-ui-renderer";
+import { useMessages } from "../../i18n/messages.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { MenuOverlay } from "../../ui/MenuButton.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { chooseCustomSnooze } from "../home/threadListActions.ts";
+import { dismissUserInput, whileResponding } from "../../state/threadRequests.ts";
+import { environmentThreadDetails, threadEnvironment } from "../../state/threads.ts";
 
 export function useSleepingQuestions(choices: readonly ThreadPendingUserInput[]) {
   const times = choices.map(({ questions }) => ({
@@ -54,51 +54,43 @@ export function setQuestionSnooze(
   );
 }
 
-export function ForkQuestionLater(props: {
+export function ForkRequestActions({
+  threadRef,
+  request,
+  disabled,
+  task,
+}: {
   readonly threadRef: ScopedThreadRef;
   readonly request: ThreadPendingUserInput;
   readonly disabled: boolean;
+  readonly task:
+    | { readonly dismiss: () => void; readonly snooze?: (until: string) => void }
+    | undefined;
 }) {
   const theme = useTheme();
   const m = useMessages();
   const later = async () => {
     const until = await chooseCustomSnooze();
-    if (until) await setQuestionSnooze(props.threadRef, props.request, until);
+    if (!until) return;
+    if (task) task.snooze?.(until);
+    else await setQuestionSnooze(threadRef, request, until);
   };
-  const items = [
-    {
-      id: "later",
-      title: m(msg({ context: "verb, confirm button" })`Snooze`),
-      systemImage: "clock",
-      on: false,
-      group: "",
-      disabled: props.disabled,
-    },
-    ...(props.request.dismissible
-      ? [
-          {
-            id: "dismiss",
-            title: m(msg("Dismiss without answering")),
-            on: false,
-            group: "",
-            destructive: true,
-            disabled: props.disabled,
-          },
-        ]
-      : []),
-  ];
-  return (
+  const action = (name: "clock" | "xmark", title: string, onPress: () => void) => (
     <View layout={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
-      <Icon name="ellipsis" size={17} color={props.disabled ? theme.tertiary : theme.icon} />
-      <MenuOverlay
-        accessibilityTitle={m(msg("More actions"))}
-        items={items}
-        onSelect={(id) => {
-          if (props.disabled) return;
-          if (id === "later") void later();
-          if (id === "dismiss") void dismissUserInput(props.threadRef, props.request);
-        }}
-      />
+      <Icon name={name} size={16} color={disabled ? theme.tertiary : theme.iconMuted} />
+      {!disabled && (
+        <MenuOverlay items={[]} accessibilityTitle={title} onSelect={() => {}} onPress={onPress} />
+      )}
     </View>
+  );
+  return (
+    <>
+      {(!task || task.snooze) &&
+        action("clock", m(msg({ context: "verb, confirm button" })`Snooze`), () => void later())}
+      {request.dismissible &&
+        action("xmark", m(msg("Dismiss without answering")), () =>
+          task ? task.dismiss() : void dismissUserInput(threadRef, request),
+        )}
+    </>
   );
 }

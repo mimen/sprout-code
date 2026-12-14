@@ -1,4 +1,4 @@
-import { ForkQuestionLater } from "./ForkQuestionLater"; // fork: inbox
+import { ForkRequestActions } from "./ForkQuestionLater"; // fork: inbox
 import { ForkReviewHeader, type ForkInboxBarProps } from "./ForkInboxBar"; // fork: inbox
 import { ForkInboxSignIn } from "./ForkInboxSignIn"; // fork: inbox
 import { Button } from "../../components/ui/Button";
@@ -229,12 +229,6 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
       {stopButton(true)}
     </View>
   );
-  // fork: inbox
-  const compactActions =
-    props.inline &&
-    !props.inboxBar?.backToChat &&
-    props.inboxBar?.choices.length === 1 &&
-    !props.inboxBar.wakeActions.length;
   const card = (
     <Animated.View
       onLayout={handleCardLayout}
@@ -244,18 +238,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
       className="overflow-hidden gap-2.5 rounded-[20px] border border-border bg-card-alt p-4"
       style={cardAnimatedStyle}
     >
-      {props.inboxBar?.choices.length && !compactActions ? (
-        <ForkReviewHeader
-          key={
-            props.pendingUserInput.requestId +
-            ":" +
-            props.pendingUserInput.questions[0]?.forkRevision
-          }
-          bar={props.inboxBar}
-          disabled={!props.canOperateThread || responseDisabled}
-          onDismiss={props.onDismiss}
-        />
-      ) : null}
+      {props.inboxBar && <ForkReviewHeader bar={props.inboxBar} />}
       <ScrollView
         key={props.pendingUserInput.requestId}
         bounces={false}
@@ -432,11 +415,15 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
             onPress={() => void props.onSubmit()}
           />
         </View>
-        {compactActions && props.inboxBar?.onLater && (
-          <ForkQuestionLater
-            key={props.pendingUserInput.questions[0]?.forkRevision}
+        {props.inboxBar?.onLater && (
+          <ForkRequestActions
+            key={
+              props.pendingUserInput.requestId +
+              ":" +
+              props.pendingUserInput.questions[0]?.forkRevision
+            }
             onLater={props.inboxBar.onLater}
-            onDismiss={props.onDismiss}
+            onDismiss={props.pendingUserInput.dismissible ? props.onDismiss : undefined}
             disabled={!props.canOperateThread || responseDisabled}
           />
         )}

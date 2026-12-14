@@ -1,5 +1,11 @@
 import { createForkInboxAtoms } from "@t3tools/client-runtime/state/fork-bots";
-import { MessageId, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
+import {
+  MessageId,
+  forkBotResolution,
+  type ForkBotItem,
+  type EnvironmentId,
+  type ThreadId,
+} from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import * as Dialog from "../components/ui/Dialog";
 import { connectionAtomRuntime } from "../connection/runtime";
@@ -20,7 +26,7 @@ export function refreshForkWaiting(environmentId: EnvironmentId) {
 export function useForkReply(environmentId: EnvironmentId, threadId: ThreadId) {
   const gt = useGT();
   const start = useAtomCommand(threadEnvironment.startTurn);
-  return async (text: string) => {
+  return async (text: string, item?: ForkBotItem) => {
     const thread = appAtomRegistry.get(
       environmentThreadShells.threadShellAtom({ environmentId, threadId }),
     );
@@ -32,6 +38,7 @@ export function useForkReply(environmentId: EnvironmentId, threadId: ThreadId) {
       environmentId,
       input: {
         threadId,
+        ...(item ? { forkBotResolutions: [forkBotResolution(item)] } : {}),
         message: { messageId: MessageId.make(uuidv4()), role: "user", text, attachments: [] },
         runtimeMode: thread.runtimeMode,
         interactionMode: thread.interactionMode,

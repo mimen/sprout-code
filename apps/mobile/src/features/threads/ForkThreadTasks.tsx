@@ -20,25 +20,28 @@ import {
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { useGT } from "gt-react-native";
-import { useForkReviewCursor } from "../../state/use-fork-review-cursor";
-import { View, useWindowDimensions } from "react-native";
-import { useDerivedValue, useSharedValue } from "react-native-reanimated";
 import * as Dialog from "../../components/ui/Dialog";
 import { forkInbox, useForkReply } from "../../state/fork-inbox";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { threadEnvironment } from "../../state/threads";
 import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { ForkInboxBar, type ForkInboxBarProps } from "./ForkInboxBar";
-import { PendingUserInputCard } from "./PendingUserInputCard";
+import { PendingUserInputCard, type PendingUserInputCardProps } from "./PendingUserInputCard";
 import { useThreadListNow } from "./use-thread-list-now";
 
 const { inboxAtom, queue } = forkInbox;
 const draftsAtom = Atom.make(new Map<string, PendingUserInputDraftAnswer>()).pipe(Atom.keepAlive);
 const busyAtom = Atom.family((_key: string) => Atom.make(false));
 
-export function useForkWaiting() {
-  const inbox = useAtomValue(inboxAtom);
+const noInbox = Atom.make({
+  questions: [],
+  drafts: [],
+  items: [],
+  secretThreads: [],
+  pending: false,
+});
+export function useForkWaiting(enabled = true) {
+  const inbox = useAtomValue(enabled ? inboxAtom : noInbox);
   const now = Date.parse(useThreadListNow(inbox.items.map((entry) => entry.item)));
   return {
     ...inbox,
@@ -47,7 +50,7 @@ export function useForkWaiting() {
   };
 }
 
-type Task = ReturnType<typeof forkInboxTasks>[number];
+export type Task = ReturnType<typeof forkInboxTasks>[number];
 
 function taskRequest(
   { item }: Task,
@@ -76,30 +79,20 @@ function taskRequest(
   };
 }
 
-export function ForkThreadTasks({
-  thread,
-  inline = false,
-}: {
-  readonly thread: EnvironmentThreadShell;
-  readonly inline?: boolean;
-}) {
+export function useForkThreadTasks(thread: EnvironmentThreadShell | null) {
   const gt = useGT();
-  const { tasks, snoozed } = useForkWaiting();
+  const { tasks, snoozed } = useForkWaiting(!!thread?.botId);
+  const canOperate = useEnvironmentScope(
+    thread?.environmentId ?? null,
+    AuthOrchestrationOperateScope,
+  );
+  const snooze = useAtomCommand(threadEnvironment.snoozeBotItem);
+  if (!thread?.botId) return undefined;
   const own = (entry: { environmentId: string; threadId: string }) =>
     entry.environmentId === thread.environmentId && entry.threadId === thread.id;
   const entries = tasks.filter(own);
   const asleep = snoozed.filter(own);
   const requests = entries.map((entry) => taskRequest(entry, thread, gt`Done`));
-  const cursor = useForkReviewCursor(
-    JSON.stringify([thread.environmentId, thread.id]),
-    requests,
-    inline,
-  );
-  const active = cursor.selected === null ? -1 : cursor.index;
-  const request = requests[active];
-  const entry = entries[active];
-  const canOperate = useEnvironmentScope(thread.environmentId, AuthOrchestrationOperateScope);
-  const snooze = useAtomCommand(threadEnvironment.snoozeBotItem);
   const changeSnooze = async (itemId: string, snoozedUntil: string | null) => {
     const result = await snooze({
       environmentId: thread.environmentId,
@@ -115,99 +108,69 @@ export function ForkThreadTasks({
         wake: () => void changeSnooze(item.id, null),
       }))
     : [];
-  if (!requests.length && !wakeActions.length) return null;
-  return (
-    <View className="shrink-0">
-      {!request && <ForkInboxBar {...cursor} wakeActions={wakeActions} />}
-      {entry && request && (
-        <TaskCard
-          key={forkBotItemKey(entry)}
-          entry={entry}
-          thread={thread}
-          request={request}
-          canOperate={canOperate}
-          inboxBar={{
-            ...cursor,
-            wakeActions,
-            onLater: (until) => void changeSnooze(entry.item.id, until),
-            backToChat: inline ? undefined : () => cursor.select(null),
-          }}
-        />
-      )}
-    </View>
-  );
+  return { requests, entries, wakeActions, changeSnooze };
 }
 
-function TaskCard({
-  entry,
-  thread,
-  request,
-  canOperate,
-  inboxBar,
-}: {
-  readonly entry: Task;
-  readonly thread: EnvironmentThreadShell;
-  readonly request: ThreadPendingUserInput;
-  readonly canOperate: boolean;
-  readonly inboxBar: ForkInboxBarProps;
-}) {
+export function ForkRequestCard(props: PendingUserInputCardProps) {
+  const entry = props.inboxBar?.task;
+  if (!entry) return <PendingUserInputCard {...props} />;
+  return <TaskCard key={forkBotItemKey(entry)} {...props} entry={entry} />;
+}
+
+function TaskCard({ entry, ...props }: PendingUserInputCardProps & { readonly entry: Task }) {
+  const {
+    pendingUserInput: request,
+    canOperateThread: canOperate,
+    environmentId,
+    threadId,
+  } = props;
   const key = forkBotItemKey(entry);
   const busy = busyAtom(key);
   const sending = useAtomValue(busy);
-  const { height } = useWindowDimensions();
-  const maxHeight = useDerivedValue(() => height * 0.48);
-  const progress = useSharedValue(1);
-  const coverage = useSharedValue(0);
   const question = request.questions[0]!;
   const draft = useAtomValue(draftsAtom).get(key);
   const drafts = draft ? { [question.id]: draft } : {};
   const answers = buildPendingUserInputAnswers(request.questions, drafts);
   const setDraft = (value: PendingUserInputDraftAnswer) =>
     appAtomRegistry.update(draftsAtom, (current) => new Map(current).set(key, value));
-  const start = useForkReply(thread.environmentId, thread.id);
-  const reply = async (text: string) => {
+  const start = useForkReply(environmentId, threadId);
+  const reply = async (text: string, resolve = true) => {
     if (!canOperate || appAtomRegistry.get(busy)) return;
     appAtomRegistry.set(busy, true);
-    const success = await start(text).finally(() => appAtomRegistry.set(busy, false));
+    const success = await start(text, resolve ? entry.item : undefined).finally(() =>
+      appAtomRegistry.set(busy, false),
+    );
     if (!success) return;
-    forkInbox.markSubmitted(appAtomRegistry, entry, thread.botReport?.reportedAt ?? "");
+    appAtomRegistry.refresh(queue({ environmentId, input: {} }));
     appAtomRegistry.update(draftsAtom, (current) => {
+      if (current.get(key) !== draft) return current;
       const next = new Map(current);
       next.delete(key);
       return next;
     });
   };
   return (
-    <View className="px-4">
-      <PendingUserInputCard
-        inline
-        textOnly
-        inboxBar={inboxBar}
-        environmentId={thread.environmentId}
-        threadId={thread.id}
-        workspaceRoot={thread.worktreePath}
-        canOperateThread={canOperate}
-        pendingUserInput={request}
-        maxHeight={maxHeight}
-        collapsed={false}
-        onToggleCollapsed={() => {}}
-        cardProgress={progress}
-        cardCoverage={coverage}
-        drafts={drafts}
-        answers={answers}
-        respondingUserInputId={sending ? request.requestId : null}
-        onSelectOption={(_, q, value) =>
-          setDraft(togglePendingUserInputOptionSelection(q, draft, value))
-        }
-        onChangeCustomAnswer={(_, __, value) =>
-          setDraft(setPendingUserInputCustomAnswer(question, draft, value))
-        }
-        onSubmit={async () => {
-          const answer = answers?.[question.id];
-          if (answer !== undefined) await reply(forkBotItemAnswer(question.id, answer));
-        }}
-        onDismiss={() => reply(forkBotItemDismiss(question.id))}
-      />
-    </View>
+    <PendingUserInputCard
+      {...props}
+      textOnly
+      drafts={drafts}
+      answers={answers}
+      respondingUserInputId={sending ? request.requestId : null}
+      onSelectOption={(_, q, value) =>
+        setDraft(togglePendingUserInputOptionSelection(q, draft, value))
+      }
+      onChangeCustomAnswer={(_, __, value) =>
+        setDraft(setPendingUserInputCustomAnswer(question, draft, value))
+      }
+      onSubmit={async () => {
+        const answer = answers?.[question.id];
+        if (answer !== undefined)
+          await reply(
+            forkBotItemAnswer(question.id, answer),
+            entry.item.kind === "decide" || (!draft?.customAnswer?.trim() && answer === "Done"),
+          );
+      }}
+      onDismiss={() => reply(forkBotItemDismiss(question.id))}
+    />
   );
 }

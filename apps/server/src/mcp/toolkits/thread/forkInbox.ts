@@ -38,7 +38,7 @@ export const inboxTools = [
     ...common,
     parameters: ask,
     description:
-      "Ask independent async questions in this thread and the user's Inbox. Give each its own Markdown context and recommendation. Use empty options for free text. For a human task, ask for confirmation of completion. For T3 provider sign-in, supply the exact signInInstanceId with empty options. The user starts the built-in flow on demand. Never include a login URL, code or token. Reuse clientRequestId only for retries. Never request credentials or permission approvals here.",
+      "Ask independent async questions in this thread and the user's Inbox. Give each its own Markdown context and recommendation. Use empty options for free text. For a human task, ask for confirmation of completion. For T3 provider sign-in, supply the exact signInInstanceId with empty options. The user starts the built-in flow on demand. Never include a login URL, code or token. For a logged bot item, set reportItemId to its exact open ID to move it here, retaining its deadline and snooze. Reuse clientRequestId only for retries. Never request credentials or permission approvals here.",
     success: Schema.Struct({ requestIds: Schema.Array(RuntimeRequestId), note: Schema.String }),
   })
     .annotate(Tool.Destructive, false)
@@ -56,6 +56,7 @@ export const inboxTools = [
           requestId: RuntimeRequestId,
           revision: Schema.Number,
           question: Schema.String,
+          reportItemId: Schema.optional(Schema.String),
         }),
       ),
     }),
@@ -129,7 +130,14 @@ export const inboxHandlers = {
               return [];
             const q = item.questions[0];
             return q?.forkRevision
-              ? [{ requestId: item.requestId, revision: q.forkRevision, question: q.question }]
+              ? [
+                  {
+                    requestId: item.requestId,
+                    revision: q.forkRevision,
+                    question: q.question,
+                    ...(q.forkReportItemId ? { reportItemId: q.forkReportItemId } : {}),
+                  },
+                ]
               : [];
           }),
         };

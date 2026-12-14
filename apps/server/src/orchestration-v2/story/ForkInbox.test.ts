@@ -1,5 +1,10 @@
 import { assert, it } from "@effect/vitest";
-import { CommandId, forkInboxRequestId, type ForkInboxCommand } from "@t3tools/contracts";
+import {
+  CommandId,
+  forkBotResolution,
+  forkInboxRequestId,
+  type ForkInboxCommand,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as DateTime from "effect/DateTime";
 import { Provider, Story, Thread } from "./Story.ts";
@@ -185,6 +190,151 @@ it.effect.each(["active", "unread", "recovered"] as const)(
           1,
         );
       }),
+    );
+  },
+);
+
+it.effect(
+  "closes reported items on dispatch, rejects stale devices and ignores a late report",
+  () => {
+    const threadId = Thread.ref("bot-inbox");
+    const task = { kind: "do" as const, id: "upload", summary: "Upload artwork" };
+    const decide = {
+      kind: "decide" as const,
+      id: "mix",
+      summary: "Pick the mix",
+      due: "2038-01-01",
+    };
+    const bot: CommandBuilder = {
+      _tag: "CommandBuilder",
+      threadId,
+      label: "bot",
+      build: (ctx, tid) =>
+        Effect.succeed({
+          type: "thread.bot.set",
+          commandId: ctx.nextCommandId("bot"),
+          threadId: tid,
+          botId: "artist",
+        }),
+    };
+    const report: CommandBuilder = {
+      _tag: "CommandBuilder",
+      threadId,
+      label: "report",
+      build: (ctx, tid) =>
+        Effect.succeed({
+          type: "thread.bot.report",
+          commandId: ctx.nextCommandId("report"),
+          threadId: tid,
+          asks: 1,
+          owed: 1,
+          due: false,
+          status: "Preparing",
+          items: [task, decide],
+        }),
+    };
+    const reply = (stale = false): CommandBuilder => ({
+      _tag: "CommandBuilder",
+      threadId,
+      label: "reply",
+      build: (ctx, tid) =>
+        Effect.succeed({
+          type: "message.dispatch",
+          commandId: ctx.nextCommandId("reply"),
+          threadId: tid,
+          messageId: ctx.nextMessageId("reply"),
+          text: "upload: Done",
+          attachments: [],
+          dispatchMode: { type: "start_immediately" },
+          createdBy: "user",
+          creationSource: "mobile",
+          forkBotResolutions: [
+            forkBotResolution(stale ? { ...task, summary: "Upload a track" } : task),
+          ],
+        }),
+    });
+    const until = "2037-12-30T00:00:00.000Z";
+    const snooze: CommandBuilder = {
+      _tag: "CommandBuilder",
+      threadId,
+      label: "later",
+      build: (ctx, tid) =>
+        Effect.succeed({
+          type: "thread.bot.item.snooze",
+          threadId: tid,
+          commandId: ctx.nextCommandId("later"),
+          itemId: decide.id,
+          snoozedUntil: until,
+        }),
+    };
+    const promote: CommandBuilder = {
+      _tag: "CommandBuilder",
+      threadId,
+      label: "present",
+      build: (ctx, tid) =>
+        Effect.gen(function* () {
+          const projection = yield* projectionOf(ctx.orchestrator, tid);
+          return {
+            type: "fork.inbox.record" as const,
+            threadId: tid,
+            commandId: ctx.nextCommandId("present"),
+            session: projection.providerSessions[0]!.id,
+            change: {
+              type: "ask" as const,
+              questions: [
+                {
+                  reportItemId: decide.id,
+                  header: "Release",
+                  question: "Which version?",
+                  context: "One version is shorter.",
+                  options: [],
+                },
+              ],
+            },
+          };
+        }),
+    };
+    const pending = (ids: string[]) =>
+      Story.projection(threadId, (p) =>
+        assert.deepEqual(
+          p.thread.botReport?.items?.map((i) => i.id),
+          ids,
+        ),
+      );
+    return story(
+      Story.runningTurn(threadId, "Prepare a mix"),
+      Story.emit(Provider.turnCompleted(threadId)),
+      Story.when(bot),
+      Story.when(report),
+      pending(["upload", "mix"]),
+      Story.when(reply(true)),
+      Story.rejected("OrchestratorDispatchError", /changed|closed/i),
+      pending(["upload", "mix"]),
+      Story.when(reply()),
+      Story.turnStarts(threadId, "upload: Done"),
+      pending(["mix"]),
+      Story.when(snooze),
+      Story.when(promote),
+      pending([]),
+      Story.when(promote),
+      Story.rejected("OrchestratorDispatchError", /open report item/i),
+      Story.emit(Provider.turnCompleted(threadId)),
+      Story.when(report),
+      pending([]),
+      Story.projection(threadId, (p) => {
+        const questions = p.turnItems.flatMap((i) =>
+          i.type === "user_input_request" ? i.questions : [],
+        );
+        assert.lengthOf(questions, 1);
+        assert.equal(questions[0]?.forkReportDue, decide.due);
+        assert.equal(questions[0]?.forkSnoozedUntil, until);
+        assert.equal(questions[0]?.forkReportItemId, decide.id);
+      }),
+      Story.when(reply()),
+      Story.rejected("OrchestratorDispatchError", /changed|closed/i),
+      Story.projection(threadId, (p) =>
+        assert.equal(p.messages.filter((m) => m.text === "upload: Done").length, 1),
+      ),
     );
   },
 );

@@ -359,7 +359,7 @@ import {
 import type { AssistantCitationRequest } from "./chat/AssistantCitationSource";
 import { useCitedHistory } from "./chat/citationProcedure";
 import type { MessagesTimelineHistoryControls } from "./chat/MessagesTimeline";
-import { ThreadTimeline } from "./chat/ThreadTimeline";
+import { ForkThreadTimeline } from "./chat/ForkThreadTimeline"; // fork: inbox
 import { NativeChildWorkDialog } from "./chat/NativeChildWorkDialog";
 import { ProviderSubagentBar } from "./chat/ProviderSubagentBar";
 import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
@@ -4105,7 +4105,8 @@ export default function ChatView(props: ChatViewProps) {
               className="relative flex min-h-0 flex-1 flex-col bg-background"
             >
               <WorkspaceMutationIdContext value={workspaceMutationId}>
-                <ThreadTimeline
+                <ForkThreadTimeline
+                  openRequest={activePendingApproval ? null : inboxBar.openRequest}
                   pendingApprovals={pendingApprovals}
                   heldApprovalRequestIds={heldApprovalRequestIds}
                   respondingRequestIds={respondingRequestIds}
@@ -4320,6 +4321,7 @@ export default function ChatView(props: ChatViewProps) {
                               <ChatComposer
                                 // fork: keep navigation in the same place while the question drawer changes height.
                                 forkInboxBar={
+                                  isServerThread &&
                                   !activePendingApproval &&
                                   (!activePendingUserInput ||
                                     activePendingUserInput.responseMode === "message") && (
@@ -4327,11 +4329,6 @@ export default function ChatView(props: ChatViewProps) {
                                       key={activeThread.id}
                                       environmentId={activeThread.environmentId}
                                       threadId={activeThread.id}
-                                      botAsks={
-                                        (activeThread.botReport?.asks ?? 0) +
-                                        (activeThread.botReport?.owed ?? 0)
-                                      }
-                                      dismiss={onDismissUserInputStable}
                                       {...inboxBar}
                                     />
                                   )

@@ -1,8 +1,6 @@
 {
   "98194690af665904": "Enter credentials in thread",
   "d7fd5405856262ab": "Inbox",
-  "bc66a3f1a134e901": "Loading questions…",
-  "da28c78028efbbf7": "No open questions.",
   "7b0aa21dde485b57": "Open",
   "0626108ab74fb9ea": "Withdrawn",
   "58d2f89f470f1f63": "Dismissed",
@@ -23399,5 +23397,13 @@
   "751493ddb261d70e": "To-dos",
   "89dcafaae296be07": "Showing all bots. Click to hide quiet ones",
   "a273501ee40134aa": "Or type a different answer",
-  "3d7bbc303ccd2dd1": "More actions"
+  "3d7bbc303ccd2dd1": "More actions",
+  "809d9fc88a15e7e0": "Loading inbox…",
+  "1a6100b7bfe11669": "No open requests in this thread.",
+  "f36453324ebb3447": "No open requests.",
+  "7158a4426927cf45": "Read more",
+  "10a0da48508e461d": "Previous request",
+  "c3768311c0ec6b77": "Next request",
+  "bc54728615a2a7c2": "All inboxes",
+  "fe0c473f5b35ad24": "Tasks and drafts"
 }
