@@ -931,6 +931,7 @@ describe("ClaudeAdapterV2 query policy, launch args, MCP config & redaction", ()
       ClaudeAdapterV2.makeClaudeQueryOptions({
         modelSelection: CLAUDE_TEST_MODEL_SELECTION,
         nativeThreadId: "native-thread-claude-inbox",
+        botInstructions: "Review the album.",
         resume: false,
         cwd: "/workspace",
         ...(mcp
@@ -940,10 +941,9 @@ describe("ClaudeAdapterV2 query policy, launch args, MCP config & redaction", ()
       });
     assert.include(options(true).disallowedTools ?? [], "AskUserQuestion");
     assert.isUndefined(options(false).disallowedTools);
-    assert.include(
-      (options(true).systemPrompt as { readonly append?: string }).append ?? "",
-      "t3_ask_user",
-    );
+    const prompt = (options(true).systemPrompt as { readonly append?: string }).append ?? "";
+    assert.include(prompt, "t3_ask_user");
+    assert.isAbove(prompt.indexOf("Review the album."), prompt.indexOf("t3_ask_user"));
   });
 
   // fork: bots

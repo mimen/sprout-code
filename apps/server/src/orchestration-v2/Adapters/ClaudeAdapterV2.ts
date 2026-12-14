@@ -3026,7 +3026,6 @@ export function makeClaudeQueryOptions(input: {
           harness: "Claude Code",
           agentFeedback,
           runtimePolicy: { cwd: input.cwd, workspace: input.workspace },
-          botInstructions: input.botInstructions, // fork: bots
         }) +
           (input.mcpServers?.[CLAUDE_T3_MCP_SERVER] === undefined
             ? ""
@@ -3037,6 +3036,7 @@ export function makeClaudeQueryOptions(input: {
               (deviceInstructions
                 ? `\n${T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH}\n`
                 : "")),
+        ...(input.botInstructions ? [input.botInstructions] : []), // fork: bots. Put the role after shared operating instructions.
         ...launchAppendSystemPrompt,
       ].join("\n\n"),
     },

@@ -1,4 +1,4 @@
-import { forkInboxInstructions } from "./forkInboxInstructions.ts"; // fork: inbox
+import { forkAcpQuestionExample, forkInboxInstructions } from "./forkInboxInstructions.ts"; // fork: inbox
 import type { ProviderInteractionMode } from "@t3tools/contracts";
 import type { McpToolExposureMode } from "./mcpSession.ts";
 
@@ -121,6 +121,7 @@ export function t3AcpPromptWithInstructions(input: {
           ...(input.state.hasBrowserTools ? [T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim()] : []),
           ...(input.state.hasDeviceTools ? [T3_CODE_DEVICE_TOOL_INSTRUCTIONS] : []),
           T3_CODE_ORCHESTRATION_INSTRUCTIONS.trim(),
+          forkAcpQuestionExample, // fork: inbox
           ...(input.state.toolExposure === "deferred-proxy"
             ? [T3_CODE_ACP_DEFERRED_PROXY_INSTRUCTIONS]
             : []),
