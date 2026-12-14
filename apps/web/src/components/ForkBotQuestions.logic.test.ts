@@ -21,6 +21,7 @@ import {
   forkBotPickerDismissAnswers,
   hasEditableTextFocus,
   holdForkBotCardOrder,
+  orderInbox,
   isForkBotDraftChoiceReady,
   isForkBotUndoShortcut,
   markForkBotDraftClarified,
@@ -104,6 +105,22 @@ const shape = (result: ReturnType<typeof buildForkBotCards>) =>
       return [label, ...card.drafts.map((entry) => entry.turnItemId)].join("+");
     }),
   );
+
+it("puts overdue and due-today work first, then decisions, drafts, access and later tasks", () => {
+  const now = new Date(2026, 11, 5, 12).getTime();
+  const end = new Date(2026, 11, 5, 23, 59, 59, 999).getTime();
+  const task = (due: number) => ({ kind: "item" as const, item: { kind: "do" }, due });
+  const inputs = [
+    task(end + 1),
+    { kind: "secret" as const },
+    { kind: "draft" as const },
+    task(end),
+    { kind: "picker" as const, questions: picker("a", "t", "").questions, due: null },
+    task(now - 1),
+    task(end + 2),
+  ];
+  expect(orderInbox(inputs, now, (e) => e)).toEqual([5, 3, 4, 2, 1, 0, 6].map((i) => inputs[i]));
+});
 
 describe("buildForkBotCards", () => {
   it("does not label independent Inbox decisions as follow-ups", () => {

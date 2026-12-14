@@ -111,6 +111,7 @@ import {
   type ForkBotSubmissionKind,
   hasEditableTextFocus,
   holdForkBotCardOrder,
+  orderInbox,
   isForkBotDraftChoiceReady,
   isForkBotUndoShortcut,
   markForkBotDraftClarified,
@@ -377,6 +378,7 @@ export function ForkBotQuestionsPage() {
   };
   const visibleSecrets = activeDepartment === null && filter.auth ? credentials : [];
   const visibleWaits = activeDepartment === null && filter.tasks ? waits : [];
+  const grouped = inboxGroups(visibleGroups, visibleSecrets, visibleWaits, Date.parse(nowMinute));
   const olderAsks =
     selectedType === "all" || selectedType === "questions"
       ? filterByForkBotDepartment(built.olderAsks, bots, activeDepartment)
@@ -490,9 +492,7 @@ export function ForkBotQuestionsPage() {
     return (
       <PhoneInbox
         typeFilter={typeFilter}
-        cards={visibleGroups.flat()}
-        secrets={visibleSecrets}
-        waits={visibleWaits}
+        entries={grouped.flatMap((g) => g.entries)}
         pending={pending}
         filters={departmentFilters}
         older={olderAsks}
@@ -537,29 +537,29 @@ export function ForkBotQuestionsPage() {
                 </Button>
               </div>
             ) : (
-              visibleGroups.map((cards) => (
+              grouped.map(({ key, header, entries }) => (
                 <section
-                  key={cardKey(cards[0]!)}
+                  key={key}
                   data-testid="fork-bot-question-group"
                   className="flex flex-col gap-2"
                 >
-                  <BotGroupHeader card={cards[0]!} />
-                  {cards.map((card) => (
-                    <ForkBotQuestionCard key={cardKey(card)} card={card} />
-                  ))}
+                  {header && <BotGroupHeader card={header} />}
+                  {entries.map((entry) =>
+                    entry.card ? (
+                      <ForkBotQuestionCard key={entry.key} card={entry.card} />
+                    ) : entry.wait ? (
+                      <InboxWait key={entry.key} wait={entry.wait} />
+                    ) : (
+                      <InboxAction
+                        key={entry.key}
+                        thread={entry.secret}
+                        label={gt`Enter credentials in thread`}
+                      />
+                    ),
+                  )}
                 </section>
               ))
             )}
-            {visibleWaits.map((wait) => (
-              <InboxWait key={wait.requestId} wait={wait} />
-            ))}
-            {visibleSecrets.map((ref) => (
-              <InboxAction
-                key={forkCredentialKey(ref)}
-                thread={ref}
-                label={gt`Enter credentials in thread`}
-              />
-            ))}
             {olderAsks.length > 0 ? <OlderAsks entries={olderAsks} /> : null}
             {snoozed.length > 0 ? <SnoozedAsks entries={snoozed} now={nowMinute} /> : null}
           </WorkspacePageContainer>
@@ -570,10 +570,56 @@ export function ForkBotQuestionsPage() {
   );
 }
 
+function inboxGroups(
+  groups: Card[][],
+  secrets: readonly ForkCredentialRef[],
+  waits: readonly ForkBackgroundAction[],
+  nowMs: number,
+) {
+  const byThread = new Map<
+    string,
+    { cards: Card[]; secrets: ForkCredentialRef[]; waits: ForkBackgroundAction[] }
+  >();
+  function groupFor(ref: { environmentId: string; threadId: string }) {
+    const key = JSON.stringify([ref.environmentId, ref.threadId]);
+    const existing = byThread.get(key);
+    if (existing) return existing;
+    const group = {
+      cards: [] as Card[],
+      secrets: [] as ForkCredentialRef[],
+      waits: [] as ForkBackgroundAction[],
+    };
+    byThread.set(key, group);
+    return group;
+  }
+  for (const group of groups) groupFor(group[0]!).cards.push(...group);
+  for (const secret of secrets) groupFor(secret).secrets.push(secret);
+  for (const wait of waits) groupFor(wait).waits.push(wait);
+  return Array.from(byThread, ([key, { cards, secrets, waits }]) => {
+    const entries = [
+      ...cards.map((card) => ({ key: cardKey(card), card, secret: null, wait: null })),
+      ...waits.map((wait) => ({ key: wait.requestId, card: null, wait, secret: null })),
+      ...secrets.map((secret) => ({
+        key: forkCredentialKey(secret),
+        card: null,
+        wait: null,
+        secret,
+      })),
+    ];
+    return {
+      key,
+      header: cards[0],
+      entries: orderInbox(
+        entries,
+        nowMs,
+        (e) => e.card ?? (e.secret ? { kind: "secret" } : { kind: "wait" }),
+      ),
+    };
+  });
+}
+
 function PhoneInbox({
-  cards,
-  secrets,
-  waits,
+  entries,
   pending,
   filters,
   typeFilter,
@@ -583,9 +629,7 @@ function PhoneInbox({
   clearFilter,
   panel,
 }: {
-  cards: readonly Card[];
-  secrets: readonly ForkCredentialRef[];
-  waits: readonly ForkBackgroundAction[];
+  entries: ReturnType<typeof inboxGroups>[number]["entries"];
   pending: boolean;
   filters: React.ReactNode;
   typeFilter: React.ReactNode;
@@ -596,16 +640,6 @@ function PhoneInbox({
   panel: React.ReactNode;
 }) {
   const gt = useGT();
-  const entries = [
-    ...cards.map((card) => ({ key: cardKey(card), card, secret: null, wait: null })),
-    ...waits.map((wait) => ({ key: wait.requestId, card: null, wait, secret: null })),
-    ...secrets.map((secret) => ({
-      key: forkCredentialKey(secret),
-      card: null,
-      wait: null,
-      secret,
-    })),
-  ];
   const [cursor, setCursor] = useState({ key: "", index: 0 });
   const found = entries.findIndex((e) => e.key === cursor.key);
   const index = found >= 0 ? found : cursor.index < entries.length ? cursor.index : 0;
@@ -1219,7 +1253,10 @@ function ForkBotQuestionCard(props: {
             : "flex min-w-0 flex-col gap-4 rounded-2xl border border-foreground/10 bg-card p-4 shadow-xs md:gap-3 md:rounded-xl md:py-3 md:shadow-none"
       }
     >
-      {(!dueBadge || task) && card.followUpTo === null ? null : (
+      {(!dueBadge ||
+        task ||
+        (mobileQuestion && card.kind === "picker" && mobileQuestion.forkReportDue)) &&
+      card.followUpTo === null ? null : (
         <div
           className={cn(
             "flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground",

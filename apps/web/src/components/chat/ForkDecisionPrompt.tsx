@@ -1,3 +1,5 @@
+import { inboxDayEnd } from "../ForkBotQuestions.logic";
+import { useNowMinute } from "../../hooks/useNowMinute";
 import { ForkRequestIcon, ForkRequestId, type RequestKind } from "./ForkRequestIdentity";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { MenuItem } from "../ui/menu";
@@ -129,10 +131,12 @@ export function ForkDecisionOption({
 export function ForkDueBadge({ due, short }: { due: number; short: boolean }) {
   const gt = useGT();
   const date = new Date(due).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const urgent = due <= inboxDayEnd(Date.parse(useNowMinute() + "Z"));
   const label = gt`Due ${{ date }}`;
   return (
-    <Badge variant="warning" size="sm">
-      {short ? <span aria-label={label}>{date}</span> : label}
+    <Badge variant={urgent ? "error" : "warning"} size="sm">
+      {urgent && <span>{gt`Urgent`}</span>}
+      {short || urgent ? <span aria-label={label}>{date}</span> : label}
     </Badge>
   );
 }
@@ -158,8 +162,7 @@ export function ForkRequestHeader({
   const task = loggedTask || prompt.questions[0]?.forkTask;
   const reportDue = prompt.questions[0]?.forkReportDue;
   const badge =
-    due ??
-    (task && reportDue ? <ForkDueBadge due={forkBotItemDueMs(reportDue)} short={phone} /> : null);
+    due ?? (reportDue ? <ForkDueBadge due={forkBotItemDueMs(reportDue)} short={phone} /> : null);
   const logged = loggedTask || prompt.requestId.startsWith("bot-item:");
   return (
     <div className="flex items-start gap-1 ps-3 pe-1 pt-1.5 pb-1">

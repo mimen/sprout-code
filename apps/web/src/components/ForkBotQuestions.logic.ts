@@ -35,6 +35,8 @@ interface PickerSource extends CardSource {
     readonly header: string;
     readonly question: string;
     readonly forkSnoozedUntil?: string | null | undefined;
+    readonly forkTask?: boolean | undefined;
+    readonly forkSignInInstanceId?: string | undefined;
     readonly forkReportDue?: string | undefined;
     readonly forkRevision?: number | undefined;
   }>;
@@ -75,6 +77,54 @@ export type ForkBotCard<
   | (P & { readonly kind: "picker" } & CardExtras<D>)
   | (ForkBotLoggedAsk<I> & { readonly kind: "item" } & CardExtras<D>)
   | (D & { readonly kind: "draft" } & CardExtras<D>);
+
+export function inboxDayEnd(nowMs: number) {
+  return new Date(nowMs).setHours(23, 59, 59, 999);
+}
+
+type PrioritySource =
+  | { kind: "draft" }
+  | { kind: "wait" }
+  | { kind: "secret" }
+  | { kind: "item"; item: { kind: string }; due: number | null }
+  | { kind: "picker"; questions: PickerSource["questions"]; due: number | null };
+
+function inboxRank(request: PrioritySource) {
+  switch (request.kind) {
+    case "draft":
+      return 1;
+    case "secret":
+      return 2;
+    case "wait":
+      return 3;
+    case "item":
+      return request.item.kind === "do" ? 3 : 0;
+    case "picker":
+      if (request.questions.some((q) => q.forkSignInInstanceId)) return 2;
+      return request.questions.some((q) => q.forkTask) ? 3 : 0;
+  }
+}
+
+export function orderInbox<T>(
+  entries: readonly T[],
+  nowMs: number,
+  source: (entry: T) => PrioritySource,
+) {
+  const end = inboxDayEnd(nowMs);
+  return entries
+    .map((entry) => {
+      const request = source(entry);
+      const due = ("due" in request ? request.due : null) ?? Infinity;
+      return {
+        entry,
+        due,
+        rank: due <= end ? -1 : inboxRank(request),
+        tie: request.kind === "item" ? 0 : 1,
+      };
+    })
+    .toSorted((a, b) => a.rank - b.rank || a.due - b.due || a.tie - b.tie)
+    .map(({ entry }) => entry);
+}
 
 const key = (environmentId: string, id: string) => `${environmentId}\n${id}`;
 
