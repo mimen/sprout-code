@@ -275,6 +275,7 @@ it.effect("t3_bot_status reports the queue as items, with [] when nothing is ope
     );
     expect(listed.structuredContent).toMatchObject({
       requests: [],
+      reported: [items[1]],
       backlog: [{ reportItemId: "ARC-1", summary: "Approve the queue view", due: "2026-12-05" }],
     });
     yield* reportStatus({ items: [], status: "Nothing for you" });

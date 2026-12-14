@@ -123,9 +123,16 @@ describe("decide items", () => {
     ],
   };
 
-  it("takes a decide only with its question, context and options, and a do without them", () => {
+  it("requires context for newly reported tasks and full choices for decisions", () => {
+    const task = { id: "DO-1", kind: "do", summary: "Call Sam" };
+    expect(Result.isFailure(decodeReported([task]))).toBe(true);
     expect(
-      Result.isSuccess(decodeReported([ask, { id: "DO-1", kind: "do", summary: "Call Sam" }])),
+      Result.isSuccess(
+        decodeReported([
+          ask,
+          { ...task, context: "Confirm the load-in time with Sam and send the confirmed time." },
+        ]),
+      ),
     ).toBe(true);
     const bare = decodeReported([{ id: "ADS-4", kind: "decide", summary: "Lock the lineup" }]);
     expect(Result.isFailure(bare) && String(bare.failure)).toContain("A `decide` needs");

@@ -255,6 +255,7 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
               ...(yield* question(change.replacement, change.revision + 1, previous.forkTask)),
               forkAuthor,
               ...(previous.forkReportItemId ? { forkReportItemId: previous.forkReportItemId } : {}),
+              ...(previous.forkSnoozedUntil ? { forkSnoozedUntil: previous.forkSnoozedUntil } : {}),
               ...(previous.forkReportDue ? { forkReportDue: previous.forkReportDue } : {}),
             },
           ],

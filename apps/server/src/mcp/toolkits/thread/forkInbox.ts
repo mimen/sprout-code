@@ -3,6 +3,7 @@ import {
   TurnItemId,
   canonicalJsonDigest,
   ForkInboxQuestion,
+  ForkBotItem,
   ForkInboxEvidence,
   ForkInboxWork,
   ForkInboxUpdate,
@@ -54,7 +55,7 @@ export const inboxTools = [
     ...common,
     parameters: Schema.Struct({ requestId: Schema.optional(RuntimeRequestId) }),
     description:
-      "List open requests and quiet /here backlog. After an answer, pass requestId for linked or eligible work.",
+      "List this thread's open requests and bot report. Revise or withdraw requests by ID and revision. For bot reports, t3_bot_status replaces the entire queue. Keep the same IDs for remaining reported items and quiet backlog. After an answer, pass requestId for linked or eligible work.",
     success: Schema.Struct({
       answered: Schema.optional(
         Schema.Struct({
@@ -63,12 +64,16 @@ export const inboxTools = [
           eligible: Schema.Array(ForkInboxEvidence),
         }),
       ),
+      reported: Schema.optional(Schema.Array(ForkBotItem)),
       backlog: Schema.optional(
         Schema.Array(
           Schema.Struct({
             reportItemId: Schema.String,
             summary: Schema.String,
             question: Schema.optional(Schema.String),
+            context: ForkBotItem.fields.context,
+            options: ForkBotItem.fields.options,
+            multiSelect: ForkBotItem.fields.multiSelect,
             due: Schema.optional(Schema.String),
             snoozedUntil: Schema.optional(Schema.String),
           }),
@@ -80,6 +85,13 @@ export const inboxTools = [
           revision: Schema.Number,
           question: Schema.String,
           task: Schema.optional(Schema.Boolean),
+          header: Schema.String,
+          context: Schema.optional(Schema.String),
+          options: Schema.optional(ForkInboxQuestion.fields.options),
+          multiSelect: Schema.optional(Schema.Boolean),
+          signInInstanceId: ForkInboxQuestion.fields.signInInstanceId,
+          due: Schema.optional(Schema.String),
+          snoozedUntil: Schema.optional(Schema.String),
           reportItemId: Schema.optional(Schema.String),
         }),
       ),
@@ -194,23 +206,16 @@ export const inboxHandlers = {
         const open = new Set(
           projection.runtimeRequests.filter((r) => r.status === "pending").map((r) => r.id),
         );
-        const backlog =
-          input.requestId || !projection.thread.botId
-            ? []
-            : (projection.thread.botReport?.items?.flatMap((item) =>
-                item.kind === "decide" && item.quiet
-                  ? [
-                      {
-                        reportItemId: item.id,
-                        summary: item.summary,
-                        question: item.question,
-                        due: item.due,
-                        snoozedUntil: item.snoozedUntil,
-                      },
-                    ]
-                  : [],
-              ) ?? []);
+        const items =
+          !input.requestId && projection.thread.botId
+            ? (projection.thread.botReport?.items ?? [])
+            : [];
+        const reported = items.filter((item) => item.kind !== "decide" || !item.quiet);
+        const backlog = items.flatMap(({ id, quiet, kind, ...item }) =>
+          quiet && kind === "decide" ? [{ ...item, reportItemId: id }] : [],
+        );
         return {
+          ...(reported.length ? { reported } : {}),
           ...(backlog.length ? { backlog } : {}),
           requests: projection.turnItems.flatMap((item) => {
             if (
@@ -226,6 +231,13 @@ export const inboxHandlers = {
                     requestId: item.requestId,
                     revision: q.forkRevision,
                     question: q.question,
+                    header: q.header,
+                    ...(q.forkContext ? { context: q.forkContext } : {}),
+                    ...(q.options ? { options: q.options } : {}),
+                    ...(q.multiSelect ? { multiSelect: true } : {}),
+                    ...(q.forkSignInInstanceId ? { signInInstanceId: q.forkSignInInstanceId } : {}),
+                    ...(q.forkReportDue ? { due: q.forkReportDue } : {}),
+                    ...(q.forkSnoozedUntil ? { snoozedUntil: q.forkSnoozedUntil } : {}),
                     ...(q.forkTask ? { task: true } : {}),
                     ...(q.forkReportItemId ? { reportItemId: q.forkReportItemId } : {}),
                   },

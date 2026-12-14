@@ -181,7 +181,10 @@ const ForkBotDoItem = Schema.Struct({
   id: ForkBotItemId,
   kind: Schema.Literal("do"),
   summary: ForkBotItemSummary,
-  context: Schema.optional(ForkBotDecideFields.context),
+  context: ForkBotDecideFields.context.annotateKey({
+    messageMissingKey:
+      "A `do` needs `context`: explain the human step, why it is needed and what counts as done.",
+  }),
   due: Schema.optional(ForkBotItemDue),
 });
 

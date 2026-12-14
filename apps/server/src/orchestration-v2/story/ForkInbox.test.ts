@@ -345,7 +345,7 @@ it.effect.each(["active", "unread", "recovered"] as const)(
       Story.shell(threadId, (shell) =>
         assert.isAbove(DateTime.toEpochMillis(shell.updatedAt), beforeRevision),
       ),
-      checkWake(undefined),
+      checkWake(until),
       Story.when(snooze(until)),
       Story.rejected("OrchestratorDispatchError", /revision/i),
       Story.when(Thread.respond(threadId, third, { decision: "cancel" })),
