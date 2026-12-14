@@ -1,6 +1,9 @@
-import { waitForInboxSignIn } from "./ForkInboxSignIn.ts"; // fork: inbox
+import { canResumeInboxSignIn, waitForInboxSignIn } from "./ForkInboxSignIn.ts"; // fork: inbox
 import { assert, describe, it } from "@effect/vitest";
 import {
+  AuthOrchestrationOperateScope,
+  AuthProvidersManageScope,
+  AuthSessionId,
   CommandId,
   RuntimeRequestId,
   ProviderDriverKind,
@@ -455,6 +458,18 @@ describe("ProviderAuthService", () => {
           questionId: "decision-3",
         };
         const started = { ...waitingAuthState, expiresAt: null };
+        const owner = AuthSessionId.make("owner");
+        const allowed = {
+          sessionId: owner,
+          scopes: [AuthProvidersManageScope, AuthOrchestrationOperateScope] as const,
+          expiresAt: DateTime.makeUnsafe(100),
+        };
+        assert.isTrue(canResumeInboxSignIn([allowed], owner, 99));
+        assert.isFalse(canResumeInboxSignIn([allowed], owner, 100));
+        assert.isFalse(canResumeInboxSignIn([], owner, 99));
+        assert.isFalse(canResumeInboxSignIn([allowed], AuthSessionId.make("other"), 99));
+        for (const scope of allowed.scopes)
+          assert.isFalse(canResumeInboxSignIn([{ ...allowed, scopes: [scope] }], owner, 99));
         const success = { ...started, phase: "succeeded" as const, message: "private callback" };
         for (const interrupted of [
           { ...success, flowId: "replacement" },

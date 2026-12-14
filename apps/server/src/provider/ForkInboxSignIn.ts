@@ -1,4 +1,8 @@
 import {
+  AuthOrchestrationOperateScope,
+  AuthProvidersManageScope,
+  type AuthSessionId,
+  type AuthClientSession,
   CommandId,
   ProviderSetupError,
   TurnItemId,
@@ -11,7 +15,23 @@ import * as Clock from "effect/Clock";
 import type { ThreadManagementServiceShape } from "../orchestration-v2/ThreadManagementService.ts";
 import type { ProviderAuthService } from "./ProviderAuthService.ts";
 
+import type { SessionStore } from "../auth/SessionStore.ts";
+
 type Target = NonNullable<ProviderAuthStartInput["forkInbox"]>;
+
+export function canResumeInboxSignIn(
+  sessions: ReadonlyArray<Pick<AuthClientSession, "sessionId" | "scopes" | "expiresAt">>,
+  owner: AuthSessionId,
+  now: number,
+) {
+  return sessions.some(
+    (session) =>
+      session.sessionId === owner &&
+      session.expiresAt.epochMilliseconds > now &&
+      session.scopes.includes(AuthProvidersManageScope) &&
+      session.scopes.includes(AuthOrchestrationOperateScope),
+  );
+}
 
 // The authentication owner can close the client while the browser completes the flow.
 export const waitForInboxSignIn = Effect.fn("ForkInboxSignIn.wait")(function* (
@@ -57,7 +77,8 @@ export const waitForInboxSignIn = Effect.fn("ForkInboxSignIn.wait")(function* (
 export const startInboxSignIn = Effect.fn("ForkInboxSignIn.start")(function* (
   input: ProviderAuthStartInput,
   target: Target,
-  owner: string,
+  owner: AuthSessionId,
+  sessions: Pick<SessionStore["Service"], "listActive">,
   auth: Pick<ProviderAuthService["Service"], "start" | "subscribe">,
   threads: Pick<ThreadManagementServiceShape, "dispatch" | "getTurnItem">,
 ) {
@@ -86,7 +107,14 @@ export const startInboxSignIn = Effect.fn("ForkInboxSignIn.start")(function* (
       state,
       auth.subscribe({ instanceId: input.instanceId }, owner),
     ).pipe(
-      Effect.flatMap((command) => (command ? threads.dispatch(command) : Effect.void)),
+      Effect.flatMap(
+        Effect.fn("ForkInboxSignIn.resume")(function* (command) {
+          if (!command) return;
+          const active = yield* sessions.listActive();
+          if (!canResumeInboxSignIn(active, owner, yield* Clock.currentTimeMillis)) return;
+          yield* threads.dispatch(command);
+        }),
+      ),
       Effect.catchCause(() => Effect.logWarning("Inbox sign-in could not resume the request.")),
       Effect.forkDetach,
     );

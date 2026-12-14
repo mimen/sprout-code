@@ -3651,6 +3651,7 @@ export const layerWsRpc = (
                   input,
                   input.forkInbox,
                   currentSessionId,
+                  sessions,
                   providerAuth,
                   threadManagement,
                 ),
