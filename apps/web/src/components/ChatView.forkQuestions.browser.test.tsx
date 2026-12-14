@@ -26,11 +26,6 @@ vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (i
   return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
 });
 
-vi.mock(import("~/rpc/requestLatencyState"), async (original) => ({
-  ...(await original()),
-  trackRpcRequestSent: () => {},
-}));
-
 it("the questions button sends /q, and waits while a draft is typed", async () => {
   const thread = threadWithHistory("questions-button", 1);
   using _environment = installFakeEnvironment([thread], { acceptCommands: true });

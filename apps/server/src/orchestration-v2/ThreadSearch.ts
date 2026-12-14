@@ -400,8 +400,7 @@ export const messageHitsQuery = (
         ON projects.project_id = threads.project_id
       WHERE ${searchableThreadCondition(sql, "threads", fleet)} -- fork: fleet-search
         AND projects.deleted_at IS NULL
-        AND (${projectIds} IS NULL
-          OR threads.project_id IN (SELECT value FROM json_each(${projectIds})))
+        ${projectIds === null ? sql`` : sql`AND threads.project_id IN (SELECT value FROM json_each(${projectIds}))`}
         AND threads.thread_id NOT IN (SELECT value FROM json_each(${excludedThreadIds}))
     )
     ${
@@ -664,7 +663,7 @@ export const make = Effect.gen(function* () {
         ON projects.project_id = threads.project_id
       WHERE ${searchableThreadCondition(sql, "threads", true)} -- fork: fleet-search, agents only
         AND projects.deleted_at IS NULL
-        AND (${projectId} IS NULL OR threads.project_id = ${projectId})
+        ${projectId === null ? sql`` : sql`AND threads.project_id = ${projectId}`}
     `,
   });
 
@@ -695,8 +694,7 @@ export const make = Effect.gen(function* () {
         AND projects.deleted_at IS NULL
         AND json_extract(threads.payload_json, '$.settledOverride') = 'settled'
         AND json_extract(threads.payload_json, '$.settledAt') < ${before}
-        AND (${projectIds} IS NULL
-          OR threads.project_id IN (SELECT value FROM json_each(${projectIds})))
+        ${projectIds === null ? sql`` : sql`AND threads.project_id IN (SELECT value FROM json_each(${projectIds}))`}
     `,
   });
 

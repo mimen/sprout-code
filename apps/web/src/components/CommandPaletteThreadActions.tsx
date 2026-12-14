@@ -65,6 +65,7 @@ const SKIPPED: ReadonlySet<ThreadActionMenuId> = new Set([
   // fork: bots. Search lists submenu children bare, so a bot's name read like a jump to that
   // bot's thread and instead set the open thread's bot.
   "bot",
+  "copy-thread",
 ]);
 
 const SEARCH_TERMS: Partial<Record<ThreadActionMenuId, ReadonlyArray<string>>> = {

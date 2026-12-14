@@ -195,7 +195,6 @@ type Rows = {
     readonly groups: ReadonlyArray<FilterGroup | ChipButton>;
   };
   thread: ThreadRowData;
-  threadFolder: ThreadRowData;
   threadSlim: ThreadRowData;
   pending: {
     readonly task: PendingTask;
@@ -250,7 +249,6 @@ const chatRenderers: ListRenderers<Rows> = {
     </View>
   ), // fork: inbox
   thread: ({ item }) => <ThreadListRow {...item.data} />,
-  threadFolder: ({ item }) => <ThreadListRow {...item.data} />,
   threadSlim: ({ item }) => <ThreadListRow {...item.data} />,
   pending: ({ item }) => (
     <PendingTaskRow
@@ -317,12 +315,12 @@ function measureChatRows(
     return ({ item, index }: { item: ListItem<Rows, K>; index: number }) => (
       <View
         ref={(view) => {
-          if (view === null) {
-            views.delete(item.key);
-          } else {
-            views.set(item.key, view);
-            schedule();
-          }
+          if (view === null) return;
+          views.set(item.key, view);
+          schedule();
+          return () => {
+            if (views.get(item.key) === view) views.delete(item.key);
+          };
         }}
       >
         {chatRenderers[type]({ item, index })}
@@ -333,7 +331,6 @@ function measureChatRows(
     ...chatRenderers,
     chips: measured("chips"),
     thread: measured("thread"),
-    threadFolder: measured("threadFolder"),
     threadSlim: measured("threadSlim"),
     pending: measured("pending"),
     projectFolder: measured("projectFolder"),
@@ -360,7 +357,6 @@ const rowContent: NonNullable<ListDataSourceConfig<Rows>["isContentEqualByType"]
   shelfGap: () => true,
   chips: (left, right) => left.key === right.key && left.data.waiting === right.data.waiting,
   thread: sameThreadRow,
-  threadFolder: sameThreadRow,
   threadSlim: sameThreadRow,
   pending: (left, right) =>
     left.data.task === right.data.task &&
@@ -1162,6 +1158,7 @@ function ChatsContent() {
           ? searchMatches.get(matchKey)
           : undefined,
         searchQuery: rowSearchQuery,
+        threadSwipes: preferences.threadSwipes,
         rowLayout: threadRowLayout,
         selected: selectedThreadKey === `${environmentId}:${thread.id}`,
         selectionMode,
@@ -1189,6 +1186,7 @@ function ChatsContent() {
       searchMatches,
       rowSearchQuery,
       threadRowLayout,
+      preferences.threadSwipes,
       selectedThreadKey,
       selectionMode,
       selectedThreadKeys,
@@ -1274,6 +1272,7 @@ function ChatsContent() {
   const canFit =
     items.length * SHELF_MIN_HEIGHT < listHeight &&
     (layout.workingCount > 0 || layout.snoozedCount > 0 || layout.settledCount > 0);
+  if (!canFit && shelfGap > 0) setShelfGap(0);
   const spacing = useMemo(
     () => (canFit && width > 0 ? measureChatRows(rows, listHeight, setShelfGap) : null),
     [canFit, rows, listHeight, width],
@@ -1350,12 +1349,7 @@ function ChatsContent() {
       if (entry.type === "v2-thread") {
         includesThread = true;
         listRows.push({
-          type:
-            entry.item.variant === "card"
-              ? "thread"
-              : entry.item.variant === "folder"
-                ? "threadFolder"
-                : "threadSlim",
+          type: entry.item.variant === "slim" ? "threadSlim" : "thread",
           key: entry.key,
           data: { item: entry, context: contextFor(entry) },
         });
