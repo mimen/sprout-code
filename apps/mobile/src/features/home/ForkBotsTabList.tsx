@@ -25,6 +25,7 @@ import { relativeTime } from "../../lib/time";
 import { useForkBotsLookup } from "../../state/forkBots";
 import { useWorkspaceTabsSelector } from "../layout/workspace/WorkspaceTabsContext";
 import { ForkBotIcon } from "../threads/forkBotIcon";
+import { useThreadRowLayout } from "../threads/thread-row-layout";
 import { ThreadRowStatus, threadRowStatusLabel } from "../threads/thread-list-v2-items";
 import type { BulkThreadListHandlers } from "../threads/ThreadListSelectionBar";
 import {
@@ -155,6 +156,11 @@ export function useForkBotsTab(input: {
   const state = useSyncExternalStore(subscribe, () => tabState);
   const lookup = useForkBotsLookup(input.threads);
   const messages = useMessages();
+  const rowLayout = useThreadRowLayout();
+  // A bot's status line shows only while Thread rows puts something under the title.
+  const showStatus = [...rowLayout.middle, ...rowLayout.bottom].some(
+    (token) => token.id !== "spacer",
+  );
   const scrollTargetRef = useRef<string | null>(null);
   const nowMs = Date.parse(input.now);
   // The compiler leaves these unmemoized, and Home re-renders while scrolling; without this every
@@ -261,6 +267,7 @@ export function useForkBotsTab(input: {
         nowMs={nowMs}
         now={input.now}
         pane={input.pane}
+        showStatus={showStatus}
         snoozePresets={input.resolvedSnoozePresets.get(item.entry.thread.environmentId) ?? []}
         onSelectThread={input.onSelectThread}
         onPinThread={input.onPinThread}
@@ -436,6 +443,7 @@ function ForkBotRow(props: {
   readonly nowMs: number;
   readonly now: string;
   readonly pane: "screen" | "sidebar";
+  readonly showStatus: boolean;
   readonly snoozePresets: ReadonlyArray<SnoozePreset>;
   readonly onSelectThread: (thread: Shell) => void;
   readonly onPinThread: (thread: Shell) => Promise<boolean>;
@@ -585,7 +593,7 @@ function ForkBotRow(props: {
             >
               {thread.title}
             </Text>
-            {thread.botReport?.status ? (
+            {props.showStatus && thread.botReport?.status ? (
               <Text className="text-sm text-foreground-muted" numberOfLines={1}>
                 {thread.botReport.status}
               </Text>
