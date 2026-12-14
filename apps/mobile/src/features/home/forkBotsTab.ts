@@ -1,0 +1,58 @@
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { useMemo } from "react";
+import { Platform } from "react-native";
+
+import { appAtomRegistry } from "../../state/atom-registry";
+import { environmentThreadShells } from "../../state/threads";
+import { useEnabledNavigationTabs } from "../layout/workspace/navigation-tabs";
+import { useWorkspaceTabsSelector } from "../layout/workspace/WorkspaceTabsContext";
+import { forkBotsTabThreads, type ForkBotsTabView } from "../layout/workspace/forkBotsTabState";
+import type { WorkspaceSelectionCheck } from "../layout/workspace/workspace-tab-navigation";
+
+const NO_PENDING_TASKS: readonly never[] = [];
+
+/** fork: bots-tab. Home's props for the tab it is drawn in. */
+export function useForkBotsTabProps<
+  Props extends {
+    readonly threads: ReadonlyArray<EnvironmentThreadShell>;
+    readonly pendingTasks: ReadonlyArray<unknown>;
+    readonly searchQuery: string;
+  },
+>(props: Props): Props {
+  const botsTab = useWorkspaceTabsSelector((state) => state.selectedTab === "bots") === true;
+  const split = useEnabledNavigationTabs().includes("bots");
+  const searching = props.searchQuery.trim().length > 0;
+  const view: ForkBotsTabView = botsTab ? "bots" : split && !searching ? "chats" : "all";
+  const threads = useMemo(() => forkBotsTabThreads(props.threads, view), [props.threads, view]);
+  if (view === "all") return props;
+  return { ...props, threads, ...(botsTab ? { pendingTasks: NO_PENDING_TASKS } : {}) };
+}
+
+const NO_THREADS: readonly never[] = [];
+
+/** fork: bots-tab. The Waiting chip belongs to Chats; on Bots it counted finished bot runs. */
+export function useForkWaitingSource<T>(threads: ReadonlyArray<T>): ReadonlyArray<T> {
+  const botsTab = useWorkspaceTabsSelector((state) => state.selectedTab === "bots") === true;
+  return botsTab ? NO_THREADS : threads;
+}
+
+/**
+ * fork: bots-tab. iOS Chats returns to the chat opened last; a bot thread opened from Bots is not
+ * one of its chats, so Chats opens on its list instead.
+ */
+export function forkChatsSelectionCheck(check: WorkspaceSelectionCheck): WorkspaceSelectionCheck {
+  if (Platform.OS !== "ios") return check;
+  return {
+    ...check,
+    thread: (selection) =>
+      check.thread(selection) &&
+      appAtomRegistry
+        .get(
+          environmentThreadShells.environmentThreadIndexAtom(
+            selection.environmentId as EnvironmentId,
+          ),
+        )
+        .get(selection.threadId as ThreadId)?.botId == null,
+  };
+}

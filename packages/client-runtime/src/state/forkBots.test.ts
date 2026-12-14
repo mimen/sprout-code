@@ -18,6 +18,7 @@ import {
   forkAttachmentQuestionId,
   forkPriorDrafts,
   forkBackgroundActions,
+  forkQuestionsPrompt,
 } from "./forkBots.ts";
 import { applyOrchestrationV2ProjectionEvent } from "./orchestrationV2Projection.ts";
 
@@ -186,4 +187,12 @@ it("offers earlier drafts for review without seeding the current decision", () =
     { questionId: "decision-2", revision: 2, draft: {} },
     { questionId: "decision-1", revision: 1, draft: drafts["decision-1"] },
   ]);
+});
+
+describe("forkQuestionsPrompt", () => {
+  it("starts a session in a bot's thread, and works through questions anywhere else", () => {
+    expect(forkQuestionsPrompt("cfo")).toBe("/here");
+    expect(forkQuestionsPrompt(null)).toBe("/q");
+    expect(forkQuestionsPrompt(undefined)).toBe("/q");
+  });
 });
