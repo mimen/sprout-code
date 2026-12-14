@@ -46,6 +46,8 @@ import {
   resolveBotsSection,
   forkBotSessionTargets,
   ownedThreadsByBot,
+  botRails,
+  type BotRail,
 } from "./Sidebar.forkBots.logic";
 import type { SidebarListItem, SidebarListMarker } from "./Sidebar.logic";
 import { ScheduledRelativeLabel } from "./settings/ScheduledRelativeLabel";
@@ -81,7 +83,6 @@ const OWNED_ROW_VIEW = {
   item: () => null,
   tooltipLine: null,
 } satisfies ForkBotRowView;
-const OWNED_UNDER_MEMBER_ROW_VIEW = { ...OWNED_ROW_VIEW, indent: 2 } satisfies ForkBotRowView;
 
 /**
  * `nestable` are the open threads that may move under their owning bot while nesting is on.
@@ -126,13 +127,20 @@ export function useBotsSection(
   });
   const groupHeaders = new Map<string, BotGroupView<EnvironmentThreadShell>>();
   const ownedViews = new Map<string, ForkBotRowView>();
-  const listItems = section.entries.map((entry): SidebarListItem => {
+  const rails = botRails(section.entries);
+  const railByKey = new Map<string, BotRail>();
+  const listItems = section.entries.map((entry, index): SidebarListItem => {
     if (entry.kind === "owned") {
       const key = threadKeyOf(entry.thread);
-      ownedViews.set(key, entry.underMember ? OWNED_UNDER_MEMBER_ROW_VIEW : OWNED_ROW_VIEW);
+      ownedViews.set(key, {
+        ...OWNED_ROW_VIEW,
+        indent: entry.underMember ? 2 : 1,
+        rail: rails[index]!,
+      });
       return { kind: "thread", key, section: "bots" };
     }
     if (entry.kind === "row") {
+      railByKey.set(threadKeyOf(entry.row.thread), rails[index]!);
       return { kind: "thread", key: threadKeyOf(entry.row.thread), section: "bots" };
     }
     groupHeaders.set(botGroupMarker(entry.group.name), entry.group);
@@ -167,16 +175,21 @@ export function useBotsSection(
     toggle: () => setExpanded((value) => !value),
     toggleShowAll: () => setShowAll((value) => !value),
     /** The bot-only parts of one bot thread's row. */
-    rowView: (thread: EnvironmentThreadShell) =>
-      ownedViews.get(threadKeyOf(thread)) ??
-      sidebarBotRow(thread, {
-        row: rowsByKey.get(threadKeyOf(thread)),
+    rowView: (thread: EnvironmentThreadShell): ForkBotRowView => {
+      const key = threadKeyOf(thread);
+      const owned = ownedViews.get(key);
+      if (owned) return owned;
+      const view = sidebarBotRow(thread, {
+        row: rowsByKey.get(key),
         nowMs,
         grouping,
         nextRunAt,
         onToggleGroup: toggleGroup,
         onToggleReveal: toggleReveal,
-      }),
+      });
+      const rail = railByKey.get(key);
+      return rail ? { ...view, rail } : view;
+    },
   };
 }
 
@@ -431,7 +444,7 @@ function BotFailedStatus() {
   return (
     <span className="inline-flex items-center gap-1 font-medium text-error-foreground">
       <CircleAlertIcon aria-hidden className="size-3.5 shrink-0" />
-      {gt({ context: "thread status" })`Failed`}
+      <span data-status-text>{gt({ context: "thread status" })`Failed`}</span>
     </span>
   );
 }

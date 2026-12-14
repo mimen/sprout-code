@@ -348,3 +348,33 @@ export function forkBotSessionTargets<T extends Pick<BotThread, "botId" | "settl
   }
   return [...byBot.values()];
 }
+
+/** Where an indented row's guide line stops, so the tree reads like the thread group outline. */
+export interface BotRail {
+  /** No later sibling under the same parent: the line ends at this row's elbow. */
+  readonly last: boolean;
+  /** A nested thread whose member bot has later siblings: the member's line passes by it. */
+  readonly outerContinues: boolean;
+}
+
+function entryDepth(entry: BotSectionEntry<unknown>) {
+  if (entry.kind === "owned") return entry.underMember ? 2 : 1;
+  return entry.kind === "row" && entry.row.inGroup ? 1 : 0;
+}
+
+/** Each entry's rail, by position in `entries`. Depth-0 rows get one too and ignore it. */
+export function botRails(entries: readonly BotSectionEntry<unknown>[]): BotRail[] {
+  const depths = entries.map(entryDepth);
+  // ponytail: rescans the rest of the list per row; the bots block holds tens of rows.
+  const nextAt = (from: number, depth: number) => {
+    for (let index = from + 1; index < depths.length; index++) {
+      if (depths[index]! < depth) return false;
+      if (depths[index] === depth) return true;
+    }
+    return false;
+  };
+  return depths.map((depth, index) => ({
+    last: !nextAt(index, depth),
+    outerContinues: depth === 2 && nextAt(index, 1),
+  }));
+}

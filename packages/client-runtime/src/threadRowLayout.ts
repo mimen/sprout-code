@@ -2,6 +2,7 @@ import { msg } from "gt-i18n";
 import { FORK_BOT_ROW_ITEMS, type ForkBotRowItemId } from "./forkBotRowLayout.ts"; // fork: bots
 
 export * from "./forkBotRowLayout.ts"; // fork: bots
+export * from "./forkCompactStatus.ts"; // fork: compact-status
 
 const SIDEBAR_ROW_LINES = ["top", "middle", "bottom", "hidden"] as const;
 export type SidebarRowLine = (typeof SIDEBAR_ROW_LINES)[number];
@@ -45,6 +46,7 @@ const SIDEBAR_ROW_ITEM_FORMS: Partial<Record<SidebarRowItemId, ReadonlyArray<Sid
     environment: ["wide", "compact"],
     branch: ["wide", "compact"],
     title: ["truncate", "wrap"],
+    time: ["wide", "compact"], // fork: compact-status
   };
 
 /** The forms an item can take, in their default-first order; empty for items with one look. */

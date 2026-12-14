@@ -46,6 +46,7 @@ import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import {
   isDefaultSidebarRowLayout,
   MOBILE_DEFAULT_STORED_LAYOUT,
+  sidebarRowStatusCompact, // fork: compact-status
   type SidebarRowLayout,
 } from "@t3tools/client-runtime/thread-row-layout";
 import { type EnvironmentId, type EnvironmentMachineKind } from "@t3tools/contracts";
@@ -767,6 +768,7 @@ export function threadCardLines(props: ThreadCardProps, theme: Theme, m: Message
   const statusColor =
     tone.status ??
     (card.showsWoke ? theme.warningForeground : (card.entry?.color(theme) ?? tone.time));
+  const statusCompact = sidebarRowStatusCompact(context.rowLayout); // fork: compact-status
   return (
     <ThreadRowLines
       layout={outline?.differences.layout ?? context.rowLayout}
@@ -831,18 +833,20 @@ export function threadCardLines(props: ThreadCardProps, theme: Theme, m: Message
               color={statusColor}
               opacity={fadeOpacity}
             />
-            <Text
-              fontSize={13}
-              fontWeight="bold"
-              color={statusColor}
-              layout={MARGIN_LEFT_4_LAYOUT}
-              style={fadeStyle}
-            >
-              {card.showsWoke
-                ? m(msg({ context: "thread came back from snooze" })`Woke`)
-                : m(card.entry!.label)}
-            </Text>
-            {card.showsTimer ? (
+            {statusCompact ? null : ( // fork: compact-status
+              <Text
+                fontSize={13}
+                fontWeight="bold"
+                color={statusColor}
+                layout={MARGIN_LEFT_4_LAYOUT}
+                style={fadeStyle}
+              >
+                {card.showsWoke
+                  ? m(msg({ context: "thread came back from snooze" })`Woke`)
+                  : m(card.entry!.label)}
+              </Text>
+            )}
+            {card.showsTimer && !statusCompact ? (
               <View layout={MARGIN_LEFT_4_LAYOUT}>
                 <Duration
                   environmentId={thread.environmentId}

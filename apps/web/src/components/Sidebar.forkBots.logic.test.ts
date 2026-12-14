@@ -664,3 +664,29 @@ describe("replied", () => {
     expect(section.needsYouCount).toBe(1);
   });
 });
+
+describe("botRails", () => {
+  it("ends each line at the last child under its parent", () => {
+    const row = (inGroup: boolean) =>
+      ({ kind: "row", row: { inGroup } }) as logic.BotSectionEntry<unknown>;
+    const owned = (underMember: boolean) =>
+      ({ kind: "owned", underMember }) as logic.BotSectionEntry<unknown>;
+    // Lead, its own thread, member A with two threads, member B, then the next lead.
+    const rails = logic.botRails([
+      row(false),
+      owned(false),
+      row(true),
+      owned(true),
+      owned(true),
+      row(true),
+      row(false),
+    ]);
+    expect(rails.slice(1, 6)).toEqual([
+      { last: false, outerContinues: false },
+      { last: false, outerContinues: false },
+      { last: false, outerContinues: true },
+      { last: true, outerContinues: true },
+      { last: true, outerContinues: false },
+    ]);
+  });
+});

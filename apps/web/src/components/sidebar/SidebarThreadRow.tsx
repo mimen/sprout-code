@@ -150,6 +150,7 @@ import { MiddleTruncate } from "../ui/middle-truncate";
 import {
   resolveSidebarRowLines,
   sidebarRowItemFlexClassName,
+  sidebarRowStatusCompact, // fork: compact-status
   type SidebarRowItemId,
   type SidebarRowLayout,
   type SidebarRowLine,
@@ -160,6 +161,7 @@ import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { useThreadHasUnsentDraft } from "../../composerDraftStore";
 import { useThreadIntentPrefetch } from "./useThreadIntentPrefetch";
 import { type ForkBotRowView, forkBotRowItemClassName } from "./forkBotRow"; // fork: bots
+import { ForkBotRail } from "./ForkBotRail"; // fork: bot-rails
 import { ForkThreadOwnerMark } from "./ForkThreadOwnerMark"; // fork: bots
 
 // The fields thread rows show. Provider status pushes refresh `checkedAt`,
@@ -181,6 +183,9 @@ function compactSidebarTimeLabel(timestamp: string, nowMs: number, resolve: Mess
   if (parts === null) return "";
   return parts.suffix === null ? resolve(msg({ context: "relative time" })`now`) : parts.value;
 }
+
+// fork: compact-status. Icon only keeps a status's words for screen readers.
+const COMPACT_STATUS_CLASS_NAME = "[&_[data-status-text]]:sr-only";
 
 function PendingSyncLabel() {
   return (
@@ -1566,7 +1571,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             )}
           >
             <AlarmClockIcon aria-hidden className="size-4 shrink-0" />
-            <span role="status">{topStatus.label}</span>
+            <span role="status" data-status-text /* fork: compact-status */>
+              {topStatus.label}
+            </span>
           </button>
         }
         label={
@@ -1581,22 +1588,27 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         {/* Not a live region: a collapsed sidebar is inert, so
             BackgroundThreadAnnouncer and the open thread's
             timeline speak status changes instead. */}
-        {topStatus.label}
-        {status === "preparing" || status === "working" ? (
-          <span aria-hidden>
-            <WorkingDuration
-              environmentId={thread.environmentId}
-              startedAt={resolveWorkingStartedAt(thread)}
-            />
-          </span>
-        ) : status === "waiting" ? (
-          <span aria-hidden>
-            <WorkingDuration
-              environmentId={thread.environmentId}
-              startedAt={thread.latestRun?.completedAt ?? null}
-            />
-          </span>
-        ) : null}
+        <span
+          data-status-text
+          className="inline-flex items-center gap-1" /* fork: compact-status */
+        >
+          {topStatus.label}
+          {status === "preparing" || status === "working" ? (
+            <span aria-hidden>
+              <WorkingDuration
+                environmentId={thread.environmentId}
+                startedAt={resolveWorkingStartedAt(thread)}
+              />
+            </span>
+          ) : status === "waiting" ? (
+            <span aria-hidden>
+              <WorkingDuration
+                environmentId={thread.environmentId}
+                startedAt={thread.latestRun?.completedAt ?? null}
+              />
+            </span>
+          ) : null}
+        </span>
       </span>
     )
   ) : null;
@@ -1676,7 +1688,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       case "time":
         return (
           // Inline, the status shrinks last rather than spilling, and its icon matches the line's text.
-          <span className="min-w-0 shrink-[0.01] truncate text-secondary-label text-xs tabular-nums [&_svg]:size-3.5">
+          <span
+            className={cn(
+              "min-w-0 shrink-[0.01] truncate text-secondary-label text-xs tabular-nums [&_svg]:size-3.5",
+              token.form === "compact" && COMPACT_STATUS_CLASS_NAME, // fork: compact-status
+            )}
+          >
             {statusNode ?? activityTime}
           </span>
         );
@@ -1778,6 +1795,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   // Read from the layout: agents folded in from another line join after it.
   const slotTime = props.layout.top.at(-1)?.id === "time" ? props.layout.top.at(-1) : undefined;
   const timeInStatusSlot = slotTime !== undefined;
+  const statusCompact = sidebarRowStatusCompact(props.layout); // fork: compact-status
   // A hidden time leaves the status in the corner, so a status never goes missing.
   const statusInSlot = timeInStatusSlot || props.layout.hidden.some((token) => token.id === "time");
   const topTokens = tokensFor("top").filter((token) => token !== slotTime);
@@ -2137,6 +2155,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       )}
       style={{ ...sortableRootProps.style, containIntrinsicSize: `auto ${cardHeight}` }}
     >
+      {props.bot ? <ForkBotRail bot={props.bot} /> : null /* fork: bot-rails */}
       <ThreadHoverCardTrigger
         card={detailsTooltip}
         disabled={isRenaming || snoozeMenuOpen || sortable?.isDragging || props.preview}
@@ -2222,6 +2241,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                             snoozeMenuOpen && "absolute right-0 opacity-0",
                           ),
                     "flex items-center self-center justify-self-end tabular-nums text-secondary-label",
+                    statusCompact && COMPACT_STATUS_CLASS_NAME, // fork: compact-status
                   )}
                 >
                   {statusInSlot && statusNode !== null ? (

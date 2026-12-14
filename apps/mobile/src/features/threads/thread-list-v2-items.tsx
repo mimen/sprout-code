@@ -152,6 +152,7 @@ import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { pullRequestStatus } from "../pull-requests/pullRequestStatus";
 import {
   resolveSidebarRowLines,
+  sidebarRowStatusCompact, // fork: compact-status
   type SidebarRowLayout,
   type SidebarRowToken,
 } from "@t3tools/client-runtime/thread-row-layout";
@@ -296,10 +297,13 @@ export function ThreadRowStatus(props: {
   readonly environmentId: EnvironmentId;
   readonly selected: boolean;
   readonly value: ThreadRowStatusValue;
+  /** fork: compact-status. The icon alone; the words stay for screen readers. */
+  readonly compact?: boolean;
 }) {
   const gt = useGT();
   const m = useMessages();
   const { selected, value } = props;
+  const compact = props.compact === true; // fork: compact-status
   if (value.kind === "woke") {
     return (
       <Pressable
@@ -319,20 +323,28 @@ export function ThreadRowStatus(props: {
           type="monochrome"
           weight="semibold"
         />
-        <Text
-          className={cn(
-            "text-xs font-t3-bold",
-            selected ? selectedThreadRowColors.foregroundClassName : "text-warning-foreground",
-          )}
-        >
-          {gt({ context: "thread came back from snooze" })`Woke`}
-        </Text>
+        {compact ? null : ( // fork: compact-status
+          <Text
+            className={cn(
+              "text-xs font-t3-bold",
+              selected ? selectedThreadRowColors.foregroundClassName : "text-warning-foreground",
+            )}
+          >
+            {gt({ context: "thread came back from snooze" })`Woke`}
+          </Text>
+        )}
       </Pressable>
     );
   }
   const { label } = value;
   return (
-    <View className="flex-row items-center gap-1">
+    <View
+      className="flex-row items-center gap-1"
+      // fork: compact-status
+      {...(compact && label.label !== null
+        ? { accessible: true, accessibilityLabel: m(label.label) }
+        : {})}
+    >
       <SymbolView
         name={label.icon}
         size={13}
@@ -342,21 +354,23 @@ export function ThreadRowStatus(props: {
         type="monochrome"
         weight="semibold"
       />
-      <Text
-        className={cn(
-          "text-xs font-t3-bold",
-          selected ? selectedThreadRowColors.foregroundClassName : label.className,
-        )}
-      >
-        {label.label === null ? null : m(label.label)}
-        {value.timerStartedAt === null ? null : (
-          <ThreadListV2Duration
-            environmentId={props.environmentId}
-            startedAt={value.timerStartedAt}
-            leadingSpace={label.label !== null}
-          />
-        )}
-      </Text>
+      {compact ? null : ( // fork: compact-status
+        <Text
+          className={cn(
+            "text-xs font-t3-bold",
+            selected ? selectedThreadRowColors.foregroundClassName : label.className,
+          )}
+        >
+          {label.label === null ? null : m(label.label)}
+          {value.timerStartedAt === null ? null : (
+            <ThreadListV2Duration
+              environmentId={props.environmentId}
+              startedAt={value.timerStartedAt}
+              leadingSpace={label.label !== null}
+            />
+          )}
+        </Text>
+      )}
     </View>
   );
 }
@@ -2280,6 +2294,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   const showsError =
     (rawStatus === "failed" || rawStatus === "limited") && Boolean(thread.runtime?.lastError);
   const hasTopTrailing = Boolean(props.hasQueuedMessages || pinnedRow || hostPressure);
+  const statusCompact = sidebarRowStatusCompact(rowLayout); // fork: compact-status
   const statusNode = pendingSync ? (
     <Text className={cn("text-xs", rowItemContent.tone.time)}>{pendingLabel}</Text>
   ) : showsWoke ? (
@@ -2287,6 +2302,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       environmentId={thread.environmentId}
       selected={selected}
       value={{ kind: "woke", onDismiss: handleAcknowledgeWoke }}
+      compact={statusCompact} // fork: compact-status
     />
   ) : statusEntry ? (
     <ThreadRowStatus
@@ -2302,6 +2318,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
               ? (thread.latestRun?.completedAt ?? null)
               : null,
       }}
+      compact={statusCompact} // fork: compact-status
     />
   ) : undefined;
   const cardContent = (
