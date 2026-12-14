@@ -138,7 +138,19 @@ final class T3SidebarTabBarView: ExpoView, UITabBarDelegate {
   private func forkUpdateBotsBadge() {
     guard let item = itemsByTab["bots"] else { return }
     item.badgeValue = forkBotsBadge > 0 && selectedTab != "bots" ? "\(forkBotsBadge)" : nil
-    item.badgeColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.506, green: 0.549, blue: 0.973, alpha: 1) : UIColor(red: 0.310, green: 0.275, blue: 0.898, alpha: 1) }
+    let indigo = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.506, green: 0.549, blue: 0.973, alpha: 1) : UIColor(red: 0.310, green: 0.275, blue: 0.898, alpha: 1) }
+    item.badgeColor = indigo
+    // iOS 26's glass bar draws badges from its appearance and ignores the item's badgeColor.
+    func tinted(_ base: UITabBarAppearance) -> UITabBarAppearance {
+      let appearance = base.copy()
+      for layout in [appearance.stackedLayoutAppearance, appearance.inlineLayoutAppearance, appearance.compactInlineLayoutAppearance] {
+        layout.normal.badgeBackgroundColor = indigo
+        layout.selected.badgeBackgroundColor = indigo
+      }
+      return appearance
+    }
+    tabBar.standardAppearance = tinted(tabBar.standardAppearance)
+    if let edge = tabBar.scrollEdgeAppearance { tabBar.scrollEdgeAppearance = tinted(edge) }
   }
 
   private func updateItems() {
