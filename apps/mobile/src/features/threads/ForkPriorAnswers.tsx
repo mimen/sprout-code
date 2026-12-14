@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { forkPriorDrafts } from "@t3tools/client-runtime/state/fork-bots";
+import { forkAttachmentQuestionId, forkPriorDrafts } from "@t3tools/client-runtime/state/fork-bots";
 import {
   userInputDraftKey,
   type ThreadPendingUserInput,
@@ -75,14 +75,8 @@ export function ForkPriorAnswers({
   const target = key(question.id);
   const fileIds = Object.entries(attachments).flatMap(([source, draft]) => {
     if (!draft.attachments.length) return [];
-    try {
-      const pair: unknown = JSON.parse(decodeURIComponent(source.slice(prefix.length)));
-      return Array.isArray(pair) && typeof pair[1] === "string" && source === key(pair[1])
-        ? [pair[1]]
-        : [];
-    } catch {
-      return [];
-    }
+    const id = forkAttachmentQuestionId(source, key);
+    return id ? [id] : [];
   });
   const previous = forkPriorDrafts(question.forkRevision, drafts, fileIds);
   if (!previous.length) return null;

@@ -15,6 +15,7 @@ import {
   commaDraftEdit,
   commaDraftEdits,
   commaDraftFields,
+  forkAttachmentQuestionId,
   forkPriorDrafts,
   forkBackgroundActions,
 } from "./forkBots.ts";
@@ -168,6 +169,9 @@ describe("thread.bot-set", () => {
 });
 
 it("offers earlier drafts for review without seeding the current decision", () => {
+  const key = (id: string) => "thread-" + encodeURIComponent(JSON.stringify(["ask", id]));
+  expect(forkAttachmentQuestionId(key("decision-2"), key)).toBe("decision-2");
+  expect(forkAttachmentQuestionId("other" + key("decision-2"), key)).toBeUndefined();
   const drafts = {
     "decision-1": { customAnswer: "Friday" },
     "decision-3": { selectedOptionValues: ["Mix"] },

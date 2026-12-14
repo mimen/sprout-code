@@ -426,6 +426,13 @@ export function commaDraftAfterAction(
   return { ...edit, savedVersion: saved.draftUpdatedAt };
 }
 
+// Both clients encode [requestId, questionId] as a URI component. Verify the whole
+// client-specific key before offering a file, even if two threads use the same revision.
+export function forkAttachmentQuestionId(source: string, key: (questionId: string) => string) {
+  const id = /(decision-[1-9]\d*)%22%5D$/.exec(source)?.[1];
+  return id && source === key(id) ? id : undefined;
+}
+
 export function forkPriorDrafts(
   revision: number | undefined,
   drafts: Readonly<Record<string, PendingUserInputDraftAnswer>>,

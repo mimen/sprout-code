@@ -1,4 +1,4 @@
-import { forkPriorDrafts } from "@t3tools/client-runtime/state/fork-bots";
+import { forkAttachmentQuestionId, forkPriorDrafts } from "@t3tools/client-runtime/state/fork-bots";
 import { userInputDraftKey } from "@t3tools/client-runtime/state/thread-requests";
 import {
   setPendingUserInputCustomAnswer,
@@ -46,8 +46,8 @@ function PriorDraftList({ threadRef, requestId, question, inThread }: Props) {
       const entries: Record<string, (typeof state.draftsByThreadKey)[string]> = {};
       for (const [id, draft] of Object.entries(state.draftsByThreadKey)) {
         if (!draft || (!draft.images.length && !draft.files.length)) continue;
-        const qid = /(decision-\d+)%22%5D$/.exec(id)?.[1];
-        if (qid && id === attachmentKey(qid)) entries[qid] = draft;
+        const qid = forkAttachmentQuestionId(id, attachmentKey);
+        if (qid) entries[qid] = draft;
       }
       return entries;
     }),
