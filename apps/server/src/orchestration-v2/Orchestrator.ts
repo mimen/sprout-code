@@ -18740,7 +18740,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         yield* dispatchFeedbackRequestRecord(command, events);
         break;
       case "fork.inbox.record": // fork: inbox
-        for (const event of yield* recordInbox(command, projectionStore).pipe(
+        for (const event of yield* recordInbox(command, projectionStore, providerSessions).pipe(
           mapDispatchError(command),
         )) {
           yield* emit(events, command)(event);

@@ -118,6 +118,7 @@ function layerExecutorFor(input: {
         checkCompatible: () => Effect.void,
         open: () => Effect.die("unused open"),
         get: () => Effect.succeedNone,
+        ownsMcpCredential: () => Effect.succeed(false), // fork: inbox
         isLive: () => Effect.succeed(false),
         close: () => Effect.void,
         closeInstance: () => Effect.void,

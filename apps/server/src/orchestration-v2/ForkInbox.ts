@@ -24,6 +24,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { CHIEF_OF_STAFF_THREAD_ID, isForkAgentSentMessage } from "./ForkBotsShell.ts";
 import { taskGate } from "./ForkTaskGate.ts";
+import type { ProviderSessionManagerV2Shape } from "./ProviderSessionManager.ts";
 import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 
 // Answers are keyed by question id. Changing it on revision rejects stale submissions
@@ -182,14 +183,19 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
     | "getRuntimeResponseContext"
     | "getNextTurnItemOrdinal"
   >,
+  sessions: Pick<ProviderSessionManagerV2Shape, "ownsMcpCredential">,
 ) {
   const { threadId, change } = command;
   const { run, providerThread, providerTurn } = yield* store.getRunningTurnContext(threadId);
   if (
     !run?.rootNodeId ||
     !providerTurn ||
-    !providerThread ||
-    providerThread.providerSessionId !== command.session
+    !providerThread?.providerSessionId ||
+    !(yield* sessions.ownsMcpCredential(
+      providerThread.providerSessionId,
+      threadId,
+      command.session,
+    ))
   ) {
     return yield* Effect.fail("The requesting session is no longer running.");
   }

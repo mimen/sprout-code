@@ -288,6 +288,12 @@ export interface ProviderSessionManagerV2Shape {
     Option.Option<ProviderAdapter.ProviderAdapterV2SessionRuntime>,
     ProviderSessionManagerV2Error
   >;
+  // fork: inbox
+  readonly ownsMcpCredential: (
+    providerSessionId: ProviderSessionId,
+    threadId: ThreadId,
+    credentialId: string,
+  ) => Effect.Effect<boolean>;
   readonly isLive: (providerSessionId: ProviderSessionId) => Effect.Effect<boolean>;
   readonly close: (
     providerSessionId: ProviderSessionId,
@@ -3783,6 +3789,17 @@ export const layerWithOptions = (
               }
               yield* scheduleIdleRelease(input.providerSessionId);
               return exposedRuntime;
+            }),
+          ),
+        // fork: inbox. MCP assigns a separate credential UUID per attached app thread.
+        ownsMcpCredential: (providerSessionId, threadId, credentialId) =>
+          Ref.get(sessions).pipe(
+            Effect.map((current) => {
+              const entry = current.get(sessionKey(providerSessionId));
+              return (
+                entry?.attachedThreadIds.has(threadId) === true &&
+                entry.mcpCredentialIdByThread.get(threadId) === credentialId
+              );
             }),
           ),
         isLive: (providerSessionId) =>

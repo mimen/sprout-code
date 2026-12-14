@@ -50,7 +50,7 @@ const command = (id: CommandId, change: Change | ((items: Items) => Change)): Co
         type: "fork.inbox.record" as const,
         threadId: tid,
         commandId: id,
-        session: p.providerSessions[0]!.id,
+        session: `mcp-test:${tid}`,
         change: typeof change === "function" ? change(p.turnItems) : change,
       };
     }),
@@ -761,34 +761,31 @@ it.effect(
           snoozedUntil: until,
         }),
     });
-    const promote: CommandBuilder = {
+    const promote = (session?: string): CommandBuilder => ({
       _tag: "CommandBuilder",
       threadId,
       label: "present",
       build: (ctx, tid) =>
-        Effect.gen(function* () {
-          const projection = yield* projectionOf(ctx.orchestrator, tid);
-          return {
-            type: "fork.inbox.record" as const,
-            threadId: tid,
-            commandId: ctx.nextCommandId("present"),
-            session: projection.providerSessions[0]!.id,
-            change: {
-              type: "ask" as const,
-              questions: [
-                {
-                  reportItemId: decide.id,
-                  header: "Release",
-                  question: "Which version?",
-                  context: "One version is shorter.",
-                  options: [],
-                },
-                { ...question, reportItemId: proof.id, question: proof.summary },
-              ],
-            },
-          };
+        Effect.succeed({
+          type: "fork.inbox.record" as const,
+          threadId: tid,
+          commandId: ctx.nextCommandId("present"),
+          session: session ?? `mcp-test:${tid}`,
+          change: {
+            type: "ask" as const,
+            questions: [
+              {
+                reportItemId: decide.id,
+                header: "Release",
+                question: "Which version?",
+                context: "One version is shorter.",
+                options: [],
+              },
+              { ...question, reportItemId: proof.id, question: proof.summary },
+            ],
+          },
         }),
-    };
+    });
     const pending = (ids: string[]) =>
       Story.projection(threadId, (p) =>
         assert.deepEqual(
@@ -825,21 +822,26 @@ it.effect(
       pending(["mix", "proof"]),
       Story.when(snooze(decide.id)),
       Story.when(snooze(proof.id)),
-      Story.when(promote),
+      Story.when(promote()),
       Story.rejected("OrchestratorDispatchError", /during \/here/),
       pending(["mix", "proof"]),
       Story.emit(Provider.turnCompleted(threadId)),
       Story.when(Thread.send(threadId, "/here", { createdBy: "agent", creationSource: "mcp" })),
       Story.turnStarts(threadId),
-      Story.when(promote),
+      Story.when(promote()),
       Story.rejected("OrchestratorDispatchError", /routine bot decisions/),
       pending(["mix", "proof"]),
       Story.emit(Provider.turnCompleted(threadId)),
+      Story.when(promote()),
+      Story.rejected("OrchestratorDispatchError", /no longer running/),
       Story.when(Thread.send(threadId, "/here")),
       Story.turnStarts(threadId),
-      Story.when(promote),
+      Story.when(promote("revoked-credential")),
+      Story.rejected("OrchestratorDispatchError", /no longer running/),
+      pending(["mix", "proof"]),
+      Story.when(promote()),
       pending([]),
-      Story.when(promote),
+      Story.when(promote()),
       Story.rejected("OrchestratorDispatchError", /open report item/i),
       Story.emit(Provider.turnCompleted(threadId)),
       Story.when(report()),

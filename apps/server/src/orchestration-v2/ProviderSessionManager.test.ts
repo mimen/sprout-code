@@ -1795,9 +1795,32 @@ it.effect(
 
         assert.isFalse(yield* captured!.hasPendingWake!);
 
+        // fork: inbox
+        assert.ok(resolved);
+        const credentialId = resolved.thread.providerSessionId;
+        assert.notEqual(credentialId, providerSessionId);
+        assert.isTrue(yield* manager.ownsMcpCredential(providerSessionId, threadId, credentialId));
+        assert.isFalse(
+          yield* manager.ownsMcpCredential(providerSessionId, threadId, providerSessionId),
+        );
+
         yield* manager.close(providerSessionId);
+        assert.isFalse(yield* manager.ownsMcpCredential(providerSessionId, threadId, credentialId));
         assert.isUndefined(yield* mcpSessions.read(threadId));
         assert.isUndefined(yield* registry.resolve(token!));
+
+        // fork: inbox. A reopened runtime can reuse the same orchestration session ID.
+        yield* manager.open({ threadId, providerSessionId, modelSelection, runtimePolicy });
+        const replacement = yield* mcpSessions.read(threadId);
+        assert.ok(replacement);
+        assert.isFalse(yield* manager.ownsMcpCredential(providerSessionId, threadId, credentialId));
+        assert.isTrue(
+          yield* manager.ownsMcpCredential(
+            providerSessionId,
+            threadId,
+            replacement.providerSessionId,
+          ),
+        );
       });
 
       yield* effect.pipe(
@@ -2138,7 +2161,15 @@ it.effect.each([
           ),
         );
 
+        // fork: inbox. Detach may retain a credential for reuse on a shared runtime.
+        const mcp = yield* (yield* McpProviderSessions.McpProviderSessions).read(secondThreadId);
+        assert.ok(mcp);
+        const owns = (id: ThreadId) =>
+          manager.ownsMcpCredential(providerSessionId, id, mcp.providerSessionId);
+        assert.isTrue(yield* owns(secondThreadId));
+        assert.isFalse(yield* owns(firstThreadId));
         yield* manager.detach({ providerSessionId, threadId: secondThreadId });
+        assert.isFalse(yield* owns(secondThreadId));
         yield* manager.open({
           threadId: secondThreadId,
           providerSessionId,
