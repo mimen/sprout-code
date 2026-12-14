@@ -1,6 +1,10 @@
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { threadFeedActivityId } from "@t3tools/client-runtime/work-log/thread-feed";
-import type { OrchestrationV2ProjectedTurnItem, ScopedThreadRef } from "@t3tools/contracts";
+import {
+  MessageId,
+  type OrchestrationV2ProjectedTurnItem,
+  type ScopedThreadRef,
+} from "@t3tools/contracts";
 import { useEffect, useRef, useState } from "react";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { threadEnvironment } from "../../state/threads.ts";
@@ -38,13 +42,22 @@ export function useForkDecisionJump(
     });
   }, [items, ready, row, target, thread]);
 
+  const work =
+    row &&
+    target !== routeTarget &&
+    row.visibility === "local" &&
+    row.sourceThreadId === thread.threadId &&
+    (row.item.type === "command_execution" || row.item.type === "file_change")
+      ? row.item
+      : null;
   const decisionKey =
     row &&
-    ((row.item.type === "user_input_request" && row.item.questions[0]?.forkRevision) ||
+    (work ||
+      (row.item.type === "user_input_request" && row.item.questions[0]?.forkRevision) ||
       (target !== routeTarget &&
         row.item.type === "user_message" &&
         row.item.messageId.startsWith("async-answer:fork:inbox:")))
       ? threadFeedActivityId(row)
       : null;
-  return { decisionKey, jumpDecision };
+  return { decisionKey, jumpDecision, revealedMessageId: work ? MessageId.make(work.id) : null };
 }

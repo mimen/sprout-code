@@ -1,4 +1,9 @@
-import { forkInboxLink, forkInboxPeers, forkInboxDetail } from "./forkInboxLinks.ts"; // fork: inbox
+import {
+  forkInboxLink,
+  forkInboxPeers,
+  forkInboxDetail,
+  forkInboxWorkDetail,
+} from "./forkInboxLinks.ts"; // fork: inbox
 export { forkInboxDetail, forkInboxActor, forkInboxAuthor } from "./forkInboxLinks.ts"; // fork: inbox
 import { forkInboxAnswerVisibleOnCard } from "@t3tools/contracts"; // fork: inbox
 import type { ThreadPendingApproval, ThreadPendingUserInput } from "../state/threadRequests.ts";
@@ -102,6 +107,7 @@ export type PendingApproval = ThreadPendingApproval;
 export type PendingUserInput = ThreadPendingUserInput;
 
 export interface ThreadFeedActivity {
+  readonly forkWorkSourceId?: string; // fork: inbox
   readonly forkLink?: ReturnType<typeof forkInboxLink>; // fork: inbox
   readonly id: string;
   readonly createdAt: string;
@@ -956,7 +962,7 @@ export function formatItemFullDetail(
       getQuestionAnswerHistory(item.questionAnswer, item.questions, resolve).entries.flatMap(
         (entry) => [entry.text, ...entry.attachments.map((file) => file.name)],
       );
-    return [decision, ...(response ?? [])].filter(Boolean).join("\n\n");
+    return [decision, ...(response ?? []), forkInboxWorkDetail(item)].filter(Boolean).join("\n\n");
   }
   if (item.type === "user_input_request" && item.questionAnswer) {
     return getQuestionAnswerHistory(item.questionAnswer, item.questions, resolve)
@@ -1433,6 +1439,7 @@ export function threadFeedEntryMatchesSource(
   if (entry.type === "message") return entry.id === sourceId;
   if (entry.type !== "activity-group") return false;
   const item = entry.activities?.[0]?.projectedItem.item;
+  if (entry.activities?.[0]?.forkWorkSourceId === sourceId) return true; // fork: inbox
   if (entry.activities?.[0]?.forkLink?.delivery) return item?.id === sourceId; // fork: inbox
   if (item?.type === "user_input_request" && item.questions[0]?.forkRevision)
     return item.id === sourceId; // fork: inbox
@@ -2352,6 +2359,7 @@ export function deriveThreadFeedPresentation(
     if (
       entry.type === "activity-group" &&
       toolCallVisibility !== "showAll" &&
+      entry.activities[0]?.forkWorkSourceId !== revealedMessageId && // fork: inbox
       !(display.hasSubagents && isAgentGroup(entry))
     ) {
       const shown = activityGroupForVisibility(entry, toolCallVisibility);
@@ -2599,6 +2607,7 @@ export function deriveThreadFeedPresentation(
       ) {
         const activities = visibleEntry.activities.filter(
           (activity) =>
+            activity.forkWorkSourceId === revealedMessageId || // fork: inbox
             !workEntryHiddenByToolCallVisibility(activity.workEntry, toolCallVisibility),
         );
         visibleEntry =
@@ -3353,7 +3362,13 @@ export function buildThreadFeed(
         id: activity.id,
         createdAt: activity.createdAt,
         runId: item.runId,
-        activity: { ...activity, prominent: true, forkLink: forkInboxLink(row, peer) },
+        activity: {
+          ...activity,
+          prominent: true,
+          ...(item.type === "user_input_request" || item.type === "user_message"
+            ? { forkLink: forkInboxLink(row, peer) }
+            : { forkWorkSourceId: item.id }),
+        },
       });
       entryRows.push(index);
       continue;

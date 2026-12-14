@@ -1,8 +1,11 @@
-import type { ThreadFeedActivity } from "@t3tools/client-runtime/work-log/thread-feed";
+import {
+  forkInboxAuthor,
+  type ThreadFeedActivity,
+} from "@t3tools/client-runtime/work-log/thread-feed";
 import { formatMessageTimestamp } from "@t3tools/shared/messageTimestamp";
 import { msg } from "gt-i18n";
 import { Pressable } from "../../ui/Pressable.tsx";
-import { Text } from "nitro-ui-renderer";
+import { Text, View } from "nitro-ui-renderer";
 import { useMessages } from "../../i18n/messages.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { useTheme } from "../../ui/theme.ts";
@@ -35,6 +38,45 @@ export function ForkDecisionLink({
       <Text color={theme.muted} fontSize={12}>
         {formatMessageTimestamp(link.answeredAt)}
       </Text>
+    </Pressable>
+  );
+}
+
+export function ForkWorkLink({
+  row,
+  jump,
+}: {
+  row: ThreadFeedActivity;
+  jump: (id: string) => void;
+}) {
+  const theme = useTheme();
+  const { item, visibility, sourceThreadId } = row.projectedItem;
+  if (
+    item.type !== "user_input_request" ||
+    item.questionAnswer?.requestId !== item.requestId ||
+    !item.forkWork
+  )
+    return null;
+  const work = item.forkWork;
+  const attribution = [forkInboxAuthor(work), formatMessageTimestamp(work.at)].join(" · ");
+  const content = (
+    <View layout={{ flexShrink: 1, gap: 4 }}>
+      <Text fontSize={12} color={theme.muted}>
+        {attribution}
+      </Text>
+      <Text fontSize={14} color={theme.foreground}>
+        {work.summary}
+      </Text>
+    </View>
+  );
+  if (visibility !== "local" || item.threadId !== sourceThreadId) return content;
+  return (
+    <Pressable
+      onPress={() => jump(work.itemId)}
+      layout={{ flexDirection: "row", alignItems: "center", gap: 6, padding: 4 }}
+    >
+      <Icon name="arrow.down" size={13} color={theme.iconSubtle} />
+      {content}
     </Pressable>
   );
 }

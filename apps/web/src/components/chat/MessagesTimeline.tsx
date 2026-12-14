@@ -1740,13 +1740,26 @@ const ConversationTimeline = memo(function ConversationTimeline({
             />
           ))
       : null;
-  const jumpToDecision = useStableCallback((index: number) => {
-    void listRef.current?.scrollToIndex({
-      index,
-      animated: false,
-      viewOffset:
-        TIMELINE_MINIMAP_TARGET_OFFSET + (findActive ? THREAD_FIND_BAR_RESERVED_HEIGHT : 0),
-    });
+  // fork: inbox. Index scrolling can stop short of the composer's footer inset.
+  const jumpToDecision = useStableCallback(async (index: number) => {
+    const list = listRef.current;
+    const id = rows[index]?.id;
+    if (!list || !id) return;
+    const offset =
+      TIMELINE_MINIMAP_TARGET_OFFSET + (findActive ? THREAD_FIND_BAR_RESERVED_HEIGHT : 0);
+    const align = () => {
+      const viewport = list.getScrollableNode();
+      const row = viewport?.querySelector<HTMLElement>(
+        `[data-timeline-row-id="${CSS.escape(id)}"]`,
+      );
+      if (!viewport || !row) return false;
+      viewport.scrollTop +=
+        row.getBoundingClientRect().top - viewport.getBoundingClientRect().top - offset;
+      return true;
+    };
+    if (align()) return;
+    await list.scrollToIndex({ index, animated: false, viewOffset: offset });
+    if (listRef.current === list) align();
   });
   const jumps = forkInboxTargets(rows, jumpToDecision);
   const renderItem = ({ item }: { item: MessagesTimelineRow }) => (

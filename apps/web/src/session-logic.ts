@@ -71,6 +71,7 @@ export type WorkLogToolLifecycleStatus =
   | "stopped";
 
 export interface WorkLogEntry {
+  readonly forkLinkedWork?: boolean; // fork: inbox
   readonly questionAnswer?: import("@t3tools/contracts").UserInputAttachmentAnswerPayload;
   readonly id: string;
   readonly createdAt: string;
@@ -810,7 +811,12 @@ export function deriveTimelineEntriesFromVisibleTurnItems(
       id: item.id,
       kind: "work",
       createdAt,
-      entry: projectedWorkEntry(row, input.resolve ?? m),
+      // fork: inbox
+      entry:
+        inboxPeers.has(row) &&
+        (row.item.type === "command_execution" || row.item.type === "file_change")
+          ? { ...projectedWorkEntry(row, input.resolve ?? m), forkLinkedWork: true }
+          : projectedWorkEntry(row, input.resolve ?? m),
       ...attemptMetadata,
     });
 

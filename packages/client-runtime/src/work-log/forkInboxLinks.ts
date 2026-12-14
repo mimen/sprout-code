@@ -15,6 +15,7 @@ type Row = OrchestrationV2ProjectedTurnItem;
 export function forkInboxPeers(rows: readonly Row[]) {
   const peers = new Map<Row, Row>();
   const origins = new Map<string, Row>();
+  const workOrigins = new Map<string, Row>();
   let last: Row | undefined;
   for (const row of rows) {
     const { item } = row;
@@ -34,6 +35,15 @@ export function forkInboxPeers(rows: readonly Row[]) {
         item.requestId.startsWith("fork:inbox:")
       ) {
         origins.set(`async-answer:${item.requestId}`, row);
+        if (item.forkWork) workOrigins.set(item.forkWork.itemId, row);
+      } else if (item.type === "command_execution" || item.type === "file_change") {
+        const ask = workOrigins.get(item.id);
+        if (
+          ask?.sourceThreadId === row.sourceThreadId &&
+          ask.item.type === "user_input_request" &&
+          ask.item.forkWork?.kind === item.type
+        )
+          peers.set(row, ask);
       } else if (item.type === "user_message" && item.creationSource === "server") {
         const ask = origins.get(item.messageId);
         if (ask && ask !== last && ask.sourceThreadId === row.sourceThreadId) {
@@ -113,4 +123,15 @@ export function forkInboxDetail(item: OrchestrationV2TurnItem, resolve: M = mFal
   ]
     .filter(Boolean)
     .join("\n\n");
+}
+
+export function forkInboxWorkDetail(item: OrchestrationV2TurnItem) {
+  if (
+    item.type !== "user_input_request" ||
+    !item.forkWork ||
+    item.questionAnswer?.requestId !== item.requestId
+  )
+    return undefined;
+  const work = item.forkWork;
+  return [forkInboxAuthor(work), work.at, work.summary].join(" · ");
 }

@@ -1,4 +1,4 @@
-import { ForkDecisionLink } from "./ForkDecisionLink.tsx"; // fork: inbox
+import { ForkDecisionLink, ForkWorkLink } from "./ForkDecisionLink.tsx"; // fork: inbox
 import { forkInboxTopic } from "@t3tools/contracts"; // fork: inbox
 import { useAtomValue } from "@effect/atom-react";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
@@ -1223,6 +1223,8 @@ function WorkRowDetail(props: {
             ))}
           </View>
         ))}
+        {/* fork: inbox */}
+        {decision && answer ? <ForkWorkLink row={row} jump={jumpDecision} /> : null}
       </View>
     );
   }

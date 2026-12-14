@@ -4379,12 +4379,20 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     ? presentedFeed.findIndex((entry) => threadFeedEntryMatchesSource(entry, jumpToMessageId))
     : null;
   // fork: inbox. Expand the row before the native list measures the search destination.
-  if (jumpIndex !== null && jumpIndex >= 0 && jumpToMessageId?.startsWith("item:fork:inbox:")) {
+  if (jumpIndex !== null && jumpIndex >= 0) {
     const entry = presentedFeed[jumpIndex];
-    if (entry?.type === "activity-group" && !expandedWorkRows[entry.id]) {
+    const activity = entry?.type === "activity-group" ? entry.activities[0] : undefined;
+    const item = activity?.projectedItem.item;
+    if (
+      activity &&
+      !expandedWorkRows[activity.id] &&
+      (jumpToMessageId?.startsWith("item:fork:inbox:") ||
+        item?.type === "command_execution" ||
+        item?.type === "file_change")
+    ) {
       setInteractionState((current) => ({
         ...current,
-        expandedWorkRows: { ...current.expandedWorkRows, [entry.id]: true },
+        expandedWorkRows: { ...current.expandedWorkRows, [activity.id]: true },
       }));
     }
   }

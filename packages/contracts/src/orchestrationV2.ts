@@ -1,4 +1,4 @@
-import { ForkInboxCommand, ForkInboxSnooze } from "./forkInbox.ts"; // fork: inbox
+import { ForkInboxCommand, ForkInboxSnooze, ForkInboxWork } from "./forkInbox.ts"; // fork: inbox
 import { OrchestrationMessageContext } from "./composerContext.ts";
 import { ForkCommaDraftFields, ForkCommaDraftRecordCommand } from "./forkCommaDrafts.ts"; // fork: comma-drafts
 import { withRecordIdTable } from "./orchestrationV2IdTable.ts";
@@ -2236,6 +2236,7 @@ function turnItemSchema<T extends Schema.DateTimeUtc | Schema.DateTimeUtcFromStr
       ...base,
       type: Schema.Literal("user_input_request"),
       requestId: RuntimeRequestId,
+      forkWork: Schema.optional(ForkInboxWork), // fork: inbox
       forkResolvedBy: Schema.optional(OrchestrationV2Actor), // fork: inbox
       forkPriorQuestions: Schema.optional(Schema.Array(OrchestrationV2UserInputQuestion)), // fork: inbox
       questions: Schema.Array(OrchestrationV2UserInputQuestion),

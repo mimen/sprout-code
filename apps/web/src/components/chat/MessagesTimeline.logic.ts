@@ -1461,6 +1461,7 @@ function deriveTurnFolds(input: {
       ) {
         continue;
       }
+      if (entry.kind === "work" && entry.entry.forkLinkedWork) continue; // fork: inbox
       if (entry.kind === "work" && entry.entry.questionAnswer !== undefined) continue;
       hiddenEntryIds.add(entry.id);
     }
@@ -1725,6 +1726,7 @@ function workShownAsFinalAnswerOnly(
   return (
     (item?.type === "approval_request" &&
       pendingApprovalRequestIds?.has(item.requestId) === true) ||
+    work.forkLinkedWork || // fork: inbox
     work.id.startsWith("item:fork:inbox:") || // fork: inbox
     work.questionAnswer !== undefined ||
     timelineEntryIsCompaction(entry) ||
@@ -1838,6 +1840,7 @@ function timelineRowEntries(
     shown = entries.filter(
       (entry) =>
         entry.kind !== "work" ||
+        entry.entry.forkLinkedWork || // fork: inbox
         !workEntryHiddenByToolCallVisibility(entry.entry, visibility) ||
         // Keep deferred-turn anchors so their fold stays reachable even when tool calls are hidden.
         entry.entry.projectedItem?.item.deferredWork?.deferredTurn === true,
@@ -2117,6 +2120,7 @@ export function deriveMessagesTimelineRows(
         entry.entry.itemType === "system_notice" ||
         entry.entry.itemType === "notification" ||
         entry.entry.itemType === "todo_list" ||
+        entry.entry.forkLinkedWork || // fork: inbox
         entry.entry.id.startsWith("item:fork:inbox:") || // fork: inbox
         entry.entry.questionAnswer !== undefined ||
         isPendingApproval(entry.entry) ||
@@ -2455,6 +2459,7 @@ export function deriveMessagesTimelineRows(
         timelineEntry.entry.itemType === "system_notice" ||
         timelineEntry.entry.itemType === "notification" ||
         timelineEntry.entry.itemType === "todo_list" ||
+        timelineEntry.entry.forkLinkedWork || // fork: inbox
         timelineEntry.entry.id.startsWith("item:fork:inbox:") || // fork: inbox
         timelineEntry.entry.questionAnswer !== undefined
       ) {
@@ -2485,6 +2490,7 @@ export function deriveMessagesTimelineRows(
             nextEntry.entry.itemType === "system_notice" ||
             nextEntry.entry.itemType === "notification" ||
             nextEntry.entry.itemType === "todo_list" ||
+            nextEntry.entry.forkLinkedWork || // fork: inbox
             nextEntry.entry.id.startsWith("item:fork:inbox:") || // fork: inbox
             nextEntry.entry.questionAnswer !== undefined ||
             isPendingApproval(nextEntry.entry) ||

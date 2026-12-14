@@ -92,11 +92,44 @@ export function inboxRequestIds(threadId: ThreadId, commandId: CommandId, ask: A
   });
 }
 
+// Keep command text and output out of the Inbox. A successful exit only
+// establishes the command result. The relation to the decision is the agent's.
+export function inboxEvidence(
+  question: OrchestrationV2TurnItem,
+  work: OrchestrationV2TurnItem | null,
+) {
+  if (
+    question.type !== "user_input_request" ||
+    !question.requestId.startsWith("fork:inbox:") ||
+    !question.questions[0]?.forkRevision ||
+    question.status !== "completed" ||
+    !question.completedAt ||
+    question.questionAnswer?.requestId !== question.requestId ||
+    !work ||
+    work.threadId !== question.threadId ||
+    work.status !== "completed" ||
+    !work.startedAt ||
+    !work.completedAt ||
+    DateTime.toEpochMillis(work.completedAt) < DateTime.toEpochMillis(work.startedAt) ||
+    DateTime.toEpochMillis(work.startedAt) <= DateTime.toEpochMillis(question.completedAt) ||
+    (work.type !== "file_change" &&
+      !(
+        work.type === "command_execution" &&
+        work.exitCode === 0 &&
+        !work.outputIndicatesFailure &&
+        !work.monitor
+      ))
+  )
+    return undefined;
+  return { itemId: work.id, kind: work.type, at: DateTime.formatIso(work.completedAt) };
+}
+
 export const recordInbox = Effect.fn("ForkInbox.record")(function* (
   command: ForkInboxCommand,
   store: Pick<
     ProjectionStoreV2Shape,
     | "pendingReportItems"
+    | "getTurnItem"
     | "getThreadRecords"
     | "getThread"
     | "getRunningTurnContext"
@@ -139,6 +172,39 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
       threadId,
       change.requestId,
     );
+    if (change.work) {
+      if (
+        change.replacement ||
+        change.withdrawReason ||
+        item?.type !== "user_input_request" ||
+        item.threadId !== threadId ||
+        item.requestId !== change.requestId ||
+        item.questions[0]?.forkRevision !== change.revision ||
+        item.forkWork
+      )
+        return yield* Effect.fail(
+          "Link work once to the answered revision, separately from edits.",
+        );
+      const work = yield* store.getTurnItem({ threadId, itemId: change.work.itemId });
+      const evidence = inboxEvidence(item, work);
+      if (!evidence || work?.runId !== run.id || work.providerThreadId !== providerThread.id)
+        return yield* Effect.fail(
+          "Choose completed work from this run that started after the answer.",
+        );
+      events.push({
+        type: "turn-item.updated",
+        threadId,
+        ...(item.nodeId ? { nodeId: item.nodeId } : {}),
+        ...(item.runId ? { runId: item.runId } : {}),
+        occurredAt: now,
+        payload: {
+          ...item,
+          forkWork: { ...evidence, driver: providerThread.driver, summary: change.work.summary },
+          updatedAt: now,
+        },
+      });
+      return events;
+    }
     if (
       !node ||
       node.threadId !== threadId ||

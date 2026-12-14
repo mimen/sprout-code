@@ -1,4 +1,4 @@
-import { ForkDecisionLink } from "./ForkDecisionLink"; // fork: inbox
+import { ForkDecisionLink, ForkWorkLink } from "./ForkDecisionLink"; // fork: inbox
 import { useOpenForkRequest } from "./ForkTimelineRequest"; // fork: inbox
 import { forkInboxTopic } from "@t3tools/contracts"; // fork: inbox
 import { ProviderIcon } from "../../components/ProviderIcon";
@@ -1543,6 +1543,10 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
                   : history.entries
               }
             />
+          ) : null}
+          {/* fork: inbox */}
+          {decision && history ? (
+            <ForkWorkLink row={row} environmentId={props.environmentId} />
           ) : null}
           {viewedImagePath ? (
             <View className="pb-1.5">

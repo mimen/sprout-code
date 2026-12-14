@@ -749,6 +749,52 @@ describe("buildThreadFeed", () => {
     expect(
       linked.some((entry) => entry.type === "message" && entry.id.startsWith("async-answer:")),
     ).toBe(false);
+    if (answered.item.type !== "user_input_request") throw new Error("Missing answer");
+    const at = "2026-06-20T00:00:05.000Z";
+    const work = projected({ ...command(at), runId: delivery.item.runId }, 5);
+    const recorded = projected(
+      {
+        ...answered.item,
+        forkWork: {
+          itemId: work.item.id,
+          kind: "command_execution",
+          at,
+          summary: "Checked amber artwork",
+          driver: ProviderDriverKind.make("codex"),
+        },
+      },
+      2,
+    );
+    expect(formatItemCopyText(recorded, recorded.item)).toContain(
+      "Codex · " + at + " · Checked amber artwork",
+    );
+    const withWork = (request: OrchestrationV2ProjectedTurnItem, reveal = false) =>
+      deriveThreadFeedPresentation(
+        buildThreadFeed([request, intervening, delivery, work], { cache }),
+        null,
+        new Set(),
+        new Set(),
+        null,
+        false,
+        cache,
+        {
+          toolCallVisibility: reveal ? "hideAll" : "zen",
+          revealedMessageId: reveal ? MessageId.make(work.item.id) : null,
+        },
+      );
+    const matchesWork = (entry: ThreadFeedEntry) =>
+      threadFeedEntryMatchesSource(entry, work.item.id);
+    expect(withWork(answered).some(matchesWork)).toBe(false);
+    expect(withWork(recorded, true).find(matchesWork)?.id).toBe(threadFeedActivityId(work));
+    const updated = withWork(recorded);
+    const source = updated.find(matchesWork);
+    expect(source?.id).toBe(threadFeedActivityId(work));
+    expect(source?.type === "activity-group" && source.activities[0]?.forkLink).toBeUndefined();
+    const origin = updated.find((entry) => threadFeedEntryMatchesSource(entry, recorded.item.id));
+    expect(origin?.type === "activity-group" && origin.activities[0]?.forkLink?.target).toBe(
+      delivery.item.id,
+    );
+    expect(withWork(answered).some(matchesWork)).toBe(false);
     expect(buildThreadFeed([answered, intervening], { cache })[0]).toMatchObject({
       activities: [expect.not.objectContaining({ forkLink: expect.anything() })],
     });

@@ -524,6 +524,7 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
                   ...parseText(new TextKey({ ...key, text: inbox.context })),
                   ...inbox.options,
                   inbox.reason ?? "",
+                  inbox.work?.summary ?? "",
                   ...inbox.revisions.flatMap((r) => r.lines),
                 ]
               : decoded.item.type === "assistant_message" &&

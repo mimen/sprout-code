@@ -1,4 +1,4 @@
-import { ForkInboxJump } from "./ForkInboxJump"; // fork: inbox
+import { ForkInboxJump, ForkInboxWorkLink } from "./ForkInboxJump"; // fork: inbox
 import { ForkInputIcon } from "./ForkInputIcon";
 import { CircleCheckIcon, CircleMinusIcon } from "lucide-react";
 import { forkInboxHistory, type OrchestrationV2TurnItem } from "@t3tools/contracts";
@@ -134,6 +134,7 @@ export function ForkInboxHistory({
             ].join(" · ")}
           </p>
         ) : null}
+        {record.work && <ForkInboxWorkLink work={record.work} />}
         {record.revisions.map(({ lines, id, version, author }) => (
           <section key={id} className="space-y-1 border-t pt-2">
             <span className="text-xs tabular-nums">{stamp(version, author)}</span>

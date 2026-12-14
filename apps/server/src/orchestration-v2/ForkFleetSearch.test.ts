@@ -225,7 +225,7 @@ it.layer(layerTest)("fork fleet search", (it) => {
         [questions[0]!.forkContext],
       );
       yield* sql`UPDATE orchestration_v2_projection_runtime_requests SET status='resolved' WHERE runtime_request_id=${requestId}`;
-      yield* sql`UPDATE orchestration_v2_projection_turn_items SET status='completed', payload_json=${JSON.stringify({ requestId, questions, questionAnswer: { answers: { "decision-1": "Overture" } } })} WHERE turn_item_id=${"item:" + requestId}`;
+      yield* sql`UPDATE orchestration_v2_projection_turn_items SET status='completed', payload_json=${JSON.stringify({ requestId, questions, forkWork: { itemId: "neverindexmetadata", summary: "Scheduled for Friday" }, questionAnswer: { answers: { "decision-1": "Overture" } } })} WHERE turn_item_id=${"item:" + requestId}`;
       assert.lengthOf((yield* inbox).questions, 0);
       yield* sql`WITH RECURSIVE newer(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM newer WHERE n<1001)
       INSERT INTO orchestration_v2_projection_turn_items
@@ -233,7 +233,7 @@ it.layer(layerTest)("fork fleet search", (it) => {
       SELECT 'item:fork:inbox:newer:'||n,${tid},'node:new:'||n,1+n,'user_input_request','completed',${DateTime.formatIso(at(2))},
         ${JSON.stringify({ questions: [{ ...questions[0], header: "Mix", forkContext: "Compare the piano intros." }], internal: "neverindexmetadata" })} FROM newer`;
       assert.lengthOf((yield* search.search({ query: "neverindexmetadata" })).matches, 0);
-      for (const query of ["harpsichord", "Overture", "Crossfade"]) {
+      for (const query of ["harpsichord", "Overture", "Crossfade", "Scheduled"]) {
         assert.deepStrictEqual(
           (yield* search.search({ query })).matches.map((m) => m.threadId),
           [tid],

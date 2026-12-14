@@ -169,6 +169,7 @@ function inboxDocument(sql: SqlClient.SqlClient, row: "new" | "i") {
       coalesce(json_extract(${payload},'$.questions[0].forkContext'),'') || char(10) ||
       coalesce((SELECT group_concat(json_extract(value,'$.label')||' '||json_extract(value,'$.description'),char(10)) FROM json_each(${payload},'$.questions[0].options')),'') || char(10) ||
       coalesce((SELECT group_concat(atom, ', ') FROM json_tree(${payload},'$.questionAnswer.answers') WHERE type='text'),'') || char(10) ||
+      coalesce(json_extract(${payload},'$.forkWork.summary'),'') || char(10) ||
       coalesce(json_extract(${payload},'$.title'),'') || char(10) ||
       coalesce((SELECT group_concat(atom, char(10)) FROM json_tree(${payload},'$.forkPriorQuestions') WHERE key IN ('question','forkContext','label','description') AND type='text'),''), '’', ''''), '‘', '''')`;
 }
@@ -176,11 +177,22 @@ function inboxDocument(sql: SqlClient.SqlClient, row: "new" | "i") {
 const ensureInboxSearch = Effect.fn("ForkFleetSearch.ensureInboxSearch")(function* (
   sql: SqlClient.SqlClient,
 ) {
-  const existing = yield* sql`SELECT 1 FROM sqlite_master WHERE name='fork_inbox_search_insert'`;
-  if (existing.length) return;
+  const existing = yield* sql<{
+    sql: string;
+  }>`SELECT sql FROM sqlite_master WHERE name='fork_inbox_search_insert'`;
+  if (existing[0]?.sql.includes("$.forkWork.summary")) return;
   // Store the stable item key, since VACUUM can reassign the projection's rowids.
   yield* sql.withTransaction(
     Effect.gen(function* () {
+      const installed = yield* sql<{
+        sql: string;
+      }>`SELECT sql FROM sqlite_master WHERE name='fork_inbox_search_insert'`;
+      if (installed[0]?.sql.includes("$.forkWork.summary")) return;
+      if (installed.length) {
+        yield* sql`DROP TRIGGER IF EXISTS fork_inbox_search_insert`;
+        yield* sql`DROP TRIGGER IF EXISTS fork_inbox_search_update`;
+        yield* sql`DELETE FROM fork_inbox_search WHERE item_id IN (SELECT turn_item_id FROM orchestration_v2_projection_turn_items WHERE turn_item_id GLOB 'item:fork:inbox:*' AND json_extract(payload_json,'$.forkWork.summary') IS NOT NULL)`;
+      }
       yield* sql`CREATE VIRTUAL TABLE IF NOT EXISTS fork_inbox_search USING fts5(item_id, text, tokenize='trigram remove_diacritics 1')`;
       yield* sql`CREATE TRIGGER IF NOT EXISTS fork_inbox_search_insert AFTER INSERT ON orchestration_v2_projection_turn_items
   WHEN new.turn_item_id GLOB 'item:fork:inbox:*' AND new.type='user_input_request'
@@ -195,7 +207,7 @@ const ensureInboxSearch = Effect.fn("ForkFleetSearch.ensureInboxSearch")(functio
   INSERT INTO fork_inbox_search(item_id,text) SELECT new.turn_item_id,${inboxDocument(sql, "new")} WHERE new.type='user_input_request'; END`;
       yield* sql`INSERT INTO fork_inbox_search(item_id,text)
   SELECT i.turn_item_id,${inboxDocument(sql, "i")} FROM orchestration_v2_projection_turn_items i
-  WHERE i.turn_item_id GLOB 'item:fork:inbox:*' AND i.type='user_input_request'`;
+  WHERE i.turn_item_id GLOB 'item:fork:inbox:*' AND i.type='user_input_request' AND (${installed.length}=0 OR json_extract(i.payload_json,'$.forkWork.summary') IS NOT NULL)`;
     }),
   );
 });

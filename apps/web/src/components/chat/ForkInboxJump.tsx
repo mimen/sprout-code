@@ -1,4 +1,6 @@
-import { ArrowDownIcon, ArrowUpLeftIcon } from "lucide-react";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts";
+import { forkInboxAuthor } from "@t3tools/client-runtime/work-log/thread-feed";
+import { FileDiffIcon, TerminalIcon, ArrowDownIcon, ArrowUpLeftIcon } from "lucide-react";
 import { createContext, use } from "react";
 import { useGT } from "gt-react";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
@@ -12,6 +14,12 @@ export function forkInboxTargets(
 ) {
   const targets = new Map<string, Target>();
   rows.forEach((row, index) => {
+    if (row.kind === "work")
+      for (const entry of row.groupedEntries) {
+        const item = entry.projectedItem?.item;
+        if (entry.forkLinkedWork && item)
+          targets.set("work:" + item.id, { index, time: row.createdAt ?? "" });
+      }
     if (row.createdAt && row.id.startsWith("item:fork:inbox:"))
       targets.set(row.id, { index, time: row.createdAt });
   });
@@ -62,5 +70,47 @@ export function ForkInboxJump({
       <span className="truncate">{back ? topic : label}</span>
       <span className="shrink-0 tabular-nums">{time}</span>
     </button>
+  );
+}
+
+type Work = NonNullable<
+  Extract<OrchestrationV2TurnItem, { type: "user_input_request" }>["forkWork"]
+>;
+export function ForkInboxWorkLink({ work }: { work: Work }) {
+  const navigation = use(ForkInboxJumps);
+  const { timestampFormat } = use(TimelineRowCtx);
+  const gt = useGT();
+  const target = navigation?.targets.get("work:" + work.itemId);
+  const Icon = work.kind === "file_change" ? FileDiffIcon : TerminalIcon;
+  const text = [forkInboxAuthor(work), formatDayAwareTimestamp(work.at, timestampFormat)].join(
+    " · ",
+  );
+  const stamp = (
+    <>
+      <Icon aria-hidden className="size-3.5" />
+      {text}
+    </>
+  );
+  const style = "flex items-center gap-1.5 text-xs tabular-nums";
+  return (
+    <div className="space-y-1 py-1">
+      {navigation && target ? (
+        <button
+          type="button"
+          className={
+            style +
+            " rounded hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          }
+          aria-label={gt`Jump to message: ${{ text: work.summary }}`}
+          onClick={() => navigation.jump(target.index)}
+        >
+          {stamp}
+          <ArrowDownIcon aria-hidden className="size-3.5" />
+        </button>
+      ) : (
+        <p className={style}>{stamp}</p>
+      )}
+      <p data-thread-find-text="true">{work.summary}</p>
+    </div>
   );
 }

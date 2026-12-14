@@ -2,6 +2,7 @@ import { assert, it } from "@effect/vitest";
 import {
   CommandId,
   ProviderInstanceId,
+  TurnItemId,
   forkBotResolution,
   forkInboxRequestId,
   type ForkInboxCommand,
@@ -68,6 +69,100 @@ it.effect(
         );
         assert.lengthOf(
           p.messages.filter((m) => m.id === "async-answer:" + first),
+          1,
+        );
+      }),
+    );
+  },
+);
+
+it.effect.each(["command_execution", "file_change"] as const)(
+  "links an answer once to successful later work without copying private contents (%s)",
+  (kind) => {
+    const selected = kind === "command_execution" ? "verified" : "edit";
+    const other = kind === "command_execution" ? "edit" : "verified";
+    const askId = CommandId.make("ask-version");
+    const requestId = forkInboxRequestId(askId, 0);
+    const summary = "Checked the selected mix.";
+    const link = (id: string, revision = 1) =>
+      Story.when(
+        command(CommandId.make(`link-${id}-${revision}`), {
+          type: "update",
+          requestId,
+          revision,
+          work: { itemId: TurnItemId.make(id), summary },
+        }),
+      );
+    const check = (id: string, exitCode = 0) =>
+      Story.emit(
+        Provider.turnItem(threadId, {
+          id,
+          type: "command_execution",
+          status: "completed",
+          input: "private command",
+          output: "private output",
+          exitCode,
+        }),
+      );
+    return story(
+      Story.runningTurn(threadId, "Prepare a mix"),
+      Story.when(command(askId, { type: "ask", questions: [question] })),
+      check("early"),
+      Story.advance("1 second"),
+      Story.when(Thread.respond(threadId, requestId, { answers: { "decision-1": "Original" } })),
+      Story.call(Provider.steerTurn, { threadId }),
+      Story.succeed(Provider.steerTurn),
+      Story.emit(Provider.steerUpdated(threadId, { status: "pending" })),
+      Story.emit(Provider.steerUpdated(threadId, { status: "completed" })),
+      check("simultaneous"),
+      link("simultaneous"),
+      Story.rejected("OrchestratorDispatchError", /completed work/i),
+      Story.advance("1 second"),
+      link("early"),
+      Story.rejected("OrchestratorDispatchError", /completed work/i),
+      check("failed", 1),
+      link("failed"),
+      Story.rejected("OrchestratorDispatchError", /completed work/i),
+      check("previous"),
+      Story.emit(Provider.turnCompleted(threadId)),
+      Story.when(Thread.send(threadId, "Check the mix")),
+      Story.turnStarts(threadId, "Check the mix"),
+      link("previous"),
+      Story.rejected("OrchestratorDispatchError", /completed work/i),
+      check("verified"),
+      Story.emit(
+        Provider.turnItem(threadId, {
+          id: "edit",
+          type: "file_change",
+          status: "completed",
+          fileName: "credits.txt",
+          diffStr: "private diff",
+        }),
+      ),
+      link(selected, 2),
+      Story.rejected("OrchestratorDispatchError", /revision/i),
+      link(selected),
+      link(other),
+      Story.rejected("OrchestratorDispatchError", /once/i),
+      Story.emit(Provider.turnCompleted(threadId)),
+      Story.reconcile("shutdown"),
+      Story.reconcile("startup"),
+      Story.projection(threadId, (p) => {
+        const item = p.turnItems.find(
+          (i) => i.type === "user_input_request" && i.requestId === requestId,
+        );
+        const work = p.turnItems.find((i) => i.id === selected);
+        assert.ok(item?.type === "user_input_request" && work?.completedAt);
+        assert.equal(item.questionAnswer?.answers["decision-1"], "Original");
+        assert.deepEqual(item.forkWork, {
+          itemId: work.id,
+          kind,
+          at: DateTime.formatIso(work.completedAt),
+          driver: p.providerThreads[0]?.driver,
+          summary,
+        });
+        assert.lengthOf(
+          p.messages.filter((m) => m.id === "async-answer:" + requestId),
           1,
         );
       }),

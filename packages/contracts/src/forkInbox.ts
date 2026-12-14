@@ -1,5 +1,5 @@
 import { ForkBotItemId } from "./forkBots.ts";
-import { ProviderInstanceId } from "./providerInstance.ts";
+import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 import * as Schema from "effect/Schema";
 import {
   CommandId,
@@ -7,6 +7,7 @@ import {
   PositiveInt,
   RuntimeRequestId,
   ThreadId,
+  TurnItemId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
 
@@ -36,9 +37,21 @@ export const ForkInboxQuestion = Schema.Struct({
   multiSelect: Schema.optional(Schema.Boolean),
 });
 
+export const ForkInboxEvidence = Schema.Struct({
+  itemId: TurnItemId,
+  kind: Schema.Literals(["command_execution", "file_change"]),
+  at: IsoDateTime,
+});
+export const ForkInboxWork = Schema.Struct({
+  ...ForkInboxEvidence.fields,
+  summary: label,
+  driver: ProviderDriverKind,
+});
+
 export const ForkInboxUpdate = Schema.Struct({
   requestId: RuntimeRequestId,
   revision: PositiveInt,
+  work: Schema.optional(Schema.Struct({ itemId: TurnItemId, summary: label })),
   replacement: Schema.optional(ForkInboxQuestion),
   withdrawReason: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(1000))),
 });
@@ -76,6 +89,7 @@ export function forkInboxHistory(item: import("./orchestrationV2.ts").Orchestrat
   const topic = forkInboxTopic(item);
   const header = q.header.trim();
   return {
+    work: item.forkWork,
     author: q.forkAuthor,
     version: q.forkRevision,
     resolvedBy: item.forkResolvedBy,

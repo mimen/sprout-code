@@ -477,7 +477,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(new Set());
   const [expandedRows, setExpandedRows] = useState<ReadonlySet<string>>(new Set());
   // fork: inbox search
-  const { decisionKey, jumpDecision } = useForkDecisionJump(
+  const { decisionKey, jumpDecision, revealedMessageId } = useForkDecisionJump(
     threadRef,
     inspectorPreview ? undefined : routeParams.forkDecisionId,
     items,
@@ -1289,7 +1289,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
       feedCache,
       {
         toolCallVisibility,
-        revealedMessageId: null,
+        revealedMessageId, // fork: inbox
         windowsHost,
         hasSubagents,
         environmentId,
@@ -1468,6 +1468,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
     embedWidth,
     environmentId,
     expandedGroups,
+    revealedMessageId, // fork: inbox
     expandedRows,
     expandedRuns,
     failedAnchorsByRun,

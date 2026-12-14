@@ -3,6 +3,8 @@ import {
   TurnItemId,
   canonicalJsonDigest,
   ForkInboxQuestion,
+  ForkInboxEvidence,
+  ForkInboxWork,
   ForkInboxUpdate,
   forkInboxRequestId,
   OrchestratorMcpFailure,
@@ -14,7 +16,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { McpSchema, Tool } from "effect/ai";
-import { inboxRequestIds } from "../../../orchestration-v2/ForkInbox.ts";
+import { inboxRequestIds, inboxEvidence } from "../../../orchestration-v2/ForkInbox.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
@@ -52,8 +54,15 @@ export const inboxTools = [
     ...common,
     parameters: Schema.Struct({ requestId: Schema.optional(RuntimeRequestId) }),
     description:
-      "List open decisions and revisions in this thread. Bot threads also return quiet backlog items to revalidate on /here.",
+      "List open decisions and quiet bot backlog for /here. Pass requestId after answering to see linked work or recent eligible items.",
     success: Schema.Struct({
+      answered: Schema.optional(
+        Schema.Struct({
+          revision: Schema.Number,
+          work: Schema.optional(ForkInboxWork),
+          eligible: Schema.Array(ForkInboxEvidence),
+        }),
+      ),
       backlog: Schema.optional(
         Schema.Array(
           Schema.Struct({
@@ -83,7 +92,7 @@ export const inboxTools = [
     ...common,
     parameters: ForkInboxUpdate,
     description:
-      "Revise an open decision in this thread with replacement, or withdraw an obsolete one with withdrawReason. Use the latest revision. New requests start at 1.",
+      "Revise an open decision with replacement or withdrawReason. After an answer, link relevant work once using work {itemId from t3_list_requests, summary}. Only public text, no logs or secrets.",
     success: Schema.Struct({ requestId: RuntimeRequestId, open: Schema.Boolean }),
   })
     .annotate(Tool.Destructive, false)
@@ -144,7 +153,43 @@ export const inboxHandlers = {
   t3_list_requests: McpToolAccess.actsAsCaller(
     (input: { readonly requestId?: RuntimeRequestId | undefined }) =>
       Effect.gen(function* () {
-        const { projection } = yield* readThread(undefined, ["turnItems", "runtimeRequests"]);
+        const { projection, threads } = yield* readThread(undefined, [
+          "turnItems",
+          "runtimeRequests",
+        ]);
+        if (input.requestId?.startsWith("fork:inbox:")) {
+          const item = projection.turnItems.find(
+            (t) => t.type === "user_input_request" && t.requestId === input.requestId,
+          );
+          if (
+            item?.type === "user_input_request" &&
+            item.status === "completed" &&
+            item.questionAnswer &&
+            item.questions[0]?.forkRevision
+          ) {
+            const tid = projection.thread.id;
+            const runId = item.forkWork
+              ? null
+              : (yield* threads.getThreadShell(tid).pipe(Effect.mapError(dispatchFailure)))
+                  ?.activeRunId;
+            const items = runId
+              ? (yield* threads
+                  .getThreadRecords(tid, ["turnItems"], {
+                    turnItemRunId: runId,
+                    turnItemTypes: ["file_change", "command_execution"],
+                  })
+                  .pipe(Effect.mapError(dispatchFailure))).turnItems
+              : [];
+            return {
+              requests: [],
+              answered: {
+                revision: item.questions[0].forkRevision,
+                work: item.forkWork,
+                eligible: items.flatMap((t) => inboxEvidence(item, t) ?? []).slice(-8),
+              },
+            };
+          }
+        }
         const open = new Set(
           projection.runtimeRequests.filter((r) => r.status === "pending").map((r) => r.id),
         );
