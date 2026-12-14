@@ -13,6 +13,7 @@ import { useWorkspaceTabs } from "./WorkspaceTabsContext";
 import { useSelectWorkspaceTab } from "./useSelectWorkspaceTab";
 import { useFloatingWorkspaceTabs, useSidebarWorkspaceTabs } from "./useSystemWorkspaceTabBar";
 import { useWorkspaceCompose } from "./useWorkspaceCompose";
+import { FORK_BOTS_TAB_ICON } from "./forkBotsTabIcon"; // fork: bots-tab
 
 const PULL_REQUEST_ICON = require("../../../../assets/icons/pull-request.png");
 const ISSUE_ICON = require("../../../../assets/icons/issue.png");
@@ -41,8 +42,12 @@ export function WorkspaceTabToolbarButtons() {
           icon={
             tab === "pullRequests"
               ? { type: "image", source: PULL_REQUEST_ICON, tinted: true }
-              : tab === "issues"
-                ? { type: "image", source: ISSUE_ICON, tinted: true }
+              : tab === "issues" || tab === "bots" // fork: bots-tab
+                ? {
+                    type: "image",
+                    source: tab === "bots" ? FORK_BOTS_TAB_ICON : ISSUE_ICON,
+                    tinted: true,
+                  }
                 : NAVIGATION_TAB_ICONS[tab]
           }
           tintColor={selected === tab ? selectedTint : undefined}

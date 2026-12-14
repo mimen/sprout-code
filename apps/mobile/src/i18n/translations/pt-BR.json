@@ -17,6 +17,66 @@
   "d7fd5405856262ab": "Caixa de entrada",
   "468b5a742d557f4e": "Abrir solicitação",
   "029c1a77d443acf5": "Bots",
+  "e8f788aa0668b804": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " bot precisa de você"], "other": [["count"], " bots precisam de você"] }
+    ]
+  ],
+  "4b4347a583a51a97": "Precisam de você",
+  "a63c43126ee27f04": ["Mostrar ", ["name"]],
+  "ec02499358fb252c": "Abrir",
+  "15627c35a8a1cb58": [
+    [
+      "count",
+      "plural",
+      { "one": ["Adiar ", ["count"], " conversa"], "other": ["Adiar ", ["count"], " conversas"] }
+    ]
+  ],
+  "42bbae6f889de96f": [
+    [
+      "count",
+      "plural",
+      { "one": ["Concluir ", ["count"], " pronta"], "other": ["Concluir ", ["count"], " prontas"] }
+    ]
+  ],
+  "9fe82cc5ff72fe82": "Recolher",
+  "17ee7baed3d039a5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " decisão esperando por você"],
+        "other": [["count"], " decisões esperando por você"]
+      }
+    ]
+  ],
+  "26baffa7e1717d4f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tarefa que só você pode fazer"],
+        "other": [["count"], " tarefas que só você pode fazer"]
+      }
+    ]
+  ],
+  "10c04d5e845e2df3": "Ocultar bots quietos",
+  "c98c6db909133343": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Mostrar ", ["count"], " bot quieto"],
+        "other": ["Mostrar ", ["count"], " bots quietos"]
+      }
+    ]
+  ],
+  "8d3422b76fd73090": "Ocultar quietos",
+  "8930a4d4a7bde71a": [
+    ["count", "plural", { "one": [["count"], " quieto"], "other": [["count"], " quietos"] }]
+  ],
   "5568ba36fcbce01b": "Buscar no áudio",
   "bc79072e4112bad1": ["Iniciar uma sessão com este bot (", ["command"], ")"],
   "54b6fa64080d90ad": ["Responder às minhas perguntas (", ["command"], ")"],

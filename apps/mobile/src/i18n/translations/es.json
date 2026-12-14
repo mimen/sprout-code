@@ -17,6 +17,66 @@
   "d7fd5405856262ab": "Bandeja de entrada",
   "468b5a742d557f4e": "Abrir solicitud",
   "029c1a77d443acf5": "Bots",
+  "e8f788aa0668b804": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " bot te necesita"], "other": [["count"], " bots te necesitan"] }
+    ]
+  ],
+  "4b4347a583a51a97": "Te necesitan",
+  "a63c43126ee27f04": ["Mostrar ", ["name"]],
+  "ec02499358fb252c": "Abrir",
+  "15627c35a8a1cb58": [
+    [
+      "count",
+      "plural",
+      { "one": ["Posponer ", ["count"], " hilo"], "other": ["Posponer ", ["count"], " hilos"] }
+    ]
+  ],
+  "42bbae6f889de96f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Cerrar ", ["count"], " terminado"],
+        "other": ["Cerrar ", ["count"], " terminados"]
+      }
+    ]
+  ],
+  "9fe82cc5ff72fe82": "Contraer",
+  "17ee7baed3d039a5": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " decisión te espera"], "other": [["count"], " decisiones te esperan"] }
+    ]
+  ],
+  "26baffa7e1717d4f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tarea que solo tú puedes hacer"],
+        "other": [["count"], " tareas que solo tú puedes hacer"]
+      }
+    ]
+  ],
+  "10c04d5e845e2df3": "Ocultar bots tranquilos",
+  "c98c6db909133343": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Mostrar ", ["count"], " bot tranquilo"],
+        "other": ["Mostrar ", ["count"], " bots tranquilos"]
+      }
+    ]
+  ],
+  "8d3422b76fd73090": "Ocultar tranquilos",
+  "8930a4d4a7bde71a": [
+    ["count", "plural", { "one": [["count"], " tranquilo"], "other": [["count"], " tranquilos"] }]
+  ],
   "5568ba36fcbce01b": "Buscar en el audio",
   "bc79072e4112bad1": ["Iniciar una sesión con este bot (", ["command"], ")"],
   "54b6fa64080d90ad": ["Revisar mis preguntas (", ["command"], ")"],

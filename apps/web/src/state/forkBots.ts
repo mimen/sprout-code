@@ -47,7 +47,7 @@ import { useEnvironmentQuery } from "./query";
 import { serverEnvironment } from "./server";
 import { environmentThreadShells, threadEnvironment } from "./threads";
 import { useOrchestrationCommand } from "./use-orchestration-command";
-import { resolveBotsSection } from "../components/Sidebar.forkBots.logic";
+import { resolveBotsSection } from "@t3tools/client-runtime/state/fork-bots-section";
 
 const forkBotsEnvironment = createForkInboxAtoms(
   connectionAtomRuntime,

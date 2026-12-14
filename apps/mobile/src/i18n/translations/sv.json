@@ -17,6 +17,60 @@
   "d7fd5405856262ab": "Inkorg",
   "468b5a742d557f4e": "Öppna förfrågan",
   "029c1a77d443acf5": "Bottar",
+  "e8f788aa0668b804": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " bot behöver dig"], "other": [["count"], " botar behöver dig"] }
+    ]
+  ],
+  "4b4347a583a51a97": "Behöver dig",
+  "a63c43126ee27f04": ["Visa ", ["name"]],
+  "ec02499358fb252c": "Öppna",
+  "15627c35a8a1cb58": [
+    [
+      "count",
+      "plural",
+      { "one": ["Skjut upp ", ["count"], " tråd"], "other": ["Skjut upp ", ["count"], " trådar"] }
+    ]
+  ],
+  "42bbae6f889de96f": [
+    [
+      "count",
+      "plural",
+      { "one": ["Avsluta ", ["count"], " klar"], "other": ["Avsluta ", ["count"], " klara"] }
+    ]
+  ],
+  "9fe82cc5ff72fe82": "Fäll ihop",
+  "17ee7baed3d039a5": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " beslut väntar på dig"], "other": [["count"], " beslut väntar på dig"] }
+    ]
+  ],
+  "26baffa7e1717d4f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " uppgift bara du kan göra"],
+        "other": [["count"], " uppgifter bara du kan göra"]
+      }
+    ]
+  ],
+  "10c04d5e845e2df3": "Dölj tysta botar",
+  "c98c6db909133343": [
+    [
+      "count",
+      "plural",
+      { "one": ["Visa ", ["count"], " tyst bot"], "other": ["Visa ", ["count"], " tysta botar"] }
+    ]
+  ],
+  "8d3422b76fd73090": "Dölj tysta",
+  "8930a4d4a7bde71a": [
+    ["count", "plural", { "one": [["count"], " tyst"], "other": [["count"], " tysta"] }]
+  ],
   "5568ba36fcbce01b": "Spola i ljudet",
   "bc79072e4112bad1": ["Starta en session med den här boten (", ["command"], ")"],
   "54b6fa64080d90ad": ["Gå igenom mina frågor (", ["command"], ")"],

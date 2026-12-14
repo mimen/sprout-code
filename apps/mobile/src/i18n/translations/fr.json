@@ -17,6 +17,69 @@
   "d7fd5405856262ab": "Boîte de réception",
   "468b5a742d557f4e": "Ouvrir la demande",
   "029c1a77d443acf5": "Bots",
+  "e8f788aa0668b804": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " bot a besoin de vous"],
+        "other": [["count"], " bots ont besoin de vous"]
+      }
+    ]
+  ],
+  "4b4347a583a51a97": "Vous attendent",
+  "a63c43126ee27f04": ["Afficher ", ["name"]],
+  "ec02499358fb252c": "Ouvrir",
+  "15627c35a8a1cb58": [
+    [
+      "count",
+      "plural",
+      { "one": ["Reporter ", ["count"], " fil"], "other": ["Reporter ", ["count"], " fils"] }
+    ]
+  ],
+  "42bbae6f889de96f": [
+    [
+      "count",
+      "plural",
+      { "one": ["Clore ", ["count"], " terminé"], "other": ["Clore ", ["count"], " terminés"] }
+    ]
+  ],
+  "9fe82cc5ff72fe82": "Réduire",
+  "17ee7baed3d039a5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " décision vous attend"],
+        "other": [["count"], " décisions vous attendent"]
+      }
+    ]
+  ],
+  "26baffa7e1717d4f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tâche que vous seul pouvez faire"],
+        "other": [["count"], " tâches que vous seul pouvez faire"]
+      }
+    ]
+  ],
+  "10c04d5e845e2df3": "Masquer les bots calmes",
+  "c98c6db909133343": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Afficher ", ["count"], " bot calme"],
+        "other": ["Afficher ", ["count"], " bots calmes"]
+      }
+    ]
+  ],
+  "8d3422b76fd73090": "Masquer les calmes",
+  "8930a4d4a7bde71a": [
+    ["count", "plural", { "one": [["count"], " calme"], "other": [["count"], " calmes"] }]
+  ],
   "5568ba36fcbce01b": "Naviguer dans l'audio",
   "bc79072e4112bad1": ["Démarrer une session avec ce bot (", ["command"], ")"],
   "54b6fa64080d90ad": ["Parcourir mes questions (", ["command"], ")"],

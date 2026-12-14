@@ -43,7 +43,9 @@ final class T3SidebarTabBarView: ExpoView, UITabBarDelegate {
   var tabs = ["threads", "pullRequests", "issues", "usage", "settings"] {
     didSet { if tabs != oldValue { updateItems() } }
   }
-  var selectedTab = "threads" { didSet { updateSelection() } }
+  var selectedTab = "threads" { didSet { updateSelection(); forkUpdateBotsBadge() } }
+  // fork: bots-tab. Bots needing the user, badged on the Bots tab while another tab is open.
+  var forkBotsBadge = 0 { didSet { forkUpdateBotsBadge() } }
   var selectedColor: UIColor = .systemBlue { didSet { tabBar.tintColor = selectedColor } }
   var compact = false {
     didSet {
@@ -120,16 +122,35 @@ final class T3SidebarTabBarView: ExpoView, UITabBarDelegate {
     let symbols = [
       "threads": "text.bubble", "workflows": "point.3.connected.trianglepath.dotted",
       "usage": "chart.bar.xaxis", "settings": "gearshape",
-      "bots": "brain", // fork: bots-tab
     ]
+    let botIcon = UIImage(named: "bot", in: iconBundle, compatibleWith: nil)?.withRenderingMode(.alwaysTemplate) // fork: bots-tab
     for (tab, label) in labels {
-      let icon = tab == "pullRequests" ? pullRequestIcon : tab == "issues" ? issueIcon : UIImage(systemName: symbols[tab] ?? "circle")
+      let icon = tab == "bots" ? botIcon : tab == "pullRequests" ? pullRequestIcon : tab == "issues" ? issueIcon : UIImage(systemName: symbols[tab] ?? "circle") // fork: bots-tab
       let item = UITabBarItem(title: nil, image: tabIcon(icon), tag: 0)
       item.accessibilityLabel = label
       item.accessibilityIdentifier = "workspace-tab-\(tab)"
       if tab == "threads" { item.selectedImage = tabIcon(UIImage(systemName: "text.bubble.fill")) }
       itemsByTab[tab] = item
     }
+  }
+
+  // fork: bots-tab. The app's Input indigo (indigo-600 light, indigo-400 dark), not alarm red.
+  private func forkUpdateBotsBadge() {
+    guard let item = itemsByTab["bots"] else { return }
+    item.badgeValue = forkBotsBadge > 0 && selectedTab != "bots" ? "\(forkBotsBadge)" : nil
+    let indigo = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.506, green: 0.549, blue: 0.973, alpha: 1) : UIColor(red: 0.310, green: 0.275, blue: 0.898, alpha: 1) }
+    item.badgeColor = indigo
+    // iOS 26's glass bar draws badges from its appearance and ignores the item's badgeColor.
+    func tinted(_ base: UITabBarAppearance) -> UITabBarAppearance {
+      let appearance = base.copy()
+      for layout in [appearance.stackedLayoutAppearance, appearance.inlineLayoutAppearance, appearance.compactInlineLayoutAppearance] {
+        layout.normal.badgeBackgroundColor = indigo
+        layout.selected.badgeBackgroundColor = indigo
+      }
+      return appearance
+    }
+    tabBar.standardAppearance = tinted(tabBar.standardAppearance)
+    if let edge = tabBar.scrollEdgeAppearance { tabBar.scrollEdgeAppearance = tinted(edge) }
   }
 
   private func updateItems() {

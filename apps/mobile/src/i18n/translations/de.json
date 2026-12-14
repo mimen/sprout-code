@@ -17,6 +17,69 @@
   "d7fd5405856262ab": "Posteingang",
   "468b5a742d557f4e": "Anfrage öffnen",
   "029c1a77d443acf5": "Bots",
+  "e8f788aa0668b804": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " Bot braucht dich"], "other": [["count"], " Bots brauchen dich"] }
+    ]
+  ],
+  "4b4347a583a51a97": "Braucht dich",
+  "a63c43126ee27f04": [["name"], " anzeigen"],
+  "ec02499358fb252c": "Öffnen",
+  "15627c35a8a1cb58": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Thread zurückstellen"],
+        "other": [["count"], " Threads zurückstellen"]
+      }
+    ]
+  ],
+  "42bbae6f889de96f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " erledigten abschließen"],
+        "other": [["count"], " erledigte abschließen"]
+      }
+    ]
+  ],
+  "9fe82cc5ff72fe82": "Einklappen",
+  "17ee7baed3d039a5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Entscheidung wartet auf dich"],
+        "other": [["count"], " Entscheidungen warten auf dich"]
+      }
+    ]
+  ],
+  "26baffa7e1717d4f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Aufgabe nur für dich"],
+        "other": [["count"], " Aufgaben nur für dich"]
+      }
+    ]
+  ],
+  "10c04d5e845e2df3": "Ruhige Bots ausblenden",
+  "c98c6db909133343": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " ruhigen Bot anzeigen"], "other": [["count"], " ruhige Bots anzeigen"] }
+    ]
+  ],
+  "8d3422b76fd73090": "Ruhige ausblenden",
+  "8930a4d4a7bde71a": [
+    ["count", "plural", { "one": [["count"], " ruhig"], "other": [["count"], " ruhig"] }]
+  ],
   "5568ba36fcbce01b": "Audio spulen",
   "bc79072e4112bad1": ["Sitzung mit diesem Bot starten (", ["command"], ")"],
   "54b6fa64080d90ad": ["Meine Fragen durchgehen (", ["command"], ")"],

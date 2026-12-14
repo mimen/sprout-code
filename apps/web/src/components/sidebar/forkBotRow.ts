@@ -1,7 +1,7 @@
 import type { SidebarRowToken } from "@t3tools/client-runtime/thread-row-layout";
 import type { ReactNode } from "react";
 
-import type { BotRail } from "../Sidebar.forkBots.logic";
+import type { BotRail } from "@t3tools/client-runtime/state/fork-bots-section";
 import { cn } from "../../lib/utils";
 
 /** What a bot row draws beyond an ordinary thread card. */
