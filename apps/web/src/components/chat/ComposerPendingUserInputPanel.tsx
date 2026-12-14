@@ -354,7 +354,13 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       )}
       <CollapsiblePanel>
         <ComposerBanner.Scroll>
-          <ComposerBanner.Body className="ps-11 pe-4 pb-2 wrap-anywhere sm:ps-10.5">
+          <ComposerBanner.Body
+            className={
+              forkReadingContext
+                ? "ps-6 pe-4 pb-1 wrap-anywhere sm:ps-5.5"
+                : "ps-11 pe-4 pb-2 wrap-anywhere sm:ps-10.5"
+            }
+          >
             {/* fork: inbox — show context with its question */}
             {!forkReadingContext && (
               <ForkRequestContext
@@ -374,8 +380,14 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                 instanceId={activeQuestion.forkSignInInstanceId}
               />
             )}
-            {/* The options sit in one box, each a row led by its number key. */}
-            <div className="mt-1.5 flex min-w-0 flex-col rounded-lg border border-border bg-background p-1 empty:hidden">
+            {/* fork: the detached reader already has an answer tray. */}
+            <div
+              className={
+                forkReadingContext
+                  ? "-ms-2 mt-1.5 sm:-ms-1.5"
+                  : "mt-1.5 flex min-w-0 flex-col rounded-lg border border-border bg-background p-1 empty:hidden"
+              }
+            >
               {activeQuestion.options.map((option, index) => {
                 const optionValue = option.value ?? option.label;
                 const isOptimisticallySelected =
@@ -386,6 +398,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                 const className = cn(
                   questionTextAlign,
                   "group flex w-full items-start gap-2.5 rounded-md px-2.5 py-2 outline-none transition-colors duration-150 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary/25",
+                  forkReadingContext && "flex-row-reverse py-1.5 ps-2 pe-0 sm:ps-1.5",
                   isSelected
                     ? "bg-foreground/5 text-foreground"
                     : "text-foreground/85 hover:bg-muted/30",
@@ -421,6 +434,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                     <span className="pointer-events-none flex h-5 shrink-0 items-center">
                       {activeQuestion.multiSelect ? (
                         <CheckboxMark checked={isSelected} variant="contrast" />
+                      ) : forkReadingContext ? (
+                        <OptionRadio checked={isSelected} />
                       ) : isSelected ? (
                         <CheckIcon aria-hidden className="size-3.5" />
                       ) : null}
