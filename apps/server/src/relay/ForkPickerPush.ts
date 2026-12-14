@@ -7,8 +7,7 @@ import {
 } from "../orchestration-v2/ForkBotHubReporter.ts";
 import type * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 
-/** The Chief of staff bot thread, the one place an unprompted picker is urgent enough to push. */
-const CHIEF_OF_STAFF_THREAD_ID = "900fb89d-b896-40cd-abb5-a46c6da89ab5";
+import { CHIEF_OF_STAFF_THREAD_ID } from "../orchestration-v2/ForkBotsShell.ts";
 
 /**
  * Fork: the one rule for which question pickers buzz the phone. Only a picker the Chief of staff

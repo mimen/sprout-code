@@ -40,6 +40,7 @@ export const makeForkBotQueue = Effect.gen(function* () {
       const report = decodeReport(row.report);
       if (report._tag === "None") continue;
       for (const item of report.value.items ?? []) {
+        if (item.kind === "decide" && item.quiet) continue;
         entries.push({ threadId: row.threadId, botId: row.botId, item });
       }
     }

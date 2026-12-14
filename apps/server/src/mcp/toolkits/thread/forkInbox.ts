@@ -51,8 +51,20 @@ export const inboxTools = [
   Tool.make("t3_list_requests", {
     ...common,
     parameters: Schema.Struct({ requestId: Schema.optional(RuntimeRequestId) }),
-    description: "List this thread's open t3_ask_user decisions and revisions.",
+    description:
+      "List open decisions and revisions in this thread. Bot threads also return quiet backlog items to revalidate on /here.",
     success: Schema.Struct({
+      backlog: Schema.optional(
+        Schema.Array(
+          Schema.Struct({
+            reportItemId: Schema.String,
+            summary: Schema.String,
+            question: Schema.optional(Schema.String),
+            due: Schema.optional(Schema.String),
+            snoozedUntil: Schema.optional(Schema.String),
+          }),
+        ),
+      ),
       requests: Schema.Array(
         Schema.Struct({
           requestId: RuntimeRequestId,
@@ -136,7 +148,24 @@ export const inboxHandlers = {
         const open = new Set(
           projection.runtimeRequests.filter((r) => r.status === "pending").map((r) => r.id),
         );
+        const backlog =
+          input.requestId || !projection.thread.botId
+            ? []
+            : (projection.thread.botReport?.items?.flatMap((item) =>
+                item.kind === "decide" && item.quiet
+                  ? [
+                      {
+                        reportItemId: item.id,
+                        summary: item.summary,
+                        question: item.question,
+                        due: item.due,
+                        snoozedUntil: item.snoozedUntil,
+                      },
+                    ]
+                  : [],
+              ) ?? []);
         return {
+          ...(backlog.length ? { backlog } : {}),
           requests: projection.turnItems.flatMap((item) => {
             if (
               item.type !== "user_input_request" ||

@@ -5,9 +5,11 @@ import {
   ProviderInstanceId,
   ThreadId,
   type ForkBotsListResult,
+  forkBotReport,
   type OrchestrationV2ServerCommand,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as DateTime from "effect/DateTime";
 import * as Layer from "effect/Layer";
 import { McpSchema, McpServer } from "effect/ai";
 
@@ -83,7 +85,12 @@ const withServer = (dispatched: Array<OrchestrationV2ServerCommand>, botId?: str
           const projection = McpToolAccessTestkit.idleThreadProjection(
             McpToolAccessTestkit.liveThreadShell(id),
           );
-          return Effect.succeed({ ...projection, thread: { ...projection.thread, botId } });
+          const last = dispatched.findLast((cmd) => cmd.type === "thread.bot.report");
+          const botReport = last ? forkBotReport(last, DateTime.makeUnsafe(0)) : null;
+          return Effect.succeed({
+            ...projection,
+            thread: { ...projection.thread, botId, botReport },
+          });
         },
         getTurnItem: () => Effect.succeed({ item: null }),
         dispatch: (command) => {
@@ -248,9 +255,25 @@ it.effect("t3_bot_status reports the queue as items, with [] when nothing is ope
     ];
     const reported = yield* reportStatus({ items, status: "Two for you" });
     expect(reported.isError).toBe(false);
+    const listed = yield* McpServer.McpServer.use((server) =>
+      server.callTool({ name: "t3_list_requests", arguments: {} }),
+    ).pipe(
+      Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+      Effect.provideService(McpSchema.McpServerClient, client),
+      Effect.provide(bots(listing)),
+    );
+    expect(listed.structuredContent).toMatchObject({
+      requests: [],
+      backlog: [{ reportItemId: "ARC-1", summary: "Approve the queue view", due: "2026-12-05" }],
+    });
     yield* reportStatus({ items: [], status: "Nothing for you" });
     expect(dispatched).toMatchObject([
-      { type: "thread.bot.report", threadId, items, status: "Two for you" },
+      {
+        type: "thread.bot.report",
+        threadId,
+        items: [{ ...items[0], quiet: true }, items[1]],
+        status: "Two for you",
+      },
       { type: "thread.bot.report", threadId, items: [], status: "Nothing for you" },
     ]);
   }).pipe(Effect.provide(withServer(dispatched, "needs-you")));

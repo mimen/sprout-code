@@ -1,5 +1,6 @@
 import {
   forkInboxRequestId,
+  isForkHereCommand,
   CommandId,
   canonicalJsonDigest,
   type ThreadId,
@@ -21,6 +22,7 @@ import {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import { CHIEF_OF_STAFF_THREAD_ID, isForkAgentSentMessage } from "./ForkBotsShell.ts";
 import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 
 // Answers are keyed by question id. Changing it on revision rejects stale submissions
@@ -95,6 +97,7 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
   store: Pick<
     ProjectionStoreV2Shape,
     | "pendingReportItems"
+    | "getThreadRecords"
     | "getThread"
     | "getRunningTurnContext"
     | "getRuntimeResponseContext"
@@ -208,13 +211,37 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
   }
   if (!fresh.length) return events;
   const keys = fresh.flatMap(({ input: q }) => (q.reportItemId ? [q.reportItemId] : []));
+  const thread = yield* store.getThread(threadId);
+  let checkingIn = false;
+  if (thread.botId) {
+    const { messages } = yield* store.getThreadRecords(threadId, ["messages"], {
+      messageRunIds: [run.id],
+      messageRoles: ["user"],
+    });
+    const human = messages.filter(
+      (m) =>
+        m.createdBy === "user" &&
+        !m.scheduledTaskId &&
+        !isForkAgentSentMessage(m) &&
+        !m.notification &&
+        !m.idleCompaction &&
+        !m.id.startsWith("async-answer:") &&
+        !m.id.startsWith("approval-feedback:"),
+    );
+    checkingIn = human.some((m) => isForkHereCommand(m.text));
+    if (!human.length && threadId !== CHIEF_OF_STAFF_THREAD_ID)
+      return yield* Effect.fail(
+        "Keep routine bot decisions in t3_bot_status until a human check-in.",
+      );
+  }
   if (keys.length) {
-    const thread = yield* store.getThread(threadId);
     const pending = yield* store.pendingReportItems(threadId);
     for (const id of keys) {
       const item = thread.botReport?.items?.find((entry) => entry.id === id);
       if (!thread.botId || !item || promoted.has(id) || pending.has(id))
         return yield* Effect.fail("Use each open report item once in its own bot thread.");
+      if (item.quiet && !checkingIn)
+        return yield* Effect.fail("Refresh quiet decisions during /here before presenting them.");
       promoted.set(id, item);
     }
     const botReport = resolveForkBotItems(

@@ -17,7 +17,7 @@ export const ForkBotStatusTool = Tool.make("t3_bot_status", {
   description: [
     "End every bot run with this, on your own bot thread.",
     "`items`: your whole queue for the user, `[]` when nothing is open. Each entry has your `id` for it, a `summary` of at most 120 characters for the queue's one-line row, and an ISO `due` date when there is one.",
-    'A `decide` is a question the user answers right in the questions view, as if you had called the question tool: give the full `question`, `context` (markdown, at most 2000 characters: the facts and why it matters, so the user needs nothing else), and 2 to 4 `options` of `{label, description}` with your recommendation first and its label ending in "(Recommended)"; set `multiSelect` when several may apply. The user answers by picking an option or typing their own, and the answer comes back to this thread as `<id>: <answer>`.',
+    "A `decide` is a quiet backlog item for the next /here review. Include question, Markdown context (up to 2000 characters) and 2 to 4 options with label and description. At check-in, refresh the facts, drop stale items and use t3_ask_user with reportItemId to present remaining decisions. Omit promoted items from the report.",
     "Anything done somewhere else, such as reviewing a thread, signing off a doc, a reply, or a call, is a `do`, never a `decide`.",
     "The counts and whether something is due are derived from `items`. `status`: one line, under 80 characters, on where your area stands. The sidebar shows it on your row.",
   ].join(" "),
@@ -64,7 +64,9 @@ export const forkBotStatusHandler = McpToolAccess.actsAsCaller(
           asks: 0,
           status: input.status,
           due: false,
-          items: input.items,
+          items: input.items.map((item) =>
+            item.kind === "decide" ? { ...item, quiet: true as const } : item,
+          ),
         })
         .pipe(Effect.mapError(dispatchFailure));
       return { sequence: result.sequence };

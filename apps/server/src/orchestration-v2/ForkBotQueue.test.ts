@@ -50,7 +50,10 @@ it.layer(SqlitePersistence.layerMemory)("ForkBotQueue", (it) => {
       yield* insert({
         id: "cfo",
         botId: "cfo",
-        items: [{ ...item("CFO-1", "decide"), snoozedUntil }],
+        items: [
+          { ...item("CFO-1", "decide"), snoozedUntil },
+          { ...item("CFO-2", "decide"), quiet: true },
+        ],
       });
       // A newer report on a settled helper never stands in for the bot's live thread.
       yield* insert({

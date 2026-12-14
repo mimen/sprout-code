@@ -157,6 +157,30 @@ describe("snoozing an ask", () => {
   const snoozedIds = (report: typeof reported, nowMs: number) =>
     (report.items ?? []).filter((entry) => isForkBotItemSnoozed(entry, nowMs)).map((e) => e.id);
 
+  it("keeps a resolved decision closed when only its report summary changes", () => {
+    const card = {
+      ...item("A", "decide"),
+      quiet: true as const,
+      question: "Which cut?",
+      context: "The intro differs.",
+      options: [
+        { label: "Long", description: "Solo" },
+        { label: "Short", description: "Radio" },
+      ],
+    };
+    const before = forkBotReport({ ...status, items: [card] }, NOW);
+    const closed = resolveForkBotItems(before, [forkBotResolution(card)], NOW)!;
+    const next = { ...card, summary: "Choose the release version" };
+    expect(forkBotReport({ ...status, items: [next] }, LATER, closed).items).toEqual([]);
+    expect(
+      forkBotReport(
+        { ...status, items: [{ ...next, context: "Both edits now have a new solo." }] },
+        LATER,
+        closed,
+      ).items,
+    ).toHaveLength(1);
+  });
+
   it("rejects stale batches atomically and permits fresh decisions under reused IDs", () => {
     const [ask, other, task] = reported.items!.map(forkBotResolution);
     expect(resolveForkBotItems(snoozed, [ask!, ask!], NOW)).toBeUndefined();

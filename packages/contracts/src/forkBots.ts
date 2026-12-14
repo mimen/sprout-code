@@ -202,6 +202,8 @@ export const ForkBotItem = Schema.Struct({
   context: Schema.optional(ForkBotDecideFields.context),
   options: Schema.optional(ForkBotDecideFields.options),
   multiSelect: ForkBotDecideFields.multiSelect,
+  /** Held for a check-in. Older reports stay visible until resolved. */
+  quiet: Schema.optional(Schema.Literal(true)),
   /** Set by the user, never by the bot: the ask stays out of their questions until then. */
   snoozedUntil: Schema.optional(ForkBotSnoozedUntil),
 });
@@ -218,10 +220,17 @@ export const ForkBotResolutions = Schema.Array(ForkBotResolution).check(
 );
 
 export function forkBotResolution({
+  quiet: _quiet,
   snoozedUntil: _until,
   ...item
 }: ForkBotItem): ForkBotResolution {
   return { itemId: item.id, revision: canonicalJsonDigest(item) };
+}
+
+// A rewritten queue summary alone does not change the decision. Keep exact
+// fingerprints on replies so an older client cannot settle a revised card.
+function closedDecision(item: ForkBotItem) {
+  return forkBotResolution(isForkBotAskItem(item) ? { ...item, summary: "" } : item);
 }
 
 export function isForkBotItemSnoozed(item: Pick<ForkBotItem, "snoozedUntil">, nowMs: number) {
@@ -331,9 +340,17 @@ export function forkBotReport(
   const items = input.items
     ?.filter(
       (item) =>
-        !resolved.has(item.id) || resolved.get(item.id) !== forkBotResolution(item).revision,
+        !resolved.has(item.id) ||
+        (resolved.get(item.id) !== forkBotResolution(item).revision &&
+          resolved.get(item.id) !== closedDecision(item).revision),
     )
-    .map(({ snoozedUntil: _sent, ...item }) => {
+    .map(({ snoozedUntil: _sent, quiet, ...entry }) => {
+      const previousItem = previous?.items?.find(
+        (old) => old.id === entry.id && old.kind === entry.kind,
+      );
+      const item = (previousItem ? previousItem.quiet : quiet)
+        ? { ...entry, quiet: true as const }
+        : entry;
       const until = item.kind === "decide" ? snoozedUntil.get(item.id) : undefined;
       return until === undefined ? item : { ...item, snoozedUntil: until };
     });
@@ -364,6 +381,7 @@ export function resolveForkBotItems(
   now: DateTime.Utc,
 ): ForkBotReport | undefined {
   if (!report?.items || !resolutions.length) return undefined;
+  const closed: ForkBotResolution[] = [];
   const ids = new Set<string>();
   for (const { itemId, revision } of resolutions) {
     const matches = report.items.filter((item) => item.id === itemId);
@@ -373,12 +391,13 @@ export function resolveForkBotItems(
       forkBotResolution(matches[0]!).revision !== revision
     )
       return undefined;
+    closed.push(closedDecision(matches[0]!));
     ids.add(itemId);
   }
   const items = report.items.filter((item) => !ids.has(item.id));
   const resolvedItems = [
     ...(report.resolvedItems ?? []).filter((item) => !ids.has(item.itemId)),
-    ...resolutions,
+    ...closed,
   ].slice(-FORK_BOT_MAX_ITEMS);
   const { snoozes: _snoozes, owed: _owed, ...rest } = report;
   return {

@@ -18,3 +18,6 @@ export const isForkAgentSentShellRun = (sql: SqlClient.SqlClient, alias: string)
       )
   )`;
 };
+
+/** The Chief of staff bot thread, the one place an unprompted picker is urgent enough to push. */
+export const CHIEF_OF_STAFF_THREAD_ID = "900fb89d-b896-40cd-abb5-a46c6da89ab5";
