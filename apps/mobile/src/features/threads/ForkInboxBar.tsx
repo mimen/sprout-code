@@ -37,8 +37,7 @@ export function ForkQuestionPager({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={direction === 1 ? gt`Next question` : gt`Previous question`}
-      className="size-9 items-center justify-center active:opacity-60"
-      hitSlop={{ top: 4, bottom: 4 }}
+      className="size-[44px] items-center justify-center active:opacity-60"
       onPress={() => move(direction)}
     >
       <SymbolView

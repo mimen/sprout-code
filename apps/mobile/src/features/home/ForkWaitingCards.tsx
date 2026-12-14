@@ -13,7 +13,7 @@ import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
 import { useMemo, useState } from "react";
-import { Keyboard, ScrollView, View } from "react-native";
+import { Keyboard, Pressable, ScrollView, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { ForkRequestReader } from "../threads/ForkRequestReader";
 import { RequestIcon, forkInboxIcon } from "../threads/ForkInboxTitle";
@@ -49,6 +49,30 @@ type InboxProps = {
   readonly threads: readonly EnvironmentThreadShell[];
   readonly openThread: (thread: EnvironmentThreadShell) => void;
 };
+
+export function ForkInboxChip({
+  label,
+  selected,
+  onPress,
+  trailingIcon,
+}: {
+  label: string;
+  selected?: boolean;
+  onPress: () => void;
+  trailingIcon?: "chevron.right";
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected }}
+      className="min-h-[44px] justify-center active:opacity-70"
+      onPress={onPress}
+    >
+      <Chip label={label} selected={selected} trailingIcon={trailingIcon} />
+    </Pressable>
+  );
+}
 
 export function ForkWaitingCards(props: InboxProps) {
   const gt = useGT();
@@ -278,7 +302,7 @@ function WaitingThread({
       <View className="flex-row items-center gap-1 px-4 pb-1">
         {(extra || request) && <RequestIcon icon={forkInboxIcon({ ...inboxBar, card: extra })} />}
         <View className="min-w-0 flex-1 items-start">
-          <Chip label={thread.title} trailingIcon="chevron.right" onPress={onOpen} />
+          <ForkInboxChip label={thread.title} trailingIcon="chevron.right" onPress={onOpen} />
         </View>
         <ForkSnoozedMenu
           wakeActions={wakeActions}

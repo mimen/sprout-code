@@ -39,7 +39,7 @@ export function ForkSnoozedMenu({
         if (action && !action.disabled) action.wake();
       }}
     >
-      <View className="size-9 items-center justify-center">
+      <View className="size-[44px] items-center justify-center">
         <SymbolView
           name="ellipsis"
           size={18}
@@ -67,7 +67,7 @@ export function ForkRequestActions({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
-      className="size-11 items-center justify-center active:opacity-60"
+      className="size-[44px] items-center justify-center active:opacity-60"
       disabled={disabled}
       onPress={onPress}
     >

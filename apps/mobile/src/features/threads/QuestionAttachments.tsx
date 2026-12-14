@@ -222,7 +222,7 @@ export function QuestionAttachments(props: {
               placeholder={props.task ? gt`Reply to agent` : gt`Or type a custom answer`} // fork: inbox
               className={
                 props.compact
-                  ? "min-h-11 max-h-20 rounded-2xl border border-input-border bg-input px-3 py-2 font-sans text-base text-foreground"
+                  ? "min-h-[46px] max-h-20 rounded-2xl border border-input-border bg-input px-3 py-2 font-sans text-base text-foreground"
                   : "min-h-[54px] rounded-2xl border border-input-border bg-input px-3.5 py-3 font-sans text-base text-foreground"
               }
             />

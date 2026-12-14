@@ -1,4 +1,4 @@
-import { ForkWaitingCards, useForkWaitingThreads } from "./ForkWaitingCards"; // fork: inbox
+import { ForkInboxChip, ForkWaitingCards, useForkWaitingThreads } from "./ForkWaitingCards"; // fork: inbox
 import { useForkBotsTabProps, useForkWaitingSource } from "./forkBotsTab"; // fork: bots-tab
 import {
   type ForkBotsTabItem,
@@ -6,7 +6,6 @@ import {
   isForkBotsTabItem,
   useForkBotsTab,
 } from "./ForkBotsTabList"; // fork: bots-tab
-import { Chip } from "../../components/ui/Chip"; // fork: inbox
 import { createListedThreadGroupsCache } from "@t3tools/client-runtime/state/thread-groups";
 import { useGT, useMessages } from "gt-react-native";
 
@@ -1020,8 +1019,8 @@ export function HomeScreen(homeProps: HomeScreenProps) {
       {forkBots.header /* fork: bots-tab */}
       {/* fork: inbox */}
       {waitingThreads.length && !selectionMode ? (
-        <View className="items-start px-5 pb-2">
-          <Chip
+        <View className="items-start px-5">
+          <ForkInboxChip
             label={gt`Inbox` + (inboxTotal ? " · " + inboxTotal : "")}
             selected={showWaiting}
             onPress={() => setOnlyWaiting(!showWaiting)}
@@ -1111,7 +1110,8 @@ export function HomeScreen(homeProps: HomeScreenProps) {
               paddingBottom: listPaddingBottom,
             }}
           >
-            {v2ListHeader}
+            {/* Keep the horizontal filter scroller at its content height. */}
+            <View className="shrink-0">{v2ListHeader}</View>
             {visibleThreads.length ? (
               <ForkWaitingCards threads={visibleThreads} openThread={selectThread} />
             ) : (
