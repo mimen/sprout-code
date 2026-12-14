@@ -24,11 +24,13 @@ export function ForkQuestionSnooze({
   request,
   wake,
   compact,
+  size,
 }: {
   environmentId: EnvironmentId;
   threadId: ThreadId;
   request: Pick<ForkBotQuestion, "requestId" | "questions">;
   compact?: boolean;
+  size?: "xs" | "sm-touch" | undefined;
   wake?: { now: string; until: string; label?: string | undefined };
 }) {
   const messages = useMessages();
@@ -51,6 +53,7 @@ export function ForkQuestionSnooze({
     return (
       <SnoozeMenu
         compact={!!compact}
+        size={size}
         environmentId={environmentId}
         disabled={disabled}
         snooze={snooze}
@@ -87,6 +90,7 @@ export function ForkQuestionSnooze({
 }
 export function SnoozeMenu(props: {
   compact?: boolean;
+  size?: "xs" | "sm-touch" | undefined;
   environmentId: EnvironmentId;
   disabled: boolean;
   snooze: (until: string | null) => void;
@@ -133,7 +137,7 @@ export function SnoozeMenu(props: {
       <MenuTrigger
         render={
           <Button
-            size={props.compact ? "icon-sm" : "xs"}
+            size={props.compact ? "icon-sm" : (props.size ?? "xs")}
             variant="ghost"
             aria-label={gt`Snooze`}
             title={gt`Snooze`}

@@ -1,3 +1,6 @@
+import { ForkRequestIcon, ForkRequestId } from "./chat/ForkRequestIdentity";
+import { useLocalStorage } from "../hooks/useLocalStorage";
+import * as Schema from "effect/Schema";
 import { useForkAnswerFiles } from "./chat/forkAnswerFiles";
 import { ForkPriorDrafts } from "./chat/ForkPriorDrafts";
 import { ComposerSurface, composerMainSurfaceClassName } from "./chat/ComposerSurface";
@@ -147,6 +150,7 @@ import { toastManager } from "./ui/toast";
 import { WorkspacePageContainer } from "./WorkspacePageContainer";
 import { WorkspacePageHeader } from "./WorkspacePageHeader";
 
+const departmentSchema = Schema.NullOr(Schema.String);
 const NO_DRAFTS: Record<string, PendingUserInputDraftAnswer> = {};
 
 type Draft = ForkBotDraft & { readonly environmentId: EnvironmentId };
@@ -270,16 +274,20 @@ function useSubmissionUndo() {
   }, []);
 }
 
-// The bot report on the shell holds counts only. Load its full decisions on demand.
+// The bot report on the shell holds counts only. Read the queue as soon as the thread opens.
 export function ForkThreadDecisions({
   environmentId,
   threadId,
+  children,
+  ready,
 }: {
   environmentId: EnvironmentId;
   threadId: ThreadId;
+  ready: readonly { requestId: string }[];
+  children: (cards: readonly React.ReactElement[]) => React.ReactNode;
 }) {
   const gt = useGT();
-  const { pending, questions, items, drafts } = useForkBotQuestions();
+  const { questions, items, drafts } = useForkBotQuestions();
   const source = useThreadShell(scopeThreadRef(environmentId, threadId));
   const waits = source ? forkBackgroundActions(source) : [];
   const { answeredBots, sendingItems, answeredDrafts } = useForkBotQuestionsSession();
@@ -290,7 +298,12 @@ export function ForkThreadDecisions({
   const decisions = buildForkBotCards(
     questions.filter(belongs),
     items.filter(belongs),
-    drafts.filter((draft) => belongs(draft) && !answeredDrafts.has(forkBotDraftKey(draft))),
+    drafts.filter(
+      (draft) =>
+        belongs(draft) &&
+        !ready.some((r) => r.requestId === "fork:comma_draft:" + draft.turnItemId) &&
+        !answeredDrafts.has(forkBotDraftKey(draft)),
+    ),
     {
       sidebarOrder: [],
       answeredBots,
@@ -300,23 +313,14 @@ export function ForkThreadDecisions({
   )
     .groups.flat()
     .filter((card) => card.kind !== "picker");
-  return (
-    <div className="max-h-[min(46dvh,32rem)] space-y-3 overflow-y-auto overscroll-contain px-2 py-1">
-      {decisions.map((card) => (
-        <ForkBotQuestionCard key={cardKey(card)} card={card} />
-      ))}
-      {waits.map((wait) => (
-        <div key={wait.requestId} className="px-3 py-2 text-sm">
-          {wait.description ?? gt`Waiting on a background task`}
-        </div>
-      ))}
-      {!decisions.length && !waits.length && (
-        <p className="text-xs text-muted-foreground">
-          {pending ? gt`Loading inbox…` : gt`No open requests in this thread.`}
-        </p>
-      )}
-    </div>
-  );
+  return children([
+    ...decisions.map((card) => <ForkBotQuestionCard key={cardKey(card)} card={card} />),
+    ...waits.map((wait) => (
+      <div key={wait.requestId} className="px-3 py-2 text-sm">
+        {wait.description ?? gt`Waiting on a background task`}
+      </div>
+    )),
+  ]);
 }
 
 // Older hosts index credentials by thread only. Split them once local detail arrives.
@@ -344,7 +348,11 @@ export function ForkBotQuestionsPage() {
   // The minute tick is a UTC time with its `Z` cut off.
   const nowMinute = `${useNowMinute()}Z`;
   const [shown, setShown] = useState<readonly string[]>([]);
-  const [selectedDepartment, setSelectedDepartment] = useState<string | null>(null);
+  const [selectedDepartment, setSelectedDepartment] = useLocalStorage(
+    "t3code:inbox:department",
+    null,
+    departmentSchema,
+  );
   const built = buildForkBotCards(
     questions.filter((question) => !answeredRequests.has(forkBotRequestKey(question))),
     items,
@@ -400,7 +408,7 @@ export function ForkBotQuestionsPage() {
         className="flex flex-wrap items-center gap-1.5"
       >
         <Button
-          size="compact"
+          size={phone ? "compact" : "xs"}
           variant={activeDepartment === null ? "default" : "outline"}
           aria-pressed={activeDepartment === null}
           data-testid="fork-bot-department-tab"
@@ -420,7 +428,7 @@ export function ForkBotQuestionsPage() {
         {departments.map((department) => (
           <Button
             key={department.id}
-            size="compact"
+            size={phone ? "compact" : "xs"}
             variant={activeDepartment === department.id ? "default" : "outline"}
             aria-pressed={activeDepartment === department.id}
             data-testid="fork-bot-department-tab"
@@ -474,7 +482,7 @@ export function ForkBotQuestionsPage() {
           ) : null}
         </WorkspacePageHeader>
         <ScrollArea className="min-h-0 flex-1" observeContent>
-          <WorkspacePageContainer className="max-w-3xl gap-6 px-3 pt-4 sm:px-6 sm:pt-7">
+          <WorkspacePageContainer className="max-w-3xl gap-4 px-4 pt-4">
             {filters}
             {count === 0 ? (
               <p className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -496,7 +504,7 @@ export function ForkBotQuestionsPage() {
                 <section
                   key={cardKey(cards[0]!)}
                   data-testid="fork-bot-question-group"
-                  className="flex flex-col gap-3"
+                  className="flex flex-col gap-2"
                 >
                   <BotGroupHeader card={cards[0]!} />
                   {cards.map((card) => (
@@ -663,7 +671,7 @@ function InboxWait({ wait }: { wait: ForkBackgroundAction }) {
     <InboxAction
       thread={scopeThreadRef(wait.environmentId, wait.threadId)}
       label={wait.description ?? gt`Waiting on a background task`}
-      wait
+      wait={wait.taskId}
     />
   );
 }
@@ -673,7 +681,7 @@ function InboxAction({
   label,
   wait,
 }: {
-  wait?: boolean;
+  wait?: string;
   thread: ForkCredentialRef;
   label: string;
 }) {
@@ -690,21 +698,25 @@ function InboxAction({
     <article
       className={
         live
-          ? "md:rounded-2xl md:border md:bg-card md:p-4 md:shadow-xs"
-          : "rounded-2xl border bg-card p-4 shadow-xs"
+          ? "md:rounded-xl md:border md:bg-card md:p-2"
+          : "rounded-2xl border bg-card p-4 shadow-xs md:rounded-xl md:p-2 md:shadow-none"
       }
     >
-      <Link
-        to="/$environmentId/$threadId"
-        params={buildThreadRouteParams(thread)}
-        className="flex items-center gap-3 rounded-lg p-2 text-sm hover:bg-muted"
-      >
-        <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="truncate text-xs text-muted-foreground">{source.title}</span>
-          {!live && <span className="break-words">{label}</span>}
-        </span>
-        <ArrowUpRightIcon className="size-4 shrink-0" />
-      </Link>
+      <div className="flex items-center gap-1 px-2">
+        <ForkRequestIcon kind={wait ? "task" : "auth"} />
+        <Link
+          to="/$environmentId/$threadId"
+          params={buildThreadRouteParams(thread)}
+          className="flex items-center gap-3 rounded-lg p-2 text-sm hover:bg-muted md:gap-2 md:text-xs"
+        >
+          <span className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="truncate text-xs text-muted-foreground">{source.title}</span>
+            {!live && <span className="break-words">{label}</span>}
+          </span>
+          <ArrowUpRightIcon className="size-4 shrink-0" />
+        </Link>
+        {(wait || thread.turnItemId) && <ForkRequestId id={wait || thread.turnItemId!} />}
+      </div>
       {live && <ForkCredentialCard item={live} environmentId={thread.environmentId} />}
     </article>
   );
@@ -722,15 +734,15 @@ function BotGroupHeader(props: { readonly card: Card }) {
       ) : (
         <ForkBotIcon bot={bot} className="size-4" />
       )}
-      <h2 className="min-w-0 truncate text-sm font-medium">
-        {bot?.name ?? thread?.title ?? group.botId}
+      <h2 className="min-w-0 truncate text-sm font-medium md:text-xs">
+        {bot?.lead && bot.group ? bot.group : (bot?.name ?? thread?.title ?? group.botId)}
       </h2>
       <Link
         to="/$environmentId/$threadId"
         params={buildThreadRouteParams(
           scopeThreadRef(group.environmentId, ThreadId.make(group.threadId)),
         )}
-        className="ms-auto inline-flex min-h-8 shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+        className="ms-auto inline-flex min-h-8 shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground md:min-h-6"
       >
         {gt`Open thread`}
         <ArrowUpRightIcon className="size-3.5" />
@@ -765,6 +777,7 @@ function ForkBotQuestionCard(props: {
                 id: card.item.id,
                 header: card.item.id,
                 question: card.item.summary,
+                forkContext: card.item.context,
                 options: [{ label: gt`Done`, description: gt`Done` }],
                 allowCustomAnswer: true,
               },
@@ -1026,12 +1039,12 @@ function ForkBotQuestionCard(props: {
     if (thread === null) return;
     const targetThread = thread;
     markForkBotItemSending(item);
-    const send = async (batchedText: string, resolutions?: readonly ForkBotResolution[]) => {
+    const send = async (batchedText: string, resolutions: readonly ForkBotResolution[]) => {
       const error = await startTurn({
         environmentId: item.environmentId,
         input: {
           threadId: targetThread.id,
-          ...(resolutions ? { forkBotResolutions: resolutions } : {}),
+          forkBotResolutions: resolutions,
           message: {
             messageId: newMessageId(),
             role: "user",
@@ -1063,15 +1076,15 @@ function ForkBotQuestionCard(props: {
           return next;
         }, true);
       }
-      settleForkBotItem(item, error, options);
+      settleForkBotItem(item, error, item.item.kind === "do" ? { followUp: false } : options);
     };
     const restore = () => restoreForkBotItem(item);
     if (kind === "clarify") {
       submissionBuffer.enqueueStandalone({
         kind,
-        label: item.item.id,
+        label: "",
         restore,
-        dispatch: async () => settle(await send(text)),
+        dispatch: async () => settle(await send(text, [forkBotResolution(item.item)])),
       });
       return;
     }
@@ -1102,6 +1115,12 @@ function ForkBotQuestionCard(props: {
   };
 
   const single = questions.length === 1 ? questions[0] : undefined;
+  const taskReply =
+    card.kind === "item" &&
+    card.item.kind === "do" &&
+    single &&
+    ready &&
+    !isPendingUserInputOptionSelected(single, drafts[card.item.id], gt`Done`);
   const mobileQuestion =
     phone &&
     single &&
@@ -1110,11 +1129,13 @@ function ForkBotQuestionCard(props: {
     (card.kind === "item" || (card.kind === "picker" && card.responseCapability === "message"))
       ? single
       : null;
+  const actionSize = phone ? "sm-touch" : "xs";
   const snoozeControl =
     card.kind === "item" && card.item.kind === "decide" ? (
-      <ItemSnoozeMenu entry={card} disabled={!canOperate} />
+      <ItemSnoozeMenu entry={card} disabled={!canOperate} size={actionSize} />
     ) : card.kind === "picker" && card.questions[0]?.forkRevision ? (
       <ForkQuestionSnooze
+        size={actionSize}
         environmentId={card.environmentId}
         threadId={card.threadId}
         request={card}
@@ -1138,11 +1159,16 @@ function ForkBotQuestionCard(props: {
             : "flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4"
           : mobileQuestion
             ? "flex min-w-0 flex-col gap-1"
-            : "flex min-w-0 flex-col gap-4 rounded-2xl border border-foreground/10 bg-card p-4 shadow-xs sm:gap-5 sm:p-6"
+            : "flex min-w-0 flex-col gap-4 rounded-2xl border border-foreground/10 bg-card p-4 shadow-xs md:gap-3 md:rounded-xl md:py-3 md:shadow-none"
       }
     >
       {card.due === null && card.followUpTo === null ? null : (
-        <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <div
+          className={cn(
+            "flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground",
+            props.reader && mobileQuestion && "px-4 pt-1",
+          )}
+        >
           {card.due === null ? null : (
             <Badge variant="warning" size="sm">
               {gt`Due ${{ date: new Date(card.due).toLocaleDateString(undefined, { month: "short", day: "numeric" }) }}`}
@@ -1199,7 +1225,7 @@ function ForkBotQuestionCard(props: {
                   text={text}
                   cwd={undefined}
                   threadRef={threadRef}
-                  className="p-3 text-sm wrap-anywhere"
+                  className="p-3 text-sm wrap-anywhere md:p-2 md:text-xs md:leading-5"
                 />
               ))}
             </div>
@@ -1236,7 +1262,13 @@ function ForkBotQuestionCard(props: {
                   pendingUserInputs={[
                     {
                       requestId:
-                        card.kind === "picker" ? card.requestId : RuntimeRequestId.make(draftKey),
+                        card.kind === "picker"
+                          ? card.requestId
+                          : RuntimeRequestId.make(
+                              card.kind === "item" && card.item.kind === "do"
+                                ? "bot-task:" + card.item.id
+                                : draftKey,
+                            ),
                       createdAt: card.kind === "picker" ? card.createdAt : "",
                       questions: [
                         { ...mobileQuestion, multiSelect: mobileQuestion.multiSelect ?? false },
@@ -1304,26 +1336,34 @@ function ForkBotQuestionCard(props: {
                   </p>
                 )}
                 {!mobileQuestion.forkRevision && snoozeControl}
-                <ComposerPrimaryActions
-                  compact
-                  canOperateThread={answerable}
-                  pendingAction={{
-                    questionIndex: 0,
-                    isLastQuestion: true,
-                    canAdvance: ready,
-                    isResponding: false,
-                    isComplete: ready,
-                  }}
-                  isRunning={false}
-                  canInterrupt={false}
-                  isSendBusy={false}
-                  sendDisabledReason={null}
-                  isEnvironmentUnavailable={false}
-                  isPreparingWorktree={false}
-                  hasSendableContent={ready}
-                  onPreviousPendingQuestion={() => {}}
-                  onInterrupt={() => {}}
-                />
+                {taskReply ? (
+                  <Button
+                    type="submit"
+                    size="sm-touch"
+                    disabled={!answerable}
+                  >{gt`Reply to agent`}</Button>
+                ) : (
+                  <ComposerPrimaryActions
+                    compact
+                    canOperateThread={answerable}
+                    pendingAction={{
+                      questionIndex: 0,
+                      isLastQuestion: true,
+                      canAdvance: ready,
+                      isResponding: false,
+                      isComplete: ready,
+                    }}
+                    isRunning={false}
+                    canInterrupt={false}
+                    isSendBusy={false}
+                    sendDisabledReason={null}
+                    isEnvironmentUnavailable={false}
+                    isPreparingWorktree={false}
+                    hasSendableContent={ready}
+                    onPreviousPendingQuestion={() => {}}
+                    onInterrupt={() => {}}
+                  />
+                )}
               </div>
             </form>
           </ComposerSurface.Host>
@@ -1332,7 +1372,9 @@ function ForkBotQuestionCard(props: {
         questions.map((question) => (
           <QuestionBlock
             key={question.id}
+            task={card.kind === "item" && card.item.kind === "do"}
             question={question}
+            phone={phone}
             requestId={card.kind === "picker" ? card.requestId : undefined}
             draft={drafts[question.id]}
             disabled={!baseAnswerable}
@@ -1355,7 +1397,7 @@ function ForkBotQuestionCard(props: {
         </div>
       )}
       {!mobileQuestion && (
-        <footer className="flex flex-wrap items-center justify-end gap-2">
+        <footer className="flex flex-wrap items-center justify-end gap-2 md:gap-1.5">
           {error === null ? null : (
             <p className="me-auto text-xs text-destructive-foreground">{error}</p>
           )}
@@ -1366,7 +1408,7 @@ function ForkBotQuestionCard(props: {
           ) : null}
           {showDismiss ? (
             <Button
-              size="sm-touch"
+              size={actionSize}
               className="me-auto"
               variant="ghost-muted"
               data-testid="fork-bot-question-dismiss"
@@ -1379,18 +1421,20 @@ function ForkBotQuestionCard(props: {
           {snoozeControl}
           {!single?.forkSignInInstanceId && (
             <Button
-              size="lg"
+              size={actionSize}
               variant={ready && answerable ? "default" : "secondary"}
               disabled={!answerable || !ready}
               onClick={submit}
             >
-              {questions.length === 0
-                ? choices.length > 0 && choices.every((choice) => choice.decision === "clarify")
-                  ? gt`Reply to agent`
-                  : gt`Submit`
-                : questions.length > 1
-                  ? gt`Submit answers`
-                  : gt`Submit answer`}
+              {taskReply
+                ? gt`Reply to agent`
+                : questions.length === 0
+                  ? choices.length > 0 && choices.every((choice) => choice.decision === "clarify")
+                    ? gt`Reply to agent`
+                    : gt`Submit`
+                  : questions.length > 1
+                    ? gt`Submit answers`
+                    : gt`Submit answer`}
             </Button>
           )}
         </footer>
@@ -1408,10 +1452,11 @@ function useSnoozeItem(entry: QueueEntry) {
     });
 }
 
-function ItemSnoozeMenu(props: { entry: QueueEntry; disabled: boolean }) {
+function ItemSnoozeMenu(props: { entry: QueueEntry; disabled: boolean; size: "xs" | "sm-touch" }) {
   const snooze = useSnoozeItem(props.entry);
   return (
     <SnoozeMenu
+      size={props.size}
       environmentId={props.entry.environmentId}
       disabled={props.disabled}
       snooze={snooze}
@@ -1524,6 +1569,8 @@ function OlderAsk(props: {
 }
 
 function QuestionBlock(props: {
+  readonly task: boolean;
+  readonly phone: boolean;
   readonly requestId: import("@t3tools/contracts").RuntimeRequestId | undefined;
   readonly question: OrchestrationV2UserInputQuestion;
   readonly draft: PendingUserInputDraftAnswer | undefined;
@@ -1536,10 +1583,12 @@ function QuestionBlock(props: {
   return (
     <fieldset
       aria-label={question.question}
-      className="flex min-w-0 flex-col gap-3.5 [&+fieldset]:mt-1 [&+fieldset]:border-t [&+fieldset]:pt-5"
+      className="flex min-w-0 flex-col gap-3.5 md:gap-2 [&+fieldset]:mt-1 [&+fieldset]:border-t [&+fieldset]:pt-5 md:[&+fieldset]:pt-3"
       disabled={disabled}
     >
       <ForkDecisionPrompt
+        requestId={props.requestId ?? question.id}
+        kind={question.forkSignInInstanceId ? "auth" : props.task ? "task" : "question"}
         question={question.question}
         context={question.forkContext}
         threadRef={props.threadRef}
@@ -1581,7 +1630,7 @@ function QuestionBlock(props: {
                     <OptionRadio checked={selected} />
                   )}
                 </span>
-                <ForkDecisionOption option={option} />
+                <ForkDecisionOption option={option} dense={!props.phone} />
               </button>
             );
           })}
@@ -1589,7 +1638,7 @@ function QuestionBlock(props: {
       )}
       {question.forkSignInInstanceId || question.allowCustomAnswer === false ? null : (
         <Textarea
-          size="lg"
+          size={props.phone ? "lg" : "sm"}
           aria-label={gt`Other answer for ${{ header: question.header }}`}
           placeholder={gt`Write your own answer`}
           value={draft?.customAnswer ?? ""}
@@ -1605,7 +1654,7 @@ function QuestionBlock(props: {
 
 const optionClassName = (selected: boolean) =>
   cn(
-    "flex w-full items-start gap-2.5 rounded-md px-1.5 py-2 text-start outline-none transition-colors focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50",
+    "flex w-full items-start gap-2.5 rounded-md px-1.5 py-2 text-start outline-none md:gap-2 md:py-1 transition-colors focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50",
     selected ? "text-foreground" : "text-foreground/70 hover:bg-muted/30",
   );
 
@@ -1638,7 +1687,7 @@ function DraftBlock(props: {
   return (
     <fieldset
       data-testid="fork-bot-draft"
-      className="flex min-w-0 flex-col gap-1.5 border-t pt-3"
+      className="flex min-w-0 flex-col gap-1.5 not-first:border-t not-first:pt-3"
       disabled={props.disabled}
     >
       <div className="flex min-w-0 items-center gap-2">
@@ -1647,7 +1696,7 @@ function DraftBlock(props: {
         </Badge>
         <Icon className="size-4 shrink-0" />
         <div className="flex min-w-0 flex-col wrap-anywhere">
-          <span className="text-sm font-medium">{name}</span>
+          <span className="text-sm font-medium md:text-xs">{name}</span>
           {draft.recipientAddress !== "" && draft.recipientAddress !== name ? (
             <span className="text-xs text-muted-foreground tabular-nums">
               {draft.recipientAddress}
@@ -1663,9 +1712,10 @@ function DraftBlock(props: {
           <span className="max-sm:sr-only">{gt`Open in Comma`}</span>
           <ArrowUpRightIcon aria-hidden />
         </Button>
+        <ForkRequestId id={draft.turnItemId} />
       </div>
       {draft.subject === undefined ? null : (
-        <label className="flex flex-col gap-1 text-sm text-muted-foreground">
+        <label className="flex flex-col gap-1 text-sm text-muted-foreground md:text-xs">
           {gt`Subject:`}
           <Input
             value={choice.subject ?? draft.subject}
@@ -1716,7 +1766,7 @@ function DraftBlock(props: {
                 <OptionRadio checked={selected} />
               </span>
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="text-sm font-medium">{option.label}</span>
+                <span className="text-sm font-medium md:text-xs">{option.label}</span>
                 {option.description === undefined ? null : (
                   <span className="text-2xs text-secondary-label wrap-anywhere">
                     {option.description}

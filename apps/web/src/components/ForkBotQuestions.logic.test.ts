@@ -409,10 +409,10 @@ describe("department grouping and filtering", () => {
     ["env\ncfo", { id: "cfo", name: "CFO" }],
   ]);
 
-  it("uses the group's lead name even when the lead has no open cards, group name without a lead, and bot name or id when ungrouped", () => {
+  it("uses the group name and its lead icon even when the lead has no cards, and bot name or id when ungrouped", () => {
     expect(resolveForkBotDepartment({ environmentId: "env", botId: "ads" }, bots)).toEqual({
       id: "group:Ops",
-      label: "Chief of Staff",
+      label: "Ops",
       iconBotKey: "env\ncos",
     });
     expect(resolveForkBotDepartment({ environmentId: "env", botId: "email" }, bots)).toEqual({
@@ -441,15 +441,15 @@ describe("department grouping and filtering", () => {
     ];
     expect(buildForkBotDepartments(cards, bots)).toEqual([
       { id: "bot:cfo", label: "CFO", iconBotKey: "env\ncfo", count: 1 },
-      { id: "group:Ops", label: "Chief of Staff", iconBotKey: "env\ncos", count: 2 },
       { id: "group:Comms", label: "Comms", iconBotKey: "env\nemail", count: 1 },
+      { id: "group:Ops", label: "Ops", iconBotKey: "env\ncos", count: 2 },
     ]);
 
     const afterLastOpsCleared = cards.filter((entry) => entry.botId !== "ads");
     expect(buildForkBotDepartments(afterLastOpsCleared, bots, "group:Ops")).toEqual([
       { id: "bot:cfo", label: "CFO", iconBotKey: "env\ncfo", count: 1 },
-      { id: "group:Ops", label: "Chief of Staff", iconBotKey: "env\ncos", count: 0 },
       { id: "group:Comms", label: "Comms", iconBotKey: "env\nemail", count: 1 },
+      { id: "group:Ops", label: "Ops", iconBotKey: "env\ncos", count: 0 },
     ]);
   });
 

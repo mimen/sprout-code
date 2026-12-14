@@ -7,7 +7,8 @@ import { useState } from "react";
 import { Keyboard, ScrollView, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { ForkRequestReader } from "../threads/ForkRequestReader";
-import { ForkSnoozedMenu } from "../threads/ForkQuestionLater";
+import { RequestIcon, forkInboxIcon } from "../threads/ForkInboxTitle";
+import { forkInboxCopyId, ForkSnoozedMenu } from "../threads/ForkQuestionLater";
 import { useThreadListNow } from "../threads/use-thread-list-now";
 import { useSharedValue, useDerivedValue } from "react-native-reanimated";
 import { Chip } from "../../components/ui/Chip";
@@ -189,10 +190,14 @@ function WaitingThread({
   return (
     <>
       <View className="flex-row items-center gap-1 px-4 pb-1">
+        {(extra || request) && <RequestIcon icon={forkInboxIcon({ ...inboxBar, card: extra })} />}
         <View className="min-w-0 flex-1 items-start">
           <Chip label={thread.title} trailingIcon="chevron.right" onPress={onOpen} />
         </View>
-        <ForkSnoozedMenu wakeActions={wakeActions} />
+        <ForkSnoozedMenu
+          wakeActions={wakeActions}
+          copyId={extra?.item.id ?? forkInboxCopyId(inboxBar) ?? request?.requestId}
+        />
       </View>
       <View
         className="min-h-0 flex-1"

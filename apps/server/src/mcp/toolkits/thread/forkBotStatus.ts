@@ -18,7 +18,8 @@ export const ForkBotStatusTool = Tool.make("t3_bot_status", {
     "End every bot run with this, on your own bot thread.",
     "`items`: your whole queue for the user, `[]` when nothing is open. Each entry has your `id` for it, a `summary` of at most 120 characters for the queue's one-line row, and an ISO `due` date when there is one.",
     "A `decide` is a quiet backlog item for the next /here review. Include question, Markdown context (up to 2000 characters) and 2 to 4 options with label and description. At check-in, refresh the facts, drop stale items and use t3_ask_user with reportItemId to present remaining decisions. Omit promoted items from the report.",
-    "Anything done somewhere else, such as reviewing a thread, signing off a doc, a reply, or a call, is a `do`, never a `decide`.",
+    "Reserve `do` for work only the user can perform. If access blocks your work, ask only for the minimum unlock. Use t3_ask_user with signInInstanceId for provider sign-in or request_secret for credentials. Resume the work yourself after access is restored.",
+    "Keep a task's id until answered. Any task reply closes that item and hands work back to you. Check what the user actually did or authorized and handle the rest within your permissions. If a human step remains, use a fresh id. Give each task current Markdown context (up to 2000 characters), steps and what counts as done. Omit credentials, codes and private sign-in links.",
     "The counts and whether something is due are derived from `items`. `status`: one line, under 80 characters, on where your area stands. The sidebar shows it on your row.",
   ].join(" "),
   parameters: Schema.Struct({

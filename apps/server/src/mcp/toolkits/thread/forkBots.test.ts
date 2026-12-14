@@ -251,7 +251,12 @@ it.effect("t3_bot_status reports the queue as items, with [] when nothing is ope
           { label: "Hold", description: "Wait for the mobile view." },
         ],
       },
-      { id: "ARC-2", kind: "do", summary: "Reply to the venue" },
+      {
+        id: "ARC-2",
+        kind: "do",
+        summary: "Reply to the venue",
+        context: "Confirm the **Friday** load-in before noon.",
+      },
     ];
     const reported = yield* reportStatus({ items, status: "Two for you" });
     expect(reported.isError).toBe(false);

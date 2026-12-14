@@ -6,7 +6,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import type { useForkReviewCursor } from "../../state/use-fork-review-cursor";
 import type { Task } from "./ForkThreadTasks";
-import { ForkSnoozedMenu } from "./ForkQuestionLater";
+import { ForkSnoozedMenu, forkInboxCopyId } from "./ForkQuestionLater";
 
 export interface ForkInboxBarProps extends ReturnType<typeof useForkReviewCursor> {
   readonly backToChat?: (() => void) | undefined;
@@ -66,32 +66,49 @@ export function ForkQuestionPager({
 function Mode({ bar }: { readonly bar: ForkInboxBarProps }) {
   const gt = useGT();
   const current = bar.choices[bar.index];
-  if (!current) return null;
-  return (
+  const label = gt`Inbox` + " (" + bar.choices.length + ")";
+  const control = (
     <SegmentedControl
-      className="min-w-0 max-w-56 flex-1"
       size="compact"
       options={[
         { value: "chat", label: gt`Chat` },
-        {
-          value: "inbox",
-          label: bar.selected === null ? gt`Inbox` + " (" + bar.choices.length + ")" : gt`Inbox`,
-        },
+        { value: "inbox", label },
       ]}
-      selected={bar.selected === null ? "chat" : "inbox"}
+      selected={!current || bar.selected === null ? "chat" : "inbox"}
       onSelect={(value) => {
         if (value === "chat") bar.backToChat?.();
-        else if (bar.selected === null) {
+        else if (current && bar.selected === null) {
           Keyboard.dismiss();
           bar.select(current.requestId);
         }
       }}
     />
   );
+  return (
+    <View className="min-w-0 max-w-56 flex-1">
+      {current ? (
+        control
+      ) : (
+        <View
+          pointerEvents="none"
+          accessible
+          accessibilityState={{ disabled: true }}
+          accessibilityLabel={[gt`Chat`, label].join(", ")}
+        >
+          <View
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            className="opacity-60"
+          >
+            {control}
+          </View>
+        </View>
+      )}
+    </View>
+  );
 }
 
 export function ForkInboxBar(props: ForkInboxBarProps) {
-  if (!props.choices.length && !props.wakeActions.length) return null;
   return (
     <View className="flex-row items-center justify-center gap-1 px-4 py-1">
       <Mode bar={props} />
@@ -106,7 +123,10 @@ export function ForkReviewHeader({ bar }: { readonly bar: ForkInboxBarProps }) {
     <View className="flex-row items-center justify-between gap-1">
       {bar.backToChat && <Mode bar={bar} />}
       <ForkQuestionPager count={bar.choices.length} index={bar.index} move={bar.move} />
-      <ForkSnoozedMenu wakeActions={bar.wakeActions} />
+      <ForkSnoozedMenu
+        wakeActions={bar.wakeActions}
+        copyId={bar.backToChat ? forkInboxCopyId(bar) : undefined}
+      />
     </View>
   );
 }

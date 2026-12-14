@@ -1,3 +1,4 @@
+import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
@@ -6,21 +7,35 @@ import { Menu } from "../../components/ui/Menu";
 import { CustomSnoozeSheet } from "./CustomSnoozeSheet";
 import type { ForkInboxBarProps } from "./ForkInboxBar";
 
-export function ForkSnoozedMenu({ wakeActions }: Pick<ForkInboxBarProps, "wakeActions">) {
+export function forkInboxCopyId(bar: ForkInboxBarProps) {
+  if (bar.card) return bar.card.item.id;
+  if (bar.task) return "item" in bar.task ? bar.task.item.id : bar.task.taskId;
+  return bar.selected ?? undefined;
+}
+
+export function ForkSnoozedMenu({
+  wakeActions,
+  copyId,
+}: Pick<ForkInboxBarProps, "wakeActions"> & { copyId?: string | undefined }) {
   const gt = useGT();
-  if (!wakeActions.length) return null;
+  if (!wakeActions.length && !copyId) return null;
+  const copyAction = "copy:" + copyId;
   return (
     <Menu
       accessible
       accessibilityRole="button"
       accessibilityLabel={gt`More actions`}
-      actions={wakeActions.map(({ id, title, disabled }) => ({
-        id,
-        title: gt`Unsnooze` + " " + title,
-        attributes: { disabled: !!disabled },
-      }))}
+      actions={[
+        ...(copyId ? [{ id: copyAction, title: gt`Copy ID` }] : []),
+        ...wakeActions.map(({ id, title, disabled }) => ({
+          id: "wake:" + id,
+          title: gt`Unsnooze` + " " + title,
+          attributes: { disabled: !!disabled },
+        })),
+      ]}
       onPressAction={({ nativeEvent: { event } }) => {
-        const action = wakeActions.find((a) => a.id === event);
+        if (copyId && event === copyAction) return copyTextWithHaptic(copyId);
+        const action = wakeActions.find((a) => "wake:" + a.id === event);
         if (action && !action.disabled) action.wake();
       }}
     >

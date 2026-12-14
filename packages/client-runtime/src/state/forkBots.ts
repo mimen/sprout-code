@@ -295,6 +295,7 @@ export function forkBackgroundActions(
       {
         environmentId,
         threadId,
+        taskId: task.taskId,
         requestId: RuntimeRequestId.make(
           "fork:wait:" + JSON.stringify([environmentId, threadId, task.runId, task.taskId]),
         ),

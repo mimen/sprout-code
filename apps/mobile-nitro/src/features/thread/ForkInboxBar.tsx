@@ -26,6 +26,7 @@ import { GlassSurface } from "../../ui/GlassSurface.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { MenuOverlay } from "../../ui/MenuButton.tsx";
 import { SegmentedControl } from "../../ui/SegmentedControl.tsx";
+import { copyText } from "../../ui/uikit.ts";
 import { useTheme } from "../../ui/theme.ts";
 import { setQuestionSnooze, useSleepingQuestions } from "./ForkQuestionSnooze.tsx";
 
@@ -89,6 +90,7 @@ export function useForkQuestionReview(
   const waits = thread
     ? forkBackgroundActions(thread).map((entry) => ({
         requestId: entry.requestId,
+        taskId: entry.taskId,
         title: entry.description ?? m(msg("Waiting on a background task")),
         wait: true,
       }))
@@ -171,6 +173,14 @@ export function useForkQuestionReview(
 }
 export type ForkReview = ReturnType<typeof useForkQuestionReview>;
 
+export function forkInboxCopyId(review: ForkReview) {
+  const { opened, task } = review;
+  if (!opened) return undefined;
+  if ("row" in opened) return opened.row.item.id;
+  if ("wait" in opened) return opened.taskId;
+  return task?.entry.item.id ?? opened.requestId;
+}
+
 const target = { width: 44, height: 44, justifyContent: "center", alignItems: "center" } as const;
 function Step({ back, onPress }: { readonly back: boolean; readonly onPress: () => void }) {
   const theme = useTheme();
@@ -202,6 +212,7 @@ export function ForkInboxBar({
   const count = awake.length;
   const { snoozedTasks } = review;
   if (
+    !close &&
     !preview &&
     !cross &&
     !sleeping.length &&
@@ -210,7 +221,20 @@ export function ForkInboxBar({
   )
     return null;
   const wake = m(msg("Wake now"));
+  const copyId = forkInboxCopyId(review);
   const menu = [
+    ...(copyId
+      ? [
+          {
+            id: "copy",
+            title: m(msg("Copy ID")),
+            group: "",
+            systemImage: "doc.on.doc",
+            on: false,
+            disabled: false,
+          },
+        ]
+      : []),
     ...(review.global?.remoteWake ?? []).map(({ id, title, disabled }) => ({
       id,
       title,
@@ -237,6 +261,7 @@ export function ForkInboxBar({
     })),
   ];
   const action = (id: string) => {
+    if (id === "copy" && copyId) return copyText(copyId);
     const remote = review.global?.remoteWake.find((action) => action.id === id);
     if (remote) return void remote.wake();
     if (!canOperate) return;
@@ -248,14 +273,14 @@ export function ForkInboxBar({
     <View layout={target}>
       <Icon name="ellipsis" size={17} color={theme.icon} />
       <MenuOverlay
-        key={JSON.stringify([request?.requestId, request?.questions[0]?.forkRevision])}
+        key={JSON.stringify([copyId, request?.questions[0]?.forkRevision])}
         accessibilityTitle={m(msg("More actions"))}
         items={menu}
         onSelect={action}
       />
     </View>
   ) : null;
-  if (!cross && (!preview || (!close && count < 2)))
+  if (!close && !cross && (!preview || count < 2))
     return (
       more && (
         <GlassSurface cornerRadius={22} layout={{ alignSelf: "flex-end" }}>
@@ -263,23 +288,55 @@ export function ForkInboxBar({
         </GlassSurface>
       )
     );
+  const chat = m(msg("Chat"));
+  const inbox = m(msg("Inbox")) + " (" + count + ")";
   return (
     <GlassSurface
       cornerRadius={22}
       layout={{ height: 44, flexDirection: "row", alignItems: "center", paddingHorizontal: 4 }}
     >
-      {close && (
-        <SegmentedControl
-          compact
-          flex={1}
-          options={[
-            { value: "chat", label: m(msg("Chat")) },
-            { value: "inbox", label: m(msg("Inbox")) + (opened ? "" : " · " + count) },
-          ]}
-          selected={opened ? "inbox" : "chat"}
-          onSelect={(mode) => (mode === "chat" ? close() : open(index))}
-        />
-      )}
+      {close &&
+        (preview ? (
+          <SegmentedControl
+            compact
+            flex={1}
+            options={[
+              { value: "chat", label: chat },
+              { value: "inbox", label: inbox },
+            ]}
+            selected={opened ? "inbox" : "chat"}
+            onSelect={(mode) => (mode === "chat" ? close() : open(index))}
+          />
+        ) : (
+          <View
+            layout={{ flex: 1, flexDirection: "row", alignItems: "center", height: 34, padding: 2 }}
+            style={{ background: theme.subtle, cornerRadius: 17 }}
+          >
+            <View
+              layout={{ flex: 1, height: 30, justifyContent: "center" }}
+              style={{ background: theme.card, cornerRadius: 15 }}
+            >
+              <Text
+                fontSize={13}
+                color={theme.foreground}
+                fontWeight="medium"
+                textAlign="center"
+                numberOfLines={1}
+              >
+                {chat}
+              </Text>
+            </View>
+            <Text
+              fontSize={13}
+              color={theme.muted}
+              textAlign="center"
+              numberOfLines={1}
+              layout={{ flex: 1 }}
+            >
+              {inbox}
+            </Text>
+          </View>
+        ))}
       {(cross || (opened && count > 1)) && (
         <>
           <Step back onPress={() => step(-1)} />

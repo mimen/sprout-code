@@ -1774,11 +1774,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
               workspaceMissing={missingWorkspace !== null}
               run={{
                 controls: runControls,
-                ...(approval === null &&
-                !active.length &&
-                (inbox.preview || inbox.sleeping.length || inbox.snoozedTasks.length)
-                  ? { inbox }
-                  : {}), // fork: inbox
+                ...(approval === null && !active.length ? { inbox } : {}), // fork: inbox
                 userInput,
                 approvals: userInput === null ? (requests?.approvals ?? []) : [],
                 promptSuggestion: approval === null && userInput === null ? promptSuggestion : null,

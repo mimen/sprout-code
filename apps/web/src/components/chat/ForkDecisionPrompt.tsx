@@ -1,3 +1,5 @@
+import { ForkRequestIcon, ForkRequestId, type RequestKind } from "./ForkRequestIdentity";
+import { cn } from "../../lib/utils";
 import { ScrollArea } from "../ui/scroll-area";
 import { Button } from "../ui/button";
 import {
@@ -19,24 +21,32 @@ import ChatMarkdown from "../ChatMarkdown";
 export function ForkDecisionPrompt({
   question,
   context,
+  requestId,
+  kind,
   threadRef,
   cwd,
 }: {
   question: string;
+  requestId: string;
+  kind: RequestKind;
   context?: string | undefined;
   threadRef: ScopedThreadRef;
   cwd?: string | undefined;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-2 wrap-anywhere">
-      <div role="heading" aria-level={3}>
-        <ChatMarkdown
-          text={question}
-          cwd={cwd}
-          threadRef={threadRef}
-          lineBreaks
-          className="text-lg leading-snug font-semibold tracking-tight text-foreground"
-        />
+    <div className="flex min-w-0 flex-col gap-2 wrap-anywhere md:gap-1.5">
+      <div className="flex items-start gap-2">
+        <ForkRequestIcon kind={kind} />
+        <div className="min-w-0 flex-1" role="heading" aria-level={3}>
+          <ChatMarkdown
+            text={question}
+            cwd={cwd}
+            threadRef={threadRef}
+            lineBreaks
+            className="text-lg leading-snug font-semibold tracking-tight text-foreground md:text-sm md:tracking-normal"
+          />
+        </div>
+        <ForkRequestId id={requestId} />
       </div>
       {context && (
         <ChatMarkdown
@@ -44,7 +54,7 @@ export function ForkDecisionPrompt({
           text={context}
           cwd={cwd}
           threadRef={threadRef}
-          className="text-sm leading-relaxed text-foreground/75"
+          className="text-sm leading-relaxed text-foreground/75 md:text-xs md:leading-5"
         />
       )}
     </div>
@@ -53,7 +63,9 @@ export function ForkDecisionPrompt({
 
 export function ForkDecisionOption({
   option,
+  dense = false,
 }: {
+  dense?: boolean;
   option: { label: string; description?: string | undefined };
 }) {
   const gt = useGT();
@@ -66,9 +78,16 @@ export function ForkDecisionOption({
       ? option.description
       : null;
   return (
-    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+    <span className={cn("flex min-w-0 flex-1 flex-col", !dense && "gap-0.5")}>
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="text-sm font-medium text-foreground wrap-anywhere">{label}</span>
+        <span
+          className={cn(
+            "font-medium text-foreground wrap-anywhere",
+            dense ? "text-xs leading-5" : "text-sm",
+          )}
+        >
+          {label}
+        </span>
         {recommended && (
           <span className="inline-flex items-center gap-1 text-xs font-medium text-primary">
             <StarIcon aria-hidden className="size-3 fill-current" />
@@ -77,7 +96,12 @@ export function ForkDecisionOption({
         )}
       </span>
       {detail && (
-        <span className="text-sm leading-5 sm:text-xs sm:leading-5 text-muted-foreground wrap-anywhere">
+        <span
+          className={cn(
+            "text-muted-foreground wrap-anywhere",
+            dense ? "text-2xs" : "text-sm leading-5 sm:text-xs sm:leading-5",
+          )}
+        >
           {detail}
         </span>
       )}
@@ -99,8 +123,15 @@ export function ForkRequestHeader({
   onDismiss: (id: RuntimeRequestId) => void;
 }) {
   const gt = useGT();
+  const task = prompt.requestId.startsWith("bot-task:");
+  const logged = task || prompt.requestId.startsWith("bot-item:");
   return (
     <div className="flex items-start gap-1 ps-4 pe-2 pt-1.5 pb-1">
+      <span className="pt-1.5 pe-1">
+        <ForkRequestIcon
+          kind={task ? "task" : prompt.questions[0]?.forkSignInInstanceId ? "auth" : "question"}
+        />
+      </span>
       <div
         className="flex-1 min-w-0 max-h-[18dvh] overflow-y-auto pt-1 text-base font-semibold leading-snug wrap-anywhere"
         dir="auto"
@@ -108,12 +139,15 @@ export function ForkRequestHeader({
         {question}
       </div>
       <div className="flex shrink-0 text-muted-foreground">
-        <ForkQuestionSnooze
-          compact
-          environmentId={threadRef.environmentId}
-          threadId={threadRef.threadId}
-          request={prompt}
-        />
+        <ForkRequestId compact id={logged ? prompt.questions[0]!.id : prompt.requestId} />
+        {!logged && (
+          <ForkQuestionSnooze
+            compact
+            environmentId={threadRef.environmentId}
+            threadId={threadRef.threadId}
+            request={prompt}
+          />
+        )}
         {prompt.dismissible && (
           <Button
             size="icon-sm"

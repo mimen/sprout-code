@@ -4,14 +4,13 @@ import { useAtomValue } from "@effect/atom-react";
 import { AuthOrchestrationOperateScope, type ScopedThreadRef } from "@t3tools/contracts";
 import { msg } from "gt-i18n";
 import { useMessages } from "../../i18n/messages.ts";
-import { Image, Text, View } from "nitro-ui-renderer";
+import { Text, View } from "nitro-ui-renderer";
 import { forkInbox } from "../../state/forkInbox.ts";
 import { useEnvironmentScope } from "../../state/server.ts";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { useTheme } from "../../ui/theme.ts";
 import { ServiceIcon as CommaServiceIcon } from "./CommaDraftCard.tsx";
-import login from "./ForkLogin.svg";
 import { AgentRequestCard } from "./AgentRequestCards.tsx";
 import { useThreadContentInsets } from "./embedWidth.ts";
 import { ForkInboxBar, type ForkReview } from "./ForkInboxBar.tsx";
@@ -20,6 +19,28 @@ import { ForkInboxSignIn } from "./ForkInboxSignIn.tsx";
 import { TaskCard } from "./ForkTaskBar.tsx";
 import { MessageMarkdown } from "./MessageMarkdown.tsx";
 import { PendingUserInputCard } from "./RequestCards.tsx";
+
+export function ForkRequestIcon({ review }: { review: ForkReview }) {
+  const theme = useTheme();
+  const { opened, request, task } = review;
+  if (!opened) return null;
+  if ("row" in opened && opened.row.item.type === "comma_draft")
+    return <CommaServiceIcon platform={opened.row.item.platform} size={15} />;
+  if (
+    ("row" in opened && opened.row.item.type === "secret_request") ||
+    request?.questions[0]?.forkSignInInstanceId
+  )
+    return <Icon name="key" color={theme.warningForeground} size={15} />;
+  if ("wait" in opened || task?.entry.item.kind === "do")
+    return <Icon name="checkmark.square" color={theme.closed} size={15} />;
+  return (
+    <Icon
+      name="questionmark.bubble"
+      color={theme.appearance === "dark" ? "#38bdf8" : "#0284c7"}
+      size={15}
+    />
+  );
+}
 
 export function ForkInboxReader({
   review,
@@ -43,13 +64,16 @@ export function ForkInboxReader({
   const sameThread = (entry: { threadId: string; environmentId: string }) =>
     entry.environmentId === threadRef.environmentId && entry.threadId === threadRef.threadId;
   const question = request?.questions.length === 1 ? request.questions[0] : null;
-  const label = request
-    ? forkInboxLabel(request)
-    : row?.item.type === "comma_draft"
-      ? row.item.recipientName.trim() || row.item.recipientAddress
-      : row?.item.type === "secret_request"
-        ? row.item.label
-        : null;
+  const label =
+    opened && "wait" in opened
+      ? opened.title
+      : request
+        ? forkInboxLabel(request)
+        : row?.item.type === "comma_draft"
+          ? row.item.recipientName.trim() || row.item.recipientAddress
+          : row?.item.type === "secret_request"
+            ? row.item.label
+            : null;
   const topic = threadTitle !== undefined ? label?.trim().replace(/\s+/gu, " ") : null;
   const context =
     question?.forkContext ||
@@ -192,22 +216,7 @@ export function ForkInboxReader({
               </Text>
             </>
           )}
-          {row?.item.type === "comma_draft" ? (
-            <CommaServiceIcon platform={row.item.platform} size={15} />
-          ) : question?.forkSignInInstanceId ? (
-            <Image
-              image={login}
-              resizeMode="contain"
-              layout={{ width: 15, height: 15 }}
-              style={{ tintColor: theme.input }}
-            />
-          ) : (
-            <Icon
-              name={row?.item.type === "secret_request" ? "key" : "questionmark.bubble"}
-              color={theme.input}
-              size={13}
-            />
-          )}
+          <ForkRequestIcon review={review} />
           <Text
             fontSize={14}
             fontWeight="medium"

@@ -195,11 +195,19 @@ describe("snoozing an ask", () => {
       reportedAt: reported.reportedAt,
     });
     const updated = forkBotReport(
-      { ...status, items: [{ ...item("A", "decide"), summary: "A revised" }, item("C", "do")] },
+      {
+        ...status,
+        items: [
+          { ...item("A", "decide"), summary: "A revised" },
+          { ...item("C", "do"), summary: "Still waiting", context: "Call before **noon**." },
+          item("D", "do"),
+        ],
+      },
       LATER,
       remaining,
     );
-    expect(updated.items?.map((i) => i.id)).toEqual(["A"]);
+    expect(updated.items?.map((i) => i.id)).toEqual(["A", "D"]);
+    expect(updated.owed).toBe(1);
     expect(resolveForkBotItems(updated, [ask!], LATER)).toBeUndefined();
   });
   it("hides the ask until its time, on every count a client reads, and brings it back after", () => {

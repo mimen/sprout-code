@@ -255,7 +255,9 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       }}
     >
       {/* fork: inbox */}
-      {activeQuestion.forkRevision ? (
+      {activeQuestion.forkRevision ||
+      prompt.requestId.startsWith("bot-task:") ||
+      prompt.requestId.startsWith("bot-item:") ? (
         <ForkRequestHeader
           question={activeQuestion.question}
           prompt={prompt}

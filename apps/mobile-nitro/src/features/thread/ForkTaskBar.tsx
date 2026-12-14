@@ -86,7 +86,7 @@ export function TaskCard({
   const lock = useRef(false);
   const m = useMessages();
   const { requestId } = request;
-  const submit = async (text: string, intent: "answer" | "dismiss") => {
+  const submit = async (text: string) => {
     if (!canOperate || !source || lock.current) return;
     lock.current = true;
     setBusy(true);
@@ -94,13 +94,7 @@ export function TaskCard({
     try {
       const key = userInputDraftKey(environmentId, thread.id, requestId);
       const submitted = appAtomRegistry.get(userInputDraftsAtom)[key];
-      const draft = submitted?.[item.id];
-      // Free text on a task is feedback, even if the user typed the option label.
-      const settle =
-        intent === "dismiss" ||
-        item.kind === "decide" ||
-        (!draft?.customAnswer?.trim() && draft?.selectedOptionValues?.includes("Done") === true);
-      if (await sendInboxMessage(threadRef, text, settle ? entry : undefined)) {
+      if (await sendInboxMessage(threadRef, text, entry)) {
         const drafts = appAtomRegistry.get(userInputDraftsAtom);
         if (submitted && drafts[key] === submitted) {
           const { [key]: _sent, ...rest } = drafts;
@@ -122,14 +116,13 @@ export function TaskCard({
       request={request}
       task={{
         busy,
+        humanTask: item.kind === "do",
         submit: (answers) => {
           const answer = answers[item.id];
-          if (answer !== undefined) void submit(forkBotItemAnswer(item.id, answer), "answer");
+          if (answer !== undefined) void submit(forkBotItemAnswer(item.id, answer));
         },
-        ...(item.kind === "decide"
-          ? { snooze: (until: string) => void snoozeTask(thread, item.id, until) }
-          : {}),
-        dismiss: () => void submit(forkBotItemDismiss(item.id), "dismiss"),
+        snooze: (until: string) => void snoozeTask(thread, item.id, until),
+        dismiss: () => void submit(forkBotItemDismiss(item.id)),
         footer: <RequestError message={error} />,
       }}
     />

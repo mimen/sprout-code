@@ -53,6 +53,7 @@ it.layer(SqlitePersistence.layerMemory)("ForkBotQueue", (it) => {
         items: [
           { ...item("CFO-1", "decide"), snoozedUntil },
           { ...item("CFO-2", "decide"), quiet: true },
+          { ...item("CFO-3", "do"), context: "Confirm **Friday** by noon." },
         ],
       });
       // A newer report on a settled helper never stands in for the bot's live thread.
@@ -76,8 +77,12 @@ it.layer(SqlitePersistence.layerMemory)("ForkBotQueue", (it) => {
           entry.botId,
           entry.item.id,
           entry.item.snoozedUntil,
+          entry.item.context,
         ]),
-        [["cfo", "cfo", "CFO-1", snoozedUntil]],
+        [
+          ["cfo", "cfo", "CFO-1", snoozedUntil, undefined],
+          ["cfo", "cfo", "CFO-3", undefined, "Confirm **Friday** by noon."],
+        ],
       );
     }),
   );

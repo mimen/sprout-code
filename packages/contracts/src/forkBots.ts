@@ -181,6 +181,7 @@ const ForkBotDoItem = Schema.Struct({
   id: ForkBotItemId,
   kind: Schema.Literal("do"),
   summary: ForkBotItemSummary,
+  context: Schema.optional(ForkBotDecideFields.context),
   due: Schema.optional(ForkBotItemDue),
 });
 
@@ -338,12 +339,15 @@ export function forkBotReport(
   );
   const resolved = new Map(previous?.resolvedItems?.map((r) => [r.itemId, r.revision]));
   const items = input.items
-    ?.filter(
-      (item) =>
-        !resolved.has(item.id) ||
-        (resolved.get(item.id) !== forkBotResolution(item).revision &&
-          resolved.get(item.id) !== closedDecision(item).revision),
-    )
+    ?.filter((item) => {
+      const revision = resolved.get(item.id);
+      if (!revision) return true;
+      // Rewording a completed task cannot reopen it. A follow-up needs its own ID.
+      if (item.kind === "do") return false;
+      return (
+        revision !== forkBotResolution(item).revision && revision !== closedDecision(item).revision
+      );
+    })
     .map(({ snoozedUntil: _sent, quiet, ...entry }) => {
       const previousItem = previous?.items?.find(
         (old) => old.id === entry.id && old.kind === entry.kind,

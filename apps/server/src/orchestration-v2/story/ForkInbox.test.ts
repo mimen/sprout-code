@@ -415,6 +415,7 @@ it.effect(
   "closes reported items on dispatch, rejects stale devices and ignores a late report",
   () => {
     const threadId = Thread.ref("bot-inbox");
+    const taskReply = "upload: I cannot upload it. Can you check the file size?";
     const task = { kind: "do" as const, id: "upload", summary: "Upload artwork" };
     const decide = {
       kind: "decide" as const,
@@ -435,7 +436,7 @@ it.effect(
           botId: "artist",
         }),
     };
-    const report = (summary = decide.summary): CommandBuilder => ({
+    const report = (summary = decide.summary, taskSummary = task.summary): CommandBuilder => ({
       _tag: "CommandBuilder",
       threadId,
       label: "report",
@@ -448,7 +449,10 @@ it.effect(
           owed: 1,
           due: false,
           status: "Preparing",
-          items: [task, { ...decide, summary }],
+          items: [
+            { ...task, summary: taskSummary },
+            { ...decide, summary },
+          ],
         }),
     });
     const reply = (stale = false, createdBy: "agent" | "user" = "user"): CommandBuilder => ({
@@ -461,7 +465,7 @@ it.effect(
           commandId: ctx.nextCommandId("reply"),
           threadId: tid,
           messageId: ctx.nextMessageId("reply"),
-          text: "upload: Done",
+          text: taskReply,
           attachments: [],
           dispatchMode: { type: "start_immediately" },
           createdBy,
@@ -535,7 +539,7 @@ it.effect(
       Story.when(reply()),
       Story.turnStarts(
         threadId,
-        "<user_device>The user sent this message from a device (mobile) on another machine (unknown host).</user_device>\n\nupload: Done",
+        `<user_device>The user sent this message from a device (mobile) on another machine (unknown host).</user_device>\n\n${taskReply}`,
       ),
       pending(["mix"]),
       Story.when(snooze),
@@ -558,7 +562,7 @@ it.effect(
       Story.emit(Provider.turnCompleted(threadId)),
       Story.when(report()),
       pending([]),
-      Story.when(report("Which mix should we release?")),
+      Story.when(report("Which mix should we release?", "Upload the final cover art")),
       pending([]),
       Story.projection(threadId, (p) => {
         const questions = p.turnItems.flatMap((i) =>
@@ -572,7 +576,7 @@ it.effect(
       Story.when(reply()),
       Story.rejected("OrchestratorDispatchError", /changed|closed/i),
       Story.projection(threadId, (p) =>
-        assert.equal(p.messages.filter((m) => m.text === "upload: Done").length, 1),
+        assert.equal(p.messages.filter((m) => m.text === taskReply).length, 1),
       ),
     );
   },

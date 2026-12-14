@@ -290,7 +290,7 @@ function findGroupLead(
   return fallback;
 }
 
-/** Department a card belongs to, matching the sidebar's lead-or-group / ungrouped-bot grouping. */
+/** Department a card belongs to, using the group name and its lead’s icon. */
 export function resolveForkBotDepartment(
   source: Pick<CardSource, "environmentId" | "botId">,
   bots: ReadonlyMap<string, ForkBotDepartmentBot>,
@@ -303,7 +303,7 @@ export function resolveForkBotDepartment(
     const lead = findGroupLead(bot.group, bots, source.environmentId);
     return {
       id: `group:${bot.group}`,
-      label: lead?.bot.name || bot.group,
+      label: bot.group,
       iconBotKey: lead?.botKey ?? botKey,
     };
   }
@@ -324,7 +324,7 @@ function resolveEmptyDepartment(
     const group = selectedId.slice("group:".length);
     const lead = findGroupLead(group, bots);
     if (lead !== null) {
-      return { id: selectedId, label: lead.bot.name || group, iconBotKey: lead.botKey, count: 0 };
+      return { id: selectedId, label: group, iconBotKey: lead.botKey, count: 0 };
     }
     for (const [botKey, candidate] of bots) {
       if (candidate.group === group) {

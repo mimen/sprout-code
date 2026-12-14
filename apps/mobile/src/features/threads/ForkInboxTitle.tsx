@@ -1,6 +1,6 @@
 import { Platform, View } from "react-native";
 import IconKey from "@tabler/icons-react-native/IconKey";
-import IconLogin from "@tabler/icons-react-native/IconLogin";
+import IconSquareCheck from "@tabler/icons-react-native/IconSquareCheck";
 import type { ForkCommaDraftPlatform } from "@t3tools/contracts";
 import { withUniwind } from "uniwind";
 import { CommaServiceIcon } from "./CommaDraftCard";
@@ -14,30 +14,30 @@ import {
   menuActionsFromAppBarItems,
 } from "../../components/ui/menuActionItems";
 
-export type ForkInboxIcon = ForkCommaDraftPlatform | "credential" | "sign-in" | "question";
+export type ForkInboxIcon = ForkCommaDraftPlatform | "credential" | "task" | "question";
 
 export function forkInboxIcon(bar: ForkInboxBarProps): ForkInboxIcon {
   const item = bar.card?.item;
   if (item?.type === "comma_draft") return item.platform;
   if (item?.type === "secret_request") return "credential";
-  return bar.choices[bar.index]?.questions[0]?.forkSignInInstanceId ? "sign-in" : "question";
+  if (bar.task && (!("item" in bar.task) || bar.task.item.kind === "do")) return "task";
+  return bar.choices[bar.index]?.questions[0]?.forkSignInInstanceId ? "credential" : "question";
 }
 
-const Login = withUniwind(IconLogin);
+const Task = withUniwind(IconSquareCheck);
 const Key = withUniwind(IconKey);
 
-function RequestIcon({ icon }: { icon: ForkInboxIcon }) {
-  if (icon === "credential" || icon === "sign-in") {
-    const Icon = icon === "credential" ? Key : Login;
-    return <Icon size={16} colorClassName="accent-adaptive-indigo-600-300" />;
-  }
+export function RequestIcon({ icon }: { icon: ForkInboxIcon }) {
+  if (icon === "credential")
+    return <Key size={16} colorClassName="accent-adaptive-amber-700-300" />;
+  if (icon === "task") return <Task size={16} colorClassName="accent-adaptive-rose-600-400" />;
   if (icon !== "question") return <CommaServiceIcon platform={icon} size={15} />;
   return (
     <SymbolView
       name="questionmark.bubble"
       size={15}
       weight="medium"
-      tintColorClassName="accent-adaptive-indigo-600-300"
+      tintColorClassName="accent-adaptive-sky-600-400"
     />
   );
 }
@@ -81,7 +81,7 @@ export function ForkInboxTitle({
         <RequestIcon icon={icon} />
         <AppText
           textRole="body"
-          className="shrink font-t3-medium text-adaptive-indigo-600-300"
+          className="shrink font-t3-medium text-header-foreground"
           numberOfLines={1}
         >
           {topic}

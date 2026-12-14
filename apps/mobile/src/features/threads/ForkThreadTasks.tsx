@@ -95,7 +95,7 @@ function taskRequest(
         id: item.id,
         header: item.summary,
         question: item.kind === "do" ? item.summary : item.question,
-        ...(item.kind === "decide" ? { forkContext: item.context } : {}),
+        ...(item.context ? { forkContext: item.context } : {}),
         options:
           item.kind === "do" ? [{ label: done, description: done, value: "Done" }] : item.options,
         multiSelect: item.multiSelect ?? false,
@@ -157,6 +157,7 @@ function TaskCard({ entry, ...props }: PendingUserInputCardProps & { readonly en
     environmentId,
     threadId,
   } = props;
+  const gt = useGT();
   const key = forkBotItemKey(entry);
   const busy = busyAtom(key);
   const sending = useAtomValue(busy);
@@ -167,12 +168,10 @@ function TaskCard({ entry, ...props }: PendingUserInputCardProps & { readonly en
   const setDraft = (value: PendingUserInputDraftAnswer) =>
     appAtomRegistry.update(draftsAtom, (current) => new Map(current).set(key, value));
   const start = useForkReply(environmentId, threadId);
-  const reply = async (text: string, resolve = true) => {
+  const reply = async (text: string) => {
     if (!canOperate || appAtomRegistry.get(busy)) return;
     appAtomRegistry.set(busy, true);
-    const success = await start(text, resolve ? entry.item : undefined).finally(() =>
-      appAtomRegistry.set(busy, false),
-    );
+    const success = await start(text, entry.item).finally(() => appAtomRegistry.set(busy, false));
     if (!success) return;
     appAtomRegistry.refresh(queue({ environmentId, input: {} }));
     appAtomRegistry.update(draftsAtom, (current) => {
@@ -186,6 +185,9 @@ function TaskCard({ entry, ...props }: PendingUserInputCardProps & { readonly en
     <PendingUserInputCard
       {...props}
       textOnly
+      submitLabel={
+        entry.item.kind === "do" && draft?.customAnswer?.trim() ? gt`Reply to agent` : undefined
+      }
       drafts={drafts}
       answers={answers}
       respondingUserInputId={sending ? request.requestId : null}
@@ -197,11 +199,7 @@ function TaskCard({ entry, ...props }: PendingUserInputCardProps & { readonly en
       }
       onSubmit={async () => {
         const answer = answers?.[question.id];
-        if (answer !== undefined)
-          await reply(
-            forkBotItemAnswer(question.id, answer),
-            entry.item.kind === "decide" || (!draft?.customAnswer?.trim() && answer === "Done"),
-          );
+        if (answer !== undefined) await reply(forkBotItemAnswer(question.id, answer));
       }}
       onDismiss={() => reply(forkBotItemDismiss(question.id))}
     />

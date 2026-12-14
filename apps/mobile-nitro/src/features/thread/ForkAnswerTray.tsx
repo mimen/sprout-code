@@ -23,6 +23,7 @@ import { useTheme } from "../../ui/theme.ts";
 import { useScreenSize } from "./embedWidth.ts";
 
 export function ForkAnswerTray(props: {
+  readonly humanTask: boolean;
   readonly threadRef: ScopedThreadRef;
   readonly request: ThreadPendingUserInput;
   readonly draft: PendingUserInputDraftAnswer | undefined;
@@ -72,7 +73,9 @@ export function ForkAnswerTray(props: {
             multiline
             ref={input}
             defaultValue={text}
-            placeholder={m(msg("Or type a custom answer"))}
+            placeholder={
+              props.humanTask ? m(msg("Reply to agent")) : m(msg("Or type a custom answer"))
+            }
             onBeforeTextChange={(edit) => (props.disabled ? edit.text : edit.proposedText)}
             onTextChanged={(change) => {
               displayed.current = change.text;
@@ -103,7 +106,9 @@ export function ForkAnswerTray(props: {
           {props.onSend && (
             <MenuOverlay
               items={[]}
-              accessibilityTitle={m(msg("Submit answers"))}
+              accessibilityTitle={
+                props.humanTask && text.trim() ? m(msg("Reply to agent")) : m(msg("Submit answers"))
+              }
               onPress={props.onSend}
               onSelect={() => {}}
             />

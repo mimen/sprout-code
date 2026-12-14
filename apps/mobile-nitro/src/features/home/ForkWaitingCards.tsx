@@ -8,7 +8,7 @@ import { MenuOverlay } from "../../ui/MenuButton.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { useForkQuestionReview } from "../thread/ForkInboxBar.tsx";
-import { ForkInboxReader } from "../thread/ForkInboxReader.tsx";
+import { ForkInboxReader, ForkRequestIcon } from "../thread/ForkInboxReader.tsx";
 
 import { inboxThreadKey as keyOf, useForkGlobalQueue } from "../../state/forkInbox.ts";
 
@@ -34,7 +34,23 @@ export function ForkWaitingCards({
   };
   return (
     <View layout={{ flex: 1 }}>
-      <View layout={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 16 }}>
+      <WaitingThread
+        key={id}
+        offset={threads.slice(0, index).reduce((n, t) => n + (counts.get(keyOf(t)) ?? 1), 0)}
+        otherCount={threads.reduce(
+          (n, t) => n + (t === thread ? 0 : (counts.get(keyOf(t)) ?? 1)),
+          0,
+        )}
+        remoteWake={wakeActions.filter((action) => action.scope !== id)}
+        thread={thread}
+        last={matched >= 0 && position.last}
+        onBoundary={
+          threads.length > 1
+            ? (direction) =>
+                choose((index + direction + threads.length) % threads.length, direction < 0)
+            : undefined
+        }
+      >
         <View layout={{ flex: 1, flexDirection: "row", height: 44, alignItems: "center", gap: 6 }}>
           <Text
             fontSize={15}
@@ -67,30 +83,14 @@ export function ForkWaitingCards({
         >
           <Icon name="arrow.up.right" color={theme.iconMuted} size={15} />
         </Pressable>
-      </View>
-      <WaitingThread
-        key={id}
-        offset={threads.slice(0, index).reduce((n, t) => n + (counts.get(keyOf(t)) ?? 1), 0)}
-        otherCount={threads.reduce(
-          (n, t) => n + (t === thread ? 0 : (counts.get(keyOf(t)) ?? 1)),
-          0,
-        )}
-        remoteWake={wakeActions.filter((action) => action.scope !== id)}
-        thread={thread}
-        last={matched >= 0 && position.last}
-        onBoundary={
-          threads.length > 1
-            ? (direction) =>
-                choose((index + direction + threads.length) % threads.length, direction < 0)
-            : undefined
-        }
-      />
+      </WaitingThread>
     </View>
   );
 }
 
 // Load only the selected thread's projection, even when the inbox spans remote machines.
 function WaitingThread({
+  children,
   thread,
   last,
   onBoundary,
@@ -98,6 +98,7 @@ function WaitingThread({
   otherCount,
   remoteWake,
 }: {
+  readonly children: React.ReactNode;
   readonly thread: EnvironmentThreadShell;
   readonly last: boolean;
   readonly offset: number;
@@ -116,5 +117,13 @@ function WaitingThread({
     loading: pending === null,
     ...(onBoundary ? { onBoundary } : {}),
   });
-  return <ForkInboxReader review={review} threadRef={threadRef} onStop={null} />;
+  return (
+    <>
+      <View layout={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 16, gap: 6 }}>
+        <ForkRequestIcon review={review} />
+        {children}
+      </View>
+      <ForkInboxReader review={review} threadRef={threadRef} onStop={null} />
+    </>
+  );
 }

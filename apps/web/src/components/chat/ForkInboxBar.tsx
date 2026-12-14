@@ -1,3 +1,6 @@
+import { useThreadShell } from "../../state/entities";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { forkBackgroundActions } from "@t3tools/client-runtime/state/fork-bots";
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -29,7 +32,7 @@ import { Button } from "../ui/button";
 const BotDecisions = lazy(() =>
   import("../ForkBotQuestions").then((module) => ({ default: module.ForkThreadDecisions })),
 );
-export function ForkInboxBar(props: {
+type BarProps = {
   environmentId: EnvironmentId;
   threadId: ThreadId;
   now: string;
@@ -38,32 +41,52 @@ export function ForkInboxBar(props: {
   ready: readonly { readonly requestId: RuntimeRequestId }[];
   index: number;
   move: (index: number, review: boolean) => void;
-}) {
+};
+export function ForkInboxBar(props: BarProps) {
+  const source = useThreadShell(scopeThreadRef(props.environmentId, props.threadId));
+  const controls = <InboxControls {...props} extras={[]} />;
+  if (!source?.botId && !source?.botReport && !(source && forkBackgroundActions(source).length))
+    return controls;
+  return (
+    <Suspense fallback={controls}>
+      <BotDecisions
+        environmentId={props.environmentId}
+        threadId={props.threadId}
+        ready={props.ready}
+      >
+        {(extras) => <InboxControls {...props} extras={extras} />}
+      </BotDecisions>
+    </Suspense>
+  );
+}
+function InboxControls(props: BarProps & { extras: readonly React.ReactElement[] }) {
   const gt = useGT();
-  const [review, setReview] = useState(false);
-  const { ready, index, move, selected } = props;
+  const [extra, setExtra] = useState<{ key: React.Key | null; index: number } | null>(null);
+  const { ready, index, move, selected, extras } = props;
   const current = ready[index];
-  const reviewing = !!selected;
-  if (review && reviewing) setReview(false);
-  const botOpen = review && !reviewing;
   const count = ready.length;
+  const total = count + extras.length;
+  const found = extra ? extras.findIndex((card) => card.key === extra.key) : -1;
+  const position = found >= 0 ? found : Math.min(extra?.index ?? 0, extras.length - 1);
+  const card = extra && !selected ? extras[position] : undefined;
+  if (extra && (!card || card.key !== extra.key))
+    setExtra(card ? { key: card.key, index: position } : null);
+  const activeIndex = card ? count + position : index;
   const nowMs = Date.parse(props.now);
   const sleeping = props.requests.filter((r) => snoozedQuestionUntil(r.questions[0], nowMs));
   const switchTo = (i: number, answer: boolean) => {
-    setReview(answer && !current);
-    move(i, answer);
+    const next = answer ? extras[i - count] : undefined;
+    setExtra(next ? { key: next.key, index: i - count } : null);
+    move(next ? index : i, answer && !next);
   };
-  const showInbox = reviewing || botOpen;
-  const step = (by: number) => {
-    setReview(false);
-    move((index + count + by) % count, true);
-  };
+  const showInbox = !!selected || !!card;
+  const step = (by: number) => switchTo((activeIndex + total + by) % total, true);
   return (
     <>
-      {botOpen && (
-        <Suspense fallback={<span>{gt`Loading inbox…`}</span>}>
-          <BotDecisions environmentId={props.environmentId} threadId={props.threadId} />
-        </Suspense>
+      {card && (
+        <div className="max-h-[min(46dvh,32rem)] overflow-y-auto overscroll-contain px-4 py-3">
+          {card}
+        </div>
       )}
       <div
         data-chat-composer-resting-controls="true"
@@ -82,16 +105,15 @@ export function ForkInboxBar(props: {
           size="xs"
           variant={showInbox ? "secondary" : "ghost"}
           aria-pressed={showInbox}
-          onClick={() => switchTo(index, true)}
+          disabled={total === 0}
+          onClick={() => switchTo(showInbox ? activeIndex : index, true)}
         >
           <InboxIcon className="hidden @min-[25rem]:block" />
           {gt`Inbox`}
-          {!showInbox && count > 0 && (
-            <span className="text-muted-foreground tabular-nums">{count}</span>
-          )}
+          <span className="text-muted-foreground tabular-nums">{total}</span>
         </Button>
         <div className="min-w-0 flex-1" />
-        {reviewing && count > 1 && (
+        {showInbox && total > 1 && (
           <>
             <Button
               size="icon-xs"
@@ -102,7 +124,7 @@ export function ForkInboxBar(props: {
               <ChevronLeftIcon />
             </Button>
             <span aria-live="polite" className="shrink-0 tabular-nums">
-              {index + 1} / {count}
+              {activeIndex + 1} / {total}
             </span>
             <Button
               size="icon-xs"
@@ -125,11 +147,10 @@ export function ForkInboxBar(props: {
               <InboxIcon />
               {gt`All inboxes`}
             </MenuItem>
-            {current && (
+            {current && extras.length > 0 && (
               <MenuItem
                 onClick={() => {
-                  move(index, false);
-                  setReview(true);
+                  switchTo(count, true);
                 }}
               >
                 {gt`Tasks and drafts`}
