@@ -1,3 +1,4 @@
+import { Badge } from "./ui/badge";
 import { useAtomValue } from "@effect/atom-react";
 import { Link, useLocation } from "@tanstack/react-router";
 import { forkBackgroundActions } from "@t3tools/client-runtime/state/fork-bots";
@@ -88,7 +89,11 @@ export function SidebarInbox({ count }: { count: number }) {
         <span className="min-w-0 flex-1 truncate">{gt({
           context: "sidebar bots section",
         })`Inbox`}</span>
-        {count > 0 && <span className="text-xs tabular-nums">{count}</span>}
+        {count > 0 && (
+          <Badge size="sm" variant="info">
+            {count}
+          </Badge>
+        )}
       </SidebarMenuButton>
     </div>
   );

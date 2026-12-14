@@ -1,5 +1,5 @@
 import { ForkInboxJump, ForkInboxWorkLink } from "./ForkInboxJump"; // fork: inbox
-import { ForkInputIcon } from "./ForkInputIcon";
+import { ForkRequestIcon } from "./ForkRequestIdentity";
 import { CircleCheckIcon, CircleMinusIcon, HistoryIcon, ChevronDownIcon } from "lucide-react";
 import { forkInboxHistory, type OrchestrationV2TurnItem } from "@t3tools/contracts";
 import { ForkInboxNavigation } from "./forkInboxCursor";
@@ -25,6 +25,7 @@ export function ForkInboxHistory({
   const openRequest = use(ForkInboxNavigation);
   const record = forkInboxHistory(item);
   if (!record) return null;
+  const question = item.type === "user_input_request" ? item.questions[0] : undefined;
   const status =
     item.status === "waiting"
       ? gt`Open`
@@ -66,7 +67,11 @@ export function ForkInboxHistory({
         <span className="flex min-w-0 flex-col items-start gap-1.5">
           <span className="flex items-start gap-2">
             {item.status === "waiting" || hasAnswer ? (
-              <ForkInputIcon className="mt-0.5 size-4" />
+              <ForkRequestIcon
+                kind={
+                  question?.forkSignInInstanceId ? "auth" : question?.forkTask ? "task" : "question"
+                }
+              />
             ) : (
               <CircleMinusIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
             )}

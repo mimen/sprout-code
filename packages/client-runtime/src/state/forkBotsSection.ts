@@ -209,7 +209,7 @@ export function resolveBotsSection<T extends BotThread>(
       const state = botRowState(thread, input.nowMs);
       return { thread, inbox, state: inbox && state === "quiet" ? ("asks" as const) : state };
     })
-    .toSorted(byTitle);
+    .sort(byTitle);
   const isRoute = (thread: T) => keyOf(thread) === input.routeThreadKey;
   // A collapsed section lists no owned threads, so they stay in their own sections.
   const ownedBy = (thread: T) => (input.expanded ? (input.owned?.get(keyOf(thread)) ?? []) : []);
@@ -283,7 +283,7 @@ export function resolveBotsSection<T extends BotThread>(
       ? withOwned({ ...plain(lead), dimmed: open ? lead.state === "quiet" : quiet, group })
       : [{ kind: "group-header", group }];
     if (open) {
-      for (const member of members.toSorted(
+      for (const member of [...members].sort(
         (left, right) =>
           Number(right.state === "asking") - Number(left.state === "asking") ||
           byTitle(left, right),
@@ -299,7 +299,7 @@ export function resolveBotsSection<T extends BotThread>(
     });
   }
   const sorted = units
-    .toSorted(
+    .sort(
       (left, right) =>
         Number(right.asking) - Number(left.asking) || left.name.localeCompare(right.name),
     )
@@ -316,7 +316,7 @@ export function resolveBotsSection<T extends BotThread>(
   const nested = entries.flatMap((entry) => (entry.kind === "owned" ? [entry.thread] : []));
   const needsYou = states
     .filter(({ state, inbox }) => !!inbox || botWantsYou(state))
-    .toSorted((left, right) => Number(right.state === "asking") - Number(left.state === "asking"))
+    .sort((left, right) => Number(right.state === "asking") - Number(left.state === "asking"))
     .map(({ thread }) => thread);
   return {
     entries,

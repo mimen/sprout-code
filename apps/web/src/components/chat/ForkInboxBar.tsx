@@ -1,3 +1,4 @@
+import { Badge } from "../ui/badge";
 import { useThreadShell } from "../../state/entities";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { forkBackgroundActions } from "@t3tools/client-runtime/state/fork-bots";
@@ -94,7 +95,11 @@ function InboxControls(props: BarProps) {
         >
           <InboxIcon className="hidden @min-[25rem]:block" />
           {gt`Inbox`}
-          <span className="text-muted-foreground tabular-nums">{total}</span>
+          {!showInbox && total > 0 && (
+            <Badge size="sm" variant="info">
+              {total}
+            </Badge>
+          )}
         </Button>
         <div className="min-w-0 flex-1" />
         {showInbox && total > 1 && (

@@ -268,7 +268,7 @@ export function ForkDecisionReading({
 }) {
   return (
     <ScrollArea className="min-h-0 flex-1 [container-type:size]" scrollFade observeContent>
-      <div className="mx-auto w-full max-w-(--chat-content-max-width) px-4 pt-5 pb-8 wrap-anywhere max-md:flex max-md:min-h-[100cqh] max-md:flex-col max-md:justify-end max-md:pb-4 sm:pt-8">
+      <div className="mx-auto w-full max-w-(--chat-content-max-width) px-4 pt-5 wrap-anywhere flex min-h-[100cqh] flex-col justify-end pb-4 sm:pt-8">
         {title && title !== "Question" && (
           <h2 dir="auto" className="mb-3 text-lg font-semibold leading-snug tracking-tight">
             {title}
