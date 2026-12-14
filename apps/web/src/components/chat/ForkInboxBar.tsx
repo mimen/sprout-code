@@ -65,7 +65,10 @@ export function ForkInboxBar(props: {
           <BotDecisions environmentId={props.environmentId} threadId={props.threadId} />
         </Suspense>
       )}
-      <div className="@container flex w-full min-w-0 items-center gap-1 px-2 py-1.5 text-xs text-muted-foreground">
+      <div
+        data-chat-composer-resting-controls="true"
+        className="@container flex w-full min-w-0 items-center gap-1 px-2 py-1.5 text-xs text-muted-foreground"
+      >
         <Button
           size="xs"
           variant={!showInbox ? "secondary" : "ghost"}

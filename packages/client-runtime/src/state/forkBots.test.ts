@@ -15,6 +15,7 @@ import {
   commaDraftEdit,
   commaDraftEdits,
   commaDraftFields,
+  forkPriorDrafts,
   forkBackgroundActions,
 } from "./forkBots.ts";
 import { applyOrchestrationV2ProjectionEvent } from "./orchestrationV2Projection.ts";
@@ -164,4 +165,21 @@ describe("thread.bot-set", () => {
     const cleared = applyOrchestrationV2ProjectionEvent(set!, botSet(null));
     expect(cleared?.thread.botId).toBeNull();
   });
+});
+
+it("offers earlier drafts for review without seeding the current decision", () => {
+  const drafts = {
+    "decision-1": { customAnswer: "Friday" },
+    "decision-3": { selectedOptionValues: ["Mix"] },
+    "decision-4": { customAnswer: " " },
+    "decision-5": { customAnswer: "Today" },
+    "decision-6": { customAnswer: "Future" },
+    other: { customAnswer: "native" },
+  };
+  expect(forkPriorDrafts(undefined, drafts)).toEqual([]);
+  expect(forkPriorDrafts(5, drafts, ["decision-2", "decision-3"])).toEqual([
+    { questionId: "decision-3", revision: 3, draft: drafts["decision-3"] },
+    { questionId: "decision-2", revision: 2, draft: {} },
+    { questionId: "decision-1", revision: 1, draft: drafts["decision-1"] },
+  ]);
 });

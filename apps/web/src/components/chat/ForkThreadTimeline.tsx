@@ -1,3 +1,4 @@
+import { ForkPriorDrafts } from "./ForkPriorDrafts";
 import type { ComponentProps } from "react";
 import type { ScopedThreadRef, RuntimeRequestId } from "@t3tools/contracts";
 import { ForkInboxNavigation } from "./forkInboxCursor";
@@ -62,7 +63,14 @@ export function ForkThreadTimeline({
             title=""
             threadRef={reader.threadRef}
             cwd={reader.cwd}
-          />
+          >
+            <ForkPriorDrafts
+              inThread
+              threadRef={reader.threadRef}
+              requestId={choice.requestId}
+              question={q}
+            />
+          </ForkDecisionReading>
         </div>
       )}
     </ForkInboxNavigation>

@@ -155,7 +155,7 @@ export async function declineForSend(
 }
 
 // fork: inbox — a stale native tap must not answer a revised or sleeping question.
-function currentInput(ref: ThreadRef, request: ThreadPendingUserInput) {
+export function currentInput(ref: ThreadRef, request: ThreadPendingUserInput) {
   if (!readEnvironmentScope(ref.environmentId, AuthOrchestrationOperateScope)) return false;
   const revision = request.questions[0]?.forkRevision;
   if (revision === undefined) return true;

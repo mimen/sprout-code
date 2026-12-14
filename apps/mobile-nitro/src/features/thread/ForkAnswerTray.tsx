@@ -5,7 +5,15 @@ import {
 } from "@t3tools/client-runtime/state/pending-user-input";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { msg } from "gt-i18n";
-import { ScrollView, ScrollViewContent, Text, TextInput, View } from "nitro-ui-renderer";
+import { useLayoutEffect, useRef } from "react";
+import {
+  ScrollView,
+  ScrollViewContent,
+  Text,
+  TextInput,
+  type TextInputRef,
+  View,
+} from "nitro-ui-renderer";
 import { useMessages } from "../../i18n/messages.ts";
 import { MessageMarkdown } from "./MessageMarkdown.tsx";
 import { selectUserInputOption, setUserInputCustomAnswer } from "../../state/threadRequests.ts";
@@ -27,6 +35,15 @@ export function ForkAnswerTray(props: {
   const theme = useTheme();
   const m = useMessages();
   const { height } = useScreenSize();
+  const input = useRef<TextInputRef>(null);
+  const text = props.draft?.customAnswer ?? "";
+  const displayed = useRef(text);
+  // Nitro only reads defaultValue at mount. Mirror explicit restores and option taps.
+  useLayoutEffect(() => {
+    if (displayed.current === text) return;
+    displayed.current = text;
+    input.current?.setText(text);
+  }, [text]);
   const q = props.request.questions[0];
   if (!q) return null;
   if (q.forkSignInInstanceId)
@@ -53,12 +70,14 @@ export function ForkAnswerTray(props: {
         {q.allowCustomAnswer !== false ? (
           <TextInput
             multiline
-            defaultValue={props.draft?.customAnswer ?? ""}
+            ref={input}
+            defaultValue={text}
             placeholder={m(msg("Or type a custom answer"))}
             onBeforeTextChange={(edit) => (props.disabled ? edit.text : edit.proposedText)}
-            onTextChanged={(change) =>
-              setUserInputCustomAnswer(props.threadRef, props.request, q, change.text)
-            }
+            onTextChanged={(change) => {
+              displayed.current = change.text;
+              setUserInputCustomAnswer(props.threadRef, props.request, q, change.text);
+            }}
             layout={{
               flex: 1,
               minHeight: 44,

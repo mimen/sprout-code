@@ -3,6 +3,7 @@ import { forkInbox } from "../../state/fork-inbox";
 import { ScrollView, View } from "react-native";
 import { markdownProseDirection } from "@t3tools/shared/textDirection";
 import { QuestionText, type PendingUserInputCardProps } from "./PendingUserInputCard";
+import { ForkPriorAnswers } from "./ForkPriorAnswers";
 import { ForkInboxSignIn } from "./ForkInboxSignIn";
 import { AppText } from "../../components/ui/AppText";
 
@@ -12,10 +13,11 @@ export function ForkRequestReader({
   threadId,
   workspaceRoot,
   maxWidth,
+  responding,
 }: Pick<
   PendingUserInputCardProps,
   "pendingUserInput" | "environmentId" | "threadId" | "workspaceRoot"
-> & { readonly maxWidth?: number | undefined }) {
+> & { readonly maxWidth?: number | undefined; readonly responding?: boolean | undefined }) {
   const { questions } = useAtomValue(forkInbox.inboxAtom);
   const context = questions.find(
     (q) =>
@@ -77,6 +79,14 @@ export function ForkRequestReader({
             })}
           </View>
         ))}
+        {request.questions.length === 1 && (request.questions[0]?.forkRevision ?? 0) > 1 && (
+          <ForkPriorAnswers
+            disabled={!!responding}
+            environmentId={environmentId}
+            threadId={threadId}
+            request={request}
+          />
+        )}
       </View>
     </ScrollView>
   );

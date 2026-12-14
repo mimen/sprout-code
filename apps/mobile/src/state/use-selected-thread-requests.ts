@@ -61,7 +61,8 @@ import { readEnvironmentScope } from "./session";
 
 const EMPTY_PENDING_REQUESTS: PendingThreadRequests = { approvals: [], userInputs: [] };
 
-const userInputDraftsByRequestKeyAtom = Atom.make<
+// fork: inbox
+export const userInputDraftsByRequestKeyAtom = Atom.make<
   Record<string, Record<string, PendingUserInputDraftAnswer>>
 >({}).pipe(Atom.keepAlive, Atom.withLabel("mobile:user-input-drafts"));
 
@@ -92,7 +93,8 @@ function setUserInputDraftOption(
   });
 }
 
-function setUserInputDraftCustomAnswer(
+// fork: inbox
+export function setUserInputDraftCustomAnswer(
   requestKey: string,
   question: ThreadUserInputQuestion,
   customAnswer: string,
@@ -521,7 +523,10 @@ export function useThreadRequestsForInbox(
   return {
     activePendingApproval,
     activePendingApprovals,
-    inboxBar, // fork: inbox
+    inboxBar: {
+      ...inboxBar,
+      responding: (respondingUserInputId ?? updatingId) === activePendingUserInput?.requestId,
+    }, // fork: inbox
     activePendingUserInput,
     activePendingUserInputDrafts,
     activePendingUserInputAnswers,

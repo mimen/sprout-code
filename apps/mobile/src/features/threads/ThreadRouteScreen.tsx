@@ -1,4 +1,5 @@
 import { forkInboxLabel } from "@t3tools/client-runtime/state/thread-requests"; // fork: inbox
+import { forkInboxIcon } from "./ForkInboxTitle"; // fork: inbox
 import { useForkThreadTasks } from "./ForkThreadTasks"; // fork: inbox
 import * as Dialog from "../../components/ui/Dialog";
 import { type EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
@@ -1580,6 +1581,7 @@ function ThreadRouteContent(
               {...(selectedThreadListed ? { thread: selectedThread } : {})}
               title={selectedThread.title}
               inboxTopic={inboxTopic} // fork: inbox
+              inboxIcon={inboxTopic ? forkInboxIcon(requests.inboxBar) : undefined} // fork: inbox
               project={selectedThreadProject}
               statusLabel={threadStatusLabel}
               statusAccent={syncingMessages}

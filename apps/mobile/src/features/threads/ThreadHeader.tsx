@@ -1,4 +1,4 @@
-import { ForkInboxTitle } from "./ForkInboxTitle"; // fork: inbox
+import { ForkInboxTitle, type ForkInboxIcon } from "./ForkInboxTitle"; // fork: inbox
 import { useGT, useMessages } from "gt-react-native";
 import { useAtomValue } from "@effect/atom-react";
 import { useState } from "react";
@@ -45,6 +45,7 @@ export function ThreadHeader(props: {
   readonly thread?: EnvironmentThreadShell;
   readonly title: string;
   readonly inboxTopic?: string | undefined; // fork: inbox
+  readonly inboxIcon?: ForkInboxIcon | undefined; // fork: inbox
   readonly subtitle: string;
   readonly subtitleAccent?: boolean;
   readonly gitControls: ThreadGitControlsProps;
@@ -171,6 +172,7 @@ export function ThreadHeader(props: {
           <ForkInboxTitle
             title={props.title}
             topic={props.inboxTopic}
+            icon={props.inboxIcon}
             subtitle={props.subtitle}
             accent={!!props.subtitleAccent}
             items={titleMenu}
@@ -180,7 +182,14 @@ export function ThreadHeader(props: {
       }
       optionsVersion={
         props.inboxTopic
-          ? [props.inboxTopic, props.subtitle, props.subtitleAccent, titleWidth, titleMenu]
+          ? [
+              props.inboxTopic,
+              props.inboxIcon,
+              props.subtitle,
+              props.subtitleAccent,
+              titleWidth,
+              titleMenu,
+            ]
           : undefined
       }
       subtitle={props.subtitle}

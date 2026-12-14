@@ -1,4 +1,5 @@
 import { scopeThreadRef } from "../environment/scoped.ts";
+import type { PendingUserInputDraftAnswer } from "./pendingUserInput.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import {
   RuntimeRequestId,
@@ -423,4 +424,29 @@ export function commaDraftAfterAction(
   if (saved?.draftId !== item.draftId || action.type !== "save" || action.text !== edit.text)
     return edit;
   return { ...edit, savedVersion: saved.draftUpdatedAt };
+}
+
+export function forkPriorDrafts(
+  revision: number | undefined,
+  drafts: Readonly<Record<string, PendingUserInputDraftAnswer>>,
+  attachmentQuestionIds: readonly string[] = [],
+): readonly { questionId: string; revision: number; draft: PendingUserInputDraftAnswer }[] {
+  if (!revision || revision < 2) return [];
+  const attachments = new Set(attachmentQuestionIds);
+  return [...new Set([...Object.keys(drafts), ...attachments])]
+    .flatMap((questionId) => {
+      const match = /^decision-([1-9]\d*)$/.exec(questionId);
+      const prior = Number(match?.[1]);
+      if (!match || prior >= revision) return [];
+      const draft = drafts[questionId] ?? {};
+      if (
+        !draft.customAnswer?.trim() &&
+        !draft.selectedOptionValues?.length &&
+        !draft.attachmentCount &&
+        !attachments.has(questionId)
+      )
+        return [];
+      return [{ questionId, revision: prior, draft }];
+    })
+    .sort((a, b) => b.revision - a.revision);
 }

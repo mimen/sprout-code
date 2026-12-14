@@ -2,7 +2,7 @@ import { ForkRequestActions } from "./ForkQuestionLater"; // fork: inbox
 import { ForkReviewHeader, type ForkInboxBarProps } from "./ForkInboxBar"; // fork: inbox
 import { ForkInboxSignIn } from "./ForkInboxSignIn"; // fork: inbox
 import { Button } from "../../components/ui/Button";
-import { QuestionAttachments } from "./QuestionAttachments";
+import { ForkQuestionAttachments as QuestionAttachments } from "./ForkPriorAnswers"; // fork: inbox
 import type { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts";
 import type { ThreadUserInputQuestion } from "@t3tools/client-runtime/state/thread-requests";
 import {

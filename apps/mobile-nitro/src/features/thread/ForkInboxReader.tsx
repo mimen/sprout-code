@@ -4,15 +4,18 @@ import { useAtomValue } from "@effect/atom-react";
 import { AuthOrchestrationOperateScope, type ScopedThreadRef } from "@t3tools/contracts";
 import { msg } from "gt-i18n";
 import { useMessages } from "../../i18n/messages.ts";
-import { Text, View } from "nitro-ui-renderer";
+import { Image, Text, View } from "nitro-ui-renderer";
 import { forkInbox } from "../../state/forkInbox.ts";
 import { useEnvironmentScope } from "../../state/server.ts";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { useTheme } from "../../ui/theme.ts";
+import { ServiceIcon as CommaServiceIcon } from "./CommaDraftCard.tsx";
+import login from "./ForkLogin.svg";
 import { AgentRequestCard } from "./AgentRequestCards.tsx";
 import { useThreadContentInsets } from "./embedWidth.ts";
 import { ForkInboxBar, type ForkReview } from "./ForkInboxBar.tsx";
+import { ForkPriorDrafts } from "./ForkPriorDrafts.tsx";
 import { ForkInboxSignIn } from "./ForkInboxSignIn.tsx";
 import { TaskCard } from "./ForkTaskBar.tsx";
 import { MessageMarkdown } from "./MessageMarkdown.tsx";
@@ -40,10 +43,14 @@ export function ForkInboxReader({
   const sameThread = (entry: { threadId: string; environmentId: string }) =>
     entry.environmentId === threadRef.environmentId && entry.threadId === threadRef.threadId;
   const question = request?.questions.length === 1 ? request.questions[0] : null;
-  const topic =
-    threadTitle !== undefined && request
-      ? forkInboxLabel(request)?.trim().replace(/\s+/gu, " ")
-      : null;
+  const label = request
+    ? forkInboxLabel(request)
+    : row?.item.type === "comma_draft"
+      ? row.item.recipientName.trim() || row.item.recipientAddress
+      : row?.item.type === "secret_request"
+        ? row.item.label
+        : null;
+  const topic = threadTitle !== undefined ? label?.trim().replace(/\s+/gu, " ") : null;
   const context =
     question?.forkContext ||
     (question && !task
@@ -53,7 +60,12 @@ export function ForkInboxReader({
       : row?.item.type === "comma_draft"
         ? drafts.find((d) => sameThread(d) && d.turnItemId === row.item.id)?.context.join("\n\n")
         : null);
-  const key = JSON.stringify([opened?.requestId, question?.forkRevision]);
+  const key = JSON.stringify([
+    threadRef.environmentId,
+    threadRef.threadId,
+    opened?.requestId,
+    question?.forkRevision,
+  ]);
   const card = task ? (
     <TaskCard key={key} {...task} onStop={onStop} />
   ) : request ? (
@@ -143,6 +155,9 @@ export function ForkInboxReader({
             </View>
           ) : null,
         )}
+        {canOperate && request && question?.forkRevision && question.forkRevision > 1 ? (
+          <ForkPriorDrafts threadRef={threadRef} request={request} />
+        ) : null}
         {!question && card}
       </View>
       {row && <AgentRequestCard environmentId={threadRef.environmentId} projectedItem={row} />}
@@ -177,7 +192,22 @@ export function ForkInboxReader({
               </Text>
             </>
           )}
-          <Icon name="questionmark.bubble" color={theme.input} size={13} />
+          {row?.item.type === "comma_draft" ? (
+            <CommaServiceIcon platform={row.item.platform} size={15} />
+          ) : question?.forkSignInInstanceId ? (
+            <Image
+              image={login}
+              resizeMode="contain"
+              layout={{ width: 15, height: 15 }}
+              style={{ tintColor: theme.input }}
+            />
+          ) : (
+            <Icon
+              name={row?.item.type === "secret_request" ? "key" : "questionmark.bubble"}
+              color={theme.input}
+              size={13}
+            />
+          )}
           <Text
             fontSize={14}
             fontWeight="medium"

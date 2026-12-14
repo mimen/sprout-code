@@ -250,6 +250,7 @@ function WaitingThread({
             <>
               {inboxBar.choices.length ? (
                 <ForkRequestReader
+                  responding={inboxBar.responding}
                   environmentId={environmentId}
                   threadId={threadId}
                   workspaceRoot={thread.worktreePath}

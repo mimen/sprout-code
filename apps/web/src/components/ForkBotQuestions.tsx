@@ -1,3 +1,5 @@
+import { useForkAnswerFiles } from "./chat/forkAnswerFiles";
+import { ForkPriorDrafts } from "./chat/ForkPriorDrafts";
 import { ComposerSurface, composerMainSurfaceClassName } from "./chat/ComposerSurface";
 import { ComposerPrimaryActions } from "./chat/ComposerPrimaryActions";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
@@ -777,7 +779,21 @@ function ForkBotQuestionCard(props: {
       : "bot-item:" + cardKey(card);
   const stored = usePendingUserInputAnswers((state) => state[draftKey] ?? NO_DRAFTS);
   const drafts = seedUserInputDraftAnswers(questions, stored);
-  const answers = buildPendingUserInputAnswers(questions, drafts);
+  const singleId =
+    card.kind === "picker" && questions.length === 1 && questions[0]?.forkRevision
+      ? questions[0].id
+      : undefined;
+  const files = useForkAnswerFiles(
+    threadRef,
+    card.kind === "picker" ? card.requestId : undefined,
+    singleId,
+  );
+  const answers = buildPendingUserInputAnswers(
+    questions,
+    singleId && files.count
+      ? { ...drafts, [singleId]: { ...drafts[singleId], attachmentCount: files.count } }
+      : drafts,
+  );
   const canOperate = useEnvironmentScope(card.environmentId, AuthOrchestrationOperateScope);
   const respond = useOrchestrationCommand(threadEnvironment.respondToUserInput, {
     reportFailure: false,
@@ -798,6 +814,7 @@ function ForkBotQuestionCard(props: {
   const choices = card.drafts.map((draft) => forkBotDraftChoice(draftChoices, draft));
   // An empty multi-select would send the bot a bare id, so a logged ask needs a pick or words.
   const ready =
+    !files.blocked &&
     answers !== null &&
     (card.kind !== "item" || (answers[card.item.id]?.length ?? 0) > 0) &&
     choices.every(isForkBotDraftChoiceReady);
@@ -935,12 +952,19 @@ function ForkBotQuestionCard(props: {
           }
         }
         if (target.kind === "picker" && snappedAnswers !== null) {
+          const prepared = await files
+            .prepare(draftKey, stored, snappedAnswers)
+            .catch(() => ({ error: gt`Failed to send the answer.` }));
+          if ("error" in prepared) {
+            settleForkBotQuestion(target, prepared.error);
+            return;
+          }
           const result = await respond({
             environmentId: target.environmentId,
             input: {
               threadId: target.threadId,
               requestId: target.requestId,
-              answers: snappedAnswers,
+              ...prepared,
             },
           });
           settleForkBotQuestion(
@@ -1152,7 +1176,15 @@ function ForkBotQuestionCard(props: {
             mobileQuestion.question
           }
           threadRef={threadRef}
-        />
+        >
+          {card.kind === "picker" && (
+            <ForkPriorDrafts
+              threadRef={threadRef}
+              requestId={card.requestId}
+              question={mobileQuestion}
+            />
+          )}
+        </ForkDecisionReading>
       ) : context.length > 0 ? (
         <Collapsible defaultOpen>
           <CollapsibleTrigger className="group flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
@@ -1512,6 +1544,13 @@ function QuestionBlock(props: {
         context={question.forkContext}
         threadRef={props.threadRef}
       />
+      {props.requestId && (
+        <ForkPriorDrafts
+          threadRef={props.threadRef}
+          requestId={props.requestId}
+          question={question}
+        />
+      )}
       {question.forkSignInInstanceId && props.requestId && (
         <ForkInboxSignIn
           threadRef={props.threadRef}

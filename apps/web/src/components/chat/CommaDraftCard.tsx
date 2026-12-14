@@ -292,24 +292,26 @@ function OpenDraft(props: {
           {props.error}
         </p>
       ) : null}
-      <div className="flex items-center justify-end gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
         {props.editedInComma ? (
           <span className="me-auto text-xs text-muted-foreground">
             <T>Edited in Comma</T>
           </span>
         ) : null}
-        <Button
-          size="xs"
-          variant="ghost-muted"
-          disabled={disabled}
-          onClick={() => void props.onAction({ type: "discard" })}
-        >
-          <T>Discard</T>
-        </Button>
-        <Button size="sm" title={m(msg("Send (⌘↵)"))} disabled={!canSend} onClick={send}>
-          <T>Send</T>
-          <SendIcon aria-hidden />
-        </Button>
+        <div className="grid grid-cols-2 gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={disabled}
+            onClick={() => void props.onAction({ type: "discard" })}
+          >
+            <T>Discard</T>
+          </Button>
+          <Button size="sm" title={m(msg("Send (⌘↵)"))} disabled={!canSend} onClick={send}>
+            <T>Send</T>
+            <SendIcon aria-hidden />
+          </Button>
+        </div>
       </div>
     </section>
   );

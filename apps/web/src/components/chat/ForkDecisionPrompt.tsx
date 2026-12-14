@@ -173,11 +173,13 @@ export function ForkRequestContext({
 }
 
 export function ForkDecisionReading({
+  children,
   title,
   text,
   threadRef,
   cwd,
 }: {
+  children?: React.ReactNode;
   title: string;
   text: string;
   threadRef: ScopedThreadRef;
@@ -198,6 +200,7 @@ export function ForkDecisionReading({
           lineBreaks
           className="text-base leading-relaxed text-foreground/90"
         />
+        {children}
       </div>
     </ScrollArea>
   );

@@ -1,6 +1,8 @@
 import { forkInboxLabel } from "@t3tools/client-runtime/state/thread-requests";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import { KeyRoundIcon, LogInIcon } from "lucide-react";
+import { COMMA_DRAFT_ICON } from "./CommaDraftCard";
+import type { ForkCommaDraftPlatform, ScopedThreadRef } from "@t3tools/contracts";
 import { ForkInputIcon } from "./ForkInputIcon";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import type { PendingUserInput } from "../../session-logic";
@@ -90,18 +92,24 @@ export function useForkQuestionCrumb(
   request:
     | PendingUserInput
     | { readonly label: string }
-    | { readonly recipientName: string }
+    | { readonly recipientName: string; readonly platform: ForkCommaDraftPlatform }
     | null,
 ) {
   const phone = useMediaQuery("(max-width: 767px)");
   if (request && "recipientName" in request)
-    return { phone, title: request.recipientName, question: request.recipientName };
+    return {
+      phone,
+      Icon: COMMA_DRAFT_ICON[request.platform],
+      title: request.recipientName,
+      question: request.recipientName,
+    };
   if (request && "label" in request)
-    return { phone, title: request.label, question: request.label };
+    return { phone, Icon: KeyRoundIcon, title: request.label, question: request.label };
   const question = request?.questions[0];
   if (!question || !request) return null;
   return {
     phone,
+    Icon: question.forkSignInInstanceId ? LogInIcon : ForkInputIcon,
     title: forkInboxLabel(request) ?? question.question,
     question: question.question,
   };
@@ -118,7 +126,7 @@ export function ForkQuestionCrumb({
         <WorkspaceBreadcrumbText>/</WorkspaceBreadcrumbText>
       </WorkspaceBreadcrumbSeparator>
       <WorkspaceBreadcrumbItem current className="min-w-0 flex-1 gap-1.5">
-        <ForkInputIcon className="size-3.5" />
+        <topic.Icon className="size-3.5 shrink-0" aria-hidden />
         <WorkspaceBreadcrumbText dir="auto" aria-live="polite" title={topic.question}>
           {topic.title}
         </WorkspaceBreadcrumbText>

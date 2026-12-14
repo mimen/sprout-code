@@ -340,7 +340,8 @@ function OpenDraft(props: {
       )}
       <Button
         label={gt`Discard`}
-        tone="text"
+        tone="secondary"
+        fullWidth
         disabled={disabled}
         onPress={() => void props.onAction({ type: "discard" })}
       />

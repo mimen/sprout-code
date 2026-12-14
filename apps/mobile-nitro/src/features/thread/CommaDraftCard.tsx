@@ -46,7 +46,10 @@ type CommaDraftItem = Extract<OrchestrationV2TurnItem, { readonly type: "comma_d
 const SERVICE_ICON: Record<ForkCommaDraftPlatform, ImageLoader> = { imessage, gmail, slack };
 const SAVE_AFTER_TYPING_MS = 1500;
 
-function ServiceIcon(props: { readonly platform: ForkCommaDraftPlatform; readonly size: number }) {
+export function ServiceIcon(props: {
+  readonly platform: ForkCommaDraftPlatform;
+  readonly size: number;
+}) {
   return (
     <Image
       image={SERVICE_ICON[props.platform]}
@@ -379,7 +382,8 @@ function OpenDraft(props: {
       )}
       <Button
         label={m(msg("Discard"))}
-        tone="text"
+        tone="secondary"
+        fullWidth
         disabled={disabled}
         onPress={() => {
           if (saveTimer.current !== null) clearTimeout(saveTimer.current);

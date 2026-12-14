@@ -111,6 +111,7 @@ export function ForkThreadFeed({
             <ForkRequestReader
               environmentId={feed.environmentId}
               threadId={feed.threadId}
+              responding={inboxBar?.responding}
               pendingUserInput={request}
               workspaceRoot={feed.workspaceRoot ?? null}
               maxWidth={feed.contentMaxWidth}
