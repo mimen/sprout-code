@@ -32,7 +32,9 @@ export function ForkInboxJump({ id, topic }: { id: string; topic?: string }) {
     back ? (navigation.targets.get(id)?.time ?? target.time) : target.time,
     timestampFormat,
   );
-  const label = back ? gt`Question` : gt`Answered`;
+  const label = back
+    ? gt({ context: "heading of a question the agent asks" })`Question`
+    : gt`Answered`;
   const Icon = back ? ArrowUpLeftIcon : ArrowDownIcon;
   return (
     <button
