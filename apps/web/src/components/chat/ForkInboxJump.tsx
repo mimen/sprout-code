@@ -1,15 +1,21 @@
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts";
 import { FileDiffIcon, TerminalIcon, ArrowDownIcon, ArrowUpLeftIcon } from "lucide-react";
-import { createContext, use } from "react";
+import type { MessagesTimelineHistoryControls } from "./MessagesTimeline";
+import type { TimelineEntry } from "../../session-logic";
+import { createContext, use, useRef, useEffect } from "react";
 import { useGT } from "gt-react";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { TimelineRowCtx } from "./timelineRowContext";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 
 type Target = { index: number; time: string };
-export function forkInboxTargets(
+type Pending = { work: Work; thread: string; tried: Set<string>; loading: boolean };
+export function useForkInboxTargets(
   rows: readonly MessagesTimelineRow[],
   jump: (index: number) => void,
+  thread: string,
+  entries: readonly TimelineEntry[],
+  history: MessagesTimelineHistoryControls | undefined,
 ) {
   const targets = new Map<string, Target>();
   rows.forEach((row, index) => {
@@ -22,9 +28,69 @@ export function forkInboxTargets(
     if (row.createdAt && row.id.startsWith("item:fork:inbox:"))
       targets.set(row.id, { index, time: row.createdAt });
   });
-  return { targets, jump };
+  const request = useRef<Pending | null>(null);
+  const loadPage = (pending: Pending) => {
+    if (!history || pending.thread !== thread) {
+      request.current = null;
+      return;
+    }
+    if (history.loading) {
+      pending.loading = true;
+      return;
+    }
+    const cursors = entries.flatMap((entry) => {
+      if (entry.kind !== "work" || (pending.work.runId && pending.work.runId !== entry.entry.runId))
+        return [];
+      const deferred = entry.entry.projectedItem?.item.deferredWork;
+      return deferred?.deferredTurn ? [deferred.cursor] : [];
+    });
+    const key = JSON.stringify([entries[0]?.id, history.gaps?.at(-1)?.seamItemId, cursors]);
+    if (!history.hasMoreHistory && !history.gaps?.length && !cursors.length) {
+      request.current = null;
+      return;
+    }
+    if (pending.tried.has(key)) {
+      if (pending.loading) request.current = null;
+      return;
+    }
+    pending.loading = false;
+    pending.tried.add(key);
+    history.onLoadEarlier(pending.work.itemId, pending.work.runId);
+  };
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A detached history page can itself contain a deferred turn. Reveal after the linked row mounts.
+  useEffect(() => {
+    const pending = request.current;
+    if (!pending) return;
+    if (pending.thread !== thread || history?.error) {
+      request.current = null;
+      return;
+    }
+    const destination = targets.get("work:" + pending.work.itemId);
+    if (destination) {
+      request.current = null;
+      jump(destination.index);
+      return;
+    }
+    loadPage(pending);
+  });
+  return {
+    targets,
+    jump: (index: number) => {
+      request.current = null;
+      jump(index);
+    },
+    loading: history?.loading,
+    failed: history?.error,
+    load: history
+      ? (work: Work) => {
+          const pending = { thread, work, tried: new Set<string>(), loading: false };
+          request.current = pending;
+          loadPage(pending);
+        }
+      : undefined,
+  };
 }
-export const ForkInboxJumps = createContext<ReturnType<typeof forkInboxTargets> | null>(null);
+export const ForkInboxJumps = createContext<ReturnType<typeof useForkInboxTargets> | null>(null);
 
 export function ForkInboxJump({
   id,
@@ -75,10 +141,11 @@ export function ForkInboxJump({
 type Work = NonNullable<
   Extract<OrchestrationV2TurnItem, { type: "user_input_request" }>["forkWork"]
 >;
-export function ForkInboxWorkLink({ work }: { work: Work }) {
+export function ForkInboxWorkLink({ work, local }: { work: Work; local: boolean }) {
   const navigation = use(ForkInboxJumps);
   const gt = useGT();
   const target = navigation?.targets.get("work:" + work.itemId);
+  const loading = !target && navigation?.loading;
   const Icon = work.kind === "file_change" ? FileDiffIcon : TerminalIcon;
   return (
     <div className="space-y-1">
@@ -86,14 +153,21 @@ export function ForkInboxWorkLink({ work }: { work: Work }) {
       <p data-thread-find-text="true" className="wrap-anywhere text-foreground">
         {work.summary}
       </p>
-      {navigation && target && (
+      {navigation && (target || (local && navigation.load)) && (
         <button
           type="button"
           className="flex items-center gap-1.5 rounded py-1 text-xs hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-          onClick={() => navigation.jump(target.index)}
+          disabled={loading}
+          onClick={() => (target ? navigation.jump(target.index) : navigation.load?.(work))}
         >
           <Icon aria-hidden className="size-3.5" />
-          {work.kind === "file_change" ? gt`View file change` : gt`View command`}
+          {loading
+            ? gt`Loading work history`
+            : !target && navigation.failed
+              ? gt`Try again`
+              : work.kind === "file_change"
+                ? gt`View file change`
+                : gt`View command`}
           <ArrowDownIcon aria-hidden className="size-3" />
         </button>
       )}

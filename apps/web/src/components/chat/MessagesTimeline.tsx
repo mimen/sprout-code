@@ -1,5 +1,5 @@
 import { THREAD_FIND_BAR_RESERVED_HEIGHT } from "./ThreadFindBar"; // fork: inbox
-import { ForkInboxJumps, forkInboxTargets } from "./ForkInboxJump"; // fork: inbox
+import { ForkInboxJumps, useForkInboxTargets } from "./ForkInboxJump"; // fork: inbox
 import { readAloudController } from "../../speech/readAloud";
 import { setReadAloudRevealer } from "../../speech/readAloudHighlight";
 import { readAloudSourceAt } from "../../speech/readAloudHighlight";
@@ -1761,7 +1761,13 @@ const ConversationTimeline = memo(function ConversationTimeline({
     await list.scrollToIndex({ index, animated: false, viewOffset: offset });
     if (listRef.current === list) align();
   });
-  const jumps = forkInboxTargets(rows, jumpToDecision);
+  const jumps = useForkInboxTargets(
+    rows,
+    jumpToDecision,
+    listIdentityKey,
+    timelineEntries,
+    historyControls,
+  ); // fork: inbox
   const renderItem = ({ item }: { item: MessagesTimelineRow }) => (
     <TimelineRowCtx value={sharedState}>
       {gapControls(item.id)}

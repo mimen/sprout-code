@@ -94,7 +94,9 @@ export function ForkInboxHistory({
       </summary>
       <div className="mb-3 ms-6 space-y-3 pt-2 text-muted-foreground">
         {record.reason && <p data-thread-find-text="true">{record.reason}</p>}
-        {record.work && <ForkInboxWorkLink work={record.work} />}
+        {record.work && (
+          <ForkInboxWorkLink work={record.work} local={threadRef?.threadId === item.threadId} />
+        )}
         {children}
         <details className="group/history" open={searching || !hasAnswer}>
           <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 py-1 text-xs hover:text-foreground [&::-webkit-details-marker]:hidden">

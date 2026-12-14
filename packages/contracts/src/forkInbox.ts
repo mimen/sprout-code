@@ -5,6 +5,7 @@ import {
   CommandId,
   IsoDateTime,
   PositiveInt,
+  RunId,
   RuntimeRequestId,
   ThreadId,
   TurnItemId,
@@ -44,6 +45,7 @@ export const ForkInboxEvidence = Schema.Struct({
 });
 export const ForkInboxWork = Schema.Struct({
   ...ForkInboxEvidence.fields,
+  runId: Schema.optional(RunId),
   summary: label,
   driver: ProviderDriverKind,
 });

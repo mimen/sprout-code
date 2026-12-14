@@ -154,11 +154,13 @@ it.effect.each(["command_execution", "file_change"] as const)(
         const work = p.turnItems.find((i) => i.id === selected);
         assert.ok(item?.type === "user_input_request" && work?.completedAt);
         assert.equal(item.questionAnswer?.answers["decision-1"], "Original");
+        assert.ok(work.runId && p.providerThreads[0]);
         assert.deepEqual(item.forkWork, {
           itemId: work.id,
+          runId: work.runId,
           kind,
           at: DateTime.formatIso(work.completedAt),
-          driver: p.providerThreads[0]?.driver,
+          driver: p.providerThreads[0].driver,
           summary,
         });
         assert.lengthOf(

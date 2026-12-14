@@ -199,7 +199,12 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
         occurredAt: now,
         payload: {
           ...item,
-          forkWork: { ...evidence, driver: providerThread.driver, summary: change.work.summary },
+          forkWork: {
+            ...evidence,
+            runId: run.id,
+            driver: providerThread.driver,
+            summary: change.work.summary,
+          },
           updatedAt: now,
         },
       });
