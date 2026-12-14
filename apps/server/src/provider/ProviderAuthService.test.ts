@@ -13,6 +13,9 @@ import {
   type OrchestrationV2ThreadShell,
   type ProviderAuthState,
 } from "@t3tools/contracts";
+import * as Clock from "effect/Clock";
+import * as TestClock from "effect/testing/TestClock";
+import * as Fiber from "effect/Fiber";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
@@ -401,6 +404,46 @@ const observeAuth = Effect.fn("ProviderAuthService.test.observeAuth")(function* 
 });
 
 describe("ProviderAuthService", () => {
+  // fork: inbox
+  it.effect("an expired sign-in cannot resume a request after retry", () =>
+    Effect.gen(function* () {
+      const target = {
+        threadId: ThreadId.make("inbox"),
+        requestId: RuntimeRequestId.make("fork:inbox:retry:0"),
+        questionId: "decision-1",
+      };
+      const nowMs = yield* Clock.currentTimeMillis;
+      const original = {
+        ...waitingAuthState,
+        expiresAt: DateTime.formatIso(DateTime.makeUnsafe(nowMs + 1000)),
+      };
+      const callback = yield* Deferred.make<ProviderAuthState>();
+      const first = yield* waitForInboxSignIn(
+        target,
+        original,
+        Stream.fromEffect(Deferred.await(callback)),
+      ).pipe(Effect.forkScoped);
+      yield* TestClock.adjust("1 second");
+      const retry = {
+        ...original,
+        flowId: "retry",
+        expiresAt: DateTime.formatIso(DateTime.makeUnsafe(nowMs + 2000)),
+      };
+      const late = { ...original, phase: "succeeded" as const };
+      yield* Deferred.succeed(callback, late);
+      assert.isUndefined(yield* Fiber.join(first));
+      assert.isUndefined(yield* waitForInboxSignIn(target, original, Stream.make(late)));
+      const response = yield* waitForInboxSignIn(
+        target,
+        retry,
+        Stream.make({ ...retry, phase: "succeeded" }),
+      );
+      assert.deepStrictEqual(response?.answers, {
+        "decision-1": "Signed in to antigravity-personal.",
+      });
+    }),
+  );
+
   // fork: inbox
   it.effect(
     "only the matching owner flow can answer and no authorization data reaches the thread",
