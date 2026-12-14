@@ -1,5 +1,6 @@
 import {
   CommandId,
+  TurnItemId,
   canonicalJsonDigest,
   ForkInboxQuestion,
   ForkInboxUpdate,
@@ -13,6 +14,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { McpSchema, Tool } from "effect/ai";
+import { inboxRequestIds } from "../../../orchestration-v2/ForkInbox.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
@@ -91,6 +93,17 @@ const record = Effect.fn("ForkInbox.recordForCaller")(function* (
   const commandId = key
     ? CommandId.make("fork:ask:" + canonicalJsonDigest([threadId, key, change]))
     : yield* newCommandId();
+  if (key && change.type === "ask") {
+    if (change.questions.length > 1) {
+      // Older batches used positional IDs. Preserve exact retries across an upgrade.
+      const legacy = change.questions.map((_, i) => forkInboxRequestId(commandId, i));
+      const { item } = yield* threads
+        .getTurnItem({ threadId, itemId: TurnItemId.make("item:" + legacy[0]) })
+        .pipe(Effect.mapError(dispatchFailure));
+      if (item) return legacy;
+    }
+    change = { ...change, clientRequestId: key };
+  }
   yield* threads
     .dispatch({
       type: "fork.inbox.record",
@@ -100,15 +113,18 @@ const record = Effect.fn("ForkInbox.recordForCaller")(function* (
       change,
     })
     .pipe(Effect.mapError(dispatchFailure));
-  return commandId;
+  return change.type === "ask" ? inboxRequestIds(threadId, commandId, change) : [];
 });
 
 export const inboxHandlers = {
   t3_ask_user: McpToolAccess.actsAsCaller((input: typeof ask.Type) =>
     Effect.gen(function* () {
-      const id = yield* record({ type: "ask", questions: input.questions }, input.clientRequestId);
+      const requestIds = yield* record(
+        { type: "ask", questions: input.questions },
+        input.clientRequestId,
+      );
       return {
-        requestIds: input.questions.map((_, index) => forkInboxRequestId(id, index)),
+        requestIds,
         note: "Posted. Answers arrive as messages. Continue independent work. Silence is not consent.",
       };
     }),

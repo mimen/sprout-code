@@ -18893,6 +18893,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           pendingRestartStop !== undefined ||
           isUnobservedAcknowledgement(command) ||
           command.type === "thread.background-work.settle" ||
+          // fork: inbox. A reordered retry may contain only existing requests.
+          (command.type === "fork.inbox.record" &&
+            command.change.type === "ask" &&
+            !!command.change.clientRequestId) ||
           // A stale visit changes no read state.
           command.type === "thread.visit" ||
           // A read can answer a watch again before a push's reopen lands; nothing is left to clear.

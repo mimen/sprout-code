@@ -85,6 +85,7 @@ const withServer = (dispatched: Array<OrchestrationV2ServerCommand>, botId?: str
           );
           return Effect.succeed({ ...projection, thread: { ...projection.thread, botId } });
         },
+        getTurnItem: () => Effect.succeed({ item: null }),
         dispatch: (command) => {
           dispatched.push(command);
           return Effect.succeed({ sequence: 1 } as never);
@@ -192,6 +193,25 @@ it.effect("posts independent decisions in the calling thread without requiring a
       session: scope.thread?.providerSessionId,
       change: { type: "update", ...update },
     });
+    const retry = (headers: string[]) =>
+      server.callTool({
+        name: "t3_ask_user",
+        arguments: {
+          clientRequestId: "mix",
+          questions: headers.map((header) => ({
+            header,
+            question: "Which version?",
+            context: "Listen.",
+            options: [],
+          })),
+        },
+      });
+    const ids = (result: McpSchema.CallToolResult) =>
+      (result.structuredContent as { requestIds: string[] }).requestIds;
+    const original = ids(yield* retry(["Audio", "Cover", "Audio"]));
+    expect(new Set(original).size).toBe(3);
+    expect(ids(yield* retry(["Cover", "Audio"]))).toEqual([original[1], original[0]]);
+    expect(ids(yield* retry(["Cover"]))).toEqual([original[1]]);
   }).pipe(
     Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
     Effect.provideService(McpSchema.McpServerClient, client),

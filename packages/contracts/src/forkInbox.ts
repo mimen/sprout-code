@@ -51,6 +51,9 @@ export const ForkInboxCommand = Schema.Struct({
   change: Schema.Union([
     Schema.Struct({
       type: Schema.Literal("ask"),
+      clientRequestId: Schema.optional(
+        Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(120)),
+      ),
       questions: Schema.Array(ForkInboxQuestion).check(
         Schema.isMinLength(1),
         Schema.isMaxLength(8),

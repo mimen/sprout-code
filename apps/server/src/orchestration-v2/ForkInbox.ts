@@ -1,5 +1,8 @@
 import {
   forkInboxRequestId,
+  CommandId,
+  canonicalJsonDigest,
+  type ThreadId,
   forkBotResolution,
   type ForkBotItem,
   resolveForkBotItems,
@@ -68,6 +71,24 @@ export const snoozeInbox = Effect.fn("ForkInbox.snooze")(function* (
     },
   };
 });
+
+type Ask = Extract<ForkInboxCommand["change"], { type: "ask" }>;
+
+// Key each question as if submitted alone. Reordering or retrying a subset must
+// preserve the original request, including its revisions and terminal state.
+export function inboxRequestIds(threadId: ThreadId, commandId: CommandId, ask: Ask) {
+  const counts = new Map<string, number>();
+  return ask.questions.map((q, index) => {
+    if (!ask.clientRequestId) return forkInboxRequestId(commandId, index);
+    const id = CommandId.make(
+      "fork:ask:" +
+        canonicalJsonDigest([threadId, ask.clientRequestId, { type: "ask", questions: [q] }]),
+    );
+    const occurrence = counts.get(id) ?? 0;
+    counts.set(id, occurrence + 1);
+    return forkInboxRequestId(id, occurrence);
+  });
+}
 
 export const recordInbox = Effect.fn("ForkInbox.record")(function* (
   command: ForkInboxCommand,
@@ -171,7 +192,19 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
   }
 
   const promoted = new Map<string, ForkBotItem>();
-  const keys = change.questions.flatMap((q) => (q.reportItemId ? [q.reportItemId] : []));
+  const ids = inboxRequestIds(threadId, command.commandId, change);
+  const fresh = [];
+  for (const [index, input] of change.questions.entries()) {
+    const requestId = ids[index]!;
+    if (
+      change.clientRequestId &&
+      (yield* store.getRuntimeResponseContext(threadId, requestId)).request
+    )
+      continue;
+    fresh.push({ input, requestId });
+  }
+  if (!fresh.length) return events;
+  const keys = fresh.flatMap(({ input: q }) => (q.reportItemId ? [q.reportItemId] : []));
   if (keys.length) {
     const thread = yield* store.getThread(threadId);
     const pending = yield* store.pendingReportItems(threadId);
@@ -196,9 +229,8 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
     });
   }
   const ordinal = yield* store.getNextTurnItemOrdinal(threadId);
-  for (const [index, input] of change.questions.entries()) {
+  for (const [index, { input, requestId }] of fresh.entries()) {
     const source = input.reportItemId ? promoted.get(input.reportItemId) : undefined;
-    const requestId = forkInboxRequestId(command.commandId, index);
     const nodeId = NodeId.make(`node:${requestId}`);
     const shared = {
       threadId,

@@ -9,39 +9,76 @@ import {
 import * as Effect from "effect/Effect";
 import * as DateTime from "effect/DateTime";
 import * as Stream from "effect/Stream";
+import { inboxRequestIds } from "../ForkInbox.ts";
 import { waitForInboxSignIn } from "../../provider/ForkInboxSignIn.ts";
 import { Provider, Story, Thread } from "./Story.ts";
 import { projectionOf, type CommandBuilder } from "./ThreadCommands.ts";
 
 const story = Story.make({ name: "fork-inbox", continueThreadsAfterServerUpdate: false });
 
+const threadId = Thread.ref("inbox");
+const question = {
+  question: "Which version?",
+  header: "Mix",
+  context: "Compare **both** versions.",
+  options: [],
+};
+const command = (id: CommandId, change: ForkInboxCommand["change"]): CommandBuilder => ({
+  _tag: "CommandBuilder",
+  threadId,
+  label: id,
+  build: (ctx, tid) =>
+    Effect.gen(function* () {
+      const p = yield* projectionOf(ctx.orchestrator, tid);
+      return {
+        type: "fork.inbox.record" as const,
+        threadId: tid,
+        commandId: id,
+        session: p.providerSessions[0]!.id,
+        change,
+      };
+    }),
+});
+it.effect(
+  "reordered and partial retries preserve a resolved question and the original open request",
+  () => {
+    const pair = {
+      type: "ask" as const,
+      clientRequestId: "pair",
+      questions: [question, { ...question, header: "Photo" }],
+    };
+    const pairId = CommandId.make("pair");
+
+    const [first, second] = inboxRequestIds(threadId, pairId, pair);
+    return story(
+      Story.runningTurn(threadId, "Prepare a mix"),
+      Story.when(command(pairId, pair)),
+      Story.when(Thread.respond(threadId, first!, { answers: { "decision-1": "Original" } })),
+      Story.call(Provider.steerTurn, { threadId }),
+      Story.succeed(Provider.steerTurn),
+      Story.when(
+        command(CommandId.make("pair-retry"), { ...pair, questions: pair.questions.toReversed() }),
+      ),
+      Story.when(command(CommandId.make("partial"), { ...pair, questions: [question] })),
+      Story.projection(threadId, (p) => {
+        assert.lengthOf(p.runtimeRequests, 2);
+        assert.deepEqual(
+          p.runtimeRequests.filter((r) => r.status === "pending").map((r) => r.id),
+          [second],
+        );
+        assert.lengthOf(
+          p.messages.filter((m) => m.id === "async-answer:" + first),
+          1,
+        );
+      }),
+    );
+  },
+);
+
 it.effect.each(["active", "unread", "recovered"] as const)(
   "delivers an Inbox answer once and rejects a competing submission (%s turn)",
   (delivery) => {
-    const threadId = Thread.ref("inbox");
     const askId = CommandId.make("ask-four");
-    const question = {
-      question: "Which version?",
-      header: "Mix",
-      context: "Compare **both** versions.",
-      options: [],
-    };
-    const command = (id: CommandId, change: ForkInboxCommand["change"]): CommandBuilder => ({
-      _tag: "CommandBuilder",
-      threadId,
-      label: id,
-      build: (ctx, tid) =>
-        Effect.gen(function* () {
-          const p = yield* projectionOf(ctx.orchestrator, tid);
-          return {
-            type: "fork.inbox.record" as const,
-            threadId: tid,
-            commandId: id,
-            session: p.providerSessions[0]!.id,
-            change,
-          };
-        }),
-    });
     const ask = command(askId, {
       type: "ask",
       questions: [
