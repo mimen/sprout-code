@@ -9,8 +9,8 @@ describe("fork bots tab", () => {
   const plain = { botId: null };
   const threads = [bot, owned, plain];
 
-  it("splits bot threads from Chats, keeping threads a bot owns in Chats", () => {
-    expect(forkBotsTabThreads(threads, "bots")).toEqual([bot]);
+  it("splits bot threads from Chats, listing threads a bot owns in both", () => {
+    expect(forkBotsTabThreads(threads, "bots")).toEqual([bot, owned]);
     expect(forkBotsTabThreads(threads, "chats")).toEqual([owned, plain]);
     expect(forkBotsTabThreads(threads, "all")).toBe(threads);
   });

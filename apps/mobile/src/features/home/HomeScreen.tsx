@@ -1,5 +1,11 @@
 import { ForkWaitingCards, useForkWaitingThreads } from "./ForkWaitingCards"; // fork: inbox
 import { useForkBotsTabProps, useForkWaitingSource } from "./forkBotsTab"; // fork: bots-tab
+import {
+  type ForkBotsTabItem,
+  forkBotsTabItemsEqual,
+  isForkBotsTabItem,
+  useForkBotsTab,
+} from "./ForkBotsTabList"; // fork: bots-tab
 import { Chip } from "../../components/ui/Chip"; // fork: inbox
 import { createListedThreadGroupsCache } from "@t3tools/client-runtime/state/thread-groups";
 import { useGT, useMessages } from "gt-react-native";
@@ -198,7 +204,7 @@ interface HomeScreenProps {
 
 const ESTIMATED_THREAD_LIST_V2_ROW_HEIGHT = 72;
 
-type HomeListItem = ThreadListV2ListItem | ThreadListV2ShelfSpacerItem;
+type HomeListItem = ThreadListV2ListItem | ThreadListV2ShelfSpacerItem | ForkBotsTabItem; // fork: bots-tab
 // Rows away from the viewport skip their swipe actions (see
 // swipe-row-activation), so render further ahead: a fast fling then reaches
 // rows that are already built instead of rows still being rebuilt.
@@ -611,7 +617,24 @@ export function HomeScreen(homeProps: HomeScreenProps) {
     actions: props.bulkActions,
     onBeforeEnterSelection: () => openSwipeableRef.current?.close(),
   });
-  const homeListItems = insertThreadListShelfSpacer(threadListV2Items);
+  // fork: bots-tab
+  const forkBots = useForkBotsTab({
+    threads: props.threads,
+    environmentId: props.selectedEnvironmentId,
+    searching: hasSearchQuery,
+    now,
+    snoozeEnvironmentIds,
+    queuedThreadKeys,
+    resolvedSnoozePresets,
+    listRef,
+    pane: sidebarSurface ? "sidebar" : "screen",
+    onSelectThread: selectThread,
+    onPinThread: handlePinThread,
+    onUnpinThread: handleUnpinThread,
+    bulkActions: props.bulkActions,
+  });
+  const homeListItems: ReadonlyArray<HomeListItem> =
+    forkBots.items ?? insertThreadListShelfSpacer(threadListV2Items); // fork: bots-tab
   const hasAnyThreads =
     waitingThreads.length > 0 || // fork: inbox
     props.threads.some((thread) => thread.archivedAt === null) ||
@@ -669,6 +692,8 @@ export function HomeScreen(homeProps: HomeScreenProps) {
   }, [activateVisibleRows, homeListItems, swipeEnabled]);
 
   const homeItemsAreEqual = (previous: HomeListItem, item: HomeListItem): boolean => {
+    if (isForkBotsTabItem(previous) || isForkBotsTabItem(item))
+      return forkBotsTabItemsEqual(previous, item); // fork: bots-tab
     if (previous.type === "v2-shelf-spacer" && item.type === "v2-shelf-spacer") {
       return true;
     }
@@ -679,6 +704,7 @@ export function HomeScreen(homeProps: HomeScreenProps) {
   };
 
   const renderV2Item = ({ item }: { readonly item: HomeListItem }) => {
+    if (isForkBotsTabItem(item)) return forkBots.renderItem(item); // fork: bots-tab
     if (item.type === "v2-shelf-spacer") {
       return <ThreadListV2ShelfSpacer store={shelfAnchor.store} />;
     }
@@ -783,7 +809,8 @@ export function HomeScreen(homeProps: HomeScreenProps) {
     const threadKey = scopedThreadKey(thread.environmentId, thread.id);
     const rowPermissions =
       rowPermissionsByEnvironmentId.get(thread.environmentId) ?? DEFAULT_THREAD_ROW_PERMISSIONS;
-    return (
+    return forkBots.frame(
+      item,
       <ThreadListV2Row
         threadSwipes={threadSwipes}
         rowLayout={rowLayout}
@@ -869,8 +896,8 @@ export function HomeScreen(homeProps: HomeScreenProps) {
         onSwipeableWillOpen={handleSwipeableWillOpen}
         simultaneousSwipeGesture={homeScrollGesture}
         activationKey={item.key}
-      />
-    );
+      />,
+    ); // fork: bots-tab
   };
   const v2KeyExtractor = (item: HomeListItem) => item.key;
 
@@ -901,6 +928,7 @@ export function HomeScreen(homeProps: HomeScreenProps) {
     threadSearchMatchByKey,
     rowLayout,
     threadSwipes,
+    forkBots: forkBots.extraData, // fork: bots-tab
   };
 
   // A hidden list gets no layout, so it never reports its rows as laid out.
@@ -982,6 +1010,7 @@ export function HomeScreen(homeProps: HomeScreenProps) {
   const v2ListHeader = (
     <>
       {listHeader}
+      {forkBots.header /* fork: bots-tab */}
       {/* fork: inbox */}
       {waitingThreads.length && !selectionMode ? (
         <View className="items-start px-5 pb-2">

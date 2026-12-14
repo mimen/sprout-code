@@ -17,6 +17,63 @@
   "d7fd5405856262ab": "Inbox",
   "468b5a742d557f4e": "Open request",
   "029c1a77d443acf5": "Bots",
+  "e8f788aa0668b804": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " bot needs you"], "other": [["count"], " bots need you"] }
+    ]
+  ],
+  "4b4347a583a51a97": "Needs you",
+  "a63c43126ee27f04": ["Show ", ["name"]],
+  "ec02499358fb252c": "Open",
+  "15627c35a8a1cb58": [
+    [
+      "count",
+      "plural",
+      { "one": ["Snooze ", ["count"], " thread"], "other": ["Snooze ", ["count"], " threads"] }
+    ]
+  ],
+  "42bbae6f889de96f": [
+    [
+      "count",
+      "plural",
+      { "one": ["Settle ", ["count"], " done"], "other": ["Settle ", ["count"], " done"] }
+    ]
+  ],
+  "9fe82cc5ff72fe82": "Collapse",
+  "17ee7baed3d039a5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " decision waiting on you"],
+        "other": [["count"], " decisions waiting on you"]
+      }
+    ]
+  ],
+  "26baffa7e1717d4f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " to-do only you can do"],
+        "other": [["count"], " to-dos only you can do"]
+      }
+    ]
+  ],
+  "10c04d5e845e2df3": "Hide quiet bots",
+  "c98c6db909133343": [
+    [
+      "count",
+      "plural",
+      { "one": ["Show ", ["count"], " quiet bot"], "other": ["Show ", ["count"], " quiet bots"] }
+    ]
+  ],
+  "8d3422b76fd73090": "Hide quiet",
+  "8930a4d4a7bde71a": [
+    ["count", "plural", { "one": [["count"], " quiet"], "other": [["count"], " quiet"] }]
+  ],
   "5568ba36fcbce01b": "Seek audio",
   "bc79072e4112bad1": ["Start a session with this bot (", ["command"], ")"],
   "54b6fa64080d90ad": ["Work through my questions (", ["command"], ")"],

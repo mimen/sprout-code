@@ -1,0 +1,119 @@
+import { describe, expect, it } from "vite-plus/test";
+
+import { FORK_BOTS_TAB_TOP_QUIET, resolveForkBotsTab } from "./forkBotsTabTree";
+
+const ran = {
+  status: "completed",
+  completedAt: "2026-12-01T10:00:00.000Z",
+} as const;
+
+function thread(title: string, extra: Record<string, unknown> = {}) {
+  return {
+    environmentId: "env",
+    id: title,
+    title,
+    botId: null,
+    settledOverride: null,
+    hasPendingApprovals: false,
+    hasPendingUserInput: false,
+    pendingSubagentRequest: null,
+    interactionMode: "default",
+    runtime: null,
+    lastVisitedAt: "2026-12-01T11:00:00.000Z",
+    latestRun: ran,
+    ...extra,
+  } as never as Parameters<typeof resolveForkBotsTab>[0][number] & { readonly waits?: boolean };
+}
+
+const bot = (title: string, extra: Record<string, unknown> = {}) =>
+  thread(title, { botId: title.toLowerCase(), ...extra });
+const owned = (title: string, owner: string, waits = false) =>
+  thread(title, { ownerBotThreadId: owner, waits });
+
+const groups: Record<string, { group?: string; lead?: boolean }> = {
+  Chief: { group: "cos", lead: true },
+  Email: { group: "cos" },
+  Notes: { group: "cos" },
+  Finance: {},
+  Music: {},
+};
+const asking = { hasPendingUserInput: true };
+const threads = [
+  bot("Chief", { botReport: { asks: 2, status: "Brief sent", reportedAt: ran.completedAt } }),
+  bot("Email"),
+  bot("Notes"),
+  bot("Finance", asking),
+  bot("Music"),
+  owned("Reply to Shotgun", "Email", true),
+  owned("Draft newsletter", "Email"),
+  owned("Approve payment", "Finance", true),
+  owned("Reconcile", "Finance"),
+];
+
+const resolve = (open: string[] = [], revealed: string[] = [], showAll = false) =>
+  resolveForkBotsTab(threads, {
+    grouping: (each) => groups[each.title] ?? null,
+    open: new Set(open.map((title) => `env:${title}`)),
+    revealed: new Set(
+      revealed.map((key) => (key === FORK_BOTS_TAB_TOP_QUIET ? key : `env:${key}`)),
+    ),
+    showAll,
+    nowMs: Date.parse("2026-12-01T12:00:00.000Z"),
+    waiting: (each) => (each as { waits?: boolean }).waits === true,
+  });
+
+const outline = (result: ReturnType<typeof resolve>) =>
+  result.entries.map((entry) =>
+    entry.kind === "quiet"
+      ? `${"  ".repeat(entry.depth)}[${entry.bots.map((each) => each.title).join(",")}${entry.revealed ? " shown" : ""}]`
+      : `${"  ".repeat(entry.depth)}${entry.thread.title}`,
+  );
+
+describe("resolveForkBotsTab", () => {
+  it("keeps waiting owned threads under collapsed bots and folds quiet bots", () => {
+    expect(outline(resolve())).toEqual([
+      "Finance",
+      "  Approve payment",
+      "Chief",
+      "  Reply to Shotgun",
+      "[Music]",
+    ]);
+  });
+
+  it("opens a department to its hot members, their waiting threads, and a quiet row", () => {
+    expect(outline(resolve(["Chief"]))).toEqual([
+      "Finance",
+      "  Approve payment",
+      "Chief",
+      "  Email",
+      "    Reply to Shotgun",
+      "  [Notes]",
+      "[Music]",
+    ]);
+    expect(outline(resolve(["Chief", "Email", "Finance"], ["Chief"]))).toContain(
+      "    Draft newsletter",
+    );
+    expect(outline(resolve(["Chief"], ["Chief"]))).toContain("  Notes");
+  });
+
+  it("shows every bot under Show all or once the bottom row is revealed", () => {
+    expect(outline(resolve([], [], true))).toEqual([
+      "Finance",
+      "  Approve payment",
+      "Chief",
+      "  Reply to Shotgun",
+      "Music",
+    ]);
+    expect(outline(resolve([], [FORK_BOTS_TAB_TOP_QUIET])).slice(-2)).toEqual([
+      "[Music shown]",
+      "Music",
+    ]);
+  });
+
+  it("docks bots that want the user or own a waiting thread", () => {
+    const result = resolve();
+    expect(result.needsYou.map((each) => each.title).sort()).toEqual(["Chief", "Email", "Finance"]);
+    const chief = result.entries[2];
+    expect(chief?.kind === "bot" && [chief.asks, chief.divider]).toEqual([2, true]);
+  });
+});

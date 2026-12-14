@@ -17,6 +17,96 @@
   "d7fd5405856262ab": "Skrzynka odbiorcza",
   "468b5a742d557f4e": "Otwórz prośbę",
   "029c1a77d443acf5": "Boty",
+  "e8f788aa0668b804": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " boty cię potrzebują"],
+        "many": [["count"], " botów cię potrzebuje"],
+        "one": [["count"], " bot cię potrzebuje"],
+        "other": [["count"], " bota cię potrzebuje"]
+      }
+    ]
+  ],
+  "4b4347a583a51a97": "Potrzebują cię",
+  "a63c43126ee27f04": ["Pokaż ", ["name"]],
+  "ec02499358fb252c": "Otwórz",
+  "15627c35a8a1cb58": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Odłóż ", ["count"], " wątki"],
+        "many": ["Odłóż ", ["count"], " wątków"],
+        "one": ["Odłóż ", ["count"], " wątek"],
+        "other": ["Odłóż ", ["count"], " wątku"]
+      }
+    ]
+  ],
+  "42bbae6f889de96f": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Zamknij ", ["count"], " gotowe"],
+        "many": ["Zamknij ", ["count"], " gotowych"],
+        "one": ["Zamknij ", ["count"], " gotowy"],
+        "other": ["Zamknij ", ["count"], " gotowego"]
+      }
+    ]
+  ],
+  "9fe82cc5ff72fe82": "Zwiń",
+  "17ee7baed3d039a5": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " decyzje czekają na ciebie"],
+        "many": [["count"], " decyzji czeka na ciebie"],
+        "one": [["count"], " decyzja czeka na ciebie"],
+        "other": [["count"], " decyzji czeka na ciebie"]
+      }
+    ]
+  ],
+  "26baffa7e1717d4f": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " zadania tylko dla ciebie"],
+        "many": [["count"], " zadań tylko dla ciebie"],
+        "one": [["count"], " zadanie tylko dla ciebie"],
+        "other": [["count"], " zadania tylko dla ciebie"]
+      }
+    ]
+  ],
+  "10c04d5e845e2df3": "Ukryj ciche boty",
+  "c98c6db909133343": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Pokaż ", ["count"], " ciche boty"],
+        "many": ["Pokaż ", ["count"], " cichych botów"],
+        "one": ["Pokaż ", ["count"], " cichego bota"],
+        "other": ["Pokaż ", ["count"], " cichego bota"]
+      }
+    ]
+  ],
+  "8d3422b76fd73090": "Ukryj ciche",
+  "8930a4d4a7bde71a": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " ciche"],
+        "many": [["count"], " cichych"],
+        "one": [["count"], " cichy"],
+        "other": [["count"], " cichego"]
+      }
+    ]
+  ],
   "5568ba36fcbce01b": "Przewiń dźwięk",
   "bc79072e4112bad1": ["Rozpocznij sesję z tym botem (", ["command"], ")"],
   "54b6fa64080d90ad": ["Przejdź przez moje pytania (", ["command"], ")"],

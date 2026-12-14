@@ -1,5 +1,7 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
+import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
 import { Platform } from "react-native";
 
@@ -9,6 +11,7 @@ import { useEnabledNavigationTabs } from "../layout/workspace/navigation-tabs";
 import { useWorkspaceTabsSelector } from "../layout/workspace/WorkspaceTabsContext";
 import { forkBotsTabThreads, type ForkBotsTabView } from "../layout/workspace/forkBotsTabState";
 import type { WorkspaceSelectionCheck } from "../layout/workspace/workspace-tab-navigation";
+import { forkBotsTabTreeThreads, forkBotsTabWaiting, resolveForkBotsTab } from "./forkBotsTabTree";
 
 const NO_PENDING_TASKS: readonly never[] = [];
 
@@ -55,4 +58,26 @@ export function forkChatsSelectionCheck(check: WorkspaceSelectionCheck): Workspa
         )
         .get(selection.threadId as ThreadId)?.botId == null,
   };
+}
+
+const NO_KEYS: ReadonlySet<string> = new Set();
+
+// An atom, so the tab bar re-renders when the count changes rather than on every thread update.
+const needsYouCountAtom = Atom.make((get) => {
+  const now = new Date().toISOString();
+  const threads = forkBotsTabTreeThreads(get(environmentThreadShells.threadShellsAtom), now, null);
+  return resolveForkBotsTab(threads, {
+    grouping: () => null,
+    open: NO_KEYS,
+    revealed: NO_KEYS,
+    showAll: false,
+    nowMs: Date.parse(now),
+    waiting: forkBotsTabWaiting,
+  }).needsYou.length;
+});
+
+/** fork: bots-tab. How many bots need the user, for the Bots tab's badge; 0 when the tab is off. */
+export function useForkBotsBadge(): number {
+  const count = useAtomValue(needsYouCountAtom);
+  return useEnabledNavigationTabs().includes("bots") ? count : 0;
 }

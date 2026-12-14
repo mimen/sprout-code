@@ -15,11 +15,16 @@ export function forkMirrorBotsSearch<Tabs extends { readonly threads: unknown }>
 
 export type ForkBotsTabView = "bots" | "chats" | "all";
 
-/** fork: bots-tab. Bots lists bot threads; Chats lists the rest, and its search finds both. */
-export function forkBotsTabThreads<Thread extends Pick<EnvironmentThreadShell, "botId">>(
-  threads: ReadonlyArray<Thread>,
-  view: ForkBotsTabView,
-): ReadonlyArray<Thread> {
+/**
+ * fork: bots-tab. Bots lists bot threads and the threads they own; Chats lists every thread but
+ * the bots' own, and its search finds both.
+ */
+export function forkBotsTabThreads<
+  Thread extends Pick<EnvironmentThreadShell, "botId"> & {
+    readonly ownerBotThreadId?: unknown;
+  },
+>(threads: ReadonlyArray<Thread>, view: ForkBotsTabView): ReadonlyArray<Thread> {
   if (view === "all") return threads;
-  return threads.filter((thread) => (thread.botId != null) === (view === "bots"));
+  if (view === "chats") return threads.filter((thread) => thread.botId == null);
+  return threads.filter((thread) => thread.botId != null || thread.ownerBotThreadId != null);
 }
