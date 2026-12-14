@@ -352,6 +352,7 @@ function ForkBotsDock(props: {
             accessibilityRole="button"
             accessibilityLabel={gt`Show ${{ name: file?.name ?? bot.title }}`}
             className="size-9 items-center justify-center rounded-xl bg-card"
+            hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
             onPress={() => props.onOpenBot(bot)}
             style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
           >
