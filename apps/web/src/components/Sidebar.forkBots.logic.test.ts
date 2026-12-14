@@ -621,7 +621,12 @@ describe("forkBotSessionTargets", () => {
     const live = bot("CFO", { botId: "cfo" });
     const doctor = bot("Doctor", { botId: "bot-doctor" });
     const plain = bot("Plain", { botId: null });
-    expect(forkBotSessionTargets([helper, doctor, live, plain])).toEqual([live, doctor]);
+    const remote = { ...live, environmentId: EnvironmentId.make("remote") };
+    expect(forkBotSessionTargets([helper, doctor, remote, live, plain])).toEqual([
+      live,
+      doctor,
+      remote,
+    ]);
   });
 });
 

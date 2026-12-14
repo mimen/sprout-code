@@ -76,6 +76,9 @@ export function forkInboxHistory(item: import("./orchestrationV2.ts").Orchestrat
   const topic = forkInboxTopic(item);
   const header = q.header.trim();
   return {
+    author: q.forkAuthor,
+    version: q.forkRevision,
+    resolvedBy: item.forkResolvedBy,
     topic: topic === q.question ? undefined : topic,
     detailTitle:
       topic && topic !== q.question
@@ -86,6 +89,7 @@ export function forkInboxHistory(item: import("./orchestrationV2.ts").Orchestrat
     revisions: (item.forkPriorQuestions ?? []).map((previous) => ({
       id: previous.id,
       version: previous.forkRevision,
+      author: previous.forkAuthor,
       lines: [
         previous.question,
         previous.forkContext ?? "",
@@ -108,21 +112,6 @@ export function forkInboxAnswerVisibleOnCard(
 ) {
   const origin = runs.get(id);
   return origin === runId || (origin !== undefined && id.startsWith("async-answer:fork:inbox:"));
-}
-
-export function forkInboxDetail(item: import("./orchestrationV2.ts").OrchestrationV2TurnItem) {
-  const record = forkInboxHistory(item);
-  if (!record) return undefined;
-  return [
-    record.detailTitle !== record.question ? record.detailTitle : undefined,
-    record.question,
-    record.context,
-    record.options.join("\n"),
-    record.reason,
-    ...record.revisions.map(({ version, lines }) => ["v" + version, ...lines].join("\n")),
-  ]
-    .filter(Boolean)
-    .join("\n\n");
 }
 
 const genericTopic = /^(question|decision|option|answer)(\s+\d+)?$/i;

@@ -19,7 +19,17 @@ export function forkInboxTargets(
 }
 export const ForkInboxJumps = createContext<ReturnType<typeof forkInboxTargets> | null>(null);
 
-export function ForkInboxJump({ id, topic }: { id: string; topic?: string }) {
+export function ForkInboxJump({
+  id,
+  topic,
+  actor,
+  completedAt,
+}: {
+  id: string;
+  topic?: string;
+  actor?: string | undefined;
+  completedAt?: string | null;
+}) {
   const navigation = use(ForkInboxJumps);
   const { timestampFormat } = use(TimelineRowCtx);
   const gt = useGT();
@@ -27,14 +37,19 @@ export function ForkInboxJump({ id, topic }: { id: string; topic?: string }) {
   const target = navigation?.targets.get(
     back ? id.slice(0, -":delivery".length) : id + ":delivery",
   );
-  if (!navigation || !target) return null;
+  if (!navigation || !target)
+    return actor && completedAt ? (
+      <p className="text-xs tabular-nums">
+        {[gt`Answered`, actor, formatDayAwareTimestamp(completedAt, timestampFormat)].join(" · ")}
+      </p>
+    ) : null;
   const time = formatDayAwareTimestamp(
     back ? (navigation.targets.get(id)?.time ?? target.time) : target.time,
     timestampFormat,
   );
   const label = back
     ? gt({ context: "heading of a question the agent asks" })`Question`
-    : gt`Answered`;
+    : [gt`Answered`, actor].filter(Boolean).join(" · ");
   const Icon = back ? ArrowUpLeftIcon : ArrowDownIcon;
   return (
     <button

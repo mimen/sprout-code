@@ -1,4 +1,12 @@
-import { forkInboxTopic, type OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts";
+import { msg, mFallback, type M } from "gt-i18n";
+import {
+  forkInboxHistory,
+  forkInboxTopic,
+  type OrchestrationV2TurnItem,
+  type OrchestrationV2Actor,
+  type OrchestrationV2UserInputQuestion,
+  type OrchestrationV2ProjectedTurnItem,
+} from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { turnItemIsWithdrawnReply } from "../state/turnItemPresentation.ts";
 
@@ -49,4 +57,60 @@ export function forkInboxLink(row: Row, peer: Row) {
     topic: forkInboxTopic(ask) ?? "",
     answeredAt: DateTime.formatIso(answer.startedAt ?? answer.updatedAt),
   };
+}
+
+export function forkInboxAuthor(source: OrchestrationV2UserInputQuestion["forkAuthor"]) {
+  if (!source) return undefined;
+  const driver = source.driver;
+  switch (String(driver)) {
+    case "claudeAgent":
+      return "Claude";
+    case "codex":
+      return "Codex";
+    case "antigravity":
+      return "Antigravity";
+    default:
+      return driver.charAt(0).toUpperCase() + driver.slice(1);
+  }
+}
+export function forkInboxActor(actor: OrchestrationV2Actor | undefined, resolve: M = mFallback) {
+  switch (actor) {
+    case "user":
+      return resolve(msg`You`);
+    case "system":
+      return "T3";
+    case "agent":
+      return resolve(msg`Agent`);
+    default:
+      return undefined;
+  }
+}
+export function forkInboxDetail(item: OrchestrationV2TurnItem, resolve: M = mFallback) {
+  const record = forkInboxHistory(item);
+  if (!record) return undefined;
+  const stamp = (version: number | undefined, author: typeof record.author) =>
+    [
+      "v" + version,
+      forkInboxAuthor(author),
+      author?.at && DateTime.toDateUtc(DateTime.makeUnsafe(author.at)).toLocaleString(),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  const actor = forkInboxActor(record.resolvedBy, resolve);
+  return [
+    record.author && stamp(record.version, record.author),
+    record.detailTitle !== record.question ? record.detailTitle : undefined,
+    record.question,
+    record.context,
+    record.options.join("\n"),
+    record.reason,
+    ...record.revisions.map(({ version, author, lines }) =>
+      [stamp(version, author), ...lines].join("\n"),
+    ),
+    actor &&
+      item.completedAt &&
+      [actor, DateTime.toDateUtc(item.completedAt).toLocaleString()].join(" · "),
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 }

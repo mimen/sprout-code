@@ -1,5 +1,5 @@
 import { ForkDecisionLink } from "./ForkDecisionLink.tsx"; // fork: inbox
-import { forkInboxDetail, forkInboxTopic } from "@t3tools/contracts"; // fork: inbox
+import { forkInboxTopic } from "@t3tools/contracts"; // fork: inbox
 import { useAtomValue } from "@effect/atom-react";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
@@ -28,6 +28,7 @@ import {
   turnItemOutputText,
 } from "@t3tools/client-runtime/work-log/item-detail";
 import {
+  forkInboxDetail, // fork: inbox
   formatItemFullDetail,
   isContextCompactionActivityGroup,
   isContextHandoffActivityGroup,
@@ -1195,7 +1196,7 @@ function WorkRowDetail(props: {
   const { threadRef, jumpDecision } = useActions(); // fork: inbox
   const theme = useTheme();
   const answer = row.workEntry.questionAnswer;
-  const decision = forkInboxDetail(row.projectedItem.item); // fork: inbox
+  const decision = forkInboxDetail(row.projectedItem.item, m); // fork: inbox
   if (answer || decision) {
     const questions = userInputRequestQuestions(row.projectedItem.item);
     const entries = answer ? getQuestionAnswerHistory(answer, questions, m).entries : [];

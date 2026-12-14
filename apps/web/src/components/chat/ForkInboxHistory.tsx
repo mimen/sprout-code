@@ -4,7 +4,10 @@ import { CircleCheckIcon, CircleMinusIcon } from "lucide-react";
 import { forkInboxHistory, type OrchestrationV2TurnItem } from "@t3tools/contracts";
 import { ForkInboxNavigation } from "./forkInboxCursor";
 import { use } from "react";
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
+import { forkInboxActor, forkInboxAuthor } from "@t3tools/client-runtime/work-log/thread-feed";
+import { formatDayAwareTimestamp } from "../../timestampFormat";
+import * as DateTime from "effect/DateTime";
 import ChatMarkdown from "../ChatMarkdown";
 import { TimelineRowCtx } from "./timelineRowContext";
 import { ThreadFindTimelineContext } from "./ThreadFindProvider";
@@ -17,7 +20,8 @@ export function ForkInboxHistory({
   children: React.ReactNode;
 }) {
   const gt = useGT();
-  const { threadRef, workspaceRoot } = use(TimelineRowCtx);
+  const messages = useMessages();
+  const { threadRef, workspaceRoot, timestampFormat, onToggleWorkEntry } = use(TimelineRowCtx);
   const find = use(ThreadFindTimelineContext);
   const openRequest = use(ForkInboxNavigation);
   const record = forkInboxHistory(item);
@@ -30,6 +34,15 @@ export function ForkInboxHistory({
           ? gt`Withdrawn`
           : gt`Dismissed`
         : gt`Answered`;
+  const stamp = (version: number | undefined, author: typeof record.author) =>
+    [
+      version && "v" + version,
+      forkInboxAuthor(author),
+      author && formatDayAwareTimestamp(author.at, timestampFormat),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  const actor = forkInboxActor(record.resolvedBy, messages);
   const hasAnswer = Boolean(record.answer);
   const { topic } = record;
   return (
@@ -47,6 +60,7 @@ export function ForkInboxHistory({
             openRequest?.(item.requestId)
           )
             event.preventDefault();
+          else onToggleWorkEntry(item.id);
         }}
         aria-label={[status, record.question, record.answer].filter(Boolean).join(". ")}
       >
@@ -84,7 +98,9 @@ export function ForkInboxHistory({
         ) : null}
       </summary>
       <div className="ms-3 mb-3 mt-1 space-y-2 border-s-2 ps-4 text-muted-foreground">
-        {hasAnswer && <ForkInboxJump id={item.id} />}
+        {record.author && (
+          <p className="text-xs tabular-nums">{stamp(record.version, record.author)}</p>
+        )}
         {record.detailTitle && (
           <p className="font-medium text-foreground" data-thread-find-text="true">
             {record.detailTitle}
@@ -103,9 +119,24 @@ export function ForkInboxHistory({
           </p>
         ))}
         {record.reason && <p data-thread-find-text="true">{record.reason}</p>}
-        {record.revisions.map(({ lines, id, version }) => (
+        {hasAnswer ? (
+          <ForkInboxJump
+            id={item.id}
+            actor={actor}
+            completedAt={item.completedAt && DateTime.formatIso(item.completedAt)}
+          />
+        ) : actor && item.completedAt ? (
+          <p className="text-xs tabular-nums">
+            {[
+              status,
+              actor,
+              formatDayAwareTimestamp(DateTime.formatIso(item.completedAt), timestampFormat),
+            ].join(" · ")}
+          </p>
+        ) : null}
+        {record.revisions.map(({ lines, id, version, author }) => (
           <section key={id} className="space-y-1 border-t pt-2">
-            <span className="text-xs">v{version}</span>
+            <span className="text-xs tabular-nums">{stamp(version, author)}</span>
             <p className="whitespace-pre-wrap wrap-anywhere" data-thread-find-text="true">
               {lines.join("\n")}
             </p>

@@ -1,4 +1,4 @@
-import type { MessageId, OrchestrationV2ThreadShell } from "@t3tools/contracts";
+import { type MessageId, type OrchestrationV2ThreadShell, TurnItemId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
 import {
@@ -34,9 +34,20 @@ const isPicker = (thread: PickerThread) =>
 
 const runTrigger = Effect.fn("ForkPickerPush.runTrigger")(
   function* (threads: ThreadManagement.ThreadManagementService["Service"], thread: PickerThread) {
-    if (thread.activeRunId === null) return null;
+    // An Inbox question can outlive its run and remain open during unrelated turns.
+    let runId = thread.activeRunId;
+    const requestId = thread.pendingRuntimeRequest?.id;
+    if (requestId?.startsWith("fork:inbox:")) {
+      const { item } = yield* threads.getTurnItem({
+        threadId: thread.id,
+        itemId: TurnItemId.make("item:" + requestId),
+      });
+      if (item?.type !== "user_input_request" || item.requestId !== requestId) return null;
+      runId = item.runId;
+    }
+    if (runId === null) return null;
     const { runs } = yield* threads.getThreadRecords(thread.id, ["runs"], {
-      runIds: [thread.activeRunId],
+      runIds: [runId],
     });
     const messageId: MessageId | undefined = runs[0]?.userMessageId;
     if (messageId === undefined) return null;

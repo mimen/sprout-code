@@ -266,6 +266,12 @@ it.effect.each(["active", "unread", "recovered"] as const)(
         assert.ok(revised?.type === "user_input_request");
         assert.equal(revised.forkPriorQuestions?.[0]?.question, "Which version?");
         assert.equal(revised.questions[0]?.question, "Which intro?");
+        assert.equal(
+          revised.forkPriorQuestions?.[0]?.forkAuthor?.at,
+          DateTime.formatIso(revised.startedAt!),
+        );
+        assert.equal(revised.questions[0]?.forkAuthor?.driver, p.providerThreads[0]?.driver);
+        assert.isDefined(revised.questions[0]?.forkAuthor?.at);
         assert.lengthOf(
           p.messages.filter(
             (m) => m.text === `[Inbox answer · Mix · v2 · ${third}]\nWhich intro?\nSecond`,
@@ -276,6 +282,14 @@ it.effect.each(["active", "unread", "recovered"] as const)(
       ...(delivery === "active"
         ? [
             Story.when(verified),
+            Story.projection(threadId, (p) => {
+              const signIn = p.turnItems.find(
+                (i) =>
+                  i.type === "user_input_request" && i.requestId === forkInboxRequestId(askId, 3),
+              );
+              assert.ok(signIn?.type === "user_input_request");
+              assert.equal(signIn.forkResolvedBy, "system");
+            }),
             Story.projection(threadId, (p) =>
               assert.equal(
                 p.messages.find((m) => m.id === `async-answer:${forkInboxRequestId(askId, 3)}`)
@@ -339,7 +353,7 @@ it.effect(
           items: [task, { ...decide, summary }],
         }),
     });
-    const reply = (stale = false): CommandBuilder => ({
+    const reply = (stale = false, createdBy: "agent" | "user" = "user"): CommandBuilder => ({
       _tag: "CommandBuilder",
       threadId,
       label: "reply",
@@ -352,8 +366,9 @@ it.effect(
           text: "upload: Done",
           attachments: [],
           dispatchMode: { type: "start_immediately" },
-          createdBy: "user",
+          createdBy,
           creationSource: "mobile",
+          sender: { deviceType: "mobile", sameMachine: false },
           forkBotResolutions: [
             forkBotResolution(stale ? { ...task, summary: "Upload a track" } : task),
           ],
@@ -413,11 +428,17 @@ it.effect(
       Story.when(bot),
       Story.when(report()),
       pending(["upload", "mix"]),
+      Story.when(reply(false, "agent")),
+      Story.rejected("OrchestratorDispatchError", /only a user reply/i),
+      pending(["upload", "mix"]),
       Story.when(reply(true)),
       Story.rejected("OrchestratorDispatchError", /changed|closed/i),
       pending(["upload", "mix"]),
       Story.when(reply()),
-      Story.turnStarts(threadId, "upload: Done"),
+      Story.turnStarts(
+        threadId,
+        "<user_device>The user sent this message from a device (mobile) on another machine (unknown host).</user_device>\n\nupload: Done",
+      ),
       pending(["mix"]),
       Story.when(snooze),
       Story.when(promote),

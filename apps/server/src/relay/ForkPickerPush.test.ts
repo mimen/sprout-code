@@ -3,6 +3,7 @@ import {
   type MessageId,
   type OrchestrationV2ThreadShell,
   RunId,
+  RuntimeRequestId,
   ThreadId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
@@ -13,6 +14,7 @@ import { forkGatePickerPush } from "./ForkPickerPush.ts";
 
 const CHIEF = ThreadId.make("900fb89d-b896-40cd-abb5-a46c6da89ab5");
 const RUN = RunId.make("run-1");
+const INBOX = RuntimeRequestId.make("fork:inbox:mix:0");
 const waiting = { state: { phase: "waiting_for_input" } };
 
 const threadsOpenedBy = (message: {
@@ -21,10 +23,19 @@ const threadsOpenedBy = (message: {
   readonly senderThreadId?: string;
 }) =>
   ({
-    getThreadRecords: () =>
-      Effect.succeed({ runs: [{ id: RUN, userMessageId: "message-1" as MessageId }] }),
+    getTurnItem: ({ threadId, itemId }: { threadId: ThreadId; itemId: string }) =>
+      Effect.succeed({
+        item:
+          threadId === CHIEF && itemId === "item:" + INBOX
+            ? { type: "user_input_request", requestId: INBOX, runId: RUN }
+            : null,
+      }),
+    getThreadRecords: (_threadId: ThreadId, _fields: unknown, filter: { runIds: RunId[] }) =>
+      Effect.succeed({ runs: filter.runIds.map((id) => ({ id, userMessageId: id })) }),
     getMessagesById: (_threadId: ThreadId, ids: ReadonlyArray<MessageId>) =>
-      Effect.succeed(new Map(ids.map((id) => [id, message]))),
+      Effect.succeed(
+        new Map(ids.map((id) => [id, String(id) === RUN ? message : { text: "/here" }])),
+      ),
   }) as unknown as ThreadManagement.ThreadManagementService["Service"];
 
 const picker = (
@@ -34,7 +45,7 @@ const picker = (
   id,
   activeRunId: RUN,
   pendingRuntimeRequest: {
-    id: "request-1" as never,
+    id: RuntimeRequestId.make("request-1"),
     kind: "user_input",
     createdAt: DateTime.makeUnsafe("2026-12-09T12:00:00.000Z"),
     ...(userOnly ? { userOnly } : {}),
@@ -53,6 +64,18 @@ describe("forkGatePickerPush", () => {
       assert.isNotNull((yield* forkGatePickerPush(botSent, picker(CHIEF), waiting)).state);
       assert.isNull((yield* forkGatePickerPush(typed, picker(CHIEF), waiting)).state);
       assert.isNull((yield* forkGatePickerPush(here, picker(CHIEF), waiting)).state);
+      const inbox = {
+        id: CHIEF,
+        activeRunId: null,
+        pendingRuntimeRequest: {
+          ...picker(CHIEF).pendingRuntimeRequest!,
+          id: INBOX,
+          blocking: false,
+        },
+      };
+      assert.isNull((yield* forkGatePickerPush(here, inbox, waiting)).state);
+      const later = { ...inbox, activeRunId: RunId.make("later-user-run") };
+      assert.isNotNull((yield* forkGatePickerPush(scheduled, later, waiting)).state);
       const other = picker(ThreadId.make("other-thread"));
       assert.isNull((yield* forkGatePickerPush(scheduled, other, waiting)).state);
       // A secret card is not a picker; only the user can answer it, so it still pushes.

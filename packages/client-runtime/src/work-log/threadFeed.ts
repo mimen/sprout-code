@@ -1,5 +1,6 @@
-import { forkInboxLink, forkInboxPeers } from "./forkInboxLinks.ts"; // fork: inbox
-import { forkInboxAnswerVisibleOnCard, forkInboxDetail } from "@t3tools/contracts"; // fork: inbox
+import { forkInboxLink, forkInboxPeers, forkInboxDetail } from "./forkInboxLinks.ts"; // fork: inbox
+export { forkInboxDetail, forkInboxActor, forkInboxAuthor } from "./forkInboxLinks.ts"; // fork: inbox
+import { forkInboxAnswerVisibleOnCard } from "@t3tools/contracts"; // fork: inbox
 import type { ThreadPendingApproval, ThreadPendingUserInput } from "../state/threadRequests.ts";
 import type { ThreadHistoryRow } from "../state/threadHistoryMerge.ts";
 import { linkRequestTargetName } from "../linkRequest.ts";
@@ -948,7 +949,7 @@ export function formatItemFullDetail(
   resolve: M = mFallback,
 ): string {
   // fork: inbox. Keep the decision and its revisions in copied history.
-  const decision = forkInboxDetail(item);
+  const decision = forkInboxDetail(item, resolve);
   if (decision && item.type === "user_input_request") {
     const response =
       item.questionAnswer &&

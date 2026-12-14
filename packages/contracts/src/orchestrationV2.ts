@@ -1746,6 +1746,7 @@ export const OrchestrationV2UserInputQuestion = Schema.Struct({
   forkReportItemId: Schema.optional(ForkBotItemId), // fork: inbox
   forkReportDue: Schema.optional(ForkBotItemDue), // fork: inbox
   forkContext: Schema.optional(Schema.String), // fork: inbox
+  forkAuthor: Schema.optional(Schema.Struct({ driver: ProviderDriverKind, at: IsoDateTime })), // fork: inbox
   forkRevision: Schema.optional(PositiveInt), // fork: inbox
   id: TrimmedNonEmptyString,
   header: TrimmedNonEmptyString,
@@ -2235,6 +2236,7 @@ function turnItemSchema<T extends Schema.DateTimeUtc | Schema.DateTimeUtcFromStr
       ...base,
       type: Schema.Literal("user_input_request"),
       requestId: RuntimeRequestId,
+      forkResolvedBy: Schema.optional(OrchestrationV2Actor), // fork: inbox
       forkPriorQuestions: Schema.optional(Schema.Array(OrchestrationV2UserInputQuestion)), // fork: inbox
       questions: Schema.Array(OrchestrationV2UserInputQuestion),
       questionAnswer: Schema.optional(UserInputAttachmentAnswerPayload),

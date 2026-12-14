@@ -1,6 +1,6 @@
 import { ForkDecisionLink } from "./ForkDecisionLink"; // fork: inbox
 import { useOpenForkRequest } from "./ForkTimelineRequest"; // fork: inbox
-import { forkInboxDetail, forkInboxTopic } from "@t3tools/contracts"; // fork: inbox
+import { forkInboxTopic } from "@t3tools/contracts"; // fork: inbox
 import { ProviderIcon } from "../../components/ProviderIcon";
 import { Button } from "../../components/ui/Button";
 import { ProposedPlanCard } from "./ProposedPlanCard";
@@ -83,6 +83,7 @@ import { cn } from "../../lib/cn";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { THREAD_WORK_ROW_MIN_HEIGHT, type deriveThreadWorkLogSizing } from "../../lib/layout";
 import {
+  forkInboxDetail, // fork: inbox
   formatItemFullDetail,
   type ThreadFeedActivity,
   type WorkRowCopyRequest,
@@ -1233,7 +1234,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
     call && shownItem.type === "command_execution" && shownItem.exitCode
       ? shownItem.exitCode
       : null;
-  const decision = expanded ? forkInboxDetail(shownItem) : undefined; // fork: inbox
+  const decision = expanded ? forkInboxDetail(shownItem, messages) : undefined; // fork: inbox
   const fullDetail =
     expanded &&
     !decision &&

@@ -331,19 +331,20 @@ export function botsBlock(items: readonly SidebarListItem[]): SidebarListItem[] 
   return pinnedAt === -1 ? [] : items.slice(0, pinnedAt);
 }
 
-/** One thread per bot for a fleet-wide `/here`: its live thread over a settled helper. */
-export function forkBotSessionTargets<T extends Pick<BotThread, "botId" | "settledOverride">>(
-  threads: readonly T[],
-): T[] {
+/** One thread per bot in each environment for a fleet-wide `/here`: its live thread over a settled helper. */
+export function forkBotSessionTargets<
+  T extends Pick<BotThread, "environmentId" | "botId" | "settledOverride">,
+>(threads: readonly T[]): T[] {
   const byBot = new Map<string, T>();
   for (const thread of threads) {
     if (!thread.botId) continue;
-    const current = byBot.get(thread.botId);
+    const key = JSON.stringify([thread.environmentId, thread.botId]);
+    const current = byBot.get(key);
     if (
       current === undefined ||
       (current.settledOverride === "settled" && thread.settledOverride !== "settled")
     ) {
-      byBot.set(thread.botId, thread);
+      byBot.set(key, thread);
     }
   }
   return [...byBot.values()];

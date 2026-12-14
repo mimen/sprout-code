@@ -113,6 +113,7 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
   }
   const now = yield* DateTime.now;
   const events: Omit<OrchestrationV2DomainEvent, "id">[] = [];
+  const forkAuthor = { driver: providerThread.driver, at: DateTime.formatIso(now) };
   function record(
     node: OrchestrationV2ExecutionNode,
     request: OrchestrationV2RuntimeRequest,
@@ -168,6 +169,7 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
           questions: [
             {
               ...question(change.replacement, change.revision + 1),
+              forkAuthor,
               ...(previous.forkReportItemId ? { forkReportItemId: previous.forkReportItemId } : {}),
               ...(previous.forkReportDue ? { forkReportDue: previous.forkReportDue } : {}),
             },
@@ -183,6 +185,7 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
           ...item,
           status: "cancelled",
           title: change.withdrawReason,
+          forkResolvedBy: "agent",
           updatedAt: now,
           completedAt: now,
         },
@@ -277,6 +280,7 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
         questions: [
           {
             ...question(input, 1),
+            forkAuthor,
             ...(source?.due ? { forkReportDue: source.due } : {}),
             ...(source?.snoozedUntil ? { forkSnoozedUntil: source.snoozedUntil } : {}),
           },
@@ -302,7 +306,6 @@ export const settleBotReply = Effect.fn("ForkInbox.settleBotReply")(function* (
     command.linkedSender ||
     command.guestMessageId ||
     command.scheduledTaskId ||
-    command.sender ||
     command.notification ||
     command.idleCompaction ||
     !command.text.trim()

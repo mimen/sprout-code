@@ -13405,6 +13405,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           occurredAt: now,
           payload: {
             ...approvalTurnItem,
+            // fork: inbox. Only use the responder stamped at intake.
+            ...(approvalTurnItem.type === "user_input_request" &&
+            approvalTurnItem.questions[0]?.forkRevision &&
+            command.createdBy
+              ? { forkResolvedBy: command.createdBy }
+              : {}),
             ...(approvalTurnItem.type === "user_input_request" && answers !== undefined
               ? {
                   questionAnswer: {
