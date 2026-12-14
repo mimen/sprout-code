@@ -1,4 +1,12 @@
 {
+  "b988238c186b2d71": "Diretório de trabalho",
+  "23cc5aaa9124554a": "Comando",
+  "3b599db736884bc5": "Verificar",
+  "1cff706282b74cdb": "A solicitação expirou. Peça uma nova.",
+  "dc8c9576f79b223f": "Peça ao proprietário do host acesso ao terminal ou uma opção de login manual.",
+  "4d861b9bf1aad796": "Confira o terminal e atualize a solicitação antes de tentar novamente.",
+  "e544353b2d8a5979": "Abrindo…",
+  "79b0864aa8274031": "Executar",
   "bd0120dfa7e34f57": "Conversas",
   "9cb19a6dea98e38c": "Todos os tipos",
   "cf89c8609f7d9be1": "Perguntas",
@@ -21,7 +29,10 @@
     [
       "count",
       "plural",
-      { "one": [["count"], " bot precisa de você"], "other": [["count"], " bots precisam de você"] }
+      {
+        "one": [["count"], " bot precisa de você"],
+        "other": [["count"], " bots precisam de você"]
+      }
     ]
   ],
   "4b4347a583a51a97": "Precisam de você",
@@ -31,37 +42,23 @@
     [
       "count",
       "plural",
-      { "one": ["Adiar ", ["count"], " conversa"], "other": ["Adiar ", ["count"], " conversas"] }
+      {
+        "one": ["Adiar ", ["count"], " conversa"],
+        "other": ["Adiar ", ["count"], " conversas"]
+      }
     ]
   ],
   "42bbae6f889de96f": [
     [
       "count",
       "plural",
-      { "one": ["Concluir ", ["count"], " pronta"], "other": ["Concluir ", ["count"], " prontas"] }
+      {
+        "one": ["Concluir ", ["count"], " pronta"],
+        "other": ["Concluir ", ["count"], " prontas"]
+      }
     ]
   ],
   "9fe82cc5ff72fe82": "Recolher",
-  "17ee7baed3d039a5": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " decisão esperando por você"],
-        "other": [["count"], " decisões esperando por você"]
-      }
-    ]
-  ],
-  "26baffa7e1717d4f": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " tarefa que só você pode fazer"],
-        "other": [["count"], " tarefas que só você pode fazer"]
-      }
-    ]
-  ],
   "10c04d5e845e2df3": "Ocultar bots quietos",
   "c98c6db909133343": [
     [
@@ -75,7 +72,14 @@
   ],
   "8d3422b76fd73090": "Ocultar quietos",
   "8930a4d4a7bde71a": [
-    ["count", "plural", { "one": [["count"], " quieto"], "other": [["count"], " quietos"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " quieto"],
+        "other": [["count"], " quietos"]
+      }
+    ]
   ],
   "5568ba36fcbce01b": "Buscar no áudio",
   "bc79072e4112bad1": ["Iniciar uma sessão com este bot (", ["command"], ")"],

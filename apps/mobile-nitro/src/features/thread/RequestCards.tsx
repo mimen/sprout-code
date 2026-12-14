@@ -1,3 +1,4 @@
+import { ForkPreparedAction } from "./ForkPreparedAction.tsx"; // fork: inbox
 import { ForkInboxSignIn } from "./ForkInboxSignIn.tsx"; // fork: inbox
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -35,7 +36,7 @@ import { Pressable } from "../../ui/Pressable.tsx";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { useTheme } from "../../ui/theme.ts";
 import { useScreenSize } from "./embedWidth.ts";
-import { ForkRequestActions } from "./ForkQuestionSnooze.tsx"; // fork: inbox
+import type { ReportedTask } from "../../state/forkAnswerFiles.ts"; // fork: inbox
 import { MessageMarkdown } from "./MessageMarkdown.tsx";
 
 const NOOP_SELECT = () => {};
@@ -320,23 +321,14 @@ export function PendingUserInputCard(props: {
   readonly composerShowsStop: boolean;
   readonly onBackToChat?: (() => void) | undefined; // fork: inbox
   readonly inline?: boolean; // fork: inbox
-  readonly task?: {
-    // fork: inbox
-    readonly busy: boolean;
-    readonly taskReply: ((text: string, done: boolean) => void) | undefined;
-    readonly submit: (answers: Record<string, string | readonly string[]>) => void;
-    readonly dismiss: () => void;
-    readonly snooze?: (until: string) => void;
-    readonly footer: React.ReactNode;
-  };
+  readonly task?: ReportedTask; // fork: inbox
 }) {
   const theme = useTheme();
   const m = useMessages();
   const { request } = props;
   const [collapsed, setCollapsed] = useState(false);
   const drafts = userInputDrafts(useAtomValue(userInputDraftsAtom), props.threadRef, request);
-  const responding =
-    useAtomValue(respondingRequestsAtom)[request.requestId] === true || props.task?.busy === true;
+  const responding = useAtomValue(respondingRequestsAtom)[request.requestId] === true;
   const answers = buildPendingUserInputAnswers(request.questions, drafts);
   const canRespond = request.responseCapability !== "not_resumable";
   const disabled = !canRespond || responding;
@@ -412,43 +404,13 @@ export function PendingUserInputCard(props: {
           </Text>
         )}
         <ForkAnswerTray
-          taskReply={
-            single.forkTask
-              ? (_, done) => void submitUserInput(props.threadRef, request, done)
-              : props.task?.taskReply
-          }
+          task={props.task}
           threadRef={props.threadRef}
           request={request}
           draft={drafts[single.id]}
           disabled={!props.canOperate || disabled}
-          onSend={
-            !props.canOperate || disabled || !answers
-              ? null
-              : () =>
-                  props.task
-                    ? props.task.submit(answers)
-                    : void submitUserInput(props.threadRef, request)
-          }
-          actions={
-            <ForkRequestActions
-              threadRef={props.threadRef}
-              request={request}
-              task={props.task}
-              disabled={!props.canOperate || disabled}
-            />
-          }
           stop={stop}
-        >
-          <ForkOptions
-            compact
-            request={request}
-            threadRef={props.threadRef}
-            question={single}
-            draft={drafts[single.id]}
-            disabled={!props.canOperate || disabled}
-          />
-        </ForkAnswerTray>
-        {props.task?.footer}
+        />
         {!signIn && !props.canOperate && (
           <Text fontSize={12} color={theme.tertiary}>
             {m(msg("This connection cannot submit answers."))}
@@ -480,6 +442,11 @@ export function PendingUserInputCard(props: {
                 {question.forkContext && (
                   <MessageMarkdown threadRef={props.threadRef} text={question.forkContext} />
                 )}
+                <ForkPreparedAction
+                  threadRef={props.threadRef}
+                  requestId={request.requestId}
+                  question={question}
+                />
                 {question.forkSignInInstanceId && (
                   <ForkInboxSignIn
                     threadRef={props.threadRef}

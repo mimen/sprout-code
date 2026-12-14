@@ -10,7 +10,7 @@ import {
   EllipsisIcon,
   ClockIcon,
 } from "lucide-react";
-import { ForkQuestionSnooze } from "./ForkInboxSnooze";
+import { ForkQuestionSnooze, WakeReportItem, type ReportEntry } from "./ForkInboxSnooze";
 import { snoozedQuestionUntil } from "./ForkInboxSnooze.logic";
 import { lazy, Suspense } from "react";
 import { forkInboxLabel } from "@t3tools/client-runtime/state/thread-requests";
@@ -40,6 +40,7 @@ type BarProps = {
   threadId: ThreadId;
   now: string;
   requests: readonly PendingUserInput[];
+  sleepingItems: readonly ReportEntry[];
   selected: RuntimeRequestId | null;
   ready: readonly { readonly requestId: RuntimeRequestId }[];
   index: number;
@@ -67,6 +68,7 @@ function InboxControls(props: BarProps) {
   const total = ready.length;
   const nowMs = Date.parse(props.now);
   const sleeping = props.requests.filter((r) => snoozedQuestionUntil(r.questions[0], nowMs));
+  const sleepingCount = sleeping.length + props.sleepingItems.length;
   const showInbox = !!selected;
   const step = (by: number) => switchTo((index + total + by) % total, true);
   return (
@@ -147,13 +149,16 @@ function InboxControls(props: BarProps) {
                 {gt`Tasks and drafts`}
               </MenuItem>
             )}
-            {sleeping.length > 0 && (
+            {sleepingCount > 0 && (
               <MenuSub>
                 <MenuSubTrigger>
                   <ClockIcon />
-                  {gt({ context: "sidebar section" })`Snoozed`} · {sleeping.length}
+                  {gt({ context: "sidebar section" })`Snoozed`} · {sleepingCount}
                 </MenuSubTrigger>
                 <MenuSubPopup>
+                  {props.sleepingItems.map((entry) => (
+                    <WakeReportItem key={entry.item.id} entry={entry} now={props.now} />
+                  ))}
                   {sleeping.map((request) => (
                     <ForkQuestionSnooze
                       key={request.requestId}

@@ -1,4 +1,4 @@
-import { forkTaskAnswer } from "@t3tools/client-runtime/state/fork-bots"; // fork: inbox
+import { answerDraftKey } from "./forkAnswerKey.ts"; // fork: inbox
 import {
   buildPendingUserInputAnswers,
   type PendingUserInputDraftAnswer,
@@ -15,7 +15,6 @@ import {
   type ThreadPendingApproval,
   type ThreadPendingUserInput,
   type ThreadUserInputQuestion,
-  userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
 import type {
   EnvironmentId,
@@ -55,10 +54,7 @@ export function userInputDrafts(
   ref: ThreadRef,
   request: ThreadPendingUserInput,
 ): Record<string, PendingUserInputDraftAnswer> {
-  return seedUserInputDraftAnswers(
-    request.questions,
-    drafts[userInputDraftKey(ref.environmentId, ref.threadId, request.requestId)] ?? {},
-  );
+  return seedUserInputDraftAnswers(request.questions, drafts[answerDraftKey(ref, request)] ?? {});
 }
 
 function updateDraft(
@@ -68,7 +64,7 @@ function updateDraft(
   change: (draft: PendingUserInputDraftAnswer | undefined) => PendingUserInputDraftAnswer,
 ) {
   const all = appAtomRegistry.get(userInputDraftsAtom);
-  const key = userInputDraftKey(ref.environmentId, ref.threadId, request.requestId);
+  const key = answerDraftKey(ref, request);
   const seeded = userInputDrafts(all, ref, request)[question.id];
   appAtomRegistry.set(userInputDraftsAtom, {
     ...all,
@@ -168,25 +164,10 @@ export function currentInput(ref: ThreadRef, request: ThreadPendingUserInput) {
     (!current.forkSnoozedUntil || Date.parse(current.forkSnoozedUntil) <= Date.now())
   );
 }
-export function submitUserInput(
-  ref: ThreadRef,
-  request: ThreadPendingUserInput,
-  taskDone?: boolean,
-) {
+export function submitUserInput(ref: ThreadRef, request: ThreadPendingUserInput) {
   if (!currentInput(ref, request)) return Promise.resolve(undefined); // fork: inbox
   const drafts = userInputDrafts(appAtomRegistry.get(userInputDraftsAtom), ref, request);
-  const task = request.questions[0];
-  const answers = buildPendingUserInputAnswers(
-    request.questions,
-    taskDone !== undefined && task?.forkTask && request.questions.length === 1
-      ? {
-          [task.id]: {
-            ...drafts[task.id],
-            customAnswer: forkTaskAnswer(drafts[task.id]?.customAnswer ?? "", taskDone),
-          },
-        }
-      : drafts,
-  );
+  const answers = buildPendingUserInputAnswers(request.questions, drafts);
   if (answers === null || request.responseCapability === "not_resumable") {
     return Promise.resolve(undefined);
   }

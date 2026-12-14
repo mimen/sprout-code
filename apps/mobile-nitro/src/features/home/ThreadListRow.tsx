@@ -1,3 +1,4 @@
+import { ForkInboxCount } from "./ForkInboxCount.tsx"; // fork: inbox
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
@@ -300,6 +301,7 @@ export function themeRowStyles(theme: Theme) {
 
 /** What a row reads beyond its list item; rows re-render when any of it changes. */
 export interface ThreadRowContext {
+  readonly inboxCount?: number; // fork: inbox
   readonly project: EnvironmentProject | null;
   /** Projects whose icons the row tries, in order, when its own checkout has none. */
   readonly projectIconFallbacks: ReadonlyArray<EnvironmentProject> | undefined;
@@ -644,6 +646,7 @@ function filterMenu(entries: ReadonlyArray<MenuEntry>, keep: (id: string) => boo
 
 type CardContext = Pick<
   ThreadRowContext,
+  | "inboxCount" // fork: inbox
   | "project"
   | "projectIconFallbacks"
   | "environmentLabel"
@@ -860,8 +863,10 @@ export function threadCardLines(props: ThreadCardProps, theme: Theme, m: Message
         ) : undefined
       }
       topTrailing={
-        props.hasQueuedMessages || props.pinned || hostPressure !== null ? (
+        context.inboxCount || props.hasQueuedMessages || props.pinned || hostPressure !== null ? ( // fork: inbox
           <>
+            {/* fork: inbox */}
+            <ForkInboxCount count={context.inboxCount} color={tone.muted} />
             {props.hasQueuedMessages ? (
               <Icon name="tray.and.arrow.up" size={12} color={tone.muted} opacity={fadeOpacity} />
             ) : null}
@@ -1004,6 +1009,8 @@ function defaultThreadCard(
           {thread.title}
         </Text>
         <View layout={STATUS_CLUSTER_LAYOUT}>
+          {/* fork: inbox */}
+          <ForkInboxCount count={context.inboxCount} color={tone.muted} />
           {props.hasQueuedMessages ? (
             <Icon name="tray.and.arrow.up" size={12} color={tone.muted} opacity={fadeOpacity} />
           ) : null}
@@ -1621,6 +1628,8 @@ function ThreadListRowView(props: ThreadRowData) {
               theme,
             )
           : null}
+        {/* fork: inbox */}
+        <ForkInboxCount count={context.inboxCount} color={tone.muted} />
         {item.hasQueuedMessages ? (
           <Icon name="tray.and.arrow.up" size={12} color={tone.muted} />
         ) : null}

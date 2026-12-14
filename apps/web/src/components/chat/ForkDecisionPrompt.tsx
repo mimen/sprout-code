@@ -1,4 +1,7 @@
+import { ForkPreparedAction } from "./ForkPreparedAction";
+import { forkInboxKind } from "@t3tools/client-runtime/state/thread-requests";
 import { inboxDayEnd } from "../ForkBotQuestions.logic";
+import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { ForkRequestIcon, ForkRequestId, type RequestKind } from "./ForkRequestIdentity";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
@@ -159,23 +162,17 @@ export function ForkRequestHeader({
   const gt = useGT();
   const phone = useMediaQuery("(max-width: 767px)");
   const loggedTask = prompt.requestId.startsWith("bot-task:");
-  const task = loggedTask || prompt.questions[0]?.forkTask;
   const reportDue = prompt.questions[0]?.forkReportDue;
   const badge =
     due ?? (reportDue ? <ForkDueBadge due={forkBotItemDueMs(reportDue)} short={phone} /> : null);
   const logged = loggedTask || prompt.requestId.startsWith("bot-item:");
-  return (
+  const header = (
     <div className="flex items-start gap-1 ps-3 pe-1 pt-1.5 pb-1">
       <span className="pt-1.5 pe-1">
-        <ForkRequestIcon
-          kind={task ? "task" : prompt.questions[0]?.forkSignInInstanceId ? "auth" : "question"}
-        />
+        <ForkRequestIcon kind={forkInboxKind(prompt)} />
       </span>
       <div
-        className={cn(
-          "flex-1 min-w-0 max-h-[18dvh] overflow-y-auto pt-1 font-semibold leading-snug wrap-anywhere",
-          task ? "text-sm" : "text-base",
-        )}
+        className="flex-1 min-w-0 max-h-[18dvh] overflow-y-auto pt-1 text-sm font-semibold leading-snug wrap-anywhere"
         dir="auto"
       >
         {question}
@@ -212,6 +209,19 @@ export function ForkRequestHeader({
         )}
       </div>
     </div>
+  );
+  return (
+    <>
+      {header}
+      {prompt.questions[0]?.forkPreparedAction && (
+        <ForkPreparedAction
+          threadRef={threadRef}
+          requestId={prompt.requestId}
+          question={prompt.questions[0]}
+          disabled={disabled}
+        />
+      )}
+    </>
   );
 }
 
@@ -271,20 +281,23 @@ export function ForkDecisionReading({
 }) {
   return (
     <ScrollArea className="min-h-0 flex-1 [container-type:size]" scrollFade observeContent>
-      <div className="mx-auto w-full max-w-(--chat-content-max-width) px-4 pt-5 wrap-anywhere flex min-h-[100cqh] flex-col justify-end pb-4 sm:pt-8">
-        {title && title !== "Question" && (
-          <h2 dir="auto" className="mb-3 text-lg font-semibold leading-snug tracking-tight">
-            {title}
-          </h2>
-        )}
-        <ChatMarkdown
-          text={text}
-          cwd={cwd}
-          threadRef={threadRef}
-          lineBreaks
-          className="text-base leading-relaxed text-foreground/90"
-        />
-        {children}
+      <div className="chat-composer-lane flex min-h-[100cqh] flex-col justify-end pt-5 pb-4 sm:pt-8">
+        <div className="chat-content-lane px-1 wrap-anywhere">
+          {title && title !== "Question" && (
+            <h2 dir="auto" className="mb-3 text-sm font-semibold leading-snug">
+              {title}
+            </h2>
+          )}
+          <ChatMarkdown
+            text={text}
+            cwd={cwd}
+            threadRef={threadRef}
+            renderInsights
+            previewMarkdownFences
+            lineBreaks={shouldPreserveAssistantLineBreaks(text)}
+          />
+          {children}
+        </div>
       </div>
     </ScrollArea>
   );

@@ -354,3 +354,114 @@ it.effect("a bot thread's scheduled run gets a card, where another thread's does
     expect(records(plain.dispatched)).toEqual([]);
   }).pipe(Effect.provideService(FetchHttpClient.Fetch, comma.fetch));
 });
+
+const registration = {
+  conversationId: "conv1",
+  draftId: "draft1",
+  updatedAt: 100,
+  recipientAddress: "(415) 555-0142",
+};
+const savedDraft = {
+  conversationId: "conv1",
+  draftId: "draft1",
+  updatedAt: 100,
+  source: "agent",
+  text: "Running late",
+  platform: "imessage",
+  recipient: { name: "Jordan Lee", address: registration.recipientAddress },
+  path: "/c/conv1",
+  attachments: [],
+};
+const active = RunId.make("run:1");
+const botThread = {
+  botId: "chief-of-staff",
+  runs: [{ id: active, rootNodeId: NodeId.make("node:1"), userMessageId: "message:1" }],
+};
+
+it.effect(
+  "register reads the exact draft and revalidates a retry without replacing the card",
+  () => {
+    const comma = useComma({
+      read: { ...savedDraft, text: " Exact ", attachments: [{ filename: "a.pdf" }] },
+    });
+    const items: Array<OrchestrationV2TurnItem> = [];
+    const { layer, dispatched } = harness(items, active, botThread);
+    return Effect.gen(function* () {
+      const drafts = yield* CommaDrafts.CommaDrafts;
+      expect((yield* drafts.register({ ...registration, context: "Private" }, threadId)).card).toBe(
+        true,
+      );
+      const first = records(dispatched)[0]!;
+      expect(first).toMatchObject({
+        threadId,
+        runId: active,
+        ...expected,
+        text: " Exact ",
+        attachments: ["a.pdf"],
+        recipientAddress: registration.recipientAddress,
+        draftStatus: "open",
+        forkContext: "Private",
+      });
+      items.push({
+        ...card,
+        ...first,
+        id: first.turnItemId,
+        type: "comma_draft",
+      } as OrchestrationV2TurnItem);
+      expect((yield* drafts.register(registration, threadId)).card).toBe(true);
+      expect(dispatched).toHaveLength(1);
+      expect(comma.calls).toEqual(
+        Array.from({ length: 2 }, () => ({ route: "read", body: registration })),
+      );
+    }).pipe(Effect.provide(layer), Effect.provideService(FetchHttpClient.Fetch, comma.fetch));
+  },
+);
+
+it.effect(
+  "register rejects changed, foreign or user drafts even with a matching local card",
+  () => {
+    const { layer, dispatched } = harness([card], active, botThread);
+    return Effect.gen(function* () {
+      const drafts = yield* CommaDrafts.CommaDrafts;
+      for (const change of [
+        { conversationId: "another" },
+        { draftId: "another" },
+        { updatedAt: 101 },
+        { recipient: { name: "Jordan Lee", address: "other" } },
+        { source: "user" },
+        { text: "different" },
+        { path: "/c/other" },
+      ]) {
+        const comma = useComma({ read: { ...savedDraft, ...change } });
+        yield* drafts
+          .register(registration, threadId)
+          .pipe(Effect.flip, Effect.provideService(FetchHttpClient.Fetch, comma.fetch));
+        expect(comma.calls).toEqual([{ route: "read", body: registration }]);
+      }
+      expect(dispatched).toEqual([]);
+    }).pipe(Effect.provide(layer));
+  },
+);
+
+it.effect("register requires an eligible run and never supersedes or reopens another card", () => {
+  const comma = useComma({ read: savedDraft });
+  return Effect.gen(function* () {
+    for (const attempt of [
+      harness([], null),
+      harness([], active, { runs: botThread.runs }),
+      harness([{ ...card, draftUpdatedAt: 99 } as OrchestrationV2TurnItem], active, botThread),
+      harness(
+        [{ ...card, draftStatus: "discarded" } as OrchestrationV2TurnItem],
+        active,
+        botThread,
+      ),
+    ]) {
+      yield* CommaDrafts.CommaDrafts.use((drafts) => drafts.register(registration, threadId)).pipe(
+        Effect.flip,
+        Effect.provide(attempt.layer),
+      );
+      expect(attempt.dispatched).toEqual([]);
+    }
+    expect(comma.calls.map(({ route }) => route)).toEqual(["read", "read"]);
+  }).pipe(Effect.provideService(FetchHttpClient.Fetch, comma.fetch));
+});

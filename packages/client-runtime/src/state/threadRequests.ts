@@ -667,6 +667,7 @@ export {
   forkSignInInput,
   type ForkInboxType,
   forkInboxFilter,
+  forkInboxKind,
   forkInboxDirectory,
   forkInboxDepartments,
   forkInboxSelection,

@@ -1,4 +1,12 @@
 {
+  "b988238c186b2d71": "Répertoire de travail",
+  "23cc5aaa9124554a": "Commande",
+  "3b599db736884bc5": "Vérifier",
+  "1cff706282b74cdb": "Demande expirée. Demandez-en une nouvelle.",
+  "dc8c9576f79b223f": "Demandez au propriétaire de l’hôte un accès au terminal ou une option de connexion manuelle.",
+  "4d861b9bf1aad796": "Vérifiez le terminal et actualisez la demande avant de réessayer.",
+  "e544353b2d8a5979": "Ouverture…",
+  "79b0864aa8274031": "Exécuter",
   "bd0120dfa7e34f57": "Discussions",
   "9cb19a6dea98e38c": "Tous les types",
   "cf89c8609f7d9be1": "Questions",
@@ -34,37 +42,23 @@
     [
       "count",
       "plural",
-      { "one": ["Reporter ", ["count"], " fil"], "other": ["Reporter ", ["count"], " fils"] }
+      {
+        "one": ["Reporter ", ["count"], " fil"],
+        "other": ["Reporter ", ["count"], " fils"]
+      }
     ]
   ],
   "42bbae6f889de96f": [
     [
       "count",
       "plural",
-      { "one": ["Clore ", ["count"], " terminé"], "other": ["Clore ", ["count"], " terminés"] }
+      {
+        "one": ["Clore ", ["count"], " terminé"],
+        "other": ["Clore ", ["count"], " terminés"]
+      }
     ]
   ],
   "9fe82cc5ff72fe82": "Réduire",
-  "17ee7baed3d039a5": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " décision vous attend"],
-        "other": [["count"], " décisions vous attendent"]
-      }
-    ]
-  ],
-  "26baffa7e1717d4f": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " tâche que vous seul pouvez faire"],
-        "other": [["count"], " tâches que vous seul pouvez faire"]
-      }
-    ]
-  ],
   "10c04d5e845e2df3": "Masquer les bots calmes",
   "c98c6db909133343": [
     [
@@ -78,7 +72,14 @@
   ],
   "8d3422b76fd73090": "Masquer les calmes",
   "8930a4d4a7bde71a": [
-    ["count", "plural", { "one": [["count"], " calme"], "other": [["count"], " calmes"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " calme"],
+        "other": [["count"], " calmes"]
+      }
+    ]
   ],
   "5568ba36fcbce01b": "Naviguer dans l'audio",
   "bc79072e4112bad1": ["Démarrer une session avec ce bot (", ["command"], ")"],

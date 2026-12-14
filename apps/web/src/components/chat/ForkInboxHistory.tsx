@@ -1,3 +1,4 @@
+import { forkInboxKind } from "@t3tools/client-runtime/state/thread-requests";
 import { ForkInboxJump, ForkInboxWorkLink } from "./ForkInboxJump"; // fork: inbox
 import { ForkRequestIcon } from "./ForkRequestIdentity";
 import { CircleCheckIcon, CircleMinusIcon, HistoryIcon, ChevronDownIcon } from "lucide-react";
@@ -68,9 +69,7 @@ export function ForkInboxHistory({
           <span className="flex items-start gap-2">
             {item.status === "waiting" || hasAnswer ? (
               <ForkRequestIcon
-                kind={
-                  question?.forkSignInInstanceId ? "auth" : question?.forkTask ? "task" : "question"
-                }
+                kind={question ? forkInboxKind({ questions: [question] }) : "question"}
               />
             ) : (
               <CircleMinusIcon aria-hidden className="mt-0.5 size-4 shrink-0" />

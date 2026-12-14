@@ -19,7 +19,7 @@ export function forkThreadTask(
   const question = progress.activeQuestion;
   if (!request || !question?.forkTask) return null;
   return {
-    reply: progress.customAnswer.trim(),
+    reply: !!progress.customAnswer.trim() || !!progress.activeDraft?.attachmentCount,
     blocked: voiceBusy || !!progress.activeDraft?.attachmentsBlocked,
     onSubmit: (done: boolean) =>
       advance({ requestId: request.requestId, questionId: question.id, done }),
@@ -37,6 +37,6 @@ export function forkThreadTaskAnswers(
   if (click && (click.requestId !== request.requestId || click.questionId !== question.id))
     return null;
   const reply = progress.customAnswer.trim();
-  if (!reply && !click?.done) return null;
+  if (!reply && !progress.activeDraft?.attachmentCount && !click?.done) return null;
   return { [question.id]: forkTaskAnswer(reply, click?.done === true) };
 }

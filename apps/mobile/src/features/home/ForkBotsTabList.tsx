@@ -1,3 +1,4 @@
+import { ForkInboxCount } from "./ForkInboxCount";
 import type { LegendListRef } from "@legendapp/list/react-native";
 import { botReplied } from "@t3tools/client-runtime/state/fork-bots-section";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
@@ -80,8 +81,7 @@ export function forkBotsTabItemsEqual(
     entry.hiddenOwned === before.hiddenOwned &&
     entry.owned.length === before.owned.length &&
     entry.owned.every((thread, index) => thread === before.owned[index]) &&
-    entry.asks === before.asks &&
-    entry.owed === before.owed &&
+    entry.inboxCount === before.inboxCount &&
     entry.due === before.due &&
     entry.divider === before.divider
   );
@@ -138,6 +138,7 @@ function dockTone(bot: Shell, owned: readonly Shell[], due: boolean): Tone {
  * and leads search results with their bot's icon. Inert on every other tab.
  */
 export function useForkBotsTab(input: {
+  readonly inboxCount: (thread: Shell) => number;
   readonly threads: ReadonlyArray<Shell>;
   readonly environmentId: EnvironmentId | null;
   readonly searching: boolean;
@@ -169,17 +170,19 @@ export function useForkBotsTab(input: {
     () => (active ? forkBotsTabTreeThreads(input.threads, input.now, input.environmentId) : []),
     [active, input.threads, input.now, input.environmentId],
   );
+  const { inboxCount } = input;
   const tree = useMemo(
     () =>
       resolveForkBotsTab(threads, {
         grouping: lookup,
+        inboxCount,
         open: state.open,
         revealed: state.revealed,
         showAll: state.showAll,
         nowMs,
         waiting: forkBotsTabWaiting,
       }),
-    [threads, lookup, state, nowMs],
+    [threads, lookup, state, nowMs, inboxCount],
   );
   const searching = input.searching;
   const { snoozeEnvironmentIds, queuedThreadKeys } = input;
@@ -395,48 +398,6 @@ function Chevron(props: { readonly open: boolean }) {
   );
 }
 
-function CountPill(props: {
-  readonly label: string;
-  readonly due: boolean;
-  readonly outlined?: boolean;
-  readonly children: number;
-}) {
-  return (
-    <View
-      accessible
-      accessibilityLabel={props.label}
-      className={cn(
-        "h-5 min-w-5 flex-row items-center justify-center gap-0.5 rounded-full px-1.5",
-        props.outlined
-          ? props.due
-            ? "border border-warning-foreground"
-            : "border border-border"
-          : props.due
-            ? "bg-warning-foreground/20"
-            : "bg-subtle-strong",
-      )}
-    >
-      {/* Owed to-dos carry a checklist so they never read as a second asks count. */}
-      {props.outlined ? (
-        <SymbolView
-          name={{ ios: "checklist", android: "check" }}
-          size={10}
-          tintColorClassName={props.due ? "accent-warning-foreground" : "accent-foreground-muted"}
-          type="monochrome"
-        />
-      ) : null}
-      <Text
-        className={cn(
-          "text-xs font-t3-medium tabular-nums",
-          props.due ? "text-warning-foreground" : "text-foreground-muted",
-        )}
-      >
-        {props.children}
-      </Text>
-    </View>
-  );
-}
-
 function ForkBotRow(props: {
   readonly entry: BotEntry;
   readonly bot: ReturnType<ReturnType<typeof useForkBotsLookup>>;
@@ -506,20 +467,6 @@ function ForkBotRow(props: {
         ]
       : []),
   ];
-  const asksLabel = gt`${plural(
-    { count: entry.asks },
-    {
-      one: part`${{ count: entry.asks }} decision waiting on you`,
-      other: part`${{ count: entry.asks }} decisions waiting on you`,
-    },
-  )}`;
-  const owedLabel = gt`${plural(
-    { count: entry.owed },
-    {
-      one: part`${{ count: entry.owed }} to-do only you can do`,
-      other: part`${{ count: entry.owed }} to-dos only you can do`,
-    },
-  )}`;
   const handleAction = (id: string) => {
     if (id === "open") props.onSelectThread(thread);
     else if (id === "pin") void props.onPinThread(thread);
@@ -542,8 +489,7 @@ function ForkBotRow(props: {
           accessibilityLabel={[
             props.bot?.name ?? thread.title,
             thread.botReport?.status,
-            entry.asks > 0 ? asksLabel : undefined,
-            entry.owed > 0 ? owedLabel : undefined,
+            entry.inboxCount > 0 ? gt`Inbox` + " " + entry.inboxCount : undefined,
             label?.label ? m(label.label) : undefined,
           ]
             .filter(Boolean)
@@ -599,15 +545,8 @@ function ForkBotRow(props: {
               </Text>
             ) : null}
           </View>
-          {entry.asks > 0 ? (
-            <CountPill due={entry.due} label={asksLabel}>
-              {entry.asks}
-            </CountPill>
-          ) : null}
-          {entry.owed > 0 ? (
-            <CountPill outlined due={entry.due && entry.asks === 0} label={owedLabel}>
-              {entry.owed}
-            </CountPill>
+          {entry.inboxCount > 0 ? (
+            <ForkInboxCount count={entry.inboxCount} due={entry.due} />
           ) : null}
           {label ? (
             <ThreadRowStatus

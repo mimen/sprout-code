@@ -1,27 +1,14 @@
 import { useAtomValue } from "@effect/atom-react";
-import {
-  forkBotItemAnswer,
-  forkBotTaskAnswer,
-  forkBotItemDismiss,
-  forkBotItemKey,
-  type forkInboxTasks,
-} from "@t3tools/client-runtime/state/fork-bots";
+import { forkBotItemKey, type forkInboxTasks } from "@t3tools/client-runtime/state/fork-bots";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import {
-  userInputDraftKey,
-  type ThreadPendingUserInput,
-} from "@t3tools/client-runtime/state/thread-requests";
+import { type ThreadPendingUserInput } from "@t3tools/client-runtime/state/thread-requests";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { AuthOrchestrationOperateScope, RuntimeRequestId } from "@t3tools/contracts";
-import { msg } from "gt-i18n";
-import { useRef, useState } from "react";
-import { useMessages } from "../../i18n/messages.ts";
-import { userInputDraftsAtom } from "../../state/threadRequests.ts";
-import { forkInbox, sendInboxMessage } from "../../state/forkInbox.ts";
+import { forkInbox } from "../../state/forkInbox.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { useEnvironmentScope } from "../../state/server.ts";
 import { environmentThreadDetails, threadEnvironment } from "../../state/threads.ts";
-import { PendingUserInputCard, RequestError } from "./RequestCards.tsx";
+import { PendingUserInputCard } from "./RequestCards.tsx";
 
 type Task = ReturnType<typeof forkInboxTasks>[number];
 
@@ -76,31 +63,6 @@ export function TaskCard({
   const source = useAtomValue(environmentThreadDetails.quietThreadAtom(threadRef))?.projection
     .thread;
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const lock = useRef(false);
-  const m = useMessages();
-  const { requestId } = request;
-  const submit = async (text: string) => {
-    if (!canOperate || !source || lock.current) return;
-    lock.current = true;
-    setBusy(true);
-    setError(null);
-    try {
-      const key = userInputDraftKey(environmentId, thread.id, requestId);
-      const submitted = appAtomRegistry.get(userInputDraftsAtom)[key];
-      if (await sendInboxMessage(threadRef, text, entry)) {
-        const drafts = appAtomRegistry.get(userInputDraftsAtom);
-        if (submitted && drafts[key] === submitted) {
-          const { [key]: _sent, ...rest } = drafts;
-          appAtomRegistry.set(userInputDraftsAtom, rest);
-        }
-      } else setError(m(msg("Could not send the answer")));
-    } finally {
-      lock.current = false;
-      setBusy(false);
-    }
-  };
   return (
     <PendingUserInputCard
       threadRef={threadRef}
@@ -110,18 +72,8 @@ export function TaskCard({
       composerShowsStop={false}
       request={request}
       task={{
-        busy,
-        taskReply:
-          item.kind === "do"
-            ? (text: string, done: boolean) => void submit(forkBotTaskAnswer(item.id, text, done))
-            : undefined,
-        submit: (answers) => {
-          const answer = answers[item.id];
-          if (answer !== undefined) void submit(forkBotItemAnswer(item.id, answer));
-        },
+        entry,
         snooze: (until: string) => void snoozeTask(thread, item.id, until),
-        dismiss: () => void submit(forkBotItemDismiss(item.id)),
-        footer: <RequestError message={error} />,
       }}
     />
   );

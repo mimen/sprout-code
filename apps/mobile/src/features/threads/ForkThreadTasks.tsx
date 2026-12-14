@@ -23,6 +23,7 @@ import {
 import {
   AuthOrchestrationOperateScope,
   RuntimeRequestId,
+  forkBotResolution,
   isForkBotItemSnoozed,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
@@ -33,6 +34,15 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import { forkInbox, useForkReply } from "../../state/fork-inbox";
+import {
+  questionAttachmentDraftKey,
+  questionAttachmentPreparationAtom,
+} from "../../state/question-attachments";
+import {
+  clearComposerDraft,
+  composerDraftsAtom,
+  questionAttachmentDraftsAtom,
+} from "../../state/use-composer-drafts";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { threadEnvironment } from "../../state/threads";
 import { useEnvironmentScope } from "../../state/session";
@@ -93,7 +103,7 @@ function taskRequest(
   }
   const { item } = entry;
   return {
-    requestId: RuntimeRequestId.make("fork:task:" + item.id),
+    requestId: RuntimeRequestId.make("fork:task:" + forkBotResolution(item).revision),
     createdAt: thread.botReport?.reportedAt ?? thread.updatedAt,
     responseCapability: "message",
     responseMode: "message",
@@ -163,7 +173,10 @@ export function ForkRequestCard(props: PendingUserInputCardProps) {
         {...props}
         taskActions={
           <TaskActions
-            text={props.drafts[question.id]?.customAnswer?.trim() ?? ""}
+            hasReply={
+              !!props.drafts[question.id]?.customAnswer?.trim() ||
+              !!props.drafts[question.id]?.attachmentCount
+            }
             disabled={
               !props.canOperateThread ||
               request.responseCapability === "not_resumable" ||
@@ -192,16 +205,51 @@ function TaskCard({ entry, ...props }: PendingUserInputCardProps & { readonly en
   const sending = useAtomValue(busy);
   const question = request.questions[0]!;
   const draft = useAtomValue(draftsAtom).get(key);
-  const drafts = draft ? { [question.id]: draft } : {};
+  const target = questionAttachmentDraftKey(
+    environmentId,
+    threadId,
+    request.requestId,
+    question.id,
+  );
+  const files = useAtomValue(questionAttachmentDraftsAtom(target))[target]?.attachments;
+  const preparing = useAtomValue(questionAttachmentPreparationAtom)[target] ?? 0;
+  const attachmentsBlocked =
+    preparing > 0 ||
+    !!files?.some(
+      (file) => !file.uploadedAttachmentId || file.uploadEnvironmentId !== environmentId,
+    );
+  const drafts = {
+    [question.id]: { ...draft, attachmentCount: files?.length ?? 0, attachmentsBlocked },
+  };
   const answers = buildPendingUserInputAnswers(request.questions, drafts);
   const setDraft = (value: PendingUserInputDraftAnswer) =>
     appAtomRegistry.update(draftsAtom, (current) => new Map(current).set(key, value));
   const start = useForkReply(environmentId, threadId);
-  const reply = async (text: string) => {
-    if (!canOperate || appAtomRegistry.get(busy)) return;
+  const reply = async (text: string, dismiss = false) => {
+    if (
+      !canOperate ||
+      appAtomRegistry.get(busy) ||
+      (appAtomRegistry.get(questionAttachmentPreparationAtom)[target] ?? 0) > 0 ||
+      appAtomRegistry.get(composerDraftsAtom)[target]?.attachments !== files ||
+      (!dismiss && attachmentsBlocked)
+    )
+      return;
+    const attachments = dismiss
+      ? []
+      : files?.map((file) => ({
+          type: file.type,
+          id: file.uploadedAttachmentId!,
+          name: file.name,
+          mimeType: file.mimeType,
+          sizeBytes: file.sizeBytes,
+        }));
     appAtomRegistry.set(busy, true);
-    const success = await start(text, entry.item).finally(() => appAtomRegistry.set(busy, false));
+    const success = await start(text, entry.item, attachments).finally(() =>
+      appAtomRegistry.set(busy, false),
+    );
     if (!success) return;
+    if (files && appAtomRegistry.get(composerDraftsAtom)[target]?.attachments === files)
+      clearComposerDraft(target);
     appAtomRegistry.refresh(queue({ environmentId, input: {} }));
     appAtomRegistry.update(draftsAtom, (current) => {
       if (current.get(key) !== draft) return current;
@@ -212,14 +260,17 @@ function TaskCard({ entry, ...props }: PendingUserInputCardProps & { readonly en
   };
   const text = draft?.customAnswer?.trim() ?? "";
   const sendTask = (done: boolean) => reply(forkBotTaskAnswer(question.id, text, done));
-  const disabled = !canOperate || sending;
+  const disabled = !canOperate || sending || attachmentsBlocked;
   return (
     <PendingUserInputCard
       {...props}
-      textOnly
       taskActions={
         entry.item.kind === "do" ? (
-          <TaskActions text={text} disabled={disabled} sendTask={sendTask} />
+          <TaskActions
+            hasReply={!!text || !!files?.length}
+            disabled={disabled}
+            sendTask={sendTask}
+          />
         ) : null
       }
       drafts={drafts}
@@ -235,22 +286,22 @@ function TaskCard({ entry, ...props }: PendingUserInputCardProps & { readonly en
         const answer = answers?.[question.id];
         if (answer !== undefined) await reply(forkBotItemAnswer(question.id, answer));
       }}
-      onDismiss={() => reply(forkBotItemDismiss(question.id))}
+      onDismiss={() => reply(forkBotItemDismiss(question.id), true)}
     />
   );
 }
 
 function TaskActions({
-  text,
+  hasReply,
   disabled,
   sendTask,
 }: {
-  readonly text: string;
+  readonly hasReply: boolean;
   readonly disabled: boolean;
   readonly sendTask: (done: boolean) => Promise<unknown>;
 }) {
   const gt = useGT();
-  return !text ? (
+  return !hasReply ? (
     <Button
       fullWidth
       label={gt`Done`}

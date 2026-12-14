@@ -1,3 +1,5 @@
+import { BotInboxBadge } from "./ForkInboxBadge"; // fork: inbox
+import type { BotInboxCount } from "@t3tools/client-runtime/state/fork-bots-section"; // fork: inbox
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
@@ -779,6 +781,7 @@ type SidebarThreadRowProps = {
   /** Outline rows: the open thread is in this group. */
   activeGroup?: boolean | undefined;
   layout: SidebarRowLayout;
+  inbox?: BotInboxCount | undefined; // fork: inbox
   bot?: ForkBotRowView | undefined; // fork: bots
   navigationParent?: string | undefined;
   /** Read by the list motion, which fades a row that moves into or out of Working. */
@@ -1703,6 +1706,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         return (
           <>
             {(!isRenaming && props.bot?.label) || title /* fork: bots */}
+            {
+              props.inbox && !isRenaming ? (
+                <BotInboxBadge {...props.inbox} />
+              ) : null /* fork: inbox */
+            }
             {thread.ownerBotThreadId && !props.bot ? ( // fork: bots
               <ForkThreadOwnerMark
                 environmentId={thread.environmentId}
@@ -1949,6 +1957,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             {outline ? projectFavicon : null}
             {draftIndicator}
             {title}
+            {
+              props.inbox && !isRenaming ? (
+                <BotInboxBadge {...props.inbox} />
+              ) : null /* fork: inbox */
+            }
             {outline ? (
               // The title keeps most of the line: a long machine name truncates first.
               <span className="flex max-w-[40%] min-w-0 items-center gap-1.5">

@@ -1,3 +1,4 @@
+import { ForkPreparedAction } from "./ForkPreparedAction.tsx"; // fork: inbox
 import { forkInboxLabel } from "@t3tools/client-runtime/state/thread-requests";
 import { Icon } from "../../ui/Icon.tsx";
 import { useAtomValue } from "@effect/atom-react";
@@ -170,6 +171,11 @@ export function ForkInboxReader({
               </Text>
             ) : null}
             <MessageMarkdown threadRef={threadRef} text={question.question + suffix} />
+            <ForkPreparedAction
+              threadRef={threadRef}
+              requestId={request.requestId}
+              question={question}
+            />
             {question.forkSignInInstanceId && (
               <ForkInboxSignIn
                 threadRef={threadRef}

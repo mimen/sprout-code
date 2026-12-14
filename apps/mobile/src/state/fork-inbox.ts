@@ -3,6 +3,7 @@ import {
   MessageId,
   forkBotResolution,
   type ForkBotItem,
+  type ChatAttachment,
   type EnvironmentId,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -26,7 +27,7 @@ export function refreshForkWaiting(environmentId: EnvironmentId) {
 export function useForkReply(environmentId: EnvironmentId, threadId: ThreadId) {
   const gt = useGT();
   const start = useAtomCommand(threadEnvironment.startTurn);
-  return async (text: string, item?: ForkBotItem) => {
+  return async (text: string, item?: ForkBotItem, attachments: readonly ChatAttachment[] = []) => {
     const thread = appAtomRegistry.get(
       environmentThreadShells.threadShellAtom({ environmentId, threadId }),
     );
@@ -39,7 +40,7 @@ export function useForkReply(environmentId: EnvironmentId, threadId: ThreadId) {
       input: {
         threadId,
         ...(item ? { forkBotResolutions: [forkBotResolution(item)] } : {}),
-        message: { messageId: MessageId.make(uuidv4()), role: "user", text, attachments: [] },
+        message: { messageId: MessageId.make(uuidv4()), role: "user", text, attachments },
         runtimeMode: thread.runtimeMode,
         interactionMode: thread.interactionMode,
         dispatchMode: "auto",

@@ -69,26 +69,37 @@ export function resolveQuestionCursor(
 
 export type ForkInboxType = "all" | "questions" | "tasks" | "messages" | "emails" | "auth";
 
+type Reported = { readonly kind: string; readonly manualAuth?: boolean | undefined };
+type Asked = {
+  readonly questions: readonly {
+    readonly forkSignInInstanceId?: string | undefined;
+    readonly forkTask?: boolean | undefined;
+    readonly forkManualAuth?: boolean | undefined;
+  }[];
+};
+
+export function forkInboxKind(request: Reported | Asked) {
+  if (!("questions" in request)) {
+    if (request.kind !== "do") return "question";
+    return request.manualAuth ? "auth" : "task";
+  }
+  if (request.questions.some((q) => q.forkSignInInstanceId || (q.forkTask && q.forkManualAuth)))
+    return "auth";
+  return request.questions.some((q) => q.forkTask) ? "task" : "question";
+}
+
 export function forkInboxFilter(type: ForkInboxType = "all") {
   const matches = (kind: ForkInboxType) => type === "all" || type === kind;
+  const matchesRequest = (request: Reported | Asked) => {
+    const kind = forkInboxKind(request);
+    return matches(kind === "auth" ? "auth" : kind === "task" ? "tasks" : "questions");
+  };
   return {
     type,
     tasks: matches("tasks"),
     auth: matches("auth"),
-    question: (request: {
-      readonly questions: readonly {
-        readonly forkSignInInstanceId?: string | undefined;
-        readonly forkTask?: boolean | undefined;
-      }[];
-    }) =>
-      matches(
-        request.questions.some((q) => q.forkSignInInstanceId)
-          ? "auth"
-          : request.questions.some((q) => q.forkTask)
-            ? "tasks"
-            : "questions",
-      ),
-    task: (item: { readonly kind: string }) => matches(item.kind === "do" ? "tasks" : "questions"),
+    question: matchesRequest,
+    task: matchesRequest,
     draft: (item: { readonly platform: string }) =>
       matches(item.platform === "gmail" ? "emails" : "messages"),
   };

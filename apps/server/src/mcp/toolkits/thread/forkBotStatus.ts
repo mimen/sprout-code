@@ -18,17 +18,17 @@ export const ForkBotStatusTool = Tool.make("t3_bot_status", {
     "End every bot run with this, on your own bot thread.",
     "`items`: your whole queue for the user, `[]` when nothing is open. Each entry has your `id` for it, a `summary` of at most 120 characters for the queue's one-line row, and an ISO `due` date when there is one.",
     "A `decide` is a quiet backlog item for the next /here review. Include question, Markdown context (up to 2000 characters) and 2 to 4 options with label and description. At check-in, refresh the facts, drop stale items and use t3_ask_user with reportItemId to present remaining decisions. Omit promoted items from the report.",
-    "Reserve `do` for work only the user can perform. If access blocks your work, ask only for the minimum unlock. Use t3_ask_user with signInInstanceId for provider sign-in or request_secret for credentials. Resume the work yourself after access is restored.",
-    "Keep a task's id until answered. Any task reply closes that item and hands work back to you. Check what the user actually did or authorized and handle the rest within your permissions. If a human step remains, use a fresh id. Give each task current Markdown context (up to 2000 characters), steps and what counts as done. Omit credentials, codes and private sign-in links.",
+    "Use `do` only for personal commitments. For new tasks pass commitment {itemId,quote} from t3_list_requests and copy its title as summary (first 120 characters). Keep id and summary for updates. If access blocks your work, ask only for the minimum unlock. Use t3_ask_user with signInInstanceId for provider sign-in or request_secret for credentials. For sign-in outside T3 mark the do item manualAuth:true. Resume the work yourself after access is restored.",
+    "Keep a task's id until answered. Any task reply closes that item and hands work back to you. Check what the user actually did or authorized and handle the rest within your permissions. Offer a decision for further steps. Give each task current Markdown context (up to 2000 characters), steps and what counts as done. Omit credentials, codes and private sign-in links.",
     "The counts and whether something is due are derived from `items`. `status`: one line, under 80 characters, on where your area stands. The sidebar shows it on your row.",
   ].join(" "),
   parameters: Schema.Struct({
     items: ForkBotReportedItems.annotate({
       description:
-        "Required. One entry per open ask (`decide`, with question, context and options) or owed act (`do`), or `[]` if none.",
+        "Required. One entry per open ask (`decide`, with question, context and options) or commitment (`do`), or `[]` if none.",
     }).annotateKey({
       messageMissingKey:
-        "Send `items`: one entry per open ask (`decide`, with question, context and options) or owed act (`do`), or `[]` if none.",
+        "Send `items`: one entry per open ask (`decide`, with question, context and options) or commitment (`do`), or `[]` if none.",
     }),
     status: Schema.String.check(Schema.isMaxLength(2000)),
   }),

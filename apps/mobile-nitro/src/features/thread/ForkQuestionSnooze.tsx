@@ -75,22 +75,47 @@ export function ForkRequestActions({
     if (task) task.snooze?.(until);
     else await setQuestionSnooze(threadRef, request, until);
   };
-  const action = (name: "clock" | "slash.circle", title: string, onPress: () => void) => (
+  const items = [
+    ...(request.questions[0]?.forkRevision !== undefined || task?.snooze
+      ? [
+          {
+            id: "later",
+            title: m(msg({ context: "verb, confirm button" })`Snooze`),
+            systemImage: "clock",
+            group: "",
+            on: false,
+          },
+        ]
+      : []),
+    ...(request.dismissible
+      ? [
+          {
+            id: "dismiss",
+            title: m(msg("Dismiss without answering")),
+            systemImage: "slash.circle",
+            group: "",
+            on: false,
+          },
+        ]
+      : []),
+  ];
+  if (!items.length) return null;
+  return (
     <View layout={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
-      <Icon name={name} size={16} color={disabled ? theme.tertiary : theme.iconMuted} />
+      <Icon name="ellipsis" size={17} color={disabled ? theme.tertiary : theme.iconMuted} />
       {!disabled && (
-        <MenuOverlay items={[]} accessibilityTitle={title} onSelect={() => {}} onPress={onPress} />
+        <MenuOverlay
+          items={items}
+          accessibilityTitle={m(msg("More actions"))}
+          onSelect={(id) => {
+            if (id === "later") void later();
+            if (id === "dismiss") {
+              if (task) task.dismiss();
+              else void dismissUserInput(threadRef, request);
+            }
+          }}
+        />
       )}
     </View>
-  );
-  return (
-    <>
-      {(request.questions[0]?.forkRevision !== undefined || task?.snooze) &&
-        action("clock", m(msg({ context: "verb, confirm button" })`Snooze`), () => void later())}
-      {request.dismissible &&
-        action("slash.circle", m(msg("Dismiss without answering")), () =>
-          task ? task.dismiss() : void dismissUserInput(threadRef, request),
-        )}
-    </>
   );
 }

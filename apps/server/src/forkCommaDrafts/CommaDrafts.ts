@@ -62,6 +62,14 @@ export interface PrepareDraftInput {
   readonly force?: boolean | undefined;
 }
 
+export interface RegisterDraftInput {
+  readonly conversationId: string;
+  readonly draftId: string;
+  readonly updatedAt: number;
+  readonly recipientAddress: string;
+  readonly context?: string | undefined;
+}
+
 export interface PrepareDraftResult {
   readonly conversationId: string;
   readonly recipient: string;
@@ -76,6 +84,10 @@ export class CommaDrafts extends Context.Service<
     readonly prepare: (
       input: PrepareDraftInput,
       caller: { readonly threadId?: ThreadId | undefined },
+    ) => Effect.Effect<PrepareDraftResult, ForkCommaDraftError>;
+    readonly register: (
+      input: RegisterDraftInput,
+      threadId: ThreadId,
     ) => Effect.Effect<PrepareDraftResult, ForkCommaDraftError>;
     readonly act: (
       input: ForkCommaDraftActInput,
@@ -94,6 +106,13 @@ const PrepareResponse = Schema.Struct({
   path: Schema.String,
 });
 const decodePrepare = Schema.decodeUnknownEffect(PrepareResponse);
+const decodeRead = Schema.decodeUnknownEffect(
+  Schema.Struct({
+    ...PrepareResponse.fields,
+    source: Schema.Literal("agent"),
+    text: Schema.String,
+  }),
+);
 const decodeUpdate = Schema.decodeUnknownEffect(
   Schema.Union([
     Schema.Struct({ status: Schema.Literal("saved"), updatedAt: Schema.Number }),
@@ -333,6 +352,66 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
     );
   });
 
+  const register = Effect.fn("CommaDrafts.register")(function* (
+    input: RegisterDraftInput,
+    threadId: ThreadId,
+  ) {
+    return yield* acting.withPermit(
+      Effect.gen(function* () {
+        const target = yield* cardRun(threadId);
+        if (!target) return yield* failed("Register from the owning thread's active run.");
+        const { conversationId, draftId, updatedAt, recipientAddress } = input;
+        const saved = yield* call(
+          "read",
+          { conversationId, draftId, updatedAt, recipientAddress },
+          decodeRead,
+        );
+        if (
+          saved.conversationId !== conversationId ||
+          saved.draftId !== draftId ||
+          saved.updatedAt !== updatedAt ||
+          !recipientAddress.trim() ||
+          saved.recipient.address !== recipientAddress ||
+          saved.path !== `/c/${conversationId}`
+        )
+          return yield* failed("The saved draft or recipient changed.");
+        const { appOrigin } = yield* getConfig;
+        const fields = cardFields(saved, saved.text, appOrigin, "open");
+        let registered = false;
+        for (const item of yield* loadCards(threadId)) {
+          if (item.conversationId !== conversationId) continue;
+          if (item.draftId === draftId && item.draftUpdatedAt === updatedAt) {
+            if (
+              item.draftStatus !== "open" ||
+              item.recipientAddress !== recipientAddress ||
+              item.platform !== saved.platform ||
+              item.subject !== saved.subject ||
+              item.text !== saved.text ||
+              item.attachments.length !== fields.attachments.length ||
+              item.attachments.some((name, index) => name !== fields.attachments[index])
+            )
+              return yield* failed("The matching card changed or closed.");
+            registered = true;
+          } else if (item.draftStatus === "open") {
+            return yield* failed("A different version is already open in this thread.");
+          }
+        }
+        if (!registered) {
+          yield* record(target, TurnItemId.make(`comma-draft:${yield* random.uuidV7()}`), {
+            ...fields,
+            ...(input.context ? { forkContext: input.context } : {}),
+          });
+        }
+        return {
+          conversationId,
+          recipient: saved.recipient.name,
+          platform: saved.platform,
+          card: true,
+        };
+      }),
+    );
+  });
+
   /** Tells the thread's agent what went out: now if it is working, else with its next run. */
   const tellAgent = Effect.fn("CommaDrafts.tellAgent")(function* (
     item: CommaDraftItem,
@@ -483,7 +562,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
     );
   });
 
-  return CommaDrafts.of({ prepare, act });
+  return CommaDrafts.of({ prepare, register, act });
 });
 
 /** The card's own fields, without the turn item's bookkeeping. */

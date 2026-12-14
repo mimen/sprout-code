@@ -53,12 +53,18 @@ const pagePanelRef = (thread: ScopedThreadRef) =>
  * Routes each card's panel actions (a file link, a media "open file") into a page panel of its
  * own while the page is mounted, and returns the bot thread whose panel the user acted on last.
  */
-export function useForkBotQuestionsPanel(threads: ReadonlyArray<ScopedThreadRef>) {
+export function useForkBotQuestionsPanel(
+  threads: ReadonlyArray<ScopedThreadRef>,
+  workspace: ScopedThreadRef | null,
+) {
   const [shown, setShown] = useState<ScopedThreadRef | null>(null);
   // The shown thread stays hosted after its last card is answered, while its files are open.
+  const pinned = workspace && scopedThreadKey(workspace);
   const hostedKey = [
     ...new Set([...threads, ...(shown === null ? [] : [shown])].map(scopedThreadKey)),
-  ].join("\n");
+  ]
+    .filter((key) => key !== pinned)
+    .join("\n");
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hosts the cards' panels in the page and follows the store to the one the user last opened
   useEffect(() => {
     const hosted = hostedKey.split("\n").flatMap((key) => parseScopedThreadKey(key) ?? []);
@@ -77,7 +83,7 @@ export function useForkBotQuestionsPanel(threads: ReadonlyArray<ScopedThreadRef>
       for (const release of unhost) release();
     };
   }, [hostedKey]);
-  return shown;
+  return shown && scopedThreadKey(shown) !== pinned ? shown : null;
 }
 
 /** The thread view's file viewer beside the questions; full screen where the page is narrow. */

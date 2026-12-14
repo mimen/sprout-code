@@ -107,6 +107,10 @@ export function useForkInboxCursor(
   };
   const active = reviewing ? ready[index] : null;
   return {
+    sleepingItems: built.snoozed.filter(
+      (entry) =>
+        entry.environmentId === thread?.environmentId && entry.threadId === thread.threadId,
+    ),
     extra: active && "extra" in active ? active.extra : null,
     extraIndex: ready.findIndex(
       (entry) =>

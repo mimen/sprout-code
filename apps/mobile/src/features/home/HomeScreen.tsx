@@ -537,7 +537,11 @@ export function HomeScreen(homeProps: HomeScreenProps) {
   const pendingOrder = usePendingThreadOrder();
   // fork: inbox
   const [onlyWaiting, setOnlyWaiting] = useState(false);
-  const waitingThreads = useForkWaitingThreads(useForkWaitingSource(homeProps.threads)); // fork: bots-tab
+  const {
+    waitingThreads,
+    inboxCount,
+    total: inboxTotal,
+  } = useForkWaitingThreads(useForkWaitingSource(homeProps.threads)); // fork: bots-tab
   const showWaiting = onlyWaiting && waitingThreads.length > 0;
   const {
     layout: threadListV2Layout,
@@ -619,6 +623,7 @@ export function HomeScreen(homeProps: HomeScreenProps) {
   });
   // fork: bots-tab
   const forkBots = useForkBotsTab({
+    inboxCount,
     threads: props.threads,
     environmentId: props.selectedEnvironmentId,
     searching: hasSearchQuery,
@@ -812,6 +817,7 @@ export function HomeScreen(homeProps: HomeScreenProps) {
     return forkBots.frame(
       item,
       <ThreadListV2Row
+        inboxCount={inboxCount(thread)} // fork: inbox
         threadSwipes={threadSwipes}
         rowLayout={rowLayout}
         pane={sidebarSurface ? "sidebar" : "screen"}
@@ -928,6 +934,7 @@ export function HomeScreen(homeProps: HomeScreenProps) {
     threadSearchMatchByKey,
     rowLayout,
     threadSwipes,
+    inboxCount, // fork: inbox
     forkBots: forkBots.extraData, // fork: bots-tab
   };
 
@@ -1015,7 +1022,7 @@ export function HomeScreen(homeProps: HomeScreenProps) {
       {waitingThreads.length && !selectionMode ? (
         <View className="items-start px-5 pb-2">
           <Chip
-            label={gt`Inbox` + " (" + waitingThreads.length + ")"}
+            label={gt`Inbox` + (inboxTotal ? " · " + inboxTotal : "")}
             selected={showWaiting}
             onPress={() => setOnlyWaiting(!showWaiting)}
           />

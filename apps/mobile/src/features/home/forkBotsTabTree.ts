@@ -2,9 +2,7 @@ import {
   type BotGrouping,
   type BotRowState,
   type BotThread,
-  botAsks,
   botAsksDue,
-  botOwed,
   botRowState,
 } from "@t3tools/client-runtime/state/fork-bots-section";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
@@ -30,8 +28,7 @@ export type ForkBotsTabEntry<T> =
       readonly owned: readonly T[];
       /** Owned threads the collapsed row hides. */
       readonly hiddenOwned: number;
-      readonly asks: number;
-      readonly owed: number;
+      readonly inboxCount: number;
       readonly due: boolean;
       /** A hairline above it: it starts a department after another. */
       readonly divider: boolean;
@@ -84,6 +81,7 @@ export function resolveForkBotsTab<T extends ForkBotsTabThread>(
   threads: readonly T[],
   input: {
     readonly grouping: (thread: T) => BotGrouping | null;
+    readonly inboxCount: (thread: T) => number;
     readonly open: ReadonlySet<string>;
     readonly revealed: ReadonlySet<string>;
     readonly showAll: boolean;
@@ -104,8 +102,10 @@ export function resolveForkBotsTab<T extends ForkBotsTabThread>(
   const byTitle = (left: T, right: T) => left.title.localeCompare(right.title);
   const stateOf = new Map(bots.map((thread) => [thread, botRowState(thread, input.nowMs)]));
   const owned = (bot: T) => ownedBy.get(keyOf(bot)) ?? [];
-  const waitingOwned = (bot: T) => owned(bot).filter(input.waiting);
-  const hot = (bot: T) => stateOf.get(bot) !== "quiet" || waitingOwned(bot).length > 0;
+  const waitingOwned = (bot: T) =>
+    owned(bot).filter((thread) => input.waiting(thread) || input.inboxCount(thread) > 0);
+  const hot = (bot: T) =>
+    stateOf.get(bot) !== "quiet" || input.inboxCount(bot) > 0 || waitingOwned(bot).length > 0;
 
   const departments = new Map<string, T[]>();
   for (const bot of [...bots].sort(byTitle)) {
@@ -150,9 +150,7 @@ export function resolveForkBotsTab<T extends ForkBotsTabThread>(
       expandable: owned(bot).length > 0 || members.length > 0,
       owned: owned(bot),
       hiddenOwned: owned(bot).length - shownOwned.length,
-      // Unlike the web, counts stay beside any status, so opening a department hides none.
-      asks: (folded ? all : [bot]).reduce((sum, each) => sum + botAsks(each, input.nowMs), 0),
-      owed: (folded ? all : [bot]).reduce((sum, each) => sum + botOwed(each), 0),
+      inboxCount: (folded ? all : [bot]).reduce((sum, each) => sum + input.inboxCount(each), 0),
       due: (folded ? all : [bot]).some((each) => botAsksDue(each, input.nowMs)),
       divider: depth === 0 && entries.length > 0,
     });
@@ -204,7 +202,7 @@ export function resolveForkBotsTab<T extends ForkBotsTabThread>(
     (bot) =>
       stateOf.get(bot) === "asking" ||
       stateOf.get(bot) === "failed" ||
-      botAsks(bot, input.nowMs) > 0 ||
+      input.inboxCount(bot) > 0 ||
       waitingOwned(bot).length > 0,
   );
   return { entries, needsYou, waitingOwned };

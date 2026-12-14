@@ -1,4 +1,4 @@
-import { forkInboxLabel } from "@t3tools/client-runtime/state/thread-requests";
+import { forkInboxLabel, forkInboxKind } from "@t3tools/client-runtime/state/thread-requests";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { KeyRoundIcon, LogInIcon } from "lucide-react";
 import { COMMA_DRAFT_ICON } from "./CommaDraftCard";
@@ -89,6 +89,12 @@ export function OwnerBotBreadcrumb(props: { readonly threadRef: ScopedThreadRef 
   );
 }
 
+const requestIcons = { task: TaskCrumbIcon, auth: ManualAuthCrumbIcon, question: ForkInputIcon };
+
+function ManualAuthCrumbIcon() {
+  return <ForkRequestIcon kind="auth" />;
+}
+
 function TaskCrumbIcon() {
   return <ForkRequestIcon kind="task" />;
 }
@@ -112,8 +118,7 @@ export function useForkQuestionCrumb(
       phone,
       title,
       question: title,
-      Icon:
-        request.kind === "item" && request.item.kind === "decide" ? ForkInputIcon : TaskCrumbIcon,
+      Icon: request.kind === "wait" ? TaskCrumbIcon : requestIcons[forkInboxKind(request.item)],
     };
   }
   if (request && "recipientName" in request)
@@ -129,11 +134,7 @@ export function useForkQuestionCrumb(
   if (!question || !request) return null;
   return {
     phone,
-    Icon: question.forkTask
-      ? TaskCrumbIcon
-      : question.forkSignInInstanceId
-        ? LogInIcon
-        : ForkInputIcon,
+    Icon: question.forkSignInInstanceId ? LogInIcon : requestIcons[forkInboxKind(request)],
     title: forkInboxLabel(request) ?? question.question,
     question: question.question,
   };

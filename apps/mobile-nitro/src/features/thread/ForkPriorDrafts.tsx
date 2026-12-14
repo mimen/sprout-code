@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { forkPriorDrafts } from "@t3tools/client-runtime/state/fork-bots";
+import { forkAttachmentQuestionId, forkPriorDrafts } from "@t3tools/client-runtime/state/fork-bots";
 import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import type { ThreadPendingUserInput } from "@t3tools/client-runtime/state/thread-requests";
 import type { ScopedThreadRef } from "@t3tools/contracts";
@@ -14,6 +14,13 @@ import {
   userInputDrafts,
   userInputDraftsAtom,
 } from "../../state/threadRequests.ts";
+import { answerFiles } from "../../state/forkAnswerFiles.ts";
+import {
+  forkAttachmentDraftsAtom,
+  readDraftAttachments,
+  restoreDraftAttachments,
+  takeDraftAttachments,
+} from "../../state/composerAttachments.ts";
 import { Button } from "../../ui/Button.tsx";
 import { useTheme } from "../../ui/theme.ts";
 
@@ -32,22 +39,46 @@ export function ForkPriorDrafts({
   const theme = useTheme();
   const drafts = userInputDrafts(useAtomValue(userInputDraftsAtom), threadRef, request);
   const responding = useAtomValue(respondingRequestsAtom)[request.requestId];
+  const attachments = useAtomValue(forkAttachmentDraftsAtom);
   const question = request.questions[0];
   if (!question || question.forkSignInInstanceId) return null;
-  const revisions = forkPriorDrafts(question.forkRevision, drafts);
+  const { key, keyFor } = answerFiles(threadRef, request, undefined);
+  const ids = Object.keys(attachments).flatMap(
+    (source) => forkAttachmentQuestionId(source, keyFor) ?? [],
+  );
+  const revisions = forkPriorDrafts(question.forkRevision, drafts, ids);
   const canRestore =
     !responding &&
     request.responseCapability !== "not_resumable" &&
-    question.allowCustomAnswer !== false &&
-    empty(drafts[question.id]);
+    question.allowCustomAnswer !== false;
+  const canRestoreText = canRestore && empty(drafts[question.id]);
   return (
     <>
       {revisions.map(({ questionId, revision, draft }) => {
+        const source = keyFor(questionId);
+        const prior = attachments[source]?.attachments;
+        const restoreFiles = () => {
+          if (
+            !prior ||
+            !canRestore ||
+            !currentInput(threadRef, request) ||
+            appAtomRegistry.get(respondingRequestsAtom)[request.requestId] ||
+            readDraftAttachments(source) !== prior ||
+            readDraftAttachments(key).length
+          )
+            return;
+          const release = takeDraftAttachments(source, threadRef.environmentId, prior);
+          try {
+            restoreDraftAttachments(key, threadRef.environmentId, prior);
+          } finally {
+            release();
+          }
+        };
         const text = draft.customAnswer;
         const restore = () => {
           if (
             !text?.trim() ||
-            !canRestore ||
+            !canRestoreText ||
             !currentInput(threadRef, request) ||
             appAtomRegistry.get(respondingRequestsAtom)[request.requestId]
           )
@@ -75,7 +106,20 @@ export function ForkPriorDrafts({
                 {text}
               </Text>
             ) : null}
-            {canRestore && text?.trim() ? (
+            {prior?.map((file) => (
+              <Text key={file.id} fontSize={14} color={theme.secondary}>
+                {file.name}
+              </Text>
+            ))}
+            {prior && canRestore && !attachments[key] ? (
+              <Button
+                tone="text"
+                compact
+                label={m(msg("Restore attachments"))}
+                onPress={restoreFiles}
+              />
+            ) : null}
+            {canRestoreText && text?.trim() ? (
               <Button tone="text" compact label={m(msg("Restore text"))} onPress={restore} />
             ) : null}
           </View>

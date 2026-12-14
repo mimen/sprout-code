@@ -1,4 +1,9 @@
-import { ForkInboxCommand, ForkInboxSnooze, ForkInboxWork } from "./forkInbox.ts"; // fork: inbox
+import {
+  ForkPreparedAction,
+  ForkInboxCommand,
+  ForkInboxSnooze,
+  ForkInboxWork,
+} from "./forkInbox.ts"; // fork: inbox
 import { OrchestrationMessageContext } from "./composerContext.ts";
 import { ForkCommaDraftFields, ForkCommaDraftRecordCommand } from "./forkCommaDrafts.ts"; // fork: comma-drafts
 import { withRecordIdTable } from "./orchestrationV2IdTable.ts";
@@ -66,6 +71,7 @@ import {
   ForkBotResolutions,
   ForkBotReply,
   ForkBotReport,
+  ForkBotReportInputItems,
   forkHerePrompt,
   isForkHereCommand,
 } from "./forkBots.ts"; // fork: bots
@@ -1742,7 +1748,10 @@ export type OrchestrationV2PlanStep = typeof OrchestrationV2PlanStep.Type;
 
 export const OrchestrationV2UserInputQuestion = Schema.Struct({
   forkSnoozedUntil: Schema.optional(Schema.NullOr(IsoDateTime)), // fork: inbox
+  forkTaskClaim: Schema.optional(Schema.String), // fork: inbox
   forkTask: Schema.optional(Schema.Boolean), // fork: inbox
+  forkPreparedAction: Schema.optional(ForkPreparedAction), // fork: inbox
+  forkManualAuth: Schema.optional(Schema.Boolean), // fork: inbox
   forkSignInInstanceId: Schema.optional(ProviderInstanceId), // fork: inbox
   forkReportItemId: Schema.optional(ForkBotItemId), // fork: inbox
   forkReportDue: Schema.optional(ForkBotItemDue), // fork: inbox
@@ -3693,7 +3702,7 @@ export const OrchestrationV2Command = Schema.Union([
     owed: Schema.optional(NonNegativeInt),
     status: Schema.String,
     due: Schema.Boolean,
-    items: ForkBotReport.fields.items,
+    items: Schema.optional(ForkBotReportInputItems),
   }),
   // fork: bots. Snoozes one logged ask until a time, or wakes it.
   Schema.Struct({

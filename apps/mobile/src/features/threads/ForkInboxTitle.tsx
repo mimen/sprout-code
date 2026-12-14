@@ -1,3 +1,4 @@
+import { forkInboxKind } from "@t3tools/client-runtime/state/thread-requests";
 import { Platform, View } from "react-native";
 import IconKey from "@tabler/icons-react-native/IconKey";
 import IconSquareCheck from "@tabler/icons-react-native/IconSquareCheck";
@@ -20,10 +21,11 @@ export function forkInboxIcon(bar: ForkInboxBarProps): ForkInboxIcon {
   const item = bar.card?.item;
   if (item?.type === "comma_draft") return item.platform;
   if (item?.type === "secret_request") return "credential";
-  if (bar.task && (!("item" in bar.task) || bar.task.item.kind === "do")) return "task";
-  const question = bar.choices[bar.index]?.questions[0];
-  if (question?.forkTask) return "task";
-  return question?.forkSignInInstanceId ? "credential" : "question";
+  if (bar.task && !("item" in bar.task)) return "task";
+  const request = bar.task?.item ?? bar.choices[bar.index];
+  if (!request) return "question";
+  const kind = forkInboxKind(request);
+  return kind === "auth" ? "credential" : kind;
 }
 
 const Task = withUniwind(IconSquareCheck);

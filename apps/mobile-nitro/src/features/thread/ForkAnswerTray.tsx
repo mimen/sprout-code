@@ -3,59 +3,137 @@ import {
   isPendingUserInputOptionSelected,
   type PendingUserInputDraftAnswer,
 } from "@t3tools/client-runtime/state/pending-user-input";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import { PROVIDER_SEND_TURN_MAX_INPUT_CHARS, type ScopedThreadRef } from "@t3tools/contracts";
 import { msg } from "gt-i18n";
-import { useLayoutEffect, useRef } from "react";
-import {
-  ScrollView,
-  ScrollViewContent,
-  Text,
-  TextInput,
-  type TextInputRef,
-  View,
-} from "nitro-ui-renderer";
+import { useLayoutEffect, useRef, useState } from "react";
+import { ScrollView, ScrollViewContent, Text, View } from "nitro-ui-renderer";
 import { useMessages } from "../../i18n/messages.ts";
 import { MessageMarkdown } from "./MessageMarkdown.tsx";
 import { selectUserInputOption, setUserInputCustomAnswer } from "../../state/threadRequests.ts";
-import { Button } from "../../ui/Button.tsx";
+import { useAtomValue } from "@effect/atom-react";
+import { ComposerEditor, type ComposerEditorHandle } from "../../ui/ComposerEditor.tsx";
+import { useAppearanceTypography } from "../../ui/fonts.ts";
+import { preferencesAtom } from "../../state/preferences.ts";
+import { serverEnvironment } from "../../state/server.ts";
+import {
+  answerFiles,
+  inboxAnswers,
+  supportsAnswerFiles,
+  type ReportedTask,
+} from "../../state/forkAnswerFiles.ts";
+import {
+  addPastedImages,
+  attachmentSendBlockReason,
+  pickDraftAttachments,
+  previewDraftAttachments,
+  removeDraftAttachment,
+  useAttachmentUploadStatuses,
+  useDraftAttachments,
+} from "../../state/composerAttachments.ts";
+import { AttachButton, AttachmentStrip } from "./AttachmentStrip.tsx";
+import { ForkRequestActions } from "./ForkQuestionSnooze.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { MenuOverlay } from "../../ui/MenuButton.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { useScreenSize } from "./embedWidth.ts";
 
 export function ForkAnswerTray(props: {
-  readonly taskReply: ((text: string, done: boolean) => void) | undefined;
+  readonly task: ReportedTask | undefined;
   readonly threadRef: ScopedThreadRef;
   readonly request: ThreadPendingUserInput;
   readonly draft: PendingUserInputDraftAnswer | undefined;
   readonly disabled: boolean;
-  readonly onSend: (() => void) | null;
-  readonly actions: React.ReactNode;
   readonly stop: React.ReactNode;
-  readonly children: React.ReactNode;
 }) {
+  const { threadRef, request, task, draft, disabled } = props;
+  const { environmentId } = threadRef;
   const theme = useTheme();
   const m = useMessages();
   const { height } = useScreenSize();
-  const input = useRef<TextInputRef>(null);
-  const text = props.draft?.customAnswer ?? "";
+  const { uiFonts } = useAppearanceTypography();
+  const enterBehavior = useAtomValue(preferencesAtom, (prefs) => prefs.composerEnterBehavior);
+  const capabilities = useAtomValue(serverEnvironment.configValueAtom(environmentId))?.environment
+    .capabilities;
+  const input = useRef<ComposerEditorHandle | null>(null);
+  const [contentHeight, setContentHeight] = useState(23);
+  const [error, setError] = useState<string | null>(null);
+  const text = draft?.customAnswer ?? "";
   const displayed = useRef(text);
-  // Nitro only reads defaultValue at mount. Mirror explicit restores and option taps.
+  // Option taps and explicit restores also change the native editor's document.
   useLayoutEffect(() => {
     if (displayed.current === text) return;
     displayed.current = text;
-    input.current?.setText(text);
+    input.current?.setDocument(
+      { text, selectionStart: text.length, selectionEnd: text.length },
+      [],
+    );
   }, [text]);
-  const q = props.request.questions[0];
-  if (!q) return null;
+
+  const q = request.questions[0]!;
+  const files = answerFiles(threadRef, request, task);
+  const { key } = files;
+  const attachments = useDraftAttachments(key);
+  const supportsAttachments = supportsAnswerFiles(capabilities, request, task);
+  const blocked =
+    attachmentSendBlockReason(environmentId, attachments, useAttachmentUploadStatuses(), m) ??
+    (attachments.length && !supportsAttachments
+      ? m(msg("This server does not support file attachments."))
+      : null);
+  const problem = blocked ?? error;
+  const hasReply = !!text.trim() || attachments.length > 0;
+  const isTask = q.forkTask || task?.entry.item.kind === "do";
+  const send = (action: "reply" | "done" | "dismiss") => {
+    if (disabled || (blocked && action !== "dismiss")) return;
+    setError(null);
+    void files.send(draft, attachments, action).then(
+      (result) => setError(result ?? null),
+      () => setError(m(msg("Could not send the answer"))),
+    );
+  };
+  const actions = (
+    <ForkRequestActions
+      threadRef={threadRef}
+      request={request}
+      disabled={disabled}
+      task={task && { snooze: task.snooze, dismiss: () => send("dismiss") }}
+    />
+  );
   if (q.forkSignInInstanceId)
     return (
-      <View layout={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
-        {props.actions}
+      <View layout={{ flexDirection: "row", alignItems: "center" }}>
+        {actions}
         <View layout={{ flex: 1 }} />
         {props.stop}
       </View>
     );
+  const canSend =
+    !disabled &&
+    !blocked &&
+    inboxAnswers(q, draft, attachments.length, false) !== null &&
+    (!isTask || hasReply);
+  const submit = isTask ? m(msg("Reply")) : m(msg("Submit answers"));
+  const done = hasReply ? m(msg("Reply & mark done")) : m(msg("Done"));
+  const button = (
+    name: "arrow.up" | "checkmark",
+    label: string,
+    enabled: boolean,
+    action: "reply" | "done",
+  ) => (
+    <View
+      layout={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
+      style={{ background: enabled ? theme.primary : theme.subtle, cornerRadius: 22 }}
+    >
+      <Icon name={name} size={18} color={enabled ? theme.primaryForeground : theme.iconMuted} />
+      {enabled && (
+        <MenuOverlay
+          items={[]}
+          accessibilityTitle={label}
+          onSelect={() => {}}
+          onPress={() => send(action)}
+        />
+      )}
+    </View>
+  );
   return (
     <View layout={{ gap: 4 }}>
       {q.options.length > 0 && (
@@ -64,130 +142,109 @@ export function ForkAnswerTray(props: {
           contentInsetAdjustmentBehavior="never"
           layout={{ flex: undefined, maxHeight: Math.max(64, Math.min(200, height * 0.23)) }}
         >
-          <ScrollViewContent>{props.children}</ScrollViewContent>
+          <ScrollViewContent>
+            <ForkOptions
+              compact
+              request={request}
+              threadRef={threadRef}
+              question={q}
+              draft={draft}
+              disabled={disabled}
+            />
+          </ScrollViewContent>
         </ScrollView>
       )}
-      <View layout={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
-        {props.actions}
+      <AttachmentStrip
+        environmentId={environmentId}
+        attachments={attachments}
+        queued={[]}
+        enabled={!disabled}
+        onRemove={(id) => {
+          setError(null);
+          removeDraftAttachment(key, environmentId, id);
+        }}
+        onPreview={(id) => previewDraftAttachments(attachments, id)}
+        onRemoveQueued={() => {}}
+        onPreviewQueued={() => {}}
+      />
+      {problem ? (
+        <Text fontSize={14} color={theme.danger}>
+          {problem}
+        </Text>
+      ) : null}
+      <View layout={{ flexDirection: "row", alignItems: "flex-end", gap: 2 }}>
+        {actions}
         {q.allowCustomAnswer !== false ? (
-          <TextInput
-            multiline
-            ref={input}
-            defaultValue={text}
-            placeholder={
-              props.taskReply ? m(msg("Reply to agent")) : m(msg("Or type a custom answer"))
-            }
-            onBeforeTextChange={(edit) => (props.disabled ? edit.text : edit.proposedText)}
-            onTextChanged={(change) => {
-              displayed.current = change.text;
-              setUserInputCustomAnswer(props.threadRef, props.request, q, change.text);
-            }}
+          <View
             layout={{
+              flexDirection: "row",
+              alignItems: "flex-end",
               flex: 1,
-              minHeight: 44,
-              maxHeight: 100,
-              height: undefined,
-              paddingHorizontal: 12,
-              paddingVertical: 10,
+              paddingRight: 10,
+              paddingLeft: supportsAttachments ? 0 : 12,
             }}
             style={{ background: theme.inputBackground, cornerRadius: 22 }}
-          />
+          >
+            {supportsAttachments && (
+              <AttachButton
+                size={44}
+                enabled={!disabled}
+                supportsFiles={!!capabilities?.fileAttachments}
+                onPick={(source) =>
+                  void files.pick(() => pickDraftAttachments({ key, environmentId, source }))
+                }
+              />
+            )}
+            <ComposerEditor
+              layout={{ flex: 1, height: Math.min(100, Math.max(44, contentHeight + 21)) }}
+              placeholder={isTask ? m(msg("Reply to agent")) : m(msg("Or type a custom answer"))}
+              textColor={theme.foreground}
+              placeholderColor={theme.secondary}
+              fontSize={16}
+              font={uiFonts.regular}
+              lineHeight={23}
+              contentInsetVertical={10.5}
+              editable={!disabled}
+              scrollEnabled={contentHeight + 21 > 100}
+              enterBehavior={enterBehavior}
+              submitTitle={submit}
+              alternateSubmitTitle={isTask ? done : submit}
+              textPasteThresholdBytes={0}
+              maxInputChars={PROVIDER_SEND_TURN_MAX_INPUT_CHARS}
+              onAttach={(handle) => {
+                input.current = handle;
+                handle.setDocument(
+                  { text, selectionStart: text.length, selectionEnd: text.length },
+                  [],
+                );
+                return () => {
+                  input.current = null;
+                };
+              }}
+              onChange={(change) => {
+                displayed.current = change.text;
+                setError(null);
+                setUserInputCustomAnswer(threadRef, request, q, change.text);
+              }}
+              onPasteImages={(fileURLs) => {
+                if (!supportsAttachments || disabled)
+                  return setError(m(msg("Could not paste images")));
+                void files.pick(() => addPastedImages({ key, environmentId, fileURLs }));
+              }}
+              onSelectionChange={() => {}}
+              onContentSizeChange={(_, h) => setContentHeight(h)}
+              onSubmit={(alternate) => {
+                if (canSend) send(alternate && isTask ? "done" : "reply");
+              }}
+            />
+          </View>
         ) : (
           <View layout={{ flex: 1 }} />
         )}
-        {!props.taskReply && (
-          <View
-            layout={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
-            style={{ background: props.onSend ? theme.primary : theme.subtle, cornerRadius: 22 }}
-          >
-            <Icon
-              name="arrow.up"
-              size={18}
-              color={props.onSend ? theme.primaryForeground : theme.iconMuted}
-            />
-            {props.onSend && (
-              <MenuOverlay
-                items={[]}
-                accessibilityTitle={m(msg("Submit answers"))}
-                onPress={props.onSend}
-                onSelect={() => {}}
-              />
-            )}
-          </View>
-        )}
         {props.stop}
+        {(!isTask || hasReply) && button("arrow.up", submit, canSend, "reply")}
+        {isTask && button("checkmark", done, !disabled && !blocked, "done")}
       </View>
-      {props.taskReply &&
-        (!text.trim() ? (
-          <Button
-            fullWidth
-            label={m(msg("Done"))}
-            tone="primary"
-            disabled={props.disabled}
-            onPress={() => props.taskReply?.(text, true)}
-          />
-        ) : (
-          <View
-            layout={{ flexDirection: "row", alignItems: "center", minHeight: 48 }}
-            style={{
-              background: theme.primary,
-              cornerRadius: 24,
-              opacity: props.disabled ? 0.5 : 1,
-            }}
-          >
-            <View
-              layout={{
-                flex: 1,
-                minHeight: 48,
-                alignItems: "center",
-                justifyContent: "center",
-                paddingHorizontal: 16,
-              }}
-            >
-              <Text
-                fontSize={16}
-                fontWeight="medium"
-                color={theme.primaryForeground}
-                textAlign="center"
-              >
-                {m(msg("Reply"))}
-              </Text>
-              {!props.disabled && (
-                <MenuOverlay
-                  items={[]}
-                  accessibilityTitle={m(msg("Reply"))}
-                  onPress={() => props.taskReply?.(text, false)}
-                  onSelect={() => {}}
-                />
-              )}
-            </View>
-            <View
-              layout={{ height: 24, width: 1 }}
-              style={{ background: theme.primaryForeground, opacity: 0.3 }}
-            />
-            <View
-              layout={{
-                width: 80,
-                minHeight: 48,
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 4,
-              }}
-            >
-              <Icon name="plus" size={13} color={theme.primaryForeground} />
-              <Icon name="checkmark" size={17} color={theme.primaryForeground} />
-              {!props.disabled && (
-                <MenuOverlay
-                  items={[]}
-                  accessibilityTitle={m(msg("Reply & mark done"))}
-                  onPress={() => props.taskReply?.(text, true)}
-                  onSelect={() => {}}
-                />
-              )}
-            </View>
-          </View>
-        ))}
     </View>
   );
 }

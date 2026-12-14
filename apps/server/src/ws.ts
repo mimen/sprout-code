@@ -234,6 +234,7 @@ import * as ProviderInstanceRegistry from "./provider/ProviderInstanceRegistry.t
 import * as AcpRegistrySupport from "@t3tools/provider-acp-registry/server/AcpRegistrySupport";
 import * as AcpRegistryRuntimeCoordinator from "@t3tools/provider-acp-registry/server/AcpRegistryRuntimeCoordinator";
 import * as ProviderMaintenanceRunner from "./provider/providerMaintenanceRunner.ts";
+import { writeInboxAction } from "./terminal/ForkInboxAction.ts"; // fork: inbox
 import { startInboxSignIn } from "./provider/ForkInboxSignIn.ts"; // fork: inbox
 import * as ProviderAuthService from "./provider/ProviderAuthService.ts";
 import * as ProviderInstallation from "./provider/providerInstallation.ts";
@@ -4436,7 +4437,12 @@ export const layerWsRpc = (
             ),
           ),
         [WS_METHODS.terminalWrite]: (input, metadata) =>
-          terminalManager.write(input, terminalViewerId(metadata)),
+          input.forkInboxAction // fork: inbox
+            ? authorizeEffect(
+                AuthOrchestrationOperateScope,
+                writeInboxAction(input, terminalManager, threadManagement),
+              )
+            : terminalManager.write(input, terminalViewerId(metadata)),
         [WS_METHODS.terminalResize]: (input, metadata) =>
           terminalManager.resize(input, terminalViewerId(metadata)),
         [WS_METHODS.terminalClear]: (input) => terminalManager.clear(input),

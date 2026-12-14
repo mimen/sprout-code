@@ -1,9 +1,15 @@
-import { ThreadId, type EnvironmentId, forkBotDueNow, forkBotOpenAsks } from "@t3tools/contracts";
+import {
+  ThreadId,
+  type EnvironmentId,
+  forkBotDueNow,
+  forkBotOpenAsks,
+  forkBotOpenTasks,
+} from "@t3tools/contracts";
 
 import { scopeThreadRef, scopedThreadKey } from "../environment/index.ts";
 import type { EnvironmentThreadShell } from "./shell.ts";
 import { isThreadWorking } from "./threadInbox.ts";
-import type { hasUnseenCompletion } from "./threadStatus.ts";
+import { type hasUnseenCompletion, needsUserInput } from "./threadStatus.ts";
 
 export type BotThread = Parameters<typeof hasUnseenCompletion>[0] &
   Parameters<typeof isThreadWorking>[0] &
@@ -54,9 +60,9 @@ export function botAsks(thread: Pick<BotThread, "botReport" | "settledOverride">
 }
 
 /** The messages and acts the bot says are the user's own to do, kept apart from asks. */
-export function botOwed(thread: Pick<BotThread, "botReport" | "settledOverride">) {
+export function botOwed(thread: Pick<BotThread, "botReport" | "settledOverride">, nowMs: number) {
   if (thread.settledOverride === "settled") return 0;
-  return thread.botReport?.owed ?? 0;
+  return thread.botReport ? forkBotOpenTasks(thread.botReport, nowMs) : 0;
 }
 
 export interface BotInboxCount {
@@ -89,7 +95,7 @@ export function botAsksDue(
   nowMs: number,
 ) {
   return (
-    botAsks(thread, nowMs) + botOwed(thread) > 0 &&
+    botAsks(thread, nowMs) + botOwed(thread, nowMs) > 0 &&
     thread.botReport != null &&
     forkBotDueNow(thread.botReport, nowMs)
   );
@@ -98,7 +104,7 @@ export function botAsksDue(
 export function botRowState(thread: BotThread, nowMs: number): BotRowState {
   if (
     thread.hasPendingApprovals ||
-    thread.hasPendingUserInput ||
+    needsUserInput(thread) ||
     thread.pendingSubagentRequest != null ||
     (thread.interactionMode === "plan" &&
       thread.hasActionableProposedPlan &&
@@ -113,7 +119,7 @@ export function botRowState(thread: BotThread, nowMs: number): BotRowState {
     return "failed";
   }
   if (ownRun && isThreadWorking(thread)) return "working";
-  return botAsks(thread, nowMs) + botOwed(thread) > 0 ? "asks" : "quiet";
+  return botAsks(thread, nowMs) + botOwed(thread, nowMs) > 0 ? "asks" : "quiet";
 }
 
 /** Bot threads leave every other section, so settling or pinning a bot never moves it. */

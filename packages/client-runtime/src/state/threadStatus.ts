@@ -19,6 +19,7 @@ export type ThreadListStatusInput = Pick<
   EnvironmentThreadShell,
   | "hasPendingApprovals"
   | "hasPendingUserInput"
+  | "hasBlockingUserInput" // fork: inbox
   | "pendingSubagentRequest"
   | "pendingGuestMessageCount"
   | "runtime"
@@ -52,11 +53,18 @@ export function hasUnseenCompletion(thread: ThreadUnseenCompletionInput): boolea
   return completedAtMs > lastVisitedAtMs;
 }
 
+// fork: inbox. Callers without blocking metadata retain the server's original input status.
+export function needsUserInput(
+  thread: Pick<ThreadListStatusInput, "hasPendingUserInput" | "hasBlockingUserInput">,
+) {
+  return thread.hasBlockingUserInput ?? thread.hasPendingUserInput;
+}
+
 export function resolveThreadRequest(thread: ThreadListStatusInput) {
   if (thread.hasPendingApprovals || thread.pendingSubagentRequest === "approval") {
     return "approval";
   }
-  if (thread.hasPendingUserInput || thread.pendingSubagentRequest === "user_input") {
+  if (needsUserInput(thread) || thread.pendingSubagentRequest === "user_input") {
     return "input";
   }
   // A guest is waiting on the owner; the agent's own requests come first.

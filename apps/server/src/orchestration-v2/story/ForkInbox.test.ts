@@ -1,14 +1,22 @@
 import { assert, it } from "@effect/vitest";
 import {
   CommandId,
+  EnvironmentId,
   ProviderInstanceId,
   TurnItemId,
   forkBotResolution,
   forkInboxRequestId,
+  ForkPreparedAction,
+  forkPreparedActionData,
+  type TerminalWriteInput,
   type ForkInboxCommand,
+  type OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as DateTime from "effect/DateTime";
+import * as Schema from "effect/Schema";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import { writeInboxAction } from "../../terminal/ForkInboxAction.ts";
 import * as Stream from "effect/Stream";
 import { inboxRequestIds } from "../ForkInbox.ts";
 import { waitForInboxSignIn } from "../../provider/ForkInboxSignIn.ts";
@@ -24,7 +32,14 @@ const question = {
   context: "Compare **both** versions.",
   options: [],
 };
-const command = (id: CommandId, change: ForkInboxCommand["change"]): CommandBuilder => ({
+type Change = ForkInboxCommand["change"];
+type Items = ReadonlyArray<OrchestrationV2TurnItem>;
+const messageProof = (items: Items, quote: string) => {
+  const item = items.find((i) => i.type === "user_message" && i.text.includes(quote));
+  assert.ok(item);
+  return { itemId: item.id, quote };
+};
+const command = (id: CommandId, change: Change | ((items: Items) => Change)): CommandBuilder => ({
   _tag: "CommandBuilder",
   threadId,
   label: id,
@@ -36,7 +51,7 @@ const command = (id: CommandId, change: ForkInboxCommand["change"]): CommandBuil
         threadId: tid,
         commandId: id,
         session: p.providerSessions[0]!.id,
-        change,
+        change: typeof change === "function" ? change(p.turnItems) : change,
       };
     }),
 });
@@ -76,13 +91,198 @@ it.effect(
   },
 );
 
+const upload = { ...question, question: "Upload artwork", task: true };
+const personal = "I'll upload artwork.";
+const permission = "You can upload artwork.";
+const rejectedCommitment = () => Story.rejected("OrchestratorDispatchError", /commitment/i);
+
+it.effect("requires a fresh human commitment in this thread for each new task", () => {
+  const ask = (id: string, quote: string, tasks = [upload]) =>
+    Story.when(
+      command(CommandId.make(id), (items) => ({
+        type: "ask",
+        questions: tasks.map((task) => ({ ...task, commitment: messageProof(items, quote) })),
+      })),
+    );
+  const linked = "I will upload artwork.";
+  const agent = "I'll upload artwork!";
+  const stale = "Add a task for me to upload artwork.";
+  const instruction = "Create a task for me to upload artwork.";
+  const update = {
+    type: "update" as const,
+    requestId: forkInboxRequestId(CommandId.make("explicit"), 0),
+    revision: 1,
+  };
+  const other = Thread.ref("other");
+  let foreignId: TurnItemId;
+  return story(
+    Story.runningTurn(other, personal),
+    Story.projection(other, (p) => {
+      foreignId = messageProof(p.turnItems, personal).itemId;
+    }),
+    Story.emit(Provider.turnCompleted(other)),
+    Story.runningTurn(threadId, stale),
+    Story.when(
+      command(CommandId.make("foreign"), () => ({
+        type: "ask",
+        questions: [{ ...upload, commitment: { itemId: foreignId, quote: personal } }],
+      })),
+    ),
+    rejectedCommitment(),
+    Story.emit(Provider.turnCompleted(threadId)),
+    Story.when(
+      Thread.send(threadId, linked, {
+        linkedSender: {
+          environmentId: EnvironmentId.make("remote"),
+          threadId: other,
+          title: "Other",
+        },
+      }),
+    ),
+    Story.turnStarts(threadId),
+    ask("linked", linked),
+    rejectedCommitment(),
+    Story.emit(Provider.turnCompleted(threadId)),
+    Story.when(Thread.send(threadId, agent, { createdBy: "agent", creationSource: "mcp" })),
+    Story.turnStarts(threadId),
+    ask("agent", agent),
+    rejectedCommitment(),
+    Story.emit(Provider.turnCompleted(threadId)),
+    Story.when(Thread.send(threadId, permission)),
+    Story.turnStarts(threadId),
+    ask("permission", permission),
+    rejectedCommitment(),
+    ask("stale", stale),
+    rejectedCommitment(),
+    Story.when(command(CommandId.make("missing"), { type: "ask", questions: [question, upload] })),
+    rejectedCommitment(),
+    Story.when(
+      command(CommandId.make("forged"), (items) => ({
+        type: "ask",
+        questions: [
+          { ...upload, commitment: { ...messageProof(items, permission), quote: personal } },
+        ],
+      })),
+    ),
+    rejectedCommitment(),
+    Story.projection(threadId, (p) => assert.isEmpty(p.runtimeRequests)),
+    Story.emit(Provider.turnCompleted(threadId)),
+    Story.when(Thread.send(threadId, instruction)),
+    Story.turnStarts(threadId),
+    ask("wrong-action", instruction, [{ ...upload, question: "Publish the album" }]),
+    rejectedCommitment(),
+    ask("duplicate", instruction, [upload, { ...upload, header: "Another task" }]),
+    rejectedCommitment(),
+    ask("explicit", instruction),
+    Story.when(
+      command(CommandId.make("reassign"), {
+        ...update,
+        replacement: { ...upload, question: "Publish the album" },
+      }),
+    ),
+    rejectedCommitment(),
+    Story.when(
+      command(CommandId.make("clarify"), {
+        ...update,
+        replacement: { ...upload, context: "Use the final cover art." },
+      }),
+    ),
+    Story.projection(threadId, (p) => {
+      assert.lengthOf(p.runtimeRequests, 1);
+      const item = p.turnItems.find((i) => i.type === "user_input_request");
+      assert.ok(item?.type === "user_input_request");
+      assert.isTrue(item.questions[0]?.forkTask);
+      assert.equal(item.questions[0]?.forkRevision, 2);
+    }),
+  );
+});
+
+it.effect.each([
+  { createdBy: "user", answer: personal, accepted: true },
+  { createdBy: "user", answer: permission, accepted: false },
+  { createdBy: "agent", answer: personal, accepted: false },
+] as const)(
+  "checks the decision responder and chosen action ($createdBy, $answer)",
+  ({ createdBy, answer, accepted }) => {
+    const askId = CommandId.make("ownership");
+    const requestId = forkInboxRequestId(askId, 0);
+    const task = (id: string, quote: string) =>
+      Story.when(
+        command(CommandId.make(id), (items) => {
+          const item = items.find(
+            (i) => i.type === "user_input_request" && i.requestId === requestId,
+          );
+          assert.ok(item);
+          return {
+            type: "ask",
+            questions: [{ ...upload, commitment: { itemId: item.id, quote } }],
+          };
+        }),
+      );
+    return story(
+      Story.runningTurn(threadId, "Prepare the artwork"),
+      Story.when(
+        command(askId, {
+          type: "ask",
+          questions: [
+            {
+              ...question,
+              question: "Who should upload the artwork?",
+              options: [personal, permission].map((label) => ({ label, description: label })),
+            },
+          ],
+        }),
+      ),
+      Story.when(
+        command(CommandId.make("assign"), {
+          type: "update",
+          requestId,
+          revision: 1,
+          replacement: upload,
+        }),
+      ),
+      rejectedCommitment(),
+      Story.when({
+        _tag: "CommandBuilder",
+        threadId,
+        label: "answer ownership",
+        build: (ctx, tid) =>
+          Effect.succeed({
+            type: "runtime-request.respond",
+            commandId: ctx.nextCommandId("respond"),
+            threadId: tid,
+            requestId,
+            createdBy,
+            creationSource: createdBy === "user" ? "web" : "mcp",
+            answers: { "decision-1": answer },
+          }),
+      }),
+      Story.call(Provider.steerTurn, { threadId }),
+      Story.succeed(Provider.steerTurn),
+      Story.emit(Provider.steerUpdated(threadId, { status: "pending" })),
+      Story.emit(Provider.steerUpdated(threadId, { status: "completed" })),
+      task("selected", answer),
+      ...(accepted ? [] : [rejectedCommitment()]),
+      task("reuse-or-unselected", personal),
+      rejectedCommitment(),
+      Story.projection(threadId, (p) => assert.lengthOf(p.runtimeRequests, accepted ? 2 : 1)),
+    );
+  },
+);
+
 it.effect(
   "keeps a revised task distinct from sign-in and delivers a reply without claiming completion",
   () => {
     const askId = CommandId.make("sleeve");
     const requestId = forkInboxRequestId(askId, 0);
-    const task = { ...question, header: "Sleeve", question: "Check the proof.", task: true };
-    const revised = { ...question, header: task.header, question: "Check the blue proof." };
+    const task = {
+      ...question,
+      header: "Sleeve",
+      question: "Sign into the proof portal.",
+      task: true,
+      manualAuth: true,
+    };
+    const revised = { ...question, header: task.header, question: "Sign into the printer portal." };
     const update = { type: "update" as const, requestId, revision: 1 };
     const reply = "Which printer has the proof?";
     return story(
@@ -94,6 +294,13 @@ it.effect(
         }),
       ),
       Story.rejected("OrchestratorDispatchError", /empty options/i),
+      Story.when(
+        command(CommandId.make("invalid-auth"), {
+          type: "ask",
+          questions: [{ ...question, manualAuth: true }],
+        }),
+      ),
+      Story.rejected("OrchestratorDispatchError", /requires a task/i),
       Story.when(command(askId, { type: "ask", questions: [task] })),
       Story.when(
         command(CommandId.make("invalid-sign-in"), {
@@ -109,6 +316,8 @@ it.effect(
         assert.ok(item?.type === "user_input_request");
         assert.isTrue(item.forkPriorQuestions?.[0]?.forkTask);
         assert.isTrue(item.questions[0]?.forkTask);
+        assert.isTrue(item.questions[0]?.forkManualAuth);
+        assert.isUndefined(item.questions[0]?.forkSignInInstanceId);
         assert.isTrue(item.questions[0]?.allowCustomAnswer);
       }),
       Story.emit(Provider.turnCompleted(threadId)),
@@ -462,7 +671,12 @@ it.effect(
     const threadId = Thread.ref("bot-inbox");
     const taskReply = "upload: I cannot upload it. Can you check the file size?";
     const task = { kind: "do" as const, id: "upload", summary: "Upload artwork" };
-    const proof = { kind: "do" as const, id: "proof", summary: "Review the printed proof" };
+    const proof = {
+      kind: "do" as const,
+      id: "proof",
+      summary: "Sign into the proof portal",
+      manualAuth: true,
+    };
     const decide = {
       kind: "decide" as const,
       id: "mix",
@@ -482,20 +696,34 @@ it.effect(
           botId: "artist",
         }),
     };
-    const report = (summary = decide.summary, taskSummary = task.summary): CommandBuilder => ({
+    const report = (
+      evidence?: "upload" | "reuse",
+      summary = decide.summary,
+      taskSummary = task.summary,
+    ): CommandBuilder => ({
       _tag: "CommandBuilder",
       threadId,
       label: "report",
       build: (ctx, tid) =>
-        Effect.succeed({
-          type: "thread.bot.report",
-          commandId: ctx.nextCommandId("report"),
-          threadId: tid,
-          asks: 1,
-          owed: 2,
-          due: false,
-          status: "Preparing",
-          items: [{ ...task, summary: taskSummary }, { ...decide, summary }, proof],
+        Effect.gen(function* () {
+          const { turnItems } = yield* projectionOf(ctx.orchestrator, tid);
+          const artwork = {
+            ...task,
+            summary: taskSummary,
+            ...(evidence ? { commitment: messageProof(turnItems, personal) } : {}),
+            ...(evidence === "reuse" ? { id: "duplicate" } : {}),
+          };
+          const items = [artwork, { ...decide, summary }, proof];
+          return {
+            type: "thread.bot.report" as const,
+            commandId: ctx.nextCommandId("report"),
+            threadId: tid,
+            asks: 1,
+            owed: items.length - 1,
+            due: false,
+            status: "Preparing",
+            items,
+          };
         }),
     });
     const reply = (stale = false, createdBy: "agent" | "user" = "user"): CommandBuilder => ({
@@ -520,7 +748,7 @@ it.effect(
         }),
     });
     const until = "2037-12-30T00:00:00.000Z";
-    const snooze: CommandBuilder = {
+    const snooze = (itemId: string): CommandBuilder => ({
       _tag: "CommandBuilder",
       threadId,
       label: "later",
@@ -529,10 +757,10 @@ it.effect(
           type: "thread.bot.item.snooze",
           threadId: tid,
           commandId: ctx.nextCommandId("later"),
-          itemId: decide.id,
+          itemId,
           snoozedUntil: until,
         }),
-    };
+    });
     const promote: CommandBuilder = {
       _tag: "CommandBuilder",
       threadId,
@@ -569,9 +797,18 @@ it.effect(
         ),
       );
     return story(
-      Story.runningTurn(threadId, "Prepare a mix"),
-      Story.emit(Provider.turnCompleted(threadId)),
+      Story.runningTurn(threadId, personal),
       Story.when(bot),
+      Story.when(report()),
+      rejectedCommitment(),
+      Story.when(report("upload")),
+      pending(["upload", "mix", "proof"]),
+      Story.when(report(undefined, decide.summary, "Publish the album")),
+      rejectedCommitment(),
+      Story.when(report("reuse")),
+      rejectedCommitment(),
+      pending(["upload", "mix", "proof"]),
+      Story.emit(Provider.turnCompleted(threadId)),
       Story.when(report()),
       pending(["upload", "mix", "proof"]),
       Story.when(reply(false, "agent")),
@@ -586,7 +823,8 @@ it.effect(
         `<user_device>The user sent this message from a device (mobile) on another machine (unknown host).</user_device>\n\n${taskReply}`,
       ),
       pending(["mix", "proof"]),
-      Story.when(snooze),
+      Story.when(snooze(decide.id)),
+      Story.when(snooze(proof.id)),
       Story.when(promote),
       Story.rejected("OrchestratorDispatchError", /during \/here/),
       pending(["mix", "proof"]),
@@ -606,7 +844,7 @@ it.effect(
       Story.emit(Provider.turnCompleted(threadId)),
       Story.when(report()),
       pending([]),
-      Story.when(report("Which mix should we release?", "Upload the final cover art")),
+      Story.when(report(undefined, "Which mix should we release?", "Upload the final cover art")),
       pending([]),
       Story.projection(threadId, (p) => {
         const questions = p.turnItems.flatMap((i) =>
@@ -616,7 +854,10 @@ it.effect(
         const decision = questions.find((q) => q.forkReportItemId === decide.id);
         assert.equal(decision?.forkReportDue, decide.due);
         assert.equal(decision?.forkSnoozedUntil, until);
-        assert.isTrue(questions.find((q) => q.forkReportItemId === proof.id)?.forkTask);
+        const promoted = questions.find((q) => q.forkReportItemId === proof.id);
+        assert.isTrue(promoted?.forkTask);
+        assert.isTrue(promoted?.forkManualAuth);
+        assert.equal(promoted?.forkSnoozedUntil, until);
       }),
       Story.when(reply()),
       Story.rejected("OrchestratorDispatchError", /changed|closed/i),
@@ -625,4 +866,115 @@ it.effect(
       ),
     );
   },
+);
+
+it.effect("only launches a reviewed, current sign-in in its own fresh terminal", () =>
+  Effect.gen(function* () {
+    const id = CommandId.make("printer-access");
+    const requestId = forkInboxRequestId(id, 0);
+    const action = {
+      command: "printer login",
+      cwd: "/tmp/artist's files",
+      verify: "printer status",
+    };
+    const access = { ...question, preparedAction: action, task: true, manualAuth: true };
+    const valid = Schema.is(ForkPreparedAction);
+    for (const command of [
+      "cli --token=abcd",
+      "cli login\r",
+      "cli\u202elogin",
+      "cli login\nother",
+    ]) {
+      assert.isFalse(valid({ ...action, command }));
+    }
+    let saved: OrchestrationV2TurnItem | null = null;
+    yield* story(
+      Story.runningTurn(threadId, "Connect the printer"),
+      Story.when(
+        command(CommandId.make("not-sign-in"), {
+          type: "ask",
+          questions: [{ ...question, preparedAction: action }],
+        }),
+      ),
+      Story.rejected("OrchestratorDispatchError", /manualAuth/i),
+      Story.when(
+        command(CommandId.make("expired"), {
+          type: "ask",
+          questions: [
+            { ...access, preparedAction: { ...action, expiresAt: "1969-12-31T12:00:00Z" } },
+          ],
+        }),
+      ),
+      Story.rejected("OrchestratorDispatchError", /expired/i),
+      Story.when(command(id, { type: "ask", questions: [access] })),
+      Story.projection(threadId, (p) => {
+        const record = p.turnItems.find((i) => i.type === "user_input_request");
+        assert.ok(record?.type === "user_input_request");
+        assert.deepEqual(record.questions[0]?.forkPreparedAction, action);
+        saved = record;
+      }),
+    );
+    const terminal = {
+      threadId,
+      terminalId: "new",
+      pid: 12,
+      status: "running" as const,
+      label: "zsh",
+      cwd: action.cwd,
+      worktreePath: null,
+      exitCode: null,
+      exitSignal: null,
+      hasRunningSubprocess: false,
+      updatedAt: "now",
+    };
+    const input = {
+      threadId,
+      terminalId: terminal.terminalId,
+      expectedPid: terminal.pid,
+      data: forkPreparedActionData(action),
+      forkInboxAction: { requestId, revision: 1 },
+    };
+    const writes: string[] = [];
+    const terminals: Parameters<typeof writeInboxAction>[1] = {
+      listMetadata: Effect.succeed([terminal]),
+      writeAuthorized: ({ data }, allowed) =>
+        Effect.gen(function* () {
+          if (!(yield* allowed)) return false;
+          writes.push(data);
+          return true;
+        }),
+    };
+    const launch = (override: Partial<TerminalWriteInput> = {}) =>
+      writeInboxAction({ ...input, ...override }, terminals, {
+        getTurnItem: () => Effect.succeed({ item: saved }),
+      });
+    assert.notInclude(input.data, action.command);
+    let current = true;
+    yield* Effect.flip(
+      writeInboxAction(
+        input,
+        {
+          ...terminals,
+          writeAuthorized: (payload, allowed) => {
+            current = false;
+            return terminals.writeAuthorized(payload, allowed);
+          },
+        },
+        { getTurnItem: () => Effect.succeed({ item: current ? saved : null }) },
+      ),
+    );
+    yield* Effect.flip(
+      launch({ data: forkPreparedActionData({ ...action, verify: "different" }) }),
+    );
+    yield* Effect.flip(launch({ forkInboxAction: { requestId, revision: 2 } }));
+    yield* Effect.flip(launch({ threadId: "other" }));
+    yield* Effect.flip(launch({ expectedPid: 11 }));
+    assert.isEmpty(writes);
+    yield* launch();
+    yield* Effect.flip(launch());
+    assert.lengthOf(writes, 1);
+    assert.include(writes[0]!, action.command);
+    assert.include(writes[0]!, action.verify);
+    assert.include(writes[0]!, "artist'\\''s files");
+  }).pipe(Effect.provideService(HostProcess.Platform, "darwin")),
 );

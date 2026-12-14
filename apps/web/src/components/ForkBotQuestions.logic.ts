@@ -1,3 +1,4 @@
+import { forkInboxKind } from "@t3tools/client-runtime/state/thread-requests";
 import { snoozedQuestionUntil } from "./chat/ForkInboxSnooze.logic";
 import { pickerNamesItem, forkBotItemKey } from "@t3tools/client-runtime/state/fork-bots";
 export { pickerNamesItem, forkBotItemKey };
@@ -36,6 +37,7 @@ interface PickerSource extends CardSource {
     readonly question: string;
     readonly forkSnoozedUntil?: string | null | undefined;
     readonly forkTask?: boolean | undefined;
+    readonly forkManualAuth?: boolean | undefined;
     readonly forkSignInInstanceId?: string | undefined;
     readonly forkReportDue?: string | undefined;
     readonly forkRevision?: number | undefined;
@@ -86,7 +88,7 @@ type PrioritySource =
   | { kind: "draft" }
   | { kind: "wait" }
   | { kind: "secret" }
-  | { kind: "item"; item: { kind: string }; due: number | null }
+  | { kind: "item"; item: { kind: string; manualAuth?: boolean | undefined }; due: number | null }
   | { kind: "picker"; questions: PickerSource["questions"]; due: number | null };
 
 function inboxRank(request: PrioritySource) {
@@ -98,10 +100,10 @@ function inboxRank(request: PrioritySource) {
     case "wait":
       return 3;
     case "item":
-      return request.item.kind === "do" ? 3 : 0;
     case "picker":
-      if (request.questions.some((q) => q.forkSignInInstanceId)) return 2;
-      return request.questions.some((q) => q.forkTask) ? 3 : 0;
+      return { auth: 2, task: 3, question: 0 }[
+        forkInboxKind(request.kind === "item" ? request.item : request)
+      ];
   }
 }
 

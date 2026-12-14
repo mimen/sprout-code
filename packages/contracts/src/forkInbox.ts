@@ -1,4 +1,6 @@
-import { ForkBotItemId } from "./forkBots.ts";
+import { ForkPreparedAction } from "./forkPreparedAction.ts";
+export * from "./forkPreparedAction.ts";
+import { ForkBotItemId, ForkTaskCommitment } from "./forkBots.ts";
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 import * as Schema from "effect/Schema";
 import {
@@ -25,6 +27,9 @@ export type ForkInboxSnooze = typeof ForkInboxSnooze.Type;
 const label = TrimmedNonEmptyString.check(Schema.isMaxLength(240));
 export const ForkInboxQuestion = Schema.Struct({
   task: Schema.optional(Schema.Boolean),
+  commitment: Schema.optional(ForkTaskCommitment),
+  preparedAction: Schema.optional(ForkPreparedAction),
+  manualAuth: Schema.optional(Schema.Boolean),
   reportItemId: Schema.optional(ForkBotItemId),
   signInInstanceId: Schema.optional(ProviderInstanceId),
   header: label,

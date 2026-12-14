@@ -1,3 +1,4 @@
+import { BotInboxBadge } from "./sidebar/ForkInboxBadge";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentId, ForkBot, ScopedThreadRef } from "@t3tools/contracts";
@@ -157,6 +158,7 @@ export function useBotsSection(
   const rowsByKey = new Map(section.rows.map((row) => [threadKeyOf(row.thread), row]));
   return {
     ...section,
+    inboxCounts,
     inboxTotal: Array.from(inboxCounts.values()).reduce((sum, entry) => sum + entry.count, 0),
     threads: bots,
     expanded,
@@ -435,33 +437,7 @@ function BotFailedStatus() {
   );
 }
 
-export function BotInboxBadge({ count, overdue }: BotInboxCount) {
-  const gt = useGT();
-  if (!count) return null;
-  const label = overdue ? gt`Inbox · ${{ count }} · Overdue` : gt`Inbox · ${{ count }}`;
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <span
-            role="img"
-            aria-label={label}
-            className={cn(
-              "inline-flex h-4 min-w-4 shrink-0 items-center justify-center gap-0.5 rounded-full px-1.5 text-2xs font-semibold tabular-nums",
-              overdue
-                ? "bg-warning/20 text-warning-foreground"
-                : "bg-secondary text-secondary-foreground",
-            )}
-          />
-        }
-      >
-        {overdue && <CircleAlertIcon aria-hidden className="size-2.5" />}
-        {count}
-      </TooltipTrigger>
-      <TooltipPopup side="top">{label}</TooltipPopup>
-    </Tooltip>
-  );
-}
+export { BotInboxBadge };
 
 function SidebarBotLastRun(props: { readonly timestamp: string | null }) {
   if (props.timestamp === null) return null;

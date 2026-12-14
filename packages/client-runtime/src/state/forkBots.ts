@@ -340,6 +340,44 @@ export function forkInboxTasks(
   );
 }
 
+// The native Inbox pages each draft separately and needs snoozed threads to offer Wake.
+export function forkInboxRows(
+  threads: readonly EnvironmentThreadShell[],
+  inbox: Atom.Type<ReturnType<typeof createForkInboxAtoms>["inboxAtom"]>,
+  nowMs: number,
+) {
+  const counts = new Map<string, number>();
+  const key = (environmentId: string, threadId: string) =>
+    JSON.stringify([environmentId, threadId]);
+  const waiting = new Set<string>();
+  for (const entry of [
+    ...inbox.drafts,
+    ...inbox.secretItems,
+    ...forkInboxTasks(inbox, nowMs),
+    ...inbox.questions,
+  ]) {
+    const id = key(entry.environmentId, entry.threadId);
+    waiting.add(id);
+    const until = "questions" in entry && entry.questions[0]?.forkSnoozedUntil;
+    if (!until || Date.parse(until) <= nowMs) counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  for (const { environmentId, threadId, item } of inbox.items) {
+    if (isForkBotItemSnoozed(item, nowMs)) waiting.add(key(environmentId, threadId));
+  }
+  const inboxCount = (thread: EnvironmentThreadShell) =>
+    (counts.get(key(thread.environmentId, thread.id)) ?? 0) + forkBackgroundActions(thread).length;
+  let total = 0;
+  const waitingThreads = threads.filter((thread) => {
+    if (thread.archivedAt !== null) return false;
+    const count = inboxCount(thread);
+    total += count;
+    return (
+      count > 0 || thread.hasPendingUserInput || waiting.has(key(thread.environmentId, thread.id))
+    );
+  });
+  return { inboxCount, waitingThreads, total };
+}
+
 const FORK_BOT_DRAFT_PLATFORM_LABELS: Readonly<Record<string, string>> = {
   imessage: "iMessage",
   slack: "Slack",

@@ -23,6 +23,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { CHIEF_OF_STAFF_THREAD_ID, isForkAgentSentMessage } from "./ForkBotsShell.ts";
+import { taskGate } from "./ForkTaskGate.ts";
 import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 
 // Answers are keyed by question id. Changing it on revision rejects stale submissions
@@ -30,16 +31,51 @@ import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 const question = Effect.fn("ForkInbox.question")(function* (
   input: typeof ForkInboxQuestion.Type,
   revision: number,
-  defaultTask = false,
+  gate: ReturnType<typeof taskGate>,
+  previous?: {
+    readonly title: string;
+    readonly task?: boolean | undefined;
+    readonly manualAuth?: boolean | undefined;
+    readonly claim?: string | undefined;
+  },
 ) {
-  const { context, signInInstanceId, reportItemId, task = defaultTask, ...fields } = input;
+  const {
+    context,
+    signInInstanceId,
+    reportItemId,
+    task = previous?.task ?? false,
+    manualAuth = task && previous?.manualAuth,
+    commitment,
+    preparedAction,
+    ...fields
+  } = input;
+  if (preparedAction && !manualAuth)
+    return yield* Effect.fail("A prepared command requires manualAuth:true and task:true.");
+  if (
+    preparedAction?.expiresAt &&
+    Date.parse(preparedAction.expiresAt) <= DateTime.toEpochMillis(yield* DateTime.now)
+  )
+    return yield* Effect.fail("Prepare a fresh action. This one has expired.");
+  if (manualAuth && !task) return yield* Effect.fail("Manual authentication requires a task.");
   if (task && (input.options.length || input.multiSelect || signInInstanceId)) {
     return yield* Effect.fail(
       "A task requires empty options, no multi-select and no provider sign-in.",
     );
   }
+  const inherited = previous?.task && !previous.manualAuth && previous.title === input.question;
+  const claim =
+    task && !inherited && (!manualAuth || commitment)
+      ? yield* gate.claim(input.question, commitment)
+      : undefined;
   return {
     ...fields,
+    ...(claim
+      ? { forkTaskClaim: claim }
+      : inherited && task && !manualAuth && previous.claim
+        ? { forkTaskClaim: previous.claim }
+        : {}),
+    ...(preparedAction ? { forkPreparedAction: preparedAction } : {}),
+    ...(manualAuth ? { forkManualAuth: true } : {}),
     ...(task ? { forkTask: true, allowCustomAnswer: true } : {}),
     ...(reportItemId ? { forkReportItemId: reportItemId } : {}),
     ...(signInInstanceId ? { forkSignInInstanceId: signInInstanceId } : {}),
@@ -234,6 +270,7 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
     }
     if (change.replacement && !change.withdrawReason) {
       const previous = item.questions[0];
+      const gate = taskGate(store, yield* store.getThread(threadId));
       if (
         change.replacement.reportItemId &&
         change.replacement.reportItemId !== previous.forkReportItemId
@@ -252,7 +289,12 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
           forkPriorQuestions: [...(item.forkPriorQuestions ?? []), item.questions[0]],
           questions: [
             {
-              ...(yield* question(change.replacement, change.revision + 1, previous.forkTask)),
+              ...(yield* question(change.replacement, change.revision + 1, gate, {
+                title: previous.question,
+                task: previous.forkTask,
+                manualAuth: previous.forkManualAuth,
+                claim: previous.forkTaskClaim,
+              })),
               forkAuthor,
               ...(previous.forkReportItemId ? { forkReportItemId: previous.forkReportItemId } : {}),
               ...(previous.forkSnoozedUntil ? { forkSnoozedUntil: previous.forkSnoozedUntil } : {}),
@@ -294,6 +336,7 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
   if (!fresh.length) return events;
   const keys = fresh.flatMap(({ input: q }) => (q.reportItemId ? [q.reportItemId] : []));
   const thread = yield* store.getThread(threadId);
+  const gate = taskGate(store, thread);
   let checkingIn = false;
   if (thread.botId) {
     const { messages } = yield* store.getThreadRecords(threadId, ["messages"], {
@@ -311,7 +354,13 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
         !m.id.startsWith("approval-feedback:"),
     );
     checkingIn = human.some((m) => isForkHereCommand(m.text));
-    if (!human.length && threadId !== CHIEF_OF_STAFF_THREAD_ID)
+    if (
+      !human.length &&
+      threadId !== CHIEF_OF_STAFF_THREAD_ID &&
+      !fresh.every(
+        ({ input }) => input.task && !input.manualAuth && input.commitment && !input.reportItemId,
+      )
+    )
       return yield* Effect.fail(
         "Keep routine bot decisions in t3_bot_status until a human check-in.",
       );
@@ -388,7 +437,16 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
         requestId,
         questions: [
           {
-            ...(yield* question(input, 1, source?.kind === "do")),
+            ...(yield* question(
+              input,
+              1,
+              gate,
+              source && {
+                title: source.summary,
+                task: source.kind === "do",
+                manualAuth: source.manualAuth,
+              },
+            )),
             forkAuthor,
             ...(source?.due ? { forkReportDue: source.due } : {}),
             ...(source?.snoozedUntil ? { forkSnoozedUntil: source.snoozedUntil } : {}),

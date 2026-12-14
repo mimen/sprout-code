@@ -1,3 +1,4 @@
+import { checkedBotReport } from "./ForkTaskGate.ts"; // fork: inbox
 import { inboxReplyLabel, recordInbox, settleBotReply, snoozeInbox } from "./ForkInbox.ts"; // fork: inbox
 import type {
   OrchestrationV2ThreadLinkMetadata,
@@ -17,7 +18,7 @@ import {
   usageLimitBlockedRun,
 } from "@t3tools/shared/orchestrationV2ThreadError";
 import { threadIssueKeysEqual } from "@t3tools/contracts";
-import { forkBotInbox, forkBotReport, forkBotSnoozeItem } from "@t3tools/contracts"; // fork: bots
+import { forkBotInbox, forkBotSnoozeItem } from "@t3tools/contracts"; // fork: bots
 import { canonicalizeGitCafePullRequestUrl } from "@t3tools/source-control-definitions/registry";
 import { threadPullRequestsOf } from "../sourceControl/threadPullRequests.ts";
 import {
@@ -5635,12 +5636,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }
       markUnreadVisitedAt = DateTime.subtract(latestRunCompletedAt, { milliseconds: 1 });
     }
-    // fork: inbox. A new summary cannot reopen a report item while its decision is pending.
-    const promoted =
-      command.type === "thread.bot.report" && command.items?.length
-        ? yield* projectionStore
-            .pendingReportItems(command.threadId)
-            .pipe(mapDispatchError(command))
+    // fork: inbox
+    const report =
+      command.type === "thread.bot.report"
+        ? yield* checkedBotReport(command, thread, projectionStore, now).pipe(
+            mapDispatchError(command),
+          )
         : undefined;
     const updatedThread: OrchestrationV2AppThread = (() => {
       switch (command.type) {
@@ -5800,14 +5801,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             botId: command.botId,
             botReport: command.botId === thread.botId ? thread.botReport : null,
           };
-        case "thread.bot.report": {
-          const { asks, owed, status, due } = command;
-          const items = command.items?.filter((item) => !promoted?.has(item.id));
-          return {
-            ...thread,
-            botReport: forkBotReport({ asks, owed, status, due, items }, now, thread.botReport),
-          };
-        }
+        case "thread.bot.report":
+          return { ...thread, botReport: report };
         case "thread.bot.item.snooze": // fork: bots
           return thread.botReport
             ? { ...thread, botReport: forkBotSnoozeItem(thread.botReport, command, now) }

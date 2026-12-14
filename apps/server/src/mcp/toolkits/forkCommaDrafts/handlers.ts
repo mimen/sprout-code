@@ -8,6 +8,30 @@ import * as McpToolAccess from "../../McpToolAccess.ts";
 import { CommaDraftToolkit } from "./tools.ts";
 
 export const layer = McpToolAccess.toLayer(CommaDraftToolkit, {
+  t3_comma_register: McpToolAccess.writes((input) =>
+    Effect.gen(function* () {
+      const { thread } = yield* McpInvocationContext.McpInvocationContext;
+      if (!thread || thread.subagent) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: "Register this draft from its owning thread.",
+        });
+      }
+      const drafts = yield* CommaDrafts.CommaDrafts;
+      const result = yield* drafts
+        .register(input, thread.threadId)
+        .pipe(
+          Effect.mapError(
+            (error) =>
+              new OrchestratorMcpFailure({ code: "invalid_request", message: error.message }),
+          ),
+        );
+      return {
+        ...result,
+        note: "The existing draft is on a card in this thread. Nothing was sent.",
+      };
+    }),
+  ),
   t3_comma_draft: McpToolAccess.writes((input) =>
     Effect.gen(function* () {
       const scope = yield* McpInvocationContext.McpInvocationContext;

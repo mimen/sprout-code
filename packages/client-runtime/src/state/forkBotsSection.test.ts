@@ -167,7 +167,7 @@ describe("owed", () => {
 
   it("keeps legacy reports visible without adding them to the live Inbox count", () => {
     expect(botRowState(owing)).toBe("asks");
-    expect(botOwed({ ...owing, settledOverride: "settled" })).toBe(0);
+    expect(botOwed({ ...owing, settledOverride: "settled" }, NOW)).toBe(0);
     const section = resolveBotsSection([owing], { ...closed, grouping: () => ({ group: "Ops" }) });
     expect(section.entries[0]).toMatchObject({ group: { inbox: { count: 0, overdue: false } } });
   });

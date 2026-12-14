@@ -1,3 +1,4 @@
+import { ForkPreparedAction } from "./ForkPreparedAction"; // fork: inbox
 import { forkBotItemDueMs } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { useAtomValue } from "@effect/atom-react";
@@ -70,6 +71,11 @@ export function ForkRequestReader({
               renderText(q.question + suffix)
             )}
             {q.forkContext && renderText(q.forkContext)}
+            <ForkPreparedAction
+              threadRef={{ environmentId, threadId }}
+              requestId={request.requestId}
+              question={q}
+            />
             {q.forkSignInInstanceId && (
               <ForkInboxSignIn
                 threadRef={{ environmentId, threadId }}

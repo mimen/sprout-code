@@ -4015,10 +4015,14 @@ export default function ChatView(props: ChatViewProps) {
       {panelToggleControls}
     </WorkspaceTitlebarControls>
   );
+  // fork: standalone Inbox forms handle their own drops. Never attach to hidden Chat.
+  const inboxForm = !activePendingApproval && (inboxBar.extra || inboxBar.card);
+  const dropOnAnswer = () =>
+    toastManager.add({ type: "info", title: gt`Drop files on the answer field.` });
   const workspaceFileDropHandlers = makeWorkspaceFileDropHandlers({
-    setDragActive: setIsWorkspaceFileDragActive,
-    addFiles: addDroppedFilesToComposer,
-    addFolders: addDroppedFoldersToComposer,
+    setDragActive: (active) => setIsWorkspaceFileDragActive(!inboxForm && active),
+    addFiles: inboxForm ? dropOnAnswer : addDroppedFilesToComposer,
+    addFolders: inboxForm ? dropOnAnswer : addDroppedFoldersToComposer,
   });
 
   // The details fragment's compiler cache depends on these values instead of the whole thread.

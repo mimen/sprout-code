@@ -3,6 +3,7 @@ import {
   TurnItemId,
   canonicalJsonDigest,
   ForkInboxQuestion,
+  ForkTaskCommitment,
   ForkBotItem,
   ForkInboxEvidence,
   ForkInboxWork,
@@ -17,6 +18,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { McpSchema, Tool } from "effect/ai";
+import { availableTaskCommitments } from "../../../orchestration-v2/ForkTaskGate.ts";
 import { inboxRequestIds, inboxEvidence } from "../../../orchestration-v2/ForkInbox.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -43,7 +45,7 @@ export const inboxTools = [
     ...common,
     parameters: ask,
     description:
-      "Ask async in this thread and Inbox. Give each decision its own Markdown context and recommendation. Use empty options for free text, work only the user can do (task:true with steps and success criteria), or on-demand T3 sign-in (exact signInInstanceId). A reply returns work to you. Done confirms the task only. Never bundle approval for later actions. Never include login URLs, codes or tokens, or ask for credentials or permission approvals. Promote bot items by exact reportItemId to keep deadlines and snoozes. Reuse clientRequestId only for retries.",
+      "Ask async in this thread and Inbox. Give each decision its own Markdown context and recommendation. Use empty options for free text or sign-in (exact signInInstanceId). For task:true pass commitment {itemId,quote} from t3_list_requests, its title as question, steps and success criteria in context, and empty options. For other sign-ins use task:true and manualAuth:true. When possible include preparedAction {command,cwd,verify?,expiresAt?}: visible single-line POSIX login and optional check, absolute directory on this host, optional UTC expiry. User starts it in Terminal. No secrets or URLs. A reply returns work to you. Done confirms the task only. Never bundle approval for later actions. Never include login URLs, codes or tokens, or ask for credentials or permission approvals. Promote bot items by exact reportItemId to keep deadlines and snoozes. Reuse clientRequestId only for retries.",
     success: Schema.Struct({ requestIds: Schema.Array(RuntimeRequestId), note: Schema.String }),
   })
     .annotate(Tool.Destructive, false)
@@ -55,8 +57,17 @@ export const inboxTools = [
     ...common,
     parameters: Schema.Struct({ requestId: Schema.optional(RuntimeRequestId) }),
     description:
-      "List this thread's open requests and bot report. Revise or withdraw requests by ID and revision. For bot reports, t3_bot_status replaces the entire queue. Keep the same IDs for remaining reported items and quiet backlog. After an answer, pass requestId for linked or eligible work.",
+      "List open requests, bot report and unused human commitments in this thread. Revise or withdraw requests by ID and revision. For bot reports, t3_bot_status replaces the entire queue. Keep the same IDs for remaining reported items and quiet backlog. After an answer, pass requestId for linked or eligible work.",
     success: Schema.Struct({
+      commitments: Schema.optional(
+        Schema.Array(
+          Schema.Struct({
+            ...ForkTaskCommitment.fields,
+            title: Schema.String,
+            sourceQuestion: Schema.optional(Schema.String),
+          }),
+        ),
+      ),
       answered: Schema.optional(
         Schema.Struct({
           revision: Schema.Number,
@@ -85,6 +96,8 @@ export const inboxTools = [
           revision: Schema.Number,
           question: Schema.String,
           task: Schema.optional(Schema.Boolean),
+          manualAuth: ForkInboxQuestion.fields.manualAuth,
+          preparedAction: ForkInboxQuestion.fields.preparedAction,
           header: Schema.String,
           context: Schema.optional(Schema.String),
           options: Schema.optional(ForkInboxQuestion.fields.options),
@@ -166,10 +179,15 @@ export const inboxHandlers = {
   t3_list_requests: McpToolAccess.actsAsCaller(
     (input: { readonly requestId?: RuntimeRequestId | undefined }) =>
       Effect.gen(function* () {
-        const { projection, threads } = yield* readThread(undefined, [
-          "turnItems",
-          "runtimeRequests",
-        ]);
+        const { projection, threads } = yield* readThread(
+          undefined,
+          ["turnItems", "runtimeRequests"],
+          { turnItemTypes: ["user_input_request", "user_message"] },
+        );
+        const commitments = availableTaskCommitments(projection).filter(
+          (c) => !input.requestId || c.itemId === "item:" + input.requestId,
+        );
+        const available = commitments.length ? { commitments } : {};
         if (input.requestId?.startsWith("fork:inbox:")) {
           const item = projection.turnItems.find(
             (t) => t.type === "user_input_request" && t.requestId === input.requestId,
@@ -194,6 +212,7 @@ export const inboxHandlers = {
                   .pipe(Effect.mapError(dispatchFailure))).turnItems
               : [];
             return {
+              ...available,
               requests: [],
               answered: {
                 revision: item.questions[0].forkRevision,
@@ -215,6 +234,7 @@ export const inboxHandlers = {
           quiet && kind === "decide" ? [{ ...item, reportItemId: id }] : [],
         );
         return {
+          ...available,
           ...(reported.length ? { reported } : {}),
           ...(backlog.length ? { backlog } : {}),
           requests: projection.turnItems.flatMap((item) => {
@@ -238,6 +258,8 @@ export const inboxHandlers = {
                     ...(q.forkSignInInstanceId ? { signInInstanceId: q.forkSignInInstanceId } : {}),
                     ...(q.forkReportDue ? { due: q.forkReportDue } : {}),
                     ...(q.forkSnoozedUntil ? { snoozedUntil: q.forkSnoozedUntil } : {}),
+                    ...(q.forkPreparedAction ? { preparedAction: q.forkPreparedAction } : {}),
+                    ...(q.forkManualAuth ? { manualAuth: true } : {}),
                     ...(q.forkTask ? { task: true } : {}),
                     ...(q.forkReportItemId ? { reportItemId: q.forkReportItemId } : {}),
                   },

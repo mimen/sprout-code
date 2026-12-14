@@ -1,3 +1,4 @@
+import { ForkInboxCount } from "../home/ForkInboxCount"; // fork: inbox
 import { formatModelSlugName } from "@t3tools/shared/model";
 import type { ThreadGroupRow } from "@t3tools/client-runtime/state/thread-groups";
 import { useAtomValue } from "@effect/atom-react";
@@ -1367,6 +1368,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   readonly groupActive?: boolean;
   readonly thread: EnvironmentThreadShell;
   readonly variant: ThreadListV2Variant;
+  readonly inboxCount?: number; // fork: inbox
   readonly hasQueuedMessages?: boolean;
   readonly snoozed?: boolean;
   readonly pinned?: boolean;
@@ -2293,7 +2295,11 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   };
   const showsError =
     (rawStatus === "failed" || rawStatus === "limited") && Boolean(thread.runtime?.lastError);
-  const hasTopTrailing = Boolean(props.hasQueuedMessages || pinnedRow || hostPressure);
+  // fork: inbox
+  const inboxBadge = props.inboxCount ? <ForkInboxCount count={props.inboxCount} /> : null;
+  const hasTopTrailing = Boolean(
+    inboxBadge || props.hasQueuedMessages || pinnedRow || hostPressure,
+  );
   const statusCompact = sidebarRowStatusCompact(rowLayout); // fork: compact-status
   const statusNode = pendingSync ? (
     <Text className={cn("text-xs", rowItemContent.tone.time)}>{pendingLabel}</Text>
@@ -2340,6 +2346,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       topTrailing={
         hasTopTrailing ? (
           <>
+            {inboxBadge /* fork: inbox */}
             {props.hasQueuedMessages ? <QueuedMessageIcon selected={selected} /> : null}
             {pinnedRow ? (
               <SymbolView
@@ -2671,6 +2678,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
           {showsSlimIssues
             ? threadRowItemNode({ id: "issues", form: null, key: "issues" }, rowItemContent)
             : null}
+          {inboxBadge /* fork: inbox */}
           {props.hasQueuedMessages ? <QueuedMessageIcon selected={selected} /> : null}
           {inFolder && statusNode ? (
             fadeCard ? (

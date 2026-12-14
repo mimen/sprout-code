@@ -1,4 +1,12 @@
 {
+  "b988238c186b2d71": "Katalog roboczy",
+  "23cc5aaa9124554a": "Polecenie",
+  "3b599db736884bc5": "Zweryfikuj",
+  "1cff706282b74cdb": "Prośba wygasła. Poproś o nową.",
+  "dc8c9576f79b223f": "Poproś właściciela hosta o dostęp do terminala lub możliwość ręcznego logowania.",
+  "4d861b9bf1aad796": "Przed ponowną próbą sprawdź terminal i odśwież prośbę.",
+  "e544353b2d8a5979": "Otwieranie…",
+  "79b0864aa8274031": "Uruchom",
   "bd0120dfa7e34f57": "Czaty",
   "9cb19a6dea98e38c": "Wszystkie typy",
   "cf89c8609f7d9be1": "Pytania",
@@ -57,30 +65,6 @@
     ]
   ],
   "9fe82cc5ff72fe82": "Zwiń",
-  "17ee7baed3d039a5": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " decyzje czekają na ciebie"],
-        "many": [["count"], " decyzji czeka na ciebie"],
-        "one": [["count"], " decyzja czeka na ciebie"],
-        "other": [["count"], " decyzji czeka na ciebie"]
-      }
-    ]
-  ],
-  "26baffa7e1717d4f": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " zadania tylko dla ciebie"],
-        "many": [["count"], " zadań tylko dla ciebie"],
-        "one": [["count"], " zadanie tylko dla ciebie"],
-        "other": [["count"], " zadania tylko dla ciebie"]
-      }
-    ]
-  ],
   "10c04d5e845e2df3": "Ukryj ciche boty",
   "c98c6db909133343": [
     [

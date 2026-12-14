@@ -1,4 +1,12 @@
 {
+  "b988238c186b2d71": "Arbetskatalog",
+  "23cc5aaa9124554a": "Kommando",
+  "3b599db736884bc5": "Verifiera",
+  "1cff706282b74cdb": "Begäran har gått ut. Be om en ny.",
+  "dc8c9576f79b223f": "Be värdens ägare om terminalåtkomst eller möjlighet att logga in manuellt.",
+  "4d861b9bf1aad796": "Kontrollera terminalen och uppdatera begäran innan du försöker igen.",
+  "e544353b2d8a5979": "Öppnar…",
+  "79b0864aa8274031": "Kör",
   "bd0120dfa7e34f57": "Chattar",
   "9cb19a6dea98e38c": "Alla typer",
   "cf89c8609f7d9be1": "Frågor",
@@ -21,7 +29,10 @@
     [
       "count",
       "plural",
-      { "one": [["count"], " bot behöver dig"], "other": [["count"], " botar behöver dig"] }
+      {
+        "one": [["count"], " bot behöver dig"],
+        "other": [["count"], " botar behöver dig"]
+      }
     ]
   ],
   "4b4347a583a51a97": "Behöver dig",
@@ -31,45 +42,44 @@
     [
       "count",
       "plural",
-      { "one": ["Skjut upp ", ["count"], " tråd"], "other": ["Skjut upp ", ["count"], " trådar"] }
+      {
+        "one": ["Skjut upp ", ["count"], " tråd"],
+        "other": ["Skjut upp ", ["count"], " trådar"]
+      }
     ]
   ],
   "42bbae6f889de96f": [
     [
       "count",
       "plural",
-      { "one": ["Avsluta ", ["count"], " klar"], "other": ["Avsluta ", ["count"], " klara"] }
-    ]
-  ],
-  "9fe82cc5ff72fe82": "Fäll ihop",
-  "17ee7baed3d039a5": [
-    [
-      "count",
-      "plural",
-      { "one": [["count"], " beslut väntar på dig"], "other": [["count"], " beslut väntar på dig"] }
-    ]
-  ],
-  "26baffa7e1717d4f": [
-    [
-      "count",
-      "plural",
       {
-        "one": [["count"], " uppgift bara du kan göra"],
-        "other": [["count"], " uppgifter bara du kan göra"]
+        "one": ["Avsluta ", ["count"], " klar"],
+        "other": ["Avsluta ", ["count"], " klara"]
       }
     ]
   ],
+  "9fe82cc5ff72fe82": "Fäll ihop",
   "10c04d5e845e2df3": "Dölj tysta botar",
   "c98c6db909133343": [
     [
       "count",
       "plural",
-      { "one": ["Visa ", ["count"], " tyst bot"], "other": ["Visa ", ["count"], " tysta botar"] }
+      {
+        "one": ["Visa ", ["count"], " tyst bot"],
+        "other": ["Visa ", ["count"], " tysta botar"]
+      }
     ]
   ],
   "8d3422b76fd73090": "Dölj tysta",
   "8930a4d4a7bde71a": [
-    ["count", "plural", { "one": [["count"], " tyst"], "other": [["count"], " tysta"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tyst"],
+        "other": [["count"], " tysta"]
+      }
+    ]
   ],
   "5568ba36fcbce01b": "Spola i ljudet",
   "bc79072e4112bad1": ["Starta en session med den här boten (", ["command"], ")"],

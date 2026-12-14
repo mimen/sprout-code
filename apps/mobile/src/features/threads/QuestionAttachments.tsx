@@ -38,7 +38,7 @@ import {
 export function QuestionAttachments(props: {
   // fork: inbox — the Waiting card can target a different thread from the open route.
   thread: { readonly environmentId: EnvironmentId; readonly id: ThreadId };
-  textOnly: boolean;
+  task: boolean;
   compact?: boolean;
   requestId: string;
   question: UserInputQuestion;
@@ -106,7 +106,7 @@ export function QuestionAttachments(props: {
   };
   const paste = useNativePaste((uris) => {
     const scope = pickerScope.current;
-    if (props.textOnly || props.disabled || !configs.get(selectedThread.environmentId)) return;
+    if (props.disabled || !configs.get(selectedThread.environmentId)) return;
     const key = questionAttachmentDraftKey(
       selectedThread.environmentId,
       selectedThread.id,
@@ -137,7 +137,7 @@ export function QuestionAttachments(props: {
   if (props.question.allowCustomAnswer === false) return null;
   const { environmentId, id: threadId } = selectedThread;
   const capabilities = configs.get(environmentId)?.environment.capabilities;
-  const canAttach = !props.textOnly && capabilities !== undefined;
+  const canAttach = capabilities !== undefined;
   const key = questionAttachmentDraftKey(
     environmentId,
     threadId,
@@ -219,11 +219,7 @@ export function QuestionAttachments(props: {
                 focusedRef.current = false;
                 onInputFocusChange?.(false);
               }}
-              placeholder={
-                props.textOnly && !props.question.options.length
-                  ? gt`Reply to agent`
-                  : gt`Or type a custom answer`
-              } // fork: inbox
+              placeholder={props.task ? gt`Reply to agent` : gt`Or type a custom answer`} // fork: inbox
               className={
                 props.compact
                   ? "min-h-11 max-h-20 rounded-2xl border border-input-border bg-input px-3 py-2 font-sans text-base text-foreground"

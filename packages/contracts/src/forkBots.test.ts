@@ -12,6 +12,7 @@ import {
   forkBotDueNow,
   forkBotItemDueMs,
   forkBotOpenAsks,
+  forkBotOpenTasks,
   isForkBotAskItem,
   isForkBotItemSnoozed,
   forkBotReport,
@@ -266,14 +267,41 @@ describe("snoozing an ask", () => {
     expect(forkBotOpenAsks(again, DateTime.toEpochMillis(LATER))).toBe(2);
   });
 
-  it("is the user's to set: a report cannot snooze, and only a logged decide can be", () => {
+  it("is the user's to set: a report cannot snooze, and only a logged item can be", () => {
     const sent = forkBotReport(
       { ...status, items: [{ ...item("A", "decide"), snoozedUntil: WAKE }] },
       NOW,
     );
     expect(sent.items?.[0]).not.toHaveProperty("snoozedUntil");
-    expect(forkBotSnoozeItem(reported, { itemId: "C", snoozedUntil: WAKE }, NOW)).toBe(reported);
+
     expect(forkBotSnoozeItem(reported, { itemId: "Z", snoozedUntil: WAKE }, NOW)).toBe(reported);
+  });
+
+  it("keeps task and decision counts independent through rewrites, early wake and expiry", () => {
+    const now = DateTime.toEpochMillis(LATER);
+    const both = forkBotSnoozeItem(snoozed, { itemId: "C", snoozedUntil: WAKE }, NOW);
+    const updated = forkBotReport(
+      {
+        ...status,
+        items: [
+          item("A", "decide"),
+          item("B", "decide"),
+          { ...item("C", "do", "2026-12-04"), manualAuth: true },
+        ],
+      },
+      LATER,
+      both,
+    );
+    expect(snoozedIds(updated, now)).toEqual(["A", "C"]);
+    const shell = forkBotShellReport(updated);
+    expect(forkBotOpenAsks(shell, now)).toBe(1);
+    expect(forkBotOpenTasks(shell, now)).toBe(0);
+    expect(forkBotDueNow(shell, now)).toBe(false);
+    expect(forkBotOpenTasks(shell, at(WAKE))).toBe(1);
+    expect(forkBotDueNow(shell, at(WAKE))).toBe(true);
+    const awake = forkBotSnoozeItem(updated, { itemId: "C", snoozedUntil: null }, LATER);
+    expect(snoozedIds(awake, now)).toEqual(["A"]);
+    expect(forkBotOpenTasks(awake, now)).toBe(1);
   });
 
   it("wakes early with null, and treats a time already past as awake", () => {

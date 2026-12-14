@@ -52,6 +52,7 @@ const threads = [
 
 const resolve = (open: string[] = [], revealed: string[] = [], showAll = false) =>
   resolveForkBotsTab(threads, {
+    inboxCount: (each) => (each.title === "Chief" ? 2 : 0),
     grouping: (each) => groups[each.title] ?? null,
     open: new Set(open.map((title) => `env:${title}`)),
     revealed: new Set(
@@ -114,7 +115,7 @@ describe("resolveForkBotsTab", () => {
     const result = resolve();
     expect(result.needsYou.map((each) => each.title).sort()).toEqual(["Chief", "Email", "Finance"]);
     const chief = result.entries[2];
-    expect(chief?.kind === "bot" && [chief.asks, chief.divider]).toEqual([2, true]);
+    expect(chief?.kind === "bot" && [chief.inboxCount, chief.divider]).toEqual([2, true]);
   });
 
   it("docks a replied bot only for its asks, and its row keeps them", () => {
@@ -124,6 +125,7 @@ describe("resolveForkBotsTab", () => {
       [bot("Replied", reply), bot("Asker", { ...reply, botReport: report })],
       {
         grouping: () => null,
+        inboxCount: (each) => (each.title === "Asker" ? 1 : 0),
         open: new Set(),
         revealed: new Set(),
         showAll: false,
@@ -135,6 +137,6 @@ describe("resolveForkBotsTab", () => {
     const asker = result.entries.find(
       (entry) => entry.kind === "bot" && entry.thread.title === "Asker",
     );
-    expect(asker?.kind === "bot" && [asker.state, asker.asks]).toEqual(["replied", 1]);
+    expect(asker?.kind === "bot" && [asker.state, asker.inboxCount]).toEqual(["replied", 1]);
   });
 });

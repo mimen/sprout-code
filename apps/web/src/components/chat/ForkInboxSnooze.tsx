@@ -3,13 +3,14 @@ import {
   AuthOrchestrationOperateScope,
   type EnvironmentId,
   type ForkBotQuestion,
-  type ThreadId,
+  type ForkBotQueueEntry,
+  ThreadId,
 } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
 import { AlarmClockOffIcon, ClockIcon } from "lucide-react";
 import { useState } from "react";
 import { useClientSettings } from "../../hooks/useSettings";
-import { refreshForkBotQuestions } from "../../state/forkBots";
+import { refreshForkBotQuestions, refreshForkBotQueue } from "../../state/forkBots";
 import { useEnvironmentScope } from "../../state/session";
 import { threadEnvironment } from "../../state/threads";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
@@ -17,6 +18,54 @@ import { requestCustomSnooze } from "../customSnoozeDialogStore";
 import { pickSnoozePreset, resolveSnoozePresets, snoozeWakeLabel } from "../Sidebar.snooze";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuItemDetail, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
+
+export type ReportEntry = ForkBotQueueEntry & { readonly environmentId: EnvironmentId };
+
+export function useSnoozeItem(entry: ReportEntry) {
+  const snoozeItem = useOrchestrationCommand(threadEnvironment.snoozeBotItem);
+  return async (snoozedUntil: string | null) => {
+    const result = await snoozeItem({
+      environmentId: entry.environmentId,
+      input: { threadId: ThreadId.make(entry.threadId), itemId: entry.item.id, snoozedUntil },
+    });
+    if (result._tag === "Success") await refreshForkBotQueue(entry.environmentId);
+  };
+}
+
+function WakeItem({
+  disabled,
+  onWake,
+  label,
+  when,
+}: {
+  disabled: boolean;
+  onWake: () => void;
+  label: string;
+  when: string;
+}) {
+  return (
+    <MenuItem disabled={disabled} onClick={onWake}>
+      <AlarmClockOffIcon />
+      <T>Wake</T>
+      <span className="max-w-40 truncate">{label}</span>
+      <MenuItemDetail>{when}</MenuItemDetail>
+    </MenuItem>
+  );
+}
+
+export function WakeReportItem({ entry, now }: { entry: ReportEntry; now: string }) {
+  const canOperate = useEnvironmentScope(entry.environmentId, AuthOrchestrationOperateScope);
+  const snooze = useSnoozeItem(entry);
+  const messages = useMessages();
+  return entry.item.snoozedUntil ? (
+    <WakeItem
+      disabled={!canOperate}
+      onWake={() => void snooze(null)}
+      label={entry.item.summary}
+      when={snoozeWakeLabel(entry.item.snoozedUntil, { now }, messages)}
+    />
+  ) : null;
+}
 
 export function ForkQuestionSnooze({
   environmentId,
@@ -30,7 +79,7 @@ export function ForkQuestionSnooze({
   threadId: ThreadId;
   request: Pick<ForkBotQuestion, "requestId" | "questions">;
   compact?: boolean;
-  size?: "xs" | "sm-touch" | undefined;
+  size?: "xs" | "sm-touch" | "sm" | undefined;
   wake?: { now: string; until: string; label?: string | undefined };
 }) {
   const messages = useMessages();
@@ -62,12 +111,12 @@ export function ForkQuestionSnooze({
   const when = snoozeWakeLabel(wake.until, { now: wake.now }, messages);
   if (wake.label)
     return (
-      <MenuItem disabled={disabled} onClick={() => void snooze(null)}>
-        <AlarmClockOffIcon />
-        <T>Wake</T>
-        <span className="max-w-40 truncate">{wake.label}</span>
-        <MenuItemDetail>{when}</MenuItemDetail>
-      </MenuItem>
+      <WakeItem
+        disabled={disabled}
+        onWake={() => void snooze(null)}
+        label={wake.label}
+        when={when}
+      />
     );
   return (
     <>
@@ -90,7 +139,7 @@ export function ForkQuestionSnooze({
 }
 export function SnoozeMenu(props: {
   compact?: boolean;
-  size?: "xs" | "sm-touch" | undefined;
+  size?: "xs" | "sm-touch" | "sm" | undefined;
   environmentId: EnvironmentId;
   disabled: boolean;
   snooze: (until: string | null) => void;

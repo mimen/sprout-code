@@ -9,13 +9,13 @@ export function ForkTaskActions({
   size,
   onSubmit,
 }: {
-  reply: string;
+  reply: boolean;
   disabled: boolean;
   size: "xs" | "sm-touch";
   onSubmit: (done: boolean) => void;
 }) {
   const gt = useGT();
-  return reply.trim() ? (
+  return reply ? (
     <Group aria-label={gt`Reply to agent`}>
       <Button
         type="button"

@@ -702,7 +702,7 @@ function ChatsContent() {
   ]);
   // fork: inbox
   const [onlyWaiting, setOnlyWaiting] = useState(false);
-  const waitingThreads = useForkWaitingThreads(threads);
+  const { waitingThreads, inboxCount, total: inboxTotal } = useForkWaitingThreads(threads);
   const showWaiting = onlyWaiting && waitingThreads.length > 0;
   const inboxThreads = showWaiting ? waitingThreads : threads;
   const listChips = useMemo(
@@ -712,7 +712,7 @@ function ChatsContent() {
           ? [
               {
                 id: "waiting",
-                label: m(msg("Inbox")) + " · " + waitingThreads.length,
+                label: m(msg("Inbox")) + (inboxTotal ? " · " + inboxTotal : ""),
                 active: showWaiting,
                 onPress: () => setOnlyWaiting(!showWaiting),
               },
@@ -729,7 +729,7 @@ function ChatsContent() {
             },
             ...chipGroups,
           ],
-    [changeQuery, chipGroups, recalledQuery, waitingThreads.length, showWaiting, m],
+    [changeQuery, chipGroups, recalledQuery, waitingThreads.length, inboxTotal, showWaiting, m],
   );
 
   const searchEnvironmentIds =
@@ -1126,6 +1126,7 @@ function ChatsContent() {
       const operate = operateScopes.get(environmentId);
       const projectKey = `${environmentId}:${thread.projectId}`;
       return {
+        inboxCount: inboxCount(thread), // fork: inbox
         project: projectByKey.get(projectKey) ?? null,
         projectIconFallbacks: projectIconFallbacksByKey.get(projectKey),
         canOperate: operate?.canOperate ?? false,
@@ -1164,6 +1165,7 @@ function ChatsContent() {
       };
     },
     [
+      inboxCount, // fork: inbox
       projectByKey,
       projectIconFallbacksByKey,
       operateScopes,

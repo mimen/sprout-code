@@ -1,4 +1,12 @@
 {
+  "b988238c186b2d71": "Working directory",
+  "23cc5aaa9124554a": "Command",
+  "3b599db736884bc5": "Verify",
+  "1cff706282b74cdb": "Expired. Ask for a new request.",
+  "dc8c9576f79b223f": "Ask the host owner for terminal access or a manual sign-in option.",
+  "4d861b9bf1aad796": "Check the terminal and refresh the request before retrying.",
+  "e544353b2d8a5979": "Opening…",
+  "79b0864aa8274031": "Run",
   "bd0120dfa7e34f57": "Chats",
   "9cb19a6dea98e38c": "All types",
   "cf89c8609f7d9be1": "Questions",
@@ -21,7 +29,10 @@
     [
       "count",
       "plural",
-      { "one": [["count"], " bot needs you"], "other": [["count"], " bots need you"] }
+      {
+        "one": [["count"], " bot needs you"],
+        "other": [["count"], " bots need you"]
+      }
     ]
   ],
   "4b4347a583a51a97": "Needs you",
@@ -31,48 +42,44 @@
     [
       "count",
       "plural",
-      { "one": ["Snooze ", ["count"], " thread"], "other": ["Snooze ", ["count"], " threads"] }
+      {
+        "one": ["Snooze ", ["count"], " thread"],
+        "other": ["Snooze ", ["count"], " threads"]
+      }
     ]
   ],
   "42bbae6f889de96f": [
     [
       "count",
       "plural",
-      { "one": ["Settle ", ["count"], " done"], "other": ["Settle ", ["count"], " done"] }
+      {
+        "one": ["Settle ", ["count"], " done"],
+        "other": ["Settle ", ["count"], " done"]
+      }
     ]
   ],
   "9fe82cc5ff72fe82": "Collapse",
-  "17ee7baed3d039a5": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " decision waiting on you"],
-        "other": [["count"], " decisions waiting on you"]
-      }
-    ]
-  ],
-  "26baffa7e1717d4f": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " to-do only you can do"],
-        "other": [["count"], " to-dos only you can do"]
-      }
-    ]
-  ],
   "10c04d5e845e2df3": "Hide quiet bots",
   "c98c6db909133343": [
     [
       "count",
       "plural",
-      { "one": ["Show ", ["count"], " quiet bot"], "other": ["Show ", ["count"], " quiet bots"] }
+      {
+        "one": ["Show ", ["count"], " quiet bot"],
+        "other": ["Show ", ["count"], " quiet bots"]
+      }
     ]
   ],
   "8d3422b76fd73090": "Hide quiet",
   "8930a4d4a7bde71a": [
-    ["count", "plural", { "one": [["count"], " quiet"], "other": [["count"], " quiet"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " quiet"],
+        "other": [["count"], " quiet"]
+      }
+    ]
   ],
   "5568ba36fcbce01b": "Seek audio",
   "bc79072e4112bad1": ["Start a session with this bot (", ["command"], ")"],

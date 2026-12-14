@@ -1,3 +1,4 @@
+import { ForkPreparedAction } from "./ForkPreparedAction"; // fork: inbox
 import { ForkRequestActions } from "./ForkQuestionLater"; // fork: inbox
 import { ForkReviewHeader, type ForkInboxBarProps } from "./ForkInboxBar"; // fork: inbox
 import { ForkInboxSignIn } from "./ForkInboxSignIn"; // fork: inbox
@@ -47,7 +48,6 @@ export interface PendingUserInputCardProps {
   readonly taskActions?: React.ReactNode; // fork: inbox
   readonly inboxBar?: ForkInboxBarProps | undefined; // fork: inbox
   readonly inline?: boolean; // fork: inbox
-  readonly textOnly?: boolean; // fork: inbox
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly workspaceRoot: string | null;
@@ -236,7 +236,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
     <QuestionAttachments
       compact={split}
       thread={{ environmentId: props.environmentId, id: props.threadId }}
-      textOnly={props.textOnly === true}
+      task={!!props.taskActions}
       key={`${props.pendingUserInput.requestId}:${question.id}`}
       requestId={props.pendingUserInput.requestId}
       question={question}
@@ -298,6 +298,11 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
                     workspaceRoot={props.workspaceRoot}
                     setDirection={setDirection}
                     preserveSoftBreaks
+                  />
+                  <ForkPreparedAction
+                    threadRef={{ environmentId: props.environmentId, threadId: props.threadId }}
+                    requestId={props.pendingUserInput.requestId}
+                    question={question}
                   />
                   {question.forkSignInInstanceId && (
                     <ForkInboxSignIn

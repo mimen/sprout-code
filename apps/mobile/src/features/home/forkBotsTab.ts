@@ -1,3 +1,5 @@
+import { forkInboxRows } from "@t3tools/client-runtime/state/fork-bots";
+import { forkInbox } from "../../state/fork-inbox";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
@@ -68,6 +70,7 @@ const needsYouCountAtom = Atom.make((get) => {
   const threads = forkBotsTabTreeThreads(get(environmentThreadShells.threadShellsAtom), now, null);
   return resolveForkBotsTab(threads, {
     grouping: () => null,
+    inboxCount: forkInboxRows(threads, get(forkInbox.inboxAtom), Date.parse(now)).inboxCount,
     open: NO_KEYS,
     revealed: NO_KEYS,
     showAll: false,

@@ -3915,6 +3915,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             optimisticDrop !== null
                           }
                           thread={thread}
+                          inbox={thread.botId ? undefined : botsSection.inboxCounts.get(threadKey)} // fork: inbox
                           variant={section === "bots" ? "card" : rowVariant} // fork: bots
                           bot={section === "bots" ? botsSection.rowView(thread) : undefined} // fork: bots
                           lastInGroup={

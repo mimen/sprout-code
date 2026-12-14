@@ -222,6 +222,7 @@ export interface EnvironmentThreadShell {
   readonly latestUserAuthoredMessageAt?: string | null;
   readonly hasPendingApprovals: boolean;
   readonly hasPendingUserInput: boolean;
+  readonly hasBlockingUserInput?: boolean; // fork: inbox
   readonly pendingUserInputAt?: string | null;
   readonly pendingSubagentRequest?: PendingSubagentRequest | null;
   /** Guest messages waiting for the owner to send or dismiss. */
@@ -415,8 +416,11 @@ export function presentThreadShell(
       thread.pendingRuntimeRequest !== null &&
       thread.pendingRuntimeRequest.kind !== "user_input" &&
       thread.pendingRuntimeRequest.kind !== "auth_refresh",
-    // Async questions count too, so a thread with any open question leaves Working. So does a
-    // wait on work only the user can finish; that has no card, and its own end wakes the agent.
+    // fork: inbox. Keep async questions discoverable without taking a running thread out of Working.
+    hasBlockingUserInput:
+      waitsOnUserAction ||
+      (thread.pendingRuntimeRequest?.kind === "user_input" &&
+        thread.pendingRuntimeRequest.blocking !== false),
     hasPendingUserInput: thread.pendingRuntimeRequest?.kind === "user_input" || waitsOnUserAction,
     pendingUserInputAt,
     pendingSubagentRequest,

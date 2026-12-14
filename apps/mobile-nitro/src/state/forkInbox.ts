@@ -3,6 +3,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   createForkInboxAtoms,
   forkBackgroundActions,
+  forkInboxRows,
   forkInboxTasks,
 } from "@t3tools/client-runtime/state/fork-bots";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
@@ -12,6 +13,7 @@ import {
   AuthOrchestrationOperateScope,
   MessageId,
   type ScopedThreadRef,
+  type UserInputAttachments,
   type EnvironmentId,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
@@ -52,38 +54,29 @@ export function useForkInbox(enabled = true) {
     const nowMs = Date.parse(now);
     const tasks = forkInboxTasks(inbox, nowMs);
     const sleeping = inbox.items.filter(({ item }) => isForkBotItemSnoozed(item, nowMs));
-    const external = new Set(
-      [...inbox.drafts, ...inbox.secretItems, ...inbox.questions, ...sleeping].map(key),
-    );
     const pending = (thread: EnvironmentThreadShell) =>
       tasks.filter(
         (entry) => entry.environmentId === thread.environmentId && entry.threadId === thread.id,
       );
-    return { pending, sleeping, external, tasks, inbox, nowMs };
+    return { pending, sleeping, tasks, inbox, nowMs };
   }, [inbox, now]);
 }
 
 export function useForkWaitingThreads(threads: readonly EnvironmentThreadShell[]) {
-  const { pending, external } = useForkInbox();
-  return useMemo(
-    () =>
-      threads.filter(
-        (thread) =>
-          thread.archivedAt === null &&
-          (thread.hasPendingUserInput ||
-            forkBackgroundActions(thread).length > 0 ||
-            external.has(key({ environmentId: thread.environmentId, threadId: thread.id })) ||
-            (thread.botId && pending(thread).length > 0)),
-      ),
-    [threads, pending, external],
-  );
+  const { inbox, nowMs } = useForkInbox();
+  return useMemo(() => forkInboxRows(threads, inbox, nowMs), [threads, inbox, nowMs]);
 }
 
 export function refreshInbox(environmentId: EnvironmentId) {
   appAtomRegistry.refresh(forkInbox.questions({ environmentId, input: {} }));
 }
 
-export async function sendInboxMessage(ref: ScopedThreadRef, text: string, entry?: Task) {
+export async function sendInboxMessage(
+  ref: ScopedThreadRef,
+  text: string,
+  entry?: Task,
+  attachments: UserInputAttachments[string] = [],
+) {
   if (entry && (entry.environmentId !== ref.environmentId || entry.threadId !== ref.threadId))
     return false;
   const source = appAtomRegistry.get(environmentThreadDetails.quietThreadAtom(ref))?.projection
@@ -95,7 +88,7 @@ export async function sendInboxMessage(ref: ScopedThreadRef, text: string, entry
     input: {
       threadId: ref.threadId,
       ...(entry ? { forkBotResolutions: [forkBotResolution(entry.item)] } : {}),
-      message: { messageId: MessageId.make(randomUUID()), role: "user", text, attachments: [] },
+      message: { messageId: MessageId.make(randomUUID()), role: "user", text, attachments },
       runtimeMode: source.runtimeMode,
       interactionMode: source.interactionMode,
       dispatchMode: "auto",

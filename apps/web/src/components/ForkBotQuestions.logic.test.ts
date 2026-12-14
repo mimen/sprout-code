@@ -1,3 +1,4 @@
+import { forkInboxFilter } from "@t3tools/client-runtime/state/thread-requests";
 import { type ForkBotItem, type ForkBotResolution, forkBotResolution } from "@t3tools/contracts";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -106,6 +107,17 @@ const shape = (result: ReturnType<typeof buildForkBotCards>) =>
     }),
   );
 
+it("keeps manual login tasks in Authentication before and after promotion", () => {
+  const reported = { kind: "do", manualAuth: true };
+  const promoted = { kind: "picker", questions: [{ forkTask: true, forkManualAuth: true }] };
+  const auth = forkInboxFilter("auth");
+  expect(auth.task(reported)).toBe(true);
+  expect(auth.question(promoted)).toBe(true);
+  expect(auth.question({ questions: [{ forkSignInInstanceId: "demo" }] })).toBe(true);
+  expect(auth.task({ kind: "do" })).toBe(false);
+  expect(forkInboxFilter("tasks").question(promoted)).toBe(false);
+});
+
 it("puts overdue and due-today work first, then decisions, drafts, access and later tasks", () => {
   const now = new Date(2026, 11, 5, 12).getTime();
   const end = new Date(2026, 11, 5, 23, 59, 59, 999).getTime();
@@ -118,8 +130,16 @@ it("puts overdue and due-today work first, then decisions, drafts, access and la
     { kind: "picker" as const, questions: picker("a", "t", "").questions, due: null },
     task(now - 1),
     task(end + 2),
+    { kind: "item" as const, item: { kind: "do", manualAuth: true }, due: null },
+    {
+      kind: "picker" as const,
+      questions: [{ header: "Printer", question: "Sign in", forkTask: true, forkManualAuth: true }],
+      due: null,
+    },
   ];
-  expect(orderInbox(inputs, now, (e) => e)).toEqual([5, 3, 4, 2, 1, 0, 6].map((i) => inputs[i]));
+  expect(orderInbox(inputs, now, (e) => e)).toEqual(
+    [5, 3, 4, 2, 7, 1, 8, 0, 6].map((i) => inputs[i]),
+  );
 });
 
 describe("buildForkBotCards", () => {

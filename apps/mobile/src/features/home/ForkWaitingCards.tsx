@@ -3,7 +3,7 @@ import {
   forkInboxDepartments,
   type ForkInboxType,
 } from "@t3tools/client-runtime/state/thread-requests";
-import { forkBackgroundActions } from "@t3tools/client-runtime/state/fork-bots";
+import { forkInboxRows } from "@t3tools/client-runtime/state/fork-bots";
 import { forkInbox } from "../../state/fork-inbox";
 import type { AppSymbolName } from "../../components/ui/AppSymbol";
 import { ListFilterMenu } from "../layout/workspace/ListFilterMenu";
@@ -12,7 +12,7 @@ import { AppText } from "../../components/ui/AppText";
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Keyboard, ScrollView, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { ForkRequestReader } from "../threads/ForkRequestReader";
@@ -28,23 +28,20 @@ import { ForkQuestionPager } from "../threads/ForkInboxBar";
 import { useControlTheme } from "../../components/ui/useControlTheme";
 import { SecretRequestCard } from "../threads/SecretRequestCard";
 import { CommaDraftCard } from "../threads/CommaDraftCard";
-import { useForkThreadTasks, ForkRequestCard, useForkWaiting } from "../threads/ForkThreadTasks";
+import { useForkThreadTasks, ForkRequestCard } from "../threads/ForkThreadTasks";
 import { QuestionText } from "../threads/PendingUserInputCard";
 
 import { keyOf, useForkGlobalQueue } from "./use-fork-global-queue";
 
 export function useForkWaitingThreads(threads: readonly EnvironmentThreadShell[]) {
-  const { tasks, snoozed, secretThreads, drafts, questions } = useForkWaiting();
-  const waiting = new Set(
-    [...secretThreads, ...tasks, ...snoozed, ...drafts, ...questions].map((ref) =>
-      JSON.stringify([ref.environmentId, ref.threadId]),
-    ),
-  );
-  return threads.filter(
-    (t) =>
-      t.archivedAt === null &&
-      (t.hasPendingUserInput || waiting.has(keyOf(t)) || forkBackgroundActions(t).length > 0),
-  );
+  const inbox = useAtomValue(forkInbox.inboxAtom);
+  const now = useThreadListNow([
+    ...inbox.items.map(({ item }) => item),
+    ...inbox.questions.map(({ questions }) => ({
+      snoozedUntil: questions[0]?.forkSnoozedUntil ?? null,
+    })),
+  ]);
+  return useMemo(() => forkInboxRows(threads, inbox, Date.parse(now)), [threads, inbox, now]);
 }
 
 const directory = forkInboxDirectory(forkInbox);

@@ -5,7 +5,7 @@ import {
   TrimmedNonEmptyString,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
-import { Tool, Toolkit } from "effect/ai";
+import { McpSchema, Tool, Toolkit } from "effect/ai";
 
 import * as CommaDrafts from "../../../forkCommaDrafts/CommaDrafts.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
@@ -60,4 +60,25 @@ export const CommaDraftToolkit = Toolkit.make(
     parameters: CommaDraftInput,
     success: CommaDraftResult,
   }).annotate(Tool.Destructive, false),
+  Tool.make("t3_comma_register", {
+    failure: OrchestratorMcpFailure,
+    failureMode: "return",
+    dependencies: [
+      CommaDrafts.CommaDrafts,
+      McpInvocationContext.McpInvocationContext,
+      ThreadManagementService.ThreadManagementService,
+    ],
+    description:
+      "Show an existing Comma agent draft in this thread's Inbox without rewriting or sending it. Use the exact saved updatedAt in milliseconds and recipient address as displayed by Comma. On mismatch stop. Never retry with t3_comma_draft.",
+    parameters: Schema.Struct({
+      conversationId: TrimmedNonEmptyString,
+      draftId: TrimmedNonEmptyString,
+      updatedAt: Schema.Int.check(Schema.isGreaterThan(0)),
+      recipientAddress: TrimmedNonEmptyString,
+      context: CommaDraftInput.fields.context,
+    }),
+    success: CommaDraftResult,
+  })
+    .annotate(Tool.Destructive, false)
+    .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients),
 );
