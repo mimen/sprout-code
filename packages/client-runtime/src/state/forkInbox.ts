@@ -17,7 +17,8 @@ export function forkInboxSelection(
 
 export function forkInboxLabel(request: ThreadPendingUserInput) {
   const q = request.questions[0];
-  return q?.header && q.header !== "Question" ? q.header : q?.question;
+  const header = q?.header.trim();
+  return header && !/^question(\s+\d+)?$/i.test(header) ? header : q?.question;
 }
 
 import type { RuntimeRequestId, ScopedThreadRef, ProviderInstanceId } from "@t3tools/contracts";

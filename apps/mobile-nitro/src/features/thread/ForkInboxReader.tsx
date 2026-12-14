@@ -1,3 +1,5 @@
+import { forkInboxLabel } from "@t3tools/client-runtime/state/thread-requests";
+import { Icon } from "../../ui/Icon.tsx";
 import { useAtomValue } from "@effect/atom-react";
 import { AuthOrchestrationOperateScope, type ScopedThreadRef } from "@t3tools/contracts";
 import { msg } from "gt-i18n";
@@ -18,17 +20,19 @@ import { PendingUserInputCard } from "./RequestCards.tsx";
 
 export function ForkInboxReader({
   review,
+  threadTitle,
   threadRef,
   onStop,
 }: {
   readonly review: ForkReview;
+  readonly threadTitle?: string;
   readonly threadRef: ScopedThreadRef;
   readonly onStop: (() => void) | null;
 }) {
   const theme = useTheme();
   const m = useMessages();
   const sides = useThreadContentInsets();
-  const insets = useSafeArea("bottom");
+  const insets = useSafeArea("top", "bottom");
   const canOperate = useEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope);
   const { opened, request, task } = review;
   const { drafts, questions } = useAtomValue(forkInbox.inboxAtom);
@@ -36,6 +40,10 @@ export function ForkInboxReader({
   const sameThread = (entry: { threadId: string; environmentId: string }) =>
     entry.environmentId === threadRef.environmentId && entry.threadId === threadRef.threadId;
   const question = request?.questions.length === 1 ? request.questions[0] : null;
+  const topic =
+    threadTitle !== undefined && request
+      ? forkInboxLabel(request)?.trim().replace(/\s+/gu, " ")
+      : null;
   const context =
     question?.forkContext ||
     (question && !task
@@ -78,7 +86,7 @@ export function ForkInboxReader({
       {question && card}
     </View>
   );
-  return (
+  const body = (
     <ScrollPage
       key={key}
       gap={12}
@@ -100,7 +108,8 @@ export function ForkInboxReader({
       <View layout={{ paddingHorizontal: 16, gap: 12 }}>
         {question && request && (
           <>
-            {question.header.trim() &&
+            {!topic &&
+            question.header.trim() &&
             question.header.trim() !== question.question.trim() &&
             !question.forkContext ? (
               <Text color={theme.secondary} fontSize={14}>
@@ -133,5 +142,49 @@ export function ForkInboxReader({
       </View>
       {row && <AgentRequestCard environmentId={threadRef.environmentId} projectedItem={row} />}
     </ScrollPage>
+  );
+  return (
+    <>
+      {topic && (
+        <View
+          layout={{
+            paddingTop: insets.top + 4,
+            paddingBottom: 6,
+            paddingLeft: sides.left + 16,
+            paddingRight: sides.right + 16,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 6,
+          }}
+        >
+          {threadTitle && (
+            <>
+              <Text
+                fontSize={14}
+                color={theme.secondary}
+                numberOfLines={1}
+                layout={{ maxWidth: Math.max(60, sides.contentWidth * 0.4) }}
+              >
+                {threadTitle}
+              </Text>
+              <Text fontSize={14} color={theme.tertiary}>
+                /
+              </Text>
+            </>
+          )}
+          <Icon name="questionmark.bubble" color={theme.input} size={13} />
+          <Text
+            fontSize={14}
+            fontWeight="medium"
+            color={theme.foreground}
+            numberOfLines={1}
+            layout={{ flexShrink: 1 }}
+          >
+            {topic}
+          </Text>
+        </View>
+      )}
+      {body}
+    </>
   );
 }

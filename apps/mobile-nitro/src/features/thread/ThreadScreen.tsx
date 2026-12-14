@@ -1816,6 +1816,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
               style={{ background: theme.screen }}
             >
               <ForkInboxReader
+                threadTitle={title}
                 review={inbox}
                 threadRef={threadRef}
                 onStop={runControls.interruptibleRunId != null ? stop : null}

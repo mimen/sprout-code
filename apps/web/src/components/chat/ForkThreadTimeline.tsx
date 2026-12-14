@@ -28,7 +28,7 @@ export function ForkThreadTimeline({
           <ForkDecisionReading
             key={reader.request.requestId + ":" + q.id}
             text={q.forkContext}
-            title={q.header}
+            title=""
             threadRef={reader.threadRef}
             cwd={reader.cwd}
           />

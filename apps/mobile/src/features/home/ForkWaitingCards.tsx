@@ -192,7 +192,6 @@ function WaitingThread({
         <View className="min-w-0 flex-1 items-start">
           <Chip label={thread.title} trailingIcon="chevron.right" onPress={onOpen} />
         </View>
-        <ForkQuestionPager count={total} index={offset + index} move={move} />
         <ForkSnoozedMenu wakeActions={wakeActions} />
       </View>
       <View
@@ -283,6 +282,11 @@ function WaitingThread({
           )
         )}
       </View>
+      {total > 1 && (
+        <View className="items-center py-1">
+          <ForkQuestionPager count={total} index={offset + index} move={move} />
+        </View>
+      )}
     </>
   );
 }

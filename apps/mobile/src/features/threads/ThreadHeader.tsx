@@ -1,3 +1,4 @@
+import { ForkInboxTitle } from "./ForkInboxTitle"; // fork: inbox
 import { useGT, useMessages } from "gt-react-native";
 import { useAtomValue } from "@effect/atom-react";
 import { useState } from "react";
@@ -43,6 +44,7 @@ import {
 export function ThreadHeader(props: {
   readonly thread?: EnvironmentThreadShell;
   readonly title: string;
+  readonly inboxTopic?: string | undefined; // fork: inbox
   readonly subtitle: string;
   readonly subtitleAccent?: boolean;
   readonly gitControls: ThreadGitControlsProps;
@@ -155,10 +157,32 @@ export function ThreadHeader(props: {
       : (gitMenu ?? props.activityMenu);
   const menus = [threadMenu, terminalMenu].filter((menu): menu is AppBarMenu => menu != null);
 
+  // fork: inbox
+  const titleWidth = Math.max(
+    110,
+    panes.contentPaneWidth - 100 - 56 * (actions.length + menus.length),
+  );
   const bar = (
     <AppBar
       title={props.title}
-      titleMenu={{ items: titleMenu, paneWidth: panes.contentPaneWidth }}
+      titleMenu={{ items: props.inboxTopic ? [] : titleMenu, paneWidth: panes.contentPaneWidth }}
+      titleContent={
+        props.inboxTopic ? (
+          <ForkInboxTitle
+            title={props.title}
+            topic={props.inboxTopic}
+            subtitle={props.subtitle}
+            accent={!!props.subtitleAccent}
+            items={titleMenu}
+            width={titleWidth}
+          />
+        ) : undefined
+      }
+      optionsVersion={
+        props.inboxTopic
+          ? [props.inboxTopic, props.subtitle, props.subtitleAccent, titleWidth, titleMenu]
+          : undefined
+      }
       subtitle={props.subtitle}
       subtitleAccent={props.subtitleAccent}
       onBackToList={goBack}

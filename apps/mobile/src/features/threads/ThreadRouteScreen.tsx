@@ -1,3 +1,4 @@
+import { forkInboxLabel } from "@t3tools/client-runtime/state/thread-requests"; // fork: inbox
 import { useForkThreadTasks } from "./ForkThreadTasks"; // fork: inbox
 import * as Dialog from "../../components/ui/Dialog";
 import { type EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
@@ -1519,9 +1520,20 @@ function ThreadRouteContent(
   const activityMenu: AppBarMenu | null = activityItems.length
     ? { title: gt`More actions`, icon: "ellipsis", items: activityItems }
     : null;
+  // fork: inbox
+  const inboxTopic =
+    requests.inboxBar.selected &&
+    requests.inboxBar.choices.length &&
+    requests.activePendingUserInput
+      ? forkInboxLabel(requests.activePendingUserInput)?.replace(/\s+/g, " ").trim()
+      : undefined;
   const inspectorHeader = props.inspectorPresentation ? (
     <ThreadInspectorHeader
-      title={selectedThread?.title ?? gt`Thread`}
+      title={
+        inboxTopic && selectedThread
+          ? selectedThread.title + " / " + inboxTopic
+          : (selectedThread?.title ?? gt`Thread`)
+      }
       subtitle={threadStatusLabel ?? undefined}
       activityMenu={activityMenu}
       {...props.inspectorPresentation}
@@ -1567,6 +1579,7 @@ function ThreadRouteContent(
             <ThreadRouteHeader
               {...(selectedThreadListed ? { thread: selectedThread } : {})}
               title={selectedThread.title}
+              inboxTopic={inboxTopic} // fork: inbox
               project={selectedThreadProject}
               statusLabel={threadStatusLabel}
               statusAccent={syncingMessages}

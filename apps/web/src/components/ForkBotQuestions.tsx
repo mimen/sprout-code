@@ -526,35 +526,37 @@ function PhoneInbox({
     const entry = entries[target];
     if (entry) setCursor({ key: entry.key, index: target });
   };
+  const pager = entries.length > 1 && (
+    <div className="flex items-center gap-1 text-muted-foreground">
+      <Button
+        size="icon"
+        type="button"
+        variant="ghost"
+        aria-label={gt`Previous request`}
+        onClick={() => move(-1)}
+      >
+        <ChevronLeftIcon />
+      </Button>
+      <span aria-live="polite" className="text-xs tabular-nums">
+        {index + 1} / {entries.length}
+      </span>
+      <Button
+        size="icon"
+        type="button"
+        variant="ghost"
+        aria-label={gt`Next request`}
+        onClick={() => move(1)}
+      >
+        <ChevronRightIcon />
+      </Button>
+    </div>
+  );
   const more = !!filters || !!older.length || !!snoozed.length;
   return (
     <SidebarInset className="relative h-dvh min-h-0 flex-row overflow-hidden overscroll-y-none">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
         <WorkspacePageHeader className="border-b">
           <h1 className="flex-1 truncate text-sm font-medium">{gt`Inbox`}</h1>
-          {entries.length > 1 && (
-            <div className="flex items-center gap-1 text-muted-foreground">
-              <Button
-                size="icon"
-                variant="ghost"
-                aria-label={gt`Previous request`}
-                onClick={() => move(-1)}
-              >
-                <ChevronLeftIcon />
-              </Button>
-              <span aria-live="polite" className="text-xs tabular-nums">
-                {index + 1} / {entries.length}
-              </span>
-              <Button
-                size="icon"
-                variant="ghost"
-                aria-label={gt`Next request`}
-                onClick={() => move(1)}
-              >
-                <ChevronRightIcon />
-              </Button>
-            </div>
-          )}
           {more && (
             <Popover>
               <PopoverTrigger
@@ -577,12 +579,15 @@ function PhoneInbox({
             <div className="px-4 pt-4">
               <BotGroupHeader card={active.card} />
             </div>
-            <ForkBotQuestionCard card={active.card} reader />
+            <ForkBotQuestionCard card={active.card} reader pager={pager} />
           </section>
         ) : active?.secret ? (
-          <div key={active.key} className="overflow-y-auto p-3">
-            <InboxAction thread={active.secret} label={gt`Enter credentials in thread`} />
-          </div>
+          <>
+            <div key={active.key} className="min-h-0 flex-1 overflow-y-auto p-3">
+              <InboxAction thread={active.secret} label={gt`Enter credentials in thread`} />
+            </div>
+            <div className="flex justify-center pb-3">{pager}</div>
+          </>
         ) : (
           <div className="flex flex-col items-center gap-3 p-5 text-sm text-muted-foreground">
             {pending ? gt`Loading inbox…` : gt`No open requests.`}
@@ -681,7 +686,11 @@ function BotGroupHeader(props: { readonly card: Card }) {
  * options and an Other box, then any Comma drafts to send or not. A live picker answers through
  * the request; a logged ask goes to the bot thread as `<id>: <answer>`.
  */
-function ForkBotQuestionCard(props: { readonly card: Card; reader?: boolean }) {
+function ForkBotQuestionCard(props: {
+  readonly card: Card;
+  reader?: boolean;
+  pager?: React.ReactNode;
+}) {
   const { card } = props;
   const phone = useMediaQuery("(max-width: 767px)");
   const gt = useGT();
@@ -1175,7 +1184,8 @@ function ForkBotQuestionCard(props: { readonly card: Card; reader?: boolean }) {
                   />
                 )}
               </div>
-              <div className="flex items-center justify-end gap-2 px-2.5 pb-2">
+              <div className="flex flex-wrap items-center justify-end gap-2 px-2.5 pb-2">
+                {props.pager && <div className="me-auto">{props.pager}</div>}
                 {error && (
                   <p role="alert" className="me-auto text-xs text-destructive-foreground">
                     {error}
@@ -1227,6 +1237,11 @@ function ForkBotQuestionCard(props: { readonly card: Card; reader?: boolean }) {
           disabled={!baseAnswerable}
         />
       ))}
+      {!mobileQuestion && props.pager && (
+        <div className="sticky bottom-0 z-10 order-last mt-auto flex justify-center bg-background py-1">
+          {props.pager}
+        </div>
+      )}
       {!mobileQuestion && (
         <footer className="flex flex-wrap items-center justify-end gap-2">
           {error === null ? null : (

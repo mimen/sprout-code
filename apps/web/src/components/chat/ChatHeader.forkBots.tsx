@@ -1,5 +1,9 @@
+import { forkInboxLabel } from "@t3tools/client-runtime/state/thread-requests";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts";
+import { ForkInputIcon } from "./ForkInputIcon";
+import { useMediaQuery } from "~/hooks/useMediaQuery";
+import type { PendingUserInput } from "../../session-logic";
 import { useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 
@@ -78,6 +82,37 @@ export function OwnerBotBreadcrumb(props: { readonly threadRef: ScopedThreadRef 
       <WorkspaceBreadcrumbSeparator>
         <WorkspaceBreadcrumbText>/</WorkspaceBreadcrumbText>
       </WorkspaceBreadcrumbSeparator>
+    </>
+  );
+}
+
+export function useForkQuestionCrumb(request: PendingUserInput | null) {
+  const phone = useMediaQuery("(max-width: 767px)");
+  const question = request?.questions[0];
+  if (!question || !request) return null;
+  return {
+    phone,
+    title: forkInboxLabel(request) ?? question.question,
+    question: question.question,
+  };
+}
+
+export function ForkQuestionCrumb({
+  topic,
+}: {
+  topic: NonNullable<ReturnType<typeof useForkQuestionCrumb>>;
+}) {
+  return (
+    <>
+      <WorkspaceBreadcrumbSeparator>
+        <WorkspaceBreadcrumbText>/</WorkspaceBreadcrumbText>
+      </WorkspaceBreadcrumbSeparator>
+      <WorkspaceBreadcrumbItem current className="min-w-0 flex-1 gap-1.5">
+        <ForkInputIcon className="size-3.5" />
+        <WorkspaceBreadcrumbText dir="auto" aria-live="polite" title={topic.question}>
+          {topic.title}
+        </WorkspaceBreadcrumbText>
+      </WorkspaceBreadcrumbItem>
     </>
   );
 }

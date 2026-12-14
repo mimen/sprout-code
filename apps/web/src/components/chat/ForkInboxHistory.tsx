@@ -1,4 +1,5 @@
-import { CircleCheckIcon, CircleMinusIcon, MessageCircleQuestionIcon } from "lucide-react";
+import { ForkInputIcon } from "./ForkInputIcon";
+import { CircleCheckIcon, CircleMinusIcon } from "lucide-react";
 import { forkInboxHistory, type OrchestrationV2TurnItem } from "@t3tools/contracts";
 import { ForkInboxNavigation } from "./forkInboxCursor";
 import { use } from "react";
@@ -30,11 +31,6 @@ export function ForkInboxHistory({
         : gt`Answered`;
   const hasAnswer = Boolean(record.answer);
   const { topic } = record;
-  const Icon = hasAnswer
-    ? CircleCheckIcon
-    : item.status === "waiting"
-      ? MessageCircleQuestionIcon
-      : CircleMinusIcon;
   return (
     <details
       key={find?.activeFindMatch?.entryId === item.id ? "match" : "normal"}
@@ -53,16 +49,13 @@ export function ForkInboxHistory({
         }}
         aria-label={[status, record.question, record.answer].filter(Boolean).join(". ")}
       >
-        <Icon
-          aria-hidden
-          className={
-            hasAnswer
-              ? "size-4 shrink-0 text-success"
-              : item.status === "waiting"
-                ? "size-4 shrink-0 text-primary"
-                : "size-4 shrink-0"
-          }
-        />
+        {hasAnswer ? (
+          <CircleCheckIcon aria-hidden className="size-4 shrink-0 text-success" />
+        ) : item.status === "waiting" ? (
+          <ForkInputIcon className="size-4" />
+        ) : (
+          <CircleMinusIcon aria-hidden className="size-4 shrink-0" />
+        )}
         {topic ? (
           <span
             className="max-w-[50%] truncate group-open/decision:whitespace-normal group-open/decision:wrap-anywhere"
