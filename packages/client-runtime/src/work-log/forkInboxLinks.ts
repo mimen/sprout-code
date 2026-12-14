@@ -95,7 +95,11 @@ export function forkInboxActor(actor: OrchestrationV2Actor | undefined, resolve:
       return undefined;
   }
 }
-export function forkInboxDetail(item: OrchestrationV2TurnItem, resolve: M = mFallback) {
+export function forkInboxDetail(
+  item: OrchestrationV2TurnItem,
+  resolve: M = mFallback,
+  mode: "history" | "copy" = "history",
+) {
   const record = forkInboxHistory(item);
   if (!record) return undefined;
   const stamp = (version: number | undefined, author: typeof record.author) =>
@@ -106,20 +110,32 @@ export function forkInboxDetail(item: OrchestrationV2TurnItem, resolve: M = mFal
     ]
       .filter(Boolean)
       .join(" · ");
-  const actor = forkInboxActor(record.resolvedBy, resolve);
+  const actor =
+    record.resolvedBy === "user" ? undefined : forkInboxActor(record.resolvedBy, resolve);
   return [
+    ...record.revisions.map(({ version, author, lines }) =>
+      [stamp(version, author), ...lines].join("\n"),
+    ),
     record.author && stamp(record.version, record.author),
     record.detailTitle !== record.question ? record.detailTitle : undefined,
     record.question,
     record.context,
     record.options.join("\n"),
     record.reason,
-    ...record.revisions.map(({ version, author, lines }) =>
-      [stamp(version, author), ...lines].join("\n"),
-    ),
-    actor &&
-      item.completedAt &&
-      [actor, DateTime.toDateUtc(item.completedAt).toLocaleString()].join(" · "),
+    (record.answer || item.completedAt) &&
+      [
+        actor,
+        record.answer,
+        item.completedAt && DateTime.toDateUtc(item.completedAt).toLocaleString(),
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    mode === "history" &&
+      record.work &&
+      [
+        forkInboxAuthor(record.work),
+        DateTime.toDateUtc(DateTime.makeUnsafe(record.work.at)).toLocaleString(),
+      ].join(" · "),
   ]
     .filter(Boolean)
     .join("\n\n");

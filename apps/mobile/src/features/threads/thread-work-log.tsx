@@ -1,6 +1,5 @@
-import { ForkDecisionLink, ForkWorkLink } from "./ForkDecisionLink"; // fork: inbox
+import { ForkDecisionLink, ForkDecisionBody, ForkQuestionLead } from "./ForkDecisionLink"; // fork: inbox
 import { useOpenForkRequest } from "./ForkTimelineRequest"; // fork: inbox
-import { forkInboxTopic } from "@t3tools/contracts"; // fork: inbox
 import { ProviderIcon } from "../../components/ProviderIcon";
 import { Button } from "../../components/ui/Button";
 import { ProposedPlanCard } from "./ProposedPlanCard";
@@ -1290,12 +1289,14 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
     : null;
   if (row.forkLink?.delivery)
     return <ForkDecisionLink row={row} environmentId={props.environmentId} />; // fork: inbox
-  const topic = forkInboxTopic(row.projectedItem.item); // fork: inbox
+  const lead =
+    shownItem.type === "user_input_request" && shownItem.questions[0]?.forkRevision
+      ? shownItem.questions[0]?.question
+      : undefined; // fork: inbox
   const answerPreview = history?.preview;
-  const accessiblePreview = [previewText, answerPreview].filter(Boolean).join(": ");
+  const accessiblePreview = [lead ?? previewText, answerPreview].filter(Boolean).join(": ");
   const displayText =
     pendingTitle ??
-    topic ??
     readTitle ??
     row.groupStandIn?.label ??
     workEntryRowLabel(row.workEntry, expanded, messages);
@@ -1308,11 +1309,9 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
     !isSystemNotice && !isUsageLimit && (row.icon === "alert" || row.icon === "warning");
   const failed = row.status === "failure";
   const toolIcon = row.workEntry.toolIcon ?? row.workEntry.toolSource?.icon ?? serverIcon;
-  const icon: WorkContentIcon = topic
-    ? "checkmark.circle"
-    : reasoning
-      ? "brain"
-      : (toolPresentation?.icon ?? workRowSymbolName(row.icon));
+  const icon: WorkContentIcon = reasoning
+    ? "brain"
+    : (toolPresentation?.icon ?? workRowSymbolName(row.icon));
 
   return (
     <Animated.View
@@ -1396,7 +1395,9 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
         }}
         onLongPress={() => props.onCopyRow({ row, fetchedItem, isRead })}
       >
-        {row.live && !expanded ? (
+        {lead ? (
+          <ForkQuestionLead question={lead} preview={answerPreview} expanded={expanded} />
+        ) : row.live && !expanded ? (
           <ShimmeringWorkContent
             environmentId={props.environmentId}
             icon={icon}
@@ -1422,15 +1423,13 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
                   icon={icon}
                   color={props.iconSubtleColor}
                   colorClassName={
-                    topic
-                      ? "accent-adaptive-emerald-600-400"
-                      : isUsageLimit
-                        ? "accent-warning-foreground"
-                        : iconIsDestructive
-                          ? "accent-adaptive-rose-600-400"
-                          : failed
-                            ? "accent-danger-foreground/40"
-                            : undefined
+                    isUsageLimit
+                      ? "accent-warning-foreground"
+                      : iconIsDestructive
+                        ? "accent-adaptive-rose-600-400"
+                        : failed
+                          ? "accent-danger-foreground/40"
+                          : undefined
                   }
                 />
               )}
@@ -1528,25 +1527,18 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
           layout={WORK_LOG_LAYOUT_TRANSITION}
           className={reasoning ? "ml-7 py-1" : "pb-1 pt-0.5"}
         >
-          {decision ? (
-            <View className="ms-8">
-              {row.forkLink && <ForkDecisionLink row={row} environmentId={props.environmentId} />}
-              {props.renderReasoning(decision)}
-            </View>
-          ) : null}
-          {history ? (
-            <QuestionAnswerHistory
-              environmentId={props.environmentId}
-              entries={
-                decision
-                  ? history.entries.map((entry) => ({ ...entry, question: undefined }))
-                  : history.entries
-              }
-            />
-          ) : null}
           {/* fork: inbox */}
-          {decision && history ? (
-            <ForkWorkLink row={row} environmentId={props.environmentId} />
+          {decision ? (
+            <ForkDecisionBody
+              key={row.id}
+              row={row}
+              environmentId={props.environmentId}
+              entries={history?.entries ?? []}
+            >
+              {props.renderReasoning(decision)}
+            </ForkDecisionBody>
+          ) : history ? (
+            <QuestionAnswerHistory environmentId={props.environmentId} entries={history.entries} />
           ) : null}
           {viewedImagePath ? (
             <View className="pb-1.5">

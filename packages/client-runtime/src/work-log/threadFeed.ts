@@ -955,12 +955,12 @@ export function formatItemFullDetail(
   resolve: M = mFallback,
 ): string {
   // fork: inbox. Keep the decision and its revisions in copied history.
-  const decision = forkInboxDetail(item, resolve);
+  const decision = forkInboxDetail(item, resolve, "copy");
   if (decision && item.type === "user_input_request") {
     const response =
       item.questionAnswer &&
       getQuestionAnswerHistory(item.questionAnswer, item.questions, resolve).entries.flatMap(
-        (entry) => [entry.text, ...entry.attachments.map((file) => file.name)],
+        (entry) => entry.attachments.map((file) => file.name),
       );
     return [decision, ...(response ?? []), forkInboxWorkDetail(item)].filter(Boolean).join("\n\n");
   }

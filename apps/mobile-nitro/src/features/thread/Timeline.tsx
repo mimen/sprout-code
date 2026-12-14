@@ -1,5 +1,4 @@
-import { ForkDecisionLink, ForkWorkLink } from "./ForkDecisionLink.tsx"; // fork: inbox
-import { forkInboxTopic } from "@t3tools/contracts"; // fork: inbox
+import { ForkDecisionLink, ForkDecisionBody, ForkQuestionLead } from "./ForkDecisionLink.tsx"; // fork: inbox
 import { useAtomValue } from "@effect/atom-react";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
@@ -1200,13 +1199,18 @@ function WorkRowDetail(props: {
   if (answer || decision) {
     const questions = userInputRequestQuestions(row.projectedItem.item);
     const entries = answer ? getQuestionAnswerHistory(answer, questions, m).entries : [];
+    if (decision)
+      return (
+        // fork: inbox
+        <ForkDecisionBody key={row.id} row={row} jump={jumpDecision} entries={entries}>
+          <MessageMarkdown threadRef={threadRef} text={decision} />
+        </ForkDecisionBody>
+      );
     return (
       <View layout={{ paddingLeft: 26, paddingTop: 8, paddingBottom: 4, gap: 8 }}>
-        {row.forkLink && <ForkDecisionLink link={row.forkLink} jump={jumpDecision} />}
-        {decision ? <MessageMarkdown threadRef={threadRef} text={decision} /> : null}
         {entries.map(({ id, question, text, attachments }) => (
           <View key={id} layout={{ gap: 4 }}>
-            {question && !decision ? (
+            {question ? (
               <Text fontSize={14} color={theme.muted}>
                 {question}
               </Text>
@@ -1223,8 +1227,6 @@ function WorkRowDetail(props: {
             ))}
           </View>
         ))}
-        {/* fork: inbox */}
-        {decision && answer ? <ForkWorkLink row={row} jump={jumpDecision} /> : null}
       </View>
     );
   }
@@ -1445,7 +1447,10 @@ const WorkRow = memo(function WorkRow(props: {
   const answerPreview = answer
     ? getQuestionAnswerHistory(answer, userInputRequestQuestions(item), m).preview
     : null;
-  const topic = forkInboxTopic(item); // fork: inbox
+  const lead =
+    item.type === "user_input_request" && item.questions[0]?.forkRevision
+      ? item.questions[0].question
+      : undefined; // fork: inbox
   const pendingRequest =
     item.type === "user_input_request" &&
     item.status === "waiting" &&
@@ -1459,7 +1464,6 @@ const WorkRow = memo(function WorkRow(props: {
       : null;
   const label =
     pendingRequest?.questions[0]?.question ||
-    topic ||
     readTitle ||
     (row.groupStandIn?.label ?? workEntryRowLabel(row.workEntry, expanded, m));
   const usageLimit =
@@ -1470,11 +1474,7 @@ const WorkRow = memo(function WorkRow(props: {
     (row.icon === "alert" || row.icon === "warning");
   const failed = row.status === "failure";
   const toolIcon = tool?.icon;
-  const icon = topic
-    ? "checkmark.circle"
-    : item.type === "reasoning"
-      ? "brain"
-      : (toolIcon ?? ACTIVITY_SYMBOL[row.icon]);
+  const icon = item.type === "reasoning" ? "brain" : (toolIcon ?? ACTIVITY_SYMBOL[row.icon]);
   const tone = usageLimit ? theme.warningForeground : destructive ? theme.closed : undefined;
   // A sign-in notice opens its sheet instead; signed in or turned off, it is an ordinary row again.
   const opensMcpSignIn = mcpSignIn !== null && !mcpSignIn.signedIn && !mcpSignIn.turnedOff;
@@ -1524,7 +1524,9 @@ const WorkRow = memo(function WorkRow(props: {
       }}
       layout={readTarget !== null && readTitle ? WORK_READ_ROW : WORK_TOGGLE_ROW}
     >
-      {row.live && !expanded && !pendingRequest ? (
+      {lead ? (
+        <ForkQuestionLead question={lead} preview={answerPreview} expanded={expanded} />
+      ) : row.live && !expanded && !pendingRequest ? (
         <ShimmerWorkContent active label={label} icon={icon} iconSlot />
       ) : (
         <>
@@ -1532,9 +1534,7 @@ const WorkRow = memo(function WorkRow(props: {
             <Icon
               name={icon}
               size={14}
-              color={
-                topic ? theme.online : (tone ?? (failed ? `${theme.danger}66` : theme.iconSubtle))
-              }
+              color={tone ?? (failed ? `${theme.danger}66` : theme.iconSubtle)}
             />
           </View>
           {answerPreview ? (

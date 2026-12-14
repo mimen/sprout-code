@@ -1,11 +1,11 @@
 import { ForkInboxJump, ForkInboxWorkLink } from "./ForkInboxJump"; // fork: inbox
 import { ForkInputIcon } from "./ForkInputIcon";
-import { CircleCheckIcon, CircleMinusIcon } from "lucide-react";
+import { CircleCheckIcon, CircleMinusIcon, HistoryIcon, ChevronDownIcon } from "lucide-react";
 import { forkInboxHistory, type OrchestrationV2TurnItem } from "@t3tools/contracts";
 import { ForkInboxNavigation } from "./forkInboxCursor";
 import { use } from "react";
-import { useGT, useMessages } from "gt-react";
-import { forkInboxActor, forkInboxAuthor } from "@t3tools/client-runtime/work-log/thread-feed";
+import { useGT } from "gt-react";
+import { forkInboxAuthor } from "@t3tools/client-runtime/work-log/thread-feed";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import * as DateTime from "effect/DateTime";
 import ChatMarkdown from "../ChatMarkdown";
@@ -20,7 +20,6 @@ export function ForkInboxHistory({
   children: React.ReactNode;
 }) {
   const gt = useGT();
-  const messages = useMessages();
   const { threadRef, workspaceRoot, timestampFormat, onToggleWorkEntry } = use(TimelineRowCtx);
   const find = use(ThreadFindTimelineContext);
   const openRequest = use(ForkInboxNavigation);
@@ -42,9 +41,9 @@ export function ForkInboxHistory({
     ]
       .filter(Boolean)
       .join(" · ");
-  const actor = forkInboxActor(record.resolvedBy, messages);
+  const searching = find?.activeFindMatch?.entryId === item.id;
   const hasAnswer = Boolean(record.answer);
-  const { topic } = record;
+  const subject = record.topic ?? record.detailTitle;
   return (
     <details
       key={find?.activeFindMatch?.entryId === item.id ? "match" : "normal"}
@@ -64,86 +63,100 @@ export function ForkInboxHistory({
         }}
         aria-label={[status, record.question, record.answer].filter(Boolean).join(". ")}
       >
-        {hasAnswer ? (
-          <CircleCheckIcon aria-hidden className="size-4 shrink-0 text-success" />
-        ) : item.status === "waiting" ? (
-          <ForkInputIcon className="size-4" />
-        ) : (
-          <CircleMinusIcon aria-hidden className="size-4 shrink-0" />
-        )}
-        {topic ? (
-          <span
-            className="max-w-[50%] truncate group-open/decision:whitespace-normal group-open/decision:wrap-anywhere"
-            data-thread-find-text="true"
-          >
-            {topic}
+        <span className="flex min-w-0 flex-col items-start gap-1.5">
+          <span className="flex items-start gap-2">
+            {item.status === "waiting" || hasAnswer ? (
+              <ForkInputIcon className="mt-0.5 size-4" />
+            ) : (
+              <CircleMinusIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
+            )}
+            <span
+              className="line-clamp-2 wrap-anywhere font-medium text-foreground group-open/decision:line-clamp-none"
+              data-thread-find-text="true"
+            >
+              {record.question}
+            </span>
           </span>
-        ) : (
-          <span
-            className="line-clamp-2 break-words group-open/decision:line-clamp-none"
-            data-thread-find-text="true"
-          >
-            {record.question}
-          </span>
-        )}
-        {hasAnswer ? (
-          <span
-            className="line-clamp-1 min-w-0 break-words font-medium text-foreground group-open/decision:line-clamp-none group-open/decision:whitespace-pre-wrap"
-            data-thread-find-text="true"
-          >
-            {record.answer}
-          </span>
-        ) : item.status === "cancelled" ? (
-          <span className="shrink-0 text-xs">{status}</span>
-        ) : null}
+          {hasAnswer ? (
+            <span className="flex items-start gap-2">
+              <CircleCheckIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
+              <span
+                data-thread-find-text="true"
+                className="line-clamp-2 whitespace-pre-wrap wrap-anywhere text-foreground group-open/decision:line-clamp-none"
+              >
+                {record.answer}
+              </span>
+            </span>
+          ) : item.status === "cancelled" ? (
+            <span className="ms-6 text-xs">{status}</span>
+          ) : null}
+        </span>
       </summary>
-      <div className="ms-3 mb-3 mt-1 space-y-2 border-s-2 ps-4 text-muted-foreground">
-        {record.author && (
-          <p className="text-xs tabular-nums">{stamp(record.version, record.author)}</p>
-        )}
-        {record.detailTitle && (
-          <p className="font-medium text-foreground" data-thread-find-text="true">
-            {record.detailTitle}
-          </p>
-        )}
-        <div data-thread-find-text="true">
-          <ChatMarkdown
-            text={record.context}
-            cwd={workspaceRoot}
-            threadRef={threadRef ?? undefined}
-          />
-        </div>
-        {record.options.map((option) => (
-          <p key={option} data-thread-find-text="true">
-            {option}
-          </p>
-        ))}
+      <div className="mb-3 ms-6 space-y-3 pt-2 text-muted-foreground">
         {record.reason && <p data-thread-find-text="true">{record.reason}</p>}
-        {hasAnswer ? (
-          <ForkInboxJump
-            id={item.id}
-            actor={actor}
-            completedAt={item.completedAt && DateTime.formatIso(item.completedAt)}
-          />
-        ) : actor && item.completedAt ? (
-          <p className="text-xs tabular-nums">
-            {[
-              status,
-              actor,
-              formatDayAwareTimestamp(DateTime.formatIso(item.completedAt), timestampFormat),
-            ].join(" · ")}
-          </p>
-        ) : null}
         {record.work && <ForkInboxWorkLink work={record.work} />}
-        {record.revisions.map(({ lines, id, version, author }) => (
-          <section key={id} className="space-y-1 border-t pt-2">
-            <span className="text-xs tabular-nums">{stamp(version, author)}</span>
-            <p className="whitespace-pre-wrap wrap-anywhere" data-thread-find-text="true">
-              {lines.join("\n")}
-            </p>
-          </section>
-        ))}
         {children}
+        <details className="group/history" open={searching || !hasAnswer}>
+          <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 py-1 text-xs hover:text-foreground [&::-webkit-details-marker]:hidden">
+            <HistoryIcon aria-hidden className="size-3.5" />
+            {gt`Details and history`}
+            <ChevronDownIcon aria-hidden className="size-3 group-open/history:rotate-180" />
+          </summary>
+          <div className="mt-2 space-y-4 border-s ps-4">
+            {record.revisions.map(({ lines, id, version, author }) => (
+              <section key={id} className="space-y-1">
+                <p className="text-xs tabular-nums">{stamp(version, author)}</p>
+                <p data-thread-find-text="true" className="whitespace-pre-wrap wrap-anywhere">
+                  {lines.join("\n")}
+                </p>
+              </section>
+            ))}
+            <section className="space-y-1.5">
+              {record.author && (
+                <p className="text-xs tabular-nums">{stamp(record.version, record.author)}</p>
+              )}
+              {subject && subject !== record.question && (
+                <p className="font-medium text-foreground" data-thread-find-text="true">
+                  {subject}
+                </p>
+              )}
+              <div data-thread-find-text="true">
+                <ChatMarkdown
+                  text={record.context}
+                  cwd={workspaceRoot}
+                  threadRef={threadRef ?? undefined}
+                />
+              </div>
+              {record.options.length > 0 && (
+                <p className="pt-1 text-xs font-medium">{gt`Options`}</p>
+              )}
+              {record.options.map((option) => (
+                <p key={option} data-thread-find-text="true">
+                  {option}
+                </p>
+              ))}
+            </section>
+            {hasAnswer ? (
+              <ForkInboxJump
+                id={item.id}
+                completedAt={item.completedAt && DateTime.formatIso(item.completedAt)}
+              />
+            ) : (
+              item.completedAt && (
+                <p className="text-xs">
+                  {status} ·{" "}
+                  {formatDayAwareTimestamp(DateTime.formatIso(item.completedAt), timestampFormat)}
+                </p>
+              )
+            )}
+            {record.work && (
+              <p className="text-xs">
+                {gt`Follow-up`} · {forkInboxAuthor(record.work)} ·{" "}
+                {formatDayAwareTimestamp(record.work.at, timestampFormat)}
+              </p>
+            )}
+          </div>
+        </details>
       </div>
     </details>
   );

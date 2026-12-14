@@ -518,14 +518,14 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
             const inbox = forkInboxHistory(decoded.item); // fork: inbox
             const segments = inbox
               ? [
-                  inbox.topic ?? inbox.question,
+                  inbox.question,
                   inbox.answer,
-                  inbox.detailTitle ?? "",
-                  ...parseText(new TextKey({ ...key, text: inbox.context })),
-                  ...inbox.options,
                   inbox.reason ?? "",
                   inbox.work?.summary ?? "",
                   ...inbox.revisions.flatMap((r) => r.lines),
+                  inbox.topic ?? inbox.detailTitle ?? "",
+                  ...parseText(new TextKey({ ...key, text: inbox.context })),
+                  ...inbox.options,
                 ]
               : decoded.item.type === "assistant_message" &&
                   row.emptyText &&

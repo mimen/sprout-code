@@ -1,5 +1,4 @@
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts";
-import { forkInboxAuthor } from "@t3tools/client-runtime/work-log/thread-feed";
 import { FileDiffIcon, TerminalIcon, ArrowDownIcon, ArrowUpLeftIcon } from "lucide-react";
 import { createContext, use } from "react";
 import { useGT } from "gt-react";
@@ -30,12 +29,10 @@ export const ForkInboxJumps = createContext<ReturnType<typeof forkInboxTargets> 
 export function ForkInboxJump({
   id,
   topic,
-  actor,
   completedAt,
 }: {
   id: string;
   topic?: string;
-  actor?: string | undefined;
   completedAt?: string | null;
 }) {
   const navigation = use(ForkInboxJumps);
@@ -46,9 +43,11 @@ export function ForkInboxJump({
     back ? id.slice(0, -":delivery".length) : id + ":delivery",
   );
   if (!navigation || !target)
-    return actor && completedAt ? (
+    return completedAt ? (
       <p className="text-xs tabular-nums">
-        {[gt`Answered`, actor, formatDayAwareTimestamp(completedAt, timestampFormat)].join(" · ")}
+        {[gt`Answered`, formatDayAwareTimestamp(completedAt, timestampFormat)]
+          .filter(Boolean)
+          .join(" · ")}
       </p>
     ) : null;
   const time = formatDayAwareTimestamp(
@@ -57,7 +56,7 @@ export function ForkInboxJump({
   );
   const label = back
     ? gt({ context: "heading of a question the agent asks" })`Question`
-    : [gt`Answered`, actor].filter(Boolean).join(" · ");
+    : gt`Answered`;
   const Icon = back ? ArrowUpLeftIcon : ArrowDownIcon;
   return (
     <button
@@ -78,39 +77,26 @@ type Work = NonNullable<
 >;
 export function ForkInboxWorkLink({ work }: { work: Work }) {
   const navigation = use(ForkInboxJumps);
-  const { timestampFormat } = use(TimelineRowCtx);
   const gt = useGT();
   const target = navigation?.targets.get("work:" + work.itemId);
   const Icon = work.kind === "file_change" ? FileDiffIcon : TerminalIcon;
-  const text = [forkInboxAuthor(work), formatDayAwareTimestamp(work.at, timestampFormat)].join(
-    " · ",
-  );
-  const stamp = (
-    <>
-      <Icon aria-hidden className="size-3.5" />
-      {text}
-    </>
-  );
-  const style = "flex items-center gap-1.5 text-xs tabular-nums";
   return (
-    <div className="space-y-1 py-1">
-      {navigation && target ? (
+    <div className="space-y-1">
+      <p className="text-xs font-medium">{gt`Follow-up`}</p>
+      <p data-thread-find-text="true" className="wrap-anywhere text-foreground">
+        {work.summary}
+      </p>
+      {navigation && target && (
         <button
           type="button"
-          className={
-            style +
-            " rounded hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-          }
-          aria-label={gt`Jump to message: ${{ text: work.summary }}`}
+          className="flex items-center gap-1.5 rounded py-1 text-xs hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
           onClick={() => navigation.jump(target.index)}
         >
-          {stamp}
-          <ArrowDownIcon aria-hidden className="size-3.5" />
+          <Icon aria-hidden className="size-3.5" />
+          {work.kind === "file_change" ? gt`View file change` : gt`View command`}
+          <ArrowDownIcon aria-hidden className="size-3" />
         </button>
-      ) : (
-        <p className={style}>{stamp}</p>
       )}
-      <p data-thread-find-text="true">{work.summary}</p>
     </div>
   );
 }
