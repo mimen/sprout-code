@@ -412,7 +412,11 @@ export function PendingUserInputCard(props: {
           </Text>
         )}
         <ForkAnswerTray
-          taskReply={props.task?.taskReply}
+          taskReply={
+            single.forkTask
+              ? (_, done) => void submitUserInput(props.threadRef, request, done)
+              : props.task?.taskReply
+          }
           threadRef={props.threadRef}
           request={request}
           draft={drafts[single.id]}

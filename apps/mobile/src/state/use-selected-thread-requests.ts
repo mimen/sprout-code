@@ -1,3 +1,4 @@
+import { forkTaskAnswer } from "@t3tools/client-runtime/state/fork-bots"; // fork: inbox
 import * as Dialog from "../components/ui/Dialog";
 import { msg } from "gt-react-native";
 import { m } from "../i18n/messages";
@@ -272,7 +273,7 @@ export function useThreadRequestsForInbox(
           ] ?? {},
         )
       : {};
-  const activePendingUserInputDrafts =
+  const activePendingUserInputDrafts: Record<string, PendingUserInputDraftAnswer> =
     activePendingUserInput && selectedThreadShell
       ? Object.fromEntries(
           activePendingUserInput.questions.map((question) => {
@@ -404,13 +405,27 @@ export function useThreadRequestsForInbox(
     return result;
   };
 
-  const onSubmitUserInput = async () => {
+  const onSubmitUserInput = async (taskDone?: boolean) => {
+    // fork: inbox
+    const task = activePendingUserInput?.questions[0];
+    const answers =
+      taskDone !== undefined && task?.forkTask && activePendingUserInput?.questions.length === 1
+        ? buildPendingUserInputAnswers([task], {
+            [task.id]: {
+              ...activePendingUserInputDrafts[task.id],
+              customAnswer: forkTaskAnswer(
+                activePendingUserInputDrafts[task.id]?.customAnswer ?? "",
+                taskDone,
+              ),
+            },
+          })
+        : activePendingUserInputAnswers;
     if (
       !selectedThreadShell ||
       !activePendingUserInput ||
       !canSubmit() || // fork: inbox
       activePendingUserInput.responseCapability === "not_resumable" ||
-      !activePendingUserInputAnswers ||
+      !answers ||
       !readEnvironmentScope(selectedThreadShell.environmentId, AuthOrchestrationOperateScope)
     ) {
       return;
@@ -468,7 +483,7 @@ export function useThreadRequestsForInbox(
       input: {
         threadId: selectedThreadShell.id,
         requestId: activePendingUserInput.requestId,
-        answers: activePendingUserInputAnswers,
+        answers,
         ...(attachmentsByQuestionId.size > 0
           ? { attachmentsByQuestionId: Object.fromEntries(attachmentsByQuestionId) }
           : {}),

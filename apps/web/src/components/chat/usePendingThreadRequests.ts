@@ -1,3 +1,4 @@
+import { forkThreadTaskAnswers, type ForkTaskClick } from "./forkThreadTask"; // fork: inbox
 import { useNowMinute } from "../../hooks/useNowMinute"; // fork: inbox
 import { forkPendingCards } from "./forkInboxCredentials"; // fork: inbox
 import { useForkInboxCursor } from "./forkInboxCursor"; // fork: inbox
@@ -706,7 +707,8 @@ export function usePendingThreadRequests(input: {
     setPendingUserInputAnswersByRequestId,
   });
 
-  const onAdvanceActivePendingUserInput = () => {
+  const onAdvanceActivePendingUserInput = (taskClick?: ForkTaskClick) => {
+    // fork: inbox
     if (!activePendingUserInput || activePendingUserInput.responseCapability === "not_resumable") {
       return;
     }
@@ -723,6 +725,16 @@ export function usePendingThreadRequests(input: {
           activePendingUserInput.questions,
         )
       ) {
+        return;
+      }
+      // fork: inbox
+      if (taskClick || activePendingProgress.activeQuestion?.forkTask) {
+        const answers = forkThreadTaskAnswers(
+          activePendingUserInput,
+          activePendingProgress,
+          taskClick,
+        );
+        if (answers) void onRespondToUserInput(activePendingUserInput.requestId, answers);
         return;
       }
       if (activePendingResolvedAnswers) {

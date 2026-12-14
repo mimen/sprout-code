@@ -21,7 +21,9 @@ export function forkInboxIcon(bar: ForkInboxBarProps): ForkInboxIcon {
   if (item?.type === "comma_draft") return item.platform;
   if (item?.type === "secret_request") return "credential";
   if (bar.task && (!("item" in bar.task) || bar.task.item.kind === "do")) return "task";
-  return bar.choices[bar.index]?.questions[0]?.forkSignInInstanceId ? "credential" : "question";
+  const question = bar.choices[bar.index]?.questions[0];
+  if (question?.forkTask) return "task";
+  return question?.forkSignInInstanceId ? "credential" : "question";
 }
 
 const Task = withUniwind(IconSquareCheck);

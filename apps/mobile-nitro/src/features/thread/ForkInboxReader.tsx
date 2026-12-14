@@ -35,7 +35,7 @@ export function ForkRequestIcon({ review }: { review: ForkReview }) {
     request?.questions[0]?.forkSignInInstanceId
   )
     return <Icon name="key" color={theme.warningForeground} size={15} />;
-  if ("wait" in opened || task?.entry.item.kind === "do")
+  if ("wait" in opened || task?.entry.item.kind === "do" || request?.questions[0]?.forkTask)
     return <Icon name="checkmark.square" color={theme.closed} size={15} />;
   return (
     <Icon

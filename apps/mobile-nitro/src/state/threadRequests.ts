@@ -1,3 +1,4 @@
+import { forkTaskAnswer } from "@t3tools/client-runtime/state/fork-bots"; // fork: inbox
 import {
   buildPendingUserInputAnswers,
   type PendingUserInputDraftAnswer,
@@ -167,11 +168,24 @@ export function currentInput(ref: ThreadRef, request: ThreadPendingUserInput) {
     (!current.forkSnoozedUntil || Date.parse(current.forkSnoozedUntil) <= Date.now())
   );
 }
-export function submitUserInput(ref: ThreadRef, request: ThreadPendingUserInput) {
+export function submitUserInput(
+  ref: ThreadRef,
+  request: ThreadPendingUserInput,
+  taskDone?: boolean,
+) {
   if (!currentInput(ref, request)) return Promise.resolve(undefined); // fork: inbox
+  const drafts = userInputDrafts(appAtomRegistry.get(userInputDraftsAtom), ref, request);
+  const task = request.questions[0];
   const answers = buildPendingUserInputAnswers(
     request.questions,
-    userInputDrafts(appAtomRegistry.get(userInputDraftsAtom), ref, request),
+    taskDone !== undefined && task?.forkTask && request.questions.length === 1
+      ? {
+          [task.id]: {
+            ...drafts[task.id],
+            customAnswer: forkTaskAnswer(drafts[task.id]?.customAnswer ?? "", taskDone),
+          },
+        }
+      : drafts,
   );
   if (answers === null || request.responseCapability === "not_resumable") {
     return Promise.resolve(undefined);

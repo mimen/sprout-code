@@ -76,6 +76,51 @@ it.effect(
   },
 );
 
+it.effect(
+  "keeps a revised task distinct from sign-in and delivers a reply without claiming completion",
+  () => {
+    const askId = CommandId.make("sleeve");
+    const requestId = forkInboxRequestId(askId, 0);
+    const task = { ...question, header: "Sleeve", question: "Check the proof.", task: true };
+    const revised = { ...question, header: task.header, question: "Check the blue proof." };
+    const update = { type: "update" as const, requestId, revision: 1 };
+    const reply = "Which printer has the proof?";
+    return story(
+      Story.runningTurn(threadId, "Prepare the sleeve"),
+      Story.when(
+        command(CommandId.make("invalid-task"), {
+          type: "ask",
+          questions: [question, { ...task, options: [{ label: "Done", description: "Done" }] }],
+        }),
+      ),
+      Story.rejected("OrchestratorDispatchError", /empty options/i),
+      Story.when(command(askId, { type: "ask", questions: [task] })),
+      Story.when(
+        command(CommandId.make("invalid-sign-in"), {
+          ...update,
+          replacement: { ...revised, signInInstanceId: ProviderInstanceId.make("demo") },
+        }),
+      ),
+      Story.rejected("OrchestratorDispatchError", /sign-in/i),
+      Story.when(command(CommandId.make("revise-task"), { ...update, replacement: revised })),
+      Story.projection(threadId, (p) => {
+        assert.lengthOf(p.runtimeRequests, 1);
+        const item = p.turnItems.find((i) => i.type === "user_input_request");
+        assert.ok(item?.type === "user_input_request");
+        assert.isTrue(item.forkPriorQuestions?.[0]?.forkTask);
+        assert.isTrue(item.questions[0]?.forkTask);
+        assert.isTrue(item.questions[0]?.allowCustomAnswer);
+      }),
+      Story.emit(Provider.turnCompleted(threadId)),
+      Story.when(Thread.respond(threadId, requestId, { answers: { "decision-2": reply } })),
+      Story.turnStarts(
+        threadId,
+        `[Task reply · Sleeve · v2 · ${requestId}]\n${revised.question}\n${reply}`,
+      ),
+    );
+  },
+);
+
 it.effect.each(["command_execution", "file_change"] as const)(
   "links an answer once to successful later work without copying private contents (%s)",
   (kind) => {
@@ -417,6 +462,7 @@ it.effect(
     const threadId = Thread.ref("bot-inbox");
     const taskReply = "upload: I cannot upload it. Can you check the file size?";
     const task = { kind: "do" as const, id: "upload", summary: "Upload artwork" };
+    const proof = { kind: "do" as const, id: "proof", summary: "Review the printed proof" };
     const decide = {
       kind: "decide" as const,
       id: "mix",
@@ -446,13 +492,10 @@ it.effect(
           commandId: ctx.nextCommandId("report"),
           threadId: tid,
           asks: 1,
-          owed: 1,
+          owed: 2,
           due: false,
           status: "Preparing",
-          items: [
-            { ...task, summary: taskSummary },
-            { ...decide, summary },
-          ],
+          items: [{ ...task, summary: taskSummary }, { ...decide, summary }, proof],
         }),
     });
     const reply = (stale = false, createdBy: "agent" | "user" = "user"): CommandBuilder => ({
@@ -512,6 +555,7 @@ it.effect(
                   context: "One version is shorter.",
                   options: [],
                 },
+                { ...question, reportItemId: proof.id, question: proof.summary },
               ],
             },
           };
@@ -529,29 +573,29 @@ it.effect(
       Story.emit(Provider.turnCompleted(threadId)),
       Story.when(bot),
       Story.when(report()),
-      pending(["upload", "mix"]),
+      pending(["upload", "mix", "proof"]),
       Story.when(reply(false, "agent")),
       Story.rejected("OrchestratorDispatchError", /only a user reply/i),
-      pending(["upload", "mix"]),
+      pending(["upload", "mix", "proof"]),
       Story.when(reply(true)),
       Story.rejected("OrchestratorDispatchError", /changed|closed/i),
-      pending(["upload", "mix"]),
+      pending(["upload", "mix", "proof"]),
       Story.when(reply()),
       Story.turnStarts(
         threadId,
         `<user_device>The user sent this message from a device (mobile) on another machine (unknown host).</user_device>\n\n${taskReply}`,
       ),
-      pending(["mix"]),
+      pending(["mix", "proof"]),
       Story.when(snooze),
       Story.when(promote),
       Story.rejected("OrchestratorDispatchError", /during \/here/),
-      pending(["mix"]),
+      pending(["mix", "proof"]),
       Story.emit(Provider.turnCompleted(threadId)),
       Story.when(Thread.send(threadId, "/here", { createdBy: "agent", creationSource: "mcp" })),
       Story.turnStarts(threadId),
       Story.when(promote),
       Story.rejected("OrchestratorDispatchError", /routine bot decisions/),
-      pending(["mix"]),
+      pending(["mix", "proof"]),
       Story.emit(Provider.turnCompleted(threadId)),
       Story.when(Thread.send(threadId, "/here")),
       Story.turnStarts(threadId),
@@ -568,10 +612,11 @@ it.effect(
         const questions = p.turnItems.flatMap((i) =>
           i.type === "user_input_request" ? i.questions : [],
         );
-        assert.lengthOf(questions, 1);
-        assert.equal(questions[0]?.forkReportDue, decide.due);
-        assert.equal(questions[0]?.forkSnoozedUntil, until);
-        assert.equal(questions[0]?.forkReportItemId, decide.id);
+        assert.lengthOf(questions, 2);
+        const decision = questions.find((q) => q.forkReportItemId === decide.id);
+        assert.equal(decision?.forkReportDue, decide.due);
+        assert.equal(decision?.forkSnoozedUntil, until);
+        assert.isTrue(questions.find((q) => q.forkReportItemId === proof.id)?.forkTask);
       }),
       Story.when(reply()),
       Story.rejected("OrchestratorDispatchError", /changed|closed/i),

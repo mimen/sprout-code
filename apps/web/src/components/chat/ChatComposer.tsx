@@ -1,3 +1,4 @@
+import { forkThreadTask, type ForkTaskClick } from "./forkThreadTask"; // fork: inbox
 import { ForkSignInComposer } from "./ForkInboxSignIn"; // fork: inbox
 import { copySnapshot } from "./copySnapshot";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
@@ -593,7 +594,7 @@ export interface ChatComposerProps {
   onResume: () => void;
   onInterrupt: () => void;
   onSelectActivePendingUserInputOption: (questionId: string, optionValue: string) => boolean;
-  onAdvanceActivePendingUserInput: () => void;
+  onAdvanceActivePendingUserInput: (taskClick?: ForkTaskClick) => void; // fork: inbox
   onDismissActivePendingUserInput: (requestId: RuntimeRequestId) => void;
   onPreviousActivePendingUserInputQuestion: () => void;
   onChangeActivePendingUserInputCustomAnswer: (
@@ -2347,6 +2348,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     );
   const pendingPrimaryAction = activePendingProgress
     ? {
+        // fork: inbox
+        forkTask: forkThreadTask(
+          activePendingUserInput,
+          activePendingProgress,
+          otherQuestionVoiceActive,
+          onAdvanceActivePendingUserInput,
+        ),
         questionIndex: activePendingProgress.questionIndex,
         isLastQuestion: activePendingProgress.isLastQuestion,
         canAdvance:
@@ -4891,7 +4899,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                             ? isChoiceOnlyPendingQuestion
                               ? gt`Choose an option above`
                               : activePendingProgress.activeQuestion?.options.length === 0
-                                ? gt`Type your answer`
+                                ? activePendingProgress.activeQuestion.forkTask
+                                  ? gt`Reply to agent`
+                                  : gt`Type your answer` // fork: inbox
                                 : activePendingProgress.activeQuestion?.forkRevision
                                   ? gt`Or type a different answer`
                                   : gt`Type your own answer, or leave this blank to use the selected option`

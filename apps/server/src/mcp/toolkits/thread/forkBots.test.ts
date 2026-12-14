@@ -175,7 +175,13 @@ it.effect("posts independent decisions in the calling thread without requiring a
       arguments: {
         questions: [
           { header: "Audio", question: "Which intro?", context: "A is shorter.", options: [] },
-          { header: "Cover", question: "Which photo?", context: "B has credits.", options: [] },
+          {
+            header: "Cover",
+            question: "Inspect the print.",
+            task: true,
+            context: "Check the credits.",
+            options: [],
+          },
         ],
       },
     });
@@ -185,7 +191,7 @@ it.effect("posts independent decisions in the calling thread without requiring a
         type: "fork.inbox.record",
         threadId,
         session: scope.thread?.providerSessionId,
-        change: { type: "ask" },
+        change: { type: "ask", questions: [{ header: "Audio" }, { task: true }] },
       },
     ]);
     expect(result.structuredContent).toMatchObject({

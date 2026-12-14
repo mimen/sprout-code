@@ -90,6 +90,7 @@ import { cn, isMacPlatform, newMessageId } from "../lib/utils";
 import {
   ForkDecisionReading,
   ForkDecisionPrompt,
+  ForkDueBadge,
   ForkRequestHeader,
   inboxMarkdown,
   ForkDecisionOption,
@@ -145,8 +146,9 @@ import { Button } from "./ui/button";
 import { CheckboxMark } from "./ui/checkbox";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "./ui/collapsible";
 import { Menu, MenuTrigger, MenuPopup, MenuItem } from "./ui/menu";
-import { Group, GroupSeparator } from "./ui/group";
-import { ListFilterIcon, CheckIcon, MailIcon, NetworkIcon, PlusIcon } from "lucide-react";
+import { ForkTaskActions } from "./chat/ForkTaskActions";
+import { forkTaskAnswer } from "@t3tools/client-runtime/state/fork-bots";
+import { ListFilterIcon, CheckIcon, MailIcon, NetworkIcon } from "lucide-react";
 import { Popover, PopoverTrigger, PopoverPopup } from "./ui/popover";
 import { ScrollArea } from "./ui/scroll-area";
 import { SidebarInset } from "./ui/sidebar";
@@ -900,11 +902,11 @@ function ForkBotQuestionCard(props: {
   const draftChoices = useForkBotQuestionsSession((state) => state.draftChoices);
   const choices = card.drafts.map((draft) => forkBotDraftChoice(draftChoices, draft));
   // An empty multi-select would send the bot a bare id, so a logged ask needs a pick or words.
+  const actionsReady = !files.blocked && choices.every(isForkBotDraftChoiceReady);
   const ready =
-    !files.blocked &&
+    actionsReady &&
     answers !== null &&
-    (card.kind !== "item" || (answers[card.item.id]?.length ?? 0) > 0) &&
-    choices.every(isForkBotDraftChoiceReady);
+    (card.kind !== "item" || (answers[card.item.id]?.length ?? 0) > 0);
   const baseAnswerable =
     (card.drafts.length === 0 ||
       (canActOnDrafts && card.drafts.every((draft) => !!draft.version))) &&
@@ -969,12 +971,16 @@ function ForkBotQuestionCard(props: {
   };
 
   /** Hides the card, holds it for the undo window, then settles its drafts and picker. */
-  const submitWithDrafts = (target: Exclude<Card, ItemCard>) => {
-    if (!ready || !answerable) return;
-    if (target.kind === "picker" && answers === null) return;
+  const submitWithDrafts = (target: Exclude<Card, ItemCard>, taskAnswer?: string) => {
+    if (!actionsReady || !answerable || (!ready && !taskAnswer)) return;
+    const snappedAnswers =
+      taskAnswer && target.kind === "picker" && target.questions[0]?.forkTask
+        ? { [target.questions[0].id]: taskAnswer }
+        : answers;
+    if (target.kind === "picker" && snappedAnswers === null) return;
     const key = cardKey(target);
     const snappedChoices = [...choices];
-    const snappedAnswers = answers;
+
     const targetThread = thread;
     const snappedClarifications = target.drafts.flatMap((draft, index) =>
       snappedChoices[index]!.decision === "clarify"
@@ -1174,11 +1180,18 @@ function ForkBotQuestionCard(props: {
     });
   };
 
-  const task = card.kind === "item" && card.item.kind === "do" ? card : null;
-  const reply = task ? (drafts[task.item.id]?.customAnswer?.trim() ?? "") : "";
+  const single = questions.length === 1 ? questions[0] : undefined;
+  const task = (card.kind === "item" && card.item.kind === "do") || !!single?.forkTask;
+  const reply = task && single ? (drafts[single.id]?.customAnswer?.trim() ?? "") : "";
   const submitTask = (done: boolean) => {
     if (!task || !answerable || (!done && !reply)) return;
-    sendItemAnswer(task, forkBotTaskAnswer(task.item.id, reply, done), done ? "answer" : "clarify");
+    if (card.kind === "picker") submitWithDrafts(card, forkTaskAnswer(reply, done));
+    else if (card.kind === "item")
+      sendItemAnswer(
+        card,
+        forkBotTaskAnswer(card.item.id, reply, done),
+        done ? "answer" : "clarify",
+      );
   };
   const submitItem = (item: ItemCard) => {
     if (task) return submitTask(false);
@@ -1191,7 +1204,6 @@ function ForkBotQuestionCard(props: {
     sendItemAnswer(item, forkBotItemDismiss(item.item.id), "dismiss", { followUp: false });
   };
 
-  const single = questions.length === 1 ? questions[0] : undefined;
   const mobileQuestion =
     phone &&
     single &&
@@ -1201,39 +1213,14 @@ function ForkBotQuestionCard(props: {
       ? single
       : null;
   const actionSize = phone ? "sm-touch" : "xs";
-  const taskActions =
-    task &&
-    (reply ? (
-      <Group aria-label={gt`Reply to agent`}>
-        <Button
-          type="button"
-          size={actionSize}
-          disabled={!answerable}
-          onClick={() => submitTask(false)}
-        >{gt`Reply`}</Button>
-        <GroupSeparator />
-        <Button
-          type="button"
-          size={actionSize}
-          disabled={!answerable}
-          onClick={() => submitTask(true)}
-          aria-label={gt`Reply & mark done`}
-          title={gt`Reply & mark done`}
-        >
-          <span className="inline-flex min-w-8 items-center justify-center gap-1">
-            <PlusIcon className="size-3" />
-            <CheckIcon className="size-4" />
-          </span>
-        </Button>
-      </Group>
-    ) : (
-      <Button
-        type="button"
-        size={actionSize}
-        disabled={!answerable}
-        onClick={() => submitTask(true)}
-      >{gt`Done`}</Button>
-    ));
+  const taskActions = task ? (
+    <ForkTaskActions
+      reply={reply}
+      disabled={!answerable || !actionsReady}
+      size={actionSize}
+      onSubmit={submitTask}
+    />
+  ) : null;
   const snoozeControl =
     card.kind === "item" && card.item.kind === "decide" ? (
       <ItemSnoozeMenu entry={card} disabled={!canOperate} size={actionSize} />
@@ -1245,20 +1232,7 @@ function ForkBotQuestionCard(props: {
         request={card}
       />
     ) : null;
-  const dueDate =
-    card.due === null
-      ? null
-      : new Date(card.due).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-  const dueBadge =
-    dueDate === null ? null : (
-      <Badge variant="warning" size="sm">
-        {phone && task ? (
-          <span aria-label={gt`Due ${{ date: dueDate }}`}>{dueDate}</span>
-        ) : (
-          gt`Due ${{ date: dueDate }}`
-        )}
-      </Badge>
-    );
+  const dueBadge = card.due === null ? null : <ForkDueBadge due={card.due} short={phone && task} />;
   const dismissQuestion = () => {
     if (card.kind === "item") dismissItem(card);
     else if (card.kind === "picker") dismissPicker(card);
@@ -1379,8 +1353,11 @@ function ForkBotQuestionCard(props: {
                     question={mobileQuestion.question}
                     due={dueBadge}
                     prompt={{
-                      requestId: RuntimeRequestId.make("bot-task:" + task.item.id),
-                      createdAt: "",
+                      requestId:
+                        card.kind === "picker"
+                          ? card.requestId
+                          : RuntimeRequestId.make("bot-task:" + mobileQuestion.id),
+                      createdAt: card.kind === "picker" ? card.createdAt : "",
                       questions: [{ ...mobileQuestion, multiSelect: false }],
                       responseMode: "message",
                       responseCapability: "message",
@@ -1495,7 +1472,7 @@ function ForkBotQuestionCard(props: {
         questions.map((question) => (
           <QuestionBlock
             key={question.id}
-            task={!!task}
+            task={task}
             due={task && dueBadge}
             question={question}
             phone={phone}

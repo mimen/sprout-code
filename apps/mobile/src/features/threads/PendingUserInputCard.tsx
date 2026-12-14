@@ -74,7 +74,7 @@ export interface PendingUserInputCardProps {
     questionId: string,
     customAnswer: string,
   ) => void;
-  readonly onSubmit: () => Promise<unknown>;
+  readonly onSubmit: (taskDone?: boolean) => Promise<unknown>; // fork: inbox
   readonly onDismiss: () => Promise<unknown>;
 }
 
@@ -399,7 +399,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
                 })}
               </View>
               {!signIn && question.allowCustomAnswer !== false
-                ? !split && renderAnswer(question)
+                ? !split && !props.taskActions && renderAnswer(question)
                 : null}
             </View>
           );

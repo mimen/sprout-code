@@ -153,7 +153,29 @@ export function useForkThreadTasks(thread: EnvironmentThreadShell | null, type?:
 export function ForkRequestCard(props: PendingUserInputCardProps) {
   if (props.inboxBar?.card) return <ForkReviewHeader bar={props.inboxBar} />;
   const entry = props.inboxBar?.task;
-  if (!entry) return <PendingUserInputCard {...props} />;
+  if (!entry) {
+    const request = props.pendingUserInput;
+    const question = request.questions[0];
+    if (!question?.forkTask || request.questions.length !== 1)
+      return <PendingUserInputCard {...props} />;
+    return (
+      <PendingUserInputCard
+        {...props}
+        taskActions={
+          <TaskActions
+            text={props.drafts[question.id]?.customAnswer?.trim() ?? ""}
+            disabled={
+              !props.canOperateThread ||
+              request.responseCapability === "not_resumable" ||
+              props.respondingUserInputId === request.requestId ||
+              !!props.drafts[question.id]?.attachmentsBlocked
+            }
+            sendTask={props.onSubmit}
+          />
+        }
+      />
+    );
+  }
   if (!("item" in entry)) return props.inboxBar ? <ForkReviewHeader bar={props.inboxBar} /> : null;
   return <TaskCard key={forkBotItemKey(entry)} {...props} entry={entry} />;
 }
@@ -165,7 +187,6 @@ function TaskCard({ entry, ...props }: PendingUserInputCardProps & { readonly en
     environmentId,
     threadId,
   } = props;
-  const gt = useGT();
   const key = forkBotItemKey(entry);
   const busy = busyAtom(key);
   const sending = useAtomValue(busy);
@@ -192,59 +213,15 @@ function TaskCard({ entry, ...props }: PendingUserInputCardProps & { readonly en
   const text = draft?.customAnswer?.trim() ?? "";
   const sendTask = (done: boolean) => reply(forkBotTaskAnswer(question.id, text, done));
   const disabled = !canOperate || sending;
-  const taskActions =
-    entry.item.kind !== "do" ? null : !text ? (
-      <Button
-        fullWidth
-        label={gt`Done`}
-        tone="primary"
-        disabled={disabled}
-        onPress={() => void sendTask(true)}
-      />
-    ) : (
-      <View
-        className="flex-row overflow-hidden rounded-full bg-primary"
-        style={{ opacity: disabled ? 0.5 : 1 }}
-      >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={gt`Reply`}
-          accessibilityState={{ disabled }}
-          disabled={disabled}
-          className="min-h-12 flex-1 items-center justify-center px-4 active:bg-primary-foreground/15"
-          onPress={() => void sendTask(false)}
-        >
-          <AppText className="text-center font-t3-medium text-base text-primary-foreground">{gt`Reply`}</AppText>
-        </Pressable>
-        <View className="h-6 w-px self-center bg-primary-foreground/30" />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={gt`Reply & mark done`}
-          accessibilityState={{ disabled }}
-          disabled={disabled}
-          className="min-h-12 w-20 flex-row items-center justify-center gap-1 active:bg-primary-foreground/15"
-          onPress={() => void sendTask(true)}
-        >
-          <SymbolView
-            name="plus"
-            size={13}
-            weight="medium"
-            tintColorClassName="accent-primary-foreground"
-          />
-          <SymbolView
-            name="checkmark"
-            size={17}
-            weight="semibold"
-            tintColorClassName="accent-primary-foreground"
-          />
-        </Pressable>
-      </View>
-    );
   return (
     <PendingUserInputCard
       {...props}
       textOnly
-      taskActions={taskActions}
+      taskActions={
+        entry.item.kind === "do" ? (
+          <TaskActions text={text} disabled={disabled} sendTask={sendTask} />
+        ) : null
+      }
       drafts={drafts}
       answers={answers}
       respondingUserInputId={sending ? request.requestId : null}
@@ -260,5 +237,64 @@ function TaskCard({ entry, ...props }: PendingUserInputCardProps & { readonly en
       }}
       onDismiss={() => reply(forkBotItemDismiss(question.id))}
     />
+  );
+}
+
+function TaskActions({
+  text,
+  disabled,
+  sendTask,
+}: {
+  readonly text: string;
+  readonly disabled: boolean;
+  readonly sendTask: (done: boolean) => Promise<unknown>;
+}) {
+  const gt = useGT();
+  return !text ? (
+    <Button
+      fullWidth
+      label={gt`Done`}
+      tone="primary"
+      disabled={disabled}
+      onPress={() => void sendTask(true)}
+    />
+  ) : (
+    <View
+      className="flex-row overflow-hidden rounded-full bg-primary"
+      style={{ opacity: disabled ? 0.5 : 1 }}
+    >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={gt`Reply`}
+        accessibilityState={{ disabled }}
+        disabled={disabled}
+        className="min-h-12 flex-1 items-center justify-center px-4 active:bg-primary-foreground/15"
+        onPress={() => void sendTask(false)}
+      >
+        <AppText className="text-center font-t3-medium text-base text-primary-foreground">{gt`Reply`}</AppText>
+      </Pressable>
+      <View className="h-6 w-px self-center bg-primary-foreground/30" />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={gt`Reply & mark done`}
+        accessibilityState={{ disabled }}
+        disabled={disabled}
+        className="min-h-12 w-20 flex-row items-center justify-center gap-1 active:bg-primary-foreground/15"
+        onPress={() => void sendTask(true)}
+      >
+        <SymbolView
+          name="plus"
+          size={13}
+          weight="medium"
+          tintColorClassName="accent-primary-foreground"
+        />
+        <SymbolView
+          name="checkmark"
+          size={17}
+          weight="semibold"
+          tintColorClassName="accent-primary-foreground"
+        />
+      </Pressable>
+    </View>
   );
 }

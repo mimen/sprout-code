@@ -27,17 +27,27 @@ import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 
 // Answers are keyed by question id. Changing it on revision rejects stale submissions
 // even on clients that predate the Inbox.
-function question(input: typeof ForkInboxQuestion.Type, revision: number) {
-  const { context, signInInstanceId, reportItemId, ...fields } = input;
+const question = Effect.fn("ForkInbox.question")(function* (
+  input: typeof ForkInboxQuestion.Type,
+  revision: number,
+  defaultTask = false,
+) {
+  const { context, signInInstanceId, reportItemId, task = defaultTask, ...fields } = input;
+  if (task && (input.options.length || input.multiSelect || signInInstanceId)) {
+    return yield* Effect.fail(
+      "A task requires empty options, no multi-select and no provider sign-in.",
+    );
+  }
   return {
     ...fields,
+    ...(task ? { forkTask: true, allowCustomAnswer: true } : {}),
     ...(reportItemId ? { forkReportItemId: reportItemId } : {}),
     ...(signInInstanceId ? { forkSignInInstanceId: signInInstanceId } : {}),
     id: `decision-${revision}`,
     forkContext: context,
     forkRevision: revision,
   };
-}
+});
 
 // Snoozing changes presentation only. The original request and its revision stay answerable.
 export const snoozeInbox = Effect.fn("ForkInbox.snooze")(function* (
@@ -242,7 +252,7 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
           forkPriorQuestions: [...(item.forkPriorQuestions ?? []), item.questions[0]],
           questions: [
             {
-              ...question(change.replacement, change.revision + 1),
+              ...(yield* question(change.replacement, change.revision + 1, previous.forkTask)),
               forkAuthor,
               ...(previous.forkReportItemId ? { forkReportItemId: previous.forkReportItemId } : {}),
               ...(previous.forkReportDue ? { forkReportDue: previous.forkReportDue } : {}),
@@ -377,7 +387,7 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
         requestId,
         questions: [
           {
-            ...question(input, 1),
+            ...(yield* question(input, 1, source?.kind === "do")),
             forkAuthor,
             ...(source?.due ? { forkReportDue: source.due } : {}),
             ...(source?.snoozedUntil ? { forkSnoozedUntil: source.snoozedUntil } : {}),
@@ -429,6 +439,10 @@ export const settleBotReply = Effect.fn("ForkInbox.settleBotReply")(function* (
 
 export function inboxReplyLabel(question: OrchestrationV2UserInputQuestion, requestId: string) {
   if (!question.forkRevision) return question.question;
-  const kind = question.forkSignInInstanceId ? "Verified sign-in" : "Inbox answer";
+  const kind = question.forkSignInInstanceId
+    ? "Verified sign-in"
+    : question.forkTask
+      ? "Task reply"
+      : "Inbox answer";
   return `[${kind} · ${question.header} · v${question.forkRevision} · ${requestId}]\n${question.question}`;
 }

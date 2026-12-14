@@ -42,7 +42,7 @@ export const inboxTools = [
     ...common,
     parameters: ask,
     description:
-      "Ask independent async questions in this thread and the user's Inbox. Give each its own Markdown context and recommendation. Use empty options for free text. For a human task, ask for confirmation of completion. For T3 provider sign-in, supply the exact signInInstanceId with empty options. The user starts the built-in flow on demand. Never include a login URL, code or token. For a logged bot item, set reportItemId to its exact open ID to move it here, retaining its deadline and snooze. Reuse clientRequestId only for retries. Never request credentials or permission approvals here.",
+      "Ask async in this thread and Inbox. Give each decision its own Markdown context and recommendation. Use empty options for free text, work only the user can do (task:true with steps and success criteria), or on-demand T3 sign-in (exact signInInstanceId). A reply returns work to you. Done confirms the task only. Never bundle approval for later actions. Never include login URLs, codes or tokens, or ask for credentials or permission approvals. Promote bot items by exact reportItemId to keep deadlines and snoozes. Reuse clientRequestId only for retries.",
     success: Schema.Struct({ requestIds: Schema.Array(RuntimeRequestId), note: Schema.String }),
   })
     .annotate(Tool.Destructive, false)
@@ -54,7 +54,7 @@ export const inboxTools = [
     ...common,
     parameters: Schema.Struct({ requestId: Schema.optional(RuntimeRequestId) }),
     description:
-      "List open decisions and quiet bot backlog for /here. Pass requestId after answering to see linked work or recent eligible items.",
+      "List open requests and quiet /here backlog. After an answer, pass requestId for linked or eligible work.",
     success: Schema.Struct({
       answered: Schema.optional(
         Schema.Struct({
@@ -79,6 +79,7 @@ export const inboxTools = [
           requestId: RuntimeRequestId,
           revision: Schema.Number,
           question: Schema.String,
+          task: Schema.optional(Schema.Boolean),
           reportItemId: Schema.optional(Schema.String),
         }),
       ),
@@ -92,7 +93,7 @@ export const inboxTools = [
     ...common,
     parameters: ForkInboxUpdate,
     description:
-      "Revise an open decision with replacement or withdrawReason. After an answer, link relevant work once using work {itemId from t3_list_requests, summary}. Only public text, no logs or secrets.",
+      "Use replacement (inherits task) or withdrawReason while open. After an answer, link work once via work {itemId from t3_list_requests, summary}. Public summaries only, no logs or secrets.",
     success: Schema.Struct({ requestId: RuntimeRequestId, open: Schema.Boolean }),
   })
     .annotate(Tool.Destructive, false)
@@ -225,6 +226,7 @@ export const inboxHandlers = {
                     requestId: item.requestId,
                     revision: q.forkRevision,
                     question: q.question,
+                    ...(q.forkTask ? { task: true } : {}),
                     ...(q.forkReportItemId ? { reportItemId: q.forkReportItemId } : {}),
                   },
                 ]

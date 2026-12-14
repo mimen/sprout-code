@@ -3,6 +3,8 @@ import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { MenuItem } from "../ui/menu";
 import { cn } from "../../lib/utils";
 import { ScrollArea } from "../ui/scroll-area";
+import { forkBotItemDueMs } from "@t3tools/contracts";
+import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -124,6 +126,17 @@ export function ForkDecisionOption({
   );
 }
 
+export function ForkDueBadge({ due, short }: { due: number; short: boolean }) {
+  const gt = useGT();
+  const date = new Date(due).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const label = gt`Due ${{ date }}`;
+  return (
+    <Badge variant="warning" size="sm">
+      {short ? <span aria-label={label}>{date}</span> : label}
+    </Badge>
+  );
+}
+
 export function ForkRequestHeader({
   question,
   due,
@@ -141,8 +154,13 @@ export function ForkRequestHeader({
 }) {
   const gt = useGT();
   const phone = useMediaQuery("(max-width: 767px)");
-  const task = prompt.requestId.startsWith("bot-task:");
-  const logged = task || prompt.requestId.startsWith("bot-item:");
+  const loggedTask = prompt.requestId.startsWith("bot-task:");
+  const task = loggedTask || prompt.questions[0]?.forkTask;
+  const reportDue = prompt.questions[0]?.forkReportDue;
+  const badge =
+    due ??
+    (task && reportDue ? <ForkDueBadge due={forkBotItemDueMs(reportDue)} short={phone} /> : null);
+  const logged = loggedTask || prompt.requestId.startsWith("bot-item:");
   return (
     <div className="flex items-start gap-1 ps-3 pe-1 pt-1.5 pb-1">
       <span className="pt-1.5 pe-1">
@@ -158,7 +176,7 @@ export function ForkRequestHeader({
         dir="auto"
       >
         {question}
-        {due && <span className="ms-2 inline-block align-middle">{due}</span>}
+        {badge && <span className="ms-2 inline-block align-middle">{badge}</span>}
       </div>
       <div className="flex shrink-0 text-muted-foreground">
         {!logged && (

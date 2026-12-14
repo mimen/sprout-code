@@ -367,7 +367,7 @@ export interface ThreadDetailScreenProps {
     questionId: string,
     customAnswer: string,
   ) => void;
-  readonly onSubmitUserInput: () => Promise<unknown>;
+  readonly onSubmitUserInput: (taskDone?: boolean) => Promise<unknown>; // fork: inbox
   readonly onDismissUserInput: () => Promise<unknown>;
   readonly showContent?: boolean;
 }

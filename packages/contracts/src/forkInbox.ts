@@ -24,6 +24,7 @@ export type ForkInboxSnooze = typeof ForkInboxSnooze.Type;
 
 const label = TrimmedNonEmptyString.check(Schema.isMaxLength(240));
 export const ForkInboxQuestion = Schema.Struct({
+  task: Schema.optional(Schema.Boolean),
   reportItemId: Schema.optional(ForkBotItemId),
   signInInstanceId: Schema.optional(ProviderInstanceId),
   header: label,

@@ -76,8 +76,18 @@ export function forkInboxFilter(type: ForkInboxType = "all") {
     tasks: matches("tasks"),
     auth: matches("auth"),
     question: (request: {
-      readonly questions: readonly { readonly forkSignInInstanceId?: string | undefined }[];
-    }) => matches(request.questions.some((q) => q.forkSignInInstanceId) ? "auth" : "questions"),
+      readonly questions: readonly {
+        readonly forkSignInInstanceId?: string | undefined;
+        readonly forkTask?: boolean | undefined;
+      }[];
+    }) =>
+      matches(
+        request.questions.some((q) => q.forkSignInInstanceId)
+          ? "auth"
+          : request.questions.some((q) => q.forkTask)
+            ? "tasks"
+            : "questions",
+      ),
     task: (item: { readonly kind: string }) => matches(item.kind === "do" ? "tasks" : "questions"),
     draft: (item: { readonly platform: string }) =>
       matches(item.platform === "gmail" ? "emails" : "messages"),

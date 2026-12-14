@@ -1742,6 +1742,7 @@ export type OrchestrationV2PlanStep = typeof OrchestrationV2PlanStep.Type;
 
 export const OrchestrationV2UserInputQuestion = Schema.Struct({
   forkSnoozedUntil: Schema.optional(Schema.NullOr(IsoDateTime)), // fork: inbox
+  forkTask: Schema.optional(Schema.Boolean), // fork: inbox
   forkSignInInstanceId: Schema.optional(ProviderInstanceId), // fork: inbox
   forkReportItemId: Schema.optional(ForkBotItemId), // fork: inbox
   forkReportDue: Schema.optional(ForkBotItemDue), // fork: inbox

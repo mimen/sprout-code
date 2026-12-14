@@ -4,6 +4,7 @@ import { KeyRoundIcon, LogInIcon } from "lucide-react";
 import { COMMA_DRAFT_ICON } from "./CommaDraftCard";
 import type { ForkCommaDraftPlatform, ScopedThreadRef } from "@t3tools/contracts";
 import { ForkInputIcon } from "./ForkInputIcon";
+import { ForkRequestIcon } from "./ForkRequestIdentity";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import type { PendingUserInput } from "../../session-logic";
 import { useNavigate } from "@tanstack/react-router";
@@ -88,6 +89,10 @@ export function OwnerBotBreadcrumb(props: { readonly threadRef: ScopedThreadRef 
   );
 }
 
+function TaskCrumbIcon() {
+  return <ForkRequestIcon kind="task" />;
+}
+
 export function useForkQuestionCrumb(
   request:
     | PendingUserInput
@@ -109,7 +114,11 @@ export function useForkQuestionCrumb(
   if (!question || !request) return null;
   return {
     phone,
-    Icon: question.forkSignInInstanceId ? LogInIcon : ForkInputIcon,
+    Icon: question.forkTask
+      ? TaskCrumbIcon
+      : question.forkSignInInstanceId
+        ? LogInIcon
+        : ForkInputIcon,
     title: forkInboxLabel(request) ?? question.question,
     question: question.question,
   };
