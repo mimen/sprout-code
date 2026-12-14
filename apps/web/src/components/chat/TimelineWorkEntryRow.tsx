@@ -1,3 +1,4 @@
+import { ForkInboxJump } from "./ForkInboxJump"; // fork: inbox
 import { ForkInboxHistory } from "./ForkInboxHistory"; // fork: inbox
 import { TimelinePendingApprovalRow } from "./TimelinePendingApprovalRow";
 import { WorkLogDetails, WorkLogRow } from "./WorkLog";
@@ -346,6 +347,12 @@ type WorkEntryRowProps = {
 
 export const SimpleWorkEntryRow = memo(function SimpleWorkEntryRow(props: WorkEntryRowProps) {
   const item = props.workEntry.projectedItem?.item;
+  if (
+    props.workEntry.id.startsWith("item:fork:inbox:") &&
+    props.workEntry.id.endsWith(":delivery")
+  ) {
+    return <ForkInboxJump id={props.workEntry.id} topic={props.workEntry.label} />;
+  }
   // fork: inbox
   if (item?.type === "user_input_request" && item.questions[0]?.forkRevision) {
     return (

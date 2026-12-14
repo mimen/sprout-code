@@ -1,3 +1,5 @@
+import { THREAD_FIND_BAR_RESERVED_HEIGHT } from "./ThreadFindBar"; // fork: inbox
+import { ForkInboxJumps, forkInboxTargets } from "./ForkInboxJump"; // fork: inbox
 import { readAloudController } from "../../speech/readAloud";
 import { setReadAloudRevealer } from "../../speech/readAloudHighlight";
 import { readAloudSourceAt } from "../../speech/readAloudHighlight";
@@ -1738,6 +1740,15 @@ const ConversationTimeline = memo(function ConversationTimeline({
             />
           ))
       : null;
+  const jumpToDecision = useStableCallback((index: number) => {
+    void listRef.current?.scrollToIndex({
+      index,
+      animated: false,
+      viewOffset:
+        TIMELINE_MINIMAP_TARGET_OFFSET + (findActive ? THREAD_FIND_BAR_RESERVED_HEIGHT : 0),
+    });
+  });
+  const jumps = forkInboxTargets(rows, jumpToDecision);
   const renderItem = ({ item }: { item: MessagesTimelineRow }) => (
     <TimelineRowCtx value={sharedState}>
       {gapControls(item.id)}
@@ -1754,7 +1765,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
           data-timeline-root="true"
         >
           <AudioPreviewUnmountContext value={onAudioUnmount}>
-            <TimelineRowContent row={item} />
+            <ForkInboxJumps value={jumps}>
+              <TimelineRowContent row={item} />
+            </ForkInboxJumps>
           </AudioPreviewUnmountContext>
         </div>
       </div>

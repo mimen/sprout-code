@@ -1,3 +1,4 @@
+import { forkInboxDelivery, forkInboxPeers } from "./forkInboxDelivery"; // fork: inbox
 import { forkInboxAnswerVisibleOnCard } from "@t3tools/contracts"; // fork: inbox
 import type { ThreadStructure, ThreadStructureRuntime } from "@t3tools/client-runtime/state/shell";
 import { msg, plural, part } from "gt-react";
@@ -651,6 +652,9 @@ export function deriveTimelineEntriesFromVisibleTurnItems(
         : [],
     ),
   );
+  const inboxPeers = forkInboxPeers(
+    foldedAnswerRunIdByMessageId.size ? input.visibleTurnItems : [],
+  ); // fork: inbox
   for (const row of input.visibleTurnItems) {
     const { item } = row;
     if (turnItemIsWorkspacePreparation(item) && !item.deferredWork) continue;
@@ -665,8 +669,11 @@ export function deriveTimelineEntriesFromVisibleTurnItems(
     if (
       item.type === "user_message" &&
       forkInboxAnswerVisibleOnCard(foldedAnswerRunIdByMessageId, item.messageId, item.runId) // fork: inbox
-    )
+    ) {
+      const ask = inboxPeers.get(row);
+      if (ask) entries.push(forkInboxDelivery(row, ask)); // fork: inbox
       continue;
+    }
     const createdAt = projectedItemCreatedAt(row);
     const attempt = resolveAttempt(item);
     const attemptMetadata = attempt === undefined ? {} : { attempt };

@@ -1,3 +1,4 @@
+import { ForkDecisionLink } from "./ForkDecisionLink"; // fork: inbox
 import { useOpenForkRequest } from "./ForkTimelineRequest"; // fork: inbox
 import { forkInboxDetail, forkInboxTopic } from "@t3tools/contracts"; // fork: inbox
 import { ProviderIcon } from "../../components/ProviderIcon";
@@ -1286,6 +1287,8 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
   const history = answer
     ? getQuestionAnswerHistory(answer, userInputRequestQuestions(row.projectedItem.item), messages)
     : null;
+  if (row.forkLink?.delivery)
+    return <ForkDecisionLink row={row} environmentId={props.environmentId} />; // fork: inbox
   const topic = forkInboxTopic(row.projectedItem.item); // fork: inbox
   const answerPreview = history?.preview;
   const accessiblePreview = [previewText, answerPreview].filter(Boolean).join(": ");
@@ -1524,7 +1527,12 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
           layout={WORK_LOG_LAYOUT_TRANSITION}
           className={reasoning ? "ml-7 py-1" : "pb-1 pt-0.5"}
         >
-          {decision ? <View className="ms-8">{props.renderReasoning(decision)}</View> : null}
+          {decision ? (
+            <View className="ms-8">
+              {row.forkLink && <ForkDecisionLink row={row} environmentId={props.environmentId} />}
+              {props.renderReasoning(decision)}
+            </View>
+          ) : null}
           {history ? (
             <QuestionAnswerHistory
               environmentId={props.environmentId}

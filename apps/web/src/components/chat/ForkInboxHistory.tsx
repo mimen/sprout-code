@@ -1,3 +1,4 @@
+import { ForkInboxJump } from "./ForkInboxJump"; // fork: inbox
 import { ForkInputIcon } from "./ForkInputIcon";
 import { CircleCheckIcon, CircleMinusIcon } from "lucide-react";
 import { forkInboxHistory, type OrchestrationV2TurnItem } from "@t3tools/contracts";
@@ -83,6 +84,7 @@ export function ForkInboxHistory({
         ) : null}
       </summary>
       <div className="ms-3 mb-3 mt-1 space-y-2 border-s-2 ps-4 text-muted-foreground">
+        {hasAnswer && <ForkInboxJump id={item.id} />}
         {record.detailTitle && (
           <p className="font-medium text-foreground" data-thread-find-text="true">
             {record.detailTitle}

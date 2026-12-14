@@ -695,6 +695,63 @@ describe("buildThreadFeed", () => {
         "amber sleeve",
       );
     }
+    if (row.item.type !== "user_input_request") throw new Error("Missing request");
+    const answered = projected(
+      {
+        ...row.item,
+        status: "completed",
+        title: null,
+        questionAnswer: {
+          requestId,
+          answers: { "decision-1": "Amber" },
+          attachmentsByQuestionId: {},
+        },
+      },
+      2,
+    );
+    const delivery = projected(
+      {
+        ...userMessage("2026-06-20T00:00:04.000Z"),
+        creationSource: "server",
+        id: TurnItemId.make("delivery"),
+        messageId: MessageId.make(`async-answer:${requestId}`),
+        runId: RunId.make("next"),
+        text: "[Inbox answer] Amber",
+      },
+      4,
+    );
+    const cache = createThreadFeedCache();
+    const intervening = projected(assistantMessage(), 3);
+    expect(buildThreadFeed([delivery], { cache })[0]?.type).toBe("message");
+    expect(buildThreadFeed([answered, delivery], { cache })).toHaveLength(1);
+    const linked = deriveThreadFeedPresentation(
+      buildThreadFeed([answered, intervening, delivery], { cache }),
+      null,
+      new Set(),
+      new Set(),
+      null,
+      false,
+      undefined,
+      { toolCallVisibility: "zen", revealedMessageId: null },
+    );
+    for (const [from, to] of [
+      [answered, delivery],
+      [delivery, answered],
+    ] as const) {
+      const hit = linked.find((entry) => threadFeedEntryMatchesSource(entry, from.item.id));
+      expect(hit?.type === "activity-group" && hit.activities[0]?.forkLink).toMatchObject({
+        delivery: from === delivery,
+        topic: "Artwork",
+        target: to.item.id,
+        answeredAt: "2026-06-20T00:00:04.000Z",
+      });
+    }
+    expect(
+      linked.some((entry) => entry.type === "message" && entry.id.startsWith("async-answer:")),
+    ).toBe(false);
+    expect(buildThreadFeed([answered, intervening], { cache })[0]).toMatchObject({
+      activities: [expect.not.objectContaining({ forkLink: expect.anything() })],
+    });
   });
 
   it("keeps async answers in question history instead of user bubbles", () => {

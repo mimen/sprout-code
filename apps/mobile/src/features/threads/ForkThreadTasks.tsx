@@ -41,6 +41,7 @@ const noInbox = Atom.make({
   drafts: [],
   items: [],
   secretThreads: [],
+  secretItems: [],
   pending: false,
 });
 export function useForkWaiting(enabled = true) {
@@ -142,6 +143,7 @@ export function useForkThreadTasks(thread: EnvironmentThreadShell | null) {
 }
 
 export function ForkRequestCard(props: PendingUserInputCardProps) {
+  if (props.inboxBar?.secret) return <ForkReviewHeader bar={props.inboxBar} />;
   const entry = props.inboxBar?.task;
   if (!entry) return <PendingUserInputCard {...props} />;
   if (!("item" in entry)) return props.inboxBar ? <ForkReviewHeader bar={props.inboxBar} /> : null;

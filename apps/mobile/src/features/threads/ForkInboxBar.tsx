@@ -1,3 +1,4 @@
+import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { Keyboard, Pressable, View } from "react-native";
 import { AppText } from "../../components/ui/AppText";
@@ -10,6 +11,7 @@ import { ForkSnoozedMenu } from "./ForkQuestionLater";
 export interface ForkInboxBarProps extends ReturnType<typeof useForkReviewCursor> {
   readonly backToChat?: (() => void) | undefined;
   readonly task?: Task | undefined;
+  readonly secret?: OrchestrationV2ProjectedTurnItem | undefined;
   readonly wakeActions: readonly {
     readonly id: string;
     readonly title: string;

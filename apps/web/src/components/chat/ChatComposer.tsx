@@ -463,6 +463,7 @@ export interface ChatComposerHandle {
 
 export interface ChatComposerProps {
   forkReadingContext?: boolean; // fork: avoid rendering the same media in both surfaces
+  forkReadingCredential?: boolean; // fork: credential entry replaces chat to prevent accidental sends
   forkInboxBar?: React.ReactNode; // fork: inbox
   composerDraftTarget: ScopedThreadRef | DraftId;
   environmentId: EnvironmentId;
@@ -769,6 +770,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     onSelectActivePendingUserInputOption,
     onAdvanceActivePendingUserInput,
     forkReadingContext = false, // fork: inbox
+    forkReadingCredential, // fork: inbox
     forkInboxBar, // fork: inbox
     onDismissActivePendingUserInput,
     onPreviousActivePendingUserInputQuestion,
@@ -2746,7 +2748,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     },
   ) => {
     // fork: inbox
-    if (activePendingUserInput?.questions[0]?.forkSignInInstanceId) {
+    if (forkReadingCredential || activePendingUserInput?.questions[0]?.forkSignInInstanceId) {
       event?.preventDefault();
       return false;
     }
@@ -4502,6 +4504,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         context: { composerEmpty: true, turnRunning: true },
       });
   // fork: inbox
+  if (forkReadingCredential)
+    return <div className={composerMainSurfaceClassName()}>{forkInboxBar}</div>;
   if (activePendingUserInput?.questions[0]?.forkSignInInstanceId) {
     return (
       <ForkSignInComposer

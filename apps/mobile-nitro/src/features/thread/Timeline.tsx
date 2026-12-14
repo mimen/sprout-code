@@ -1,3 +1,4 @@
+import { ForkDecisionLink } from "./ForkDecisionLink.tsx"; // fork: inbox
 import { forkInboxDetail, forkInboxTopic } from "@t3tools/contracts"; // fork: inbox
 import { useAtomValue } from "@effect/atom-react";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
@@ -129,6 +130,7 @@ import { type WorktreeSetupCardProps, WorktreeSetupFoldChip } from "./WorktreeSe
 
 /** What a row needs from the screen besides its own entry: toggles, copy and history. */
 export interface TimelineActions {
+  readonly jumpDecision: (id: string) => void; // fork: inbox
   readonly openRequest: ((id: string) => boolean) | null; // fork: inbox
   readonly threadRef: ScopedThreadRef;
   readonly workspaceRoot: string | null;
@@ -1190,7 +1192,7 @@ function WorkRowDetail(props: {
 }) {
   const { row } = props;
   const m = useMessages();
-  const { threadRef } = useActions();
+  const { threadRef, jumpDecision } = useActions(); // fork: inbox
   const theme = useTheme();
   const answer = row.workEntry.questionAnswer;
   const decision = forkInboxDetail(row.projectedItem.item); // fork: inbox
@@ -1199,6 +1201,7 @@ function WorkRowDetail(props: {
     const entries = answer ? getQuestionAnswerHistory(answer, questions, m).entries : [];
     return (
       <View layout={{ paddingLeft: 26, paddingTop: 8, paddingBottom: 4, gap: 8 }}>
+        {row.forkLink && <ForkDecisionLink link={row.forkLink} jump={jumpDecision} />}
         {decision ? <MessageMarkdown threadRef={threadRef} text={decision} /> : null}
         {entries.map(({ id, question, text, attachments }) => (
           <View key={id} layout={{ gap: 4 }}>
@@ -1402,7 +1405,7 @@ const WorkRow = memo(function WorkRow(props: {
 }) {
   const theme = useTheme();
   const m = useMessages();
-  const { copyWorkRow, toggleRow, threadRef, openRequest } = useActions();
+  const { copyWorkRow, toggleRow, threadRef, openRequest, jumpDecision } = useActions();
   const { row, expanded } = props;
   const [copiedRowId, setCopiedRowId] = useState<string | null>(null);
   const copyFeedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1421,6 +1424,7 @@ const WorkRow = memo(function WorkRow(props: {
   const item = row.projectedItem.item;
   const mcpSignIn = useMcpSignIn(threadRef.environmentId, item);
   const openAgentThread = useOpenAgentThread();
+  if (row.forkLink?.delivery) return <ForkDecisionLink link={row.forkLink} jump={jumpDecision} />; // fork: inbox
   if (item.type === "error" && item.status === "failed") return <ErrorRow row={row} />;
   const tool = resolveWorkEntryToolPresentation(row.workEntry);
   // apps/mobile's thread-read row: named after the thread it read, with an arrow that opens it.

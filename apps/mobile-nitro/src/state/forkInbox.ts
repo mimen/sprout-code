@@ -36,6 +36,7 @@ const emptyInbox = Atom.make<Atom.Type<typeof forkInbox.inboxAtom>>({
   questions: [],
   drafts: [],
   secretThreads: [],
+  secretItems: [],
   pending: false,
 });
 export function useForkInbox(enabled = true) {
@@ -51,7 +52,7 @@ export function useForkInbox(enabled = true) {
     const tasks = forkInboxTasks(inbox, nowMs);
     const sleeping = inbox.items.filter(({ item }) => isForkBotItemSnoozed(item, nowMs));
     const external = new Set(
-      [...inbox.drafts, ...inbox.secretThreads, ...inbox.questions, ...sleeping].map(key),
+      [...inbox.drafts, ...inbox.secretItems, ...inbox.questions, ...sleeping].map(key),
     );
     const pending = (thread: EnvironmentThreadShell) =>
       tasks.filter(
@@ -116,7 +117,7 @@ export function useForkGlobalQueue(filtered: readonly EnvironmentThreadShell[]) 
   const wakeActions = [];
   for (const entry of [
     ...tasks,
-    ...inbox.secretThreads,
+    ...inbox.secretItems,
     ...inbox.drafts,
     ...filtered.flatMap(forkBackgroundActions),
   ]) {

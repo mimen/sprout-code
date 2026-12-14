@@ -7,6 +7,7 @@ import {
   ProjectId,
   ProviderInstanceId,
   ThreadId,
+  TurnItemId,
   type OrchestrationV2DomainEvent,
 } from "@t3tools/contracts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
@@ -167,14 +168,23 @@ it.layer(layerTest)("fork fleet search", (it) => {
         yield* sql`INSERT INTO orchestration_v2_projection_turn_items
         (turn_item_id,thread_id,run_id,ordinal,type,status,updated_at,payload_json)
         VALUES ('secret:1',${tid},'run:cred',1,'secret_request','waiting',${now},'{"secretStatus":"pending","reason":"private-example"}'),
+        ('secret:2',${tid},'run:cred',3,'secret_request','waiting',${now},'{"secretStatus":"pending"}'),
         ('comma-draft:1',${tid},'run:cred',2,'comma_draft','completed',${now},${JSON.stringify({ platform: "gmail", startedAt: now, draftStatus: "open", draftId: "mail-1", draftUpdatedAt: 120, text: "Hello", url: "https://example.invalid", conversationId: "conv" })})`;
         const result = yield* inbox;
         assert.deepStrictEqual(result.secretThreads, [tid]);
+        assert.deepStrictEqual(result.secretItems, [
+          { threadId: tid, turnItemId: TurnItemId.make("secret:1") },
+          { threadId: tid, turnItemId: TurnItemId.make("secret:2") },
+        ]);
         assert.isFalse(JSON.stringify(result).includes("private-example"));
         assert.deepStrictEqual(
           result.drafts.map((d) => [d.platform, d.version]),
           [["gmail", { draftId: "mail-1", draftUpdatedAt: 120 }]],
         );
+        yield* sql`UPDATE orchestration_v2_projection_turn_items SET status='completed' WHERE turn_item_id='secret:2'`;
+        assert.deepStrictEqual((yield* inbox).secretItems, [
+          { threadId: tid, turnItemId: TurnItemId.make("secret:1") },
+        ]);
         yield* sql`UPDATE orchestration_v2_projection_runs SET status='completed' WHERE run_id='run:cred'`;
         assert.deepStrictEqual((yield* inbox).secretThreads, []);
         yield* sql`UPDATE orchestration_v2_projection_runs SET status='rolled_back' WHERE run_id='run:cred'`;
@@ -474,6 +484,10 @@ it.layer(layerTest)("fork fleet search", (it) => {
         SELECT 'comma-draft:'||thread_id,thread_id,run_id,3,'comma_draft','completed',${now},
           ${JSON.stringify({ platform: "gmail", startedAt: now, draftStatus: "open", text: "Hello", url: "https://example.invalid", conversationId: "conv" })}
         FROM orchestration_v2_projection_runs WHERE thread_id LIKE 'page:%' AND thread_id<=${ids[32]!}`;
+      yield* sql`INSERT INTO orchestration_v2_projection_turn_items
+        (turn_item_id, thread_id, run_id, ordinal, type, status, updated_at, payload_json)
+        SELECT 'second:'||thread_id,thread_id,run_id,4,'secret_request','waiting',${now},'{"secretStatus":"pending"}'
+        FROM orchestration_v2_projection_runs WHERE thread_id IN (${ids[31]!}, ${ids[32]!})`;
       const legacy = yield* read({});
       assert.deepStrictEqual(
         legacy.questions.map((q) => q.threadId),
@@ -490,6 +504,10 @@ it.layer(layerTest)("fork fleet search", (it) => {
       assert.lengthOf(first.questions, 32);
       assert.lengthOf(first.drafts, 32);
       assert.lengthOf(first.secretThreads!, 32);
+      assert.deepStrictEqual(
+        first.secretItems?.map((item) => item.threadId),
+        [...ids.slice(0, 32), ids[31]!],
+      );
       assert.isDefined(first.next);
       // The cursor row has gone, and an unseen question closed before the next read.
       yield* sql`UPDATE orchestration_v2_projection_threads SET archived_at=${now} WHERE thread_id=${ids[31]!}`;
@@ -504,6 +522,10 @@ it.layer(layerTest)("fork fleet search", (it) => {
         ids.slice(32, 33),
       );
       assert.deepStrictEqual(second.secretThreads, ids.slice(32, 34));
+      assert.deepStrictEqual(
+        second.secretItems?.map((item) => item.threadId),
+        [ids[32]!, ...ids.slice(32, 34)],
+      );
       assert.deepStrictEqual(Object.keys(second.next!), ["questions"]);
       const last = yield* read({ after: second.next });
       assert.deepStrictEqual(
@@ -512,6 +534,7 @@ it.layer(layerTest)("fork fleet search", (it) => {
       );
       assert.deepStrictEqual(last.drafts, []);
       assert.deepStrictEqual(last.secretThreads, []);
+      assert.deepStrictEqual(last.secretItems, []);
       assert.isUndefined(last.next);
       yield* sql`UPDATE orchestration_v2_projection_threads SET archived_at=${now} WHERE project_id=${project}`;
     }),

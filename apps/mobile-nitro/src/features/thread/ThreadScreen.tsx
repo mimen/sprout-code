@@ -477,7 +477,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(new Set());
   const [expandedRows, setExpandedRows] = useState<ReadonlySet<string>>(new Set());
   // fork: inbox search
-  const decisionKey = useForkDecisionJump(
+  const { decisionKey, jumpDecision } = useForkDecisionJump(
     threadRef,
     inspectorPreview ? undefined : routeParams.forkDecisionId,
     items,
@@ -1513,7 +1513,8 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
     () => ({
       threadRef,
       workspaceRoot: cwd,
-      openRequest, // fork: inbox
+      openRequest,
+      jumpDecision, // fork: inbox
       canQuote,
       onQuote: (citation) => insertComposerCitation(threadRef, citation),
       copyWorkRow: (request, onCopied) => {
@@ -1554,7 +1555,17 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
           input: { threadId },
         }),
     }),
-    [canQuote, cwd, environmentId, foldExpansion, openAgents, threadId, threadRef, openRequest],
+    [
+      canQuote,
+      cwd,
+      environmentId,
+      foldExpansion,
+      openAgents,
+      threadId,
+      threadRef,
+      openRequest,
+      jumpDecision,
+    ],
   );
 
   const timeline = useMemo(

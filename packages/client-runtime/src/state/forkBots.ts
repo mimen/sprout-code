@@ -13,6 +13,7 @@ import {
   type ForkBotDraft,
   type ForkBotQueueEntry,
   type ScopedThreadRef,
+  type TurnItemId,
   type EnvironmentId,
   type ServerSettings,
   WS_METHODS,
@@ -111,6 +112,7 @@ export function createForkInboxAtoms<R, E>(
           });
         let page = yield* read();
         if (!page.next) return page;
+        const secretItems = [...(page.secretItems ?? [])];
         // A legacy question can own drafts from another page. Publish the complete group at once.
         const questions = [...page.questions];
         const drafts = [...page.drafts];
@@ -132,9 +134,10 @@ export function createForkInboxAtoms<R, E>(
             });
           questions.push(...page.questions);
           drafts.push(...page.drafts);
+          secretItems.push(...(page.secretItems ?? []));
           secretThreads.push(...(page.secretThreads ?? []));
         }
-        return { questions, drafts, secretThreads };
+        return { questions, drafts, secretThreads, secretItems };
       }),
       refreshTrigger: ({ environmentId }) => botPickersKeyAtom(environmentId),
     }),
@@ -143,6 +146,7 @@ export function createForkInboxAtoms<R, E>(
     Atom.make((get) => {
       let pending = false;
       const secretThreads: ScopedThreadRef[] = [];
+      const secretItems: (ScopedThreadRef & { readonly turnItemId?: TurnItemId })[] = [];
       const questions: Array<ForkBotQuestion & { readonly environmentId: EnvironmentId }> = [];
       const drafts: Array<ForkBotDraft & { readonly environmentId: EnvironmentId }> = [];
       const items: Array<ForkBotQueueEntry & { readonly environmentId: EnvironmentId }> = [];
@@ -151,8 +155,17 @@ export function createForkInboxAtoms<R, E>(
         const result = get(queries.questions({ environmentId, input: {} }));
         pending ||= result._tag === "Initial";
         const value = AsyncResult.getOrElse(result, () => null);
-        for (const tid of value?.secretThreads ?? [])
-          secretThreads.push(scopeThreadRef(environmentId, tid));
+        const indexed = new Set(value?.secretItems?.map((item) => item.threadId));
+        for (const item of value?.secretItems ?? [])
+          secretItems.push({
+            ...scopeThreadRef(environmentId, item.threadId),
+            turnItemId: item.turnItemId,
+          });
+        for (const tid of value?.secretThreads ?? []) {
+          const ref = scopeThreadRef(environmentId, tid);
+          secretThreads.push(ref);
+          if (!indexed.has(tid)) secretItems.push(ref);
+        }
         for (const question of value?.questions ?? [])
           questions.push({ ...question, environmentId });
         for (const draft of value?.drafts ?? []) drafts.push({ ...draft, environmentId });
@@ -161,7 +174,7 @@ export function createForkInboxAtoms<R, E>(
           items.push({ ...entry, environmentId });
         }
       }
-      return { pending, questions, drafts, items, secretThreads };
+      return { pending, questions, drafts, items, secretThreads, secretItems };
     }),
   );
 

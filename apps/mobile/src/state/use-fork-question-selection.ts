@@ -7,9 +7,11 @@ import {
 import {
   AuthOrchestrationOperateScope,
   type EnvironmentId,
-  type RuntimeRequestId,
+  type OrchestrationV2ProjectedTurnItem,
+  RuntimeRequestId,
   type ThreadId,
 } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import { Atom } from "effect/reactivity";
 import { useState } from "react";
 import { useGT } from "gt-react-native";
@@ -18,12 +20,72 @@ import * as Dialog from "../components/ui/Dialog";
 import { useThreadListNow } from "../features/threads/use-thread-list-now";
 import { appAtomRegistry } from "./atom-registry";
 import { refreshForkWaiting } from "./fork-inbox";
+import { serverEnvironment } from "./server";
 import { readEnvironmentScope, useEnvironmentScope } from "./session";
 import { environmentThreadDetails, threadEnvironment } from "./threads";
 import { useAtomCommand } from "./use-atom-command";
 
 type Thread = { readonly environmentId: EnvironmentId; readonly id: ThreadId };
 const updating = Atom.family((_key: string) => Atom.make<RuntimeRequestId | null>(null));
+const empty: readonly OrchestrationV2ProjectedTurnItem[] = [];
+const noItems = Atom.make(empty);
+const unavailable = Atom.make(false);
+
+function pendingSecrets(rows: readonly OrchestrationV2ProjectedTurnItem[]) {
+  const pending = rows.filter(
+    ({ item, visibility }) =>
+      visibility === "local" &&
+      item.type === "secret_request" &&
+      item.status === "waiting" &&
+      item.secretStatus === "pending",
+  );
+  return pending.length ? pending : empty;
+}
+
+function useSecureChoices(thread: Thread | null) {
+  const allowed = useAtomValue(
+    thread
+      ? serverEnvironment.answerSecretRequest.permissionAtom(thread.environmentId)
+      : unavailable,
+  );
+  const rows = useAtomValue(
+    thread && allowed
+      ? environmentThreadDetails.timelineVisibleTurnItemsAtom({
+          environmentId: thread.environmentId,
+          threadId: thread.id,
+        })
+      : noItems,
+    pendingSecrets,
+  );
+  return rows.flatMap((row) => {
+    const { item } = row;
+    if (
+      row.sourceThreadId !== thread?.id ||
+      item.threadId !== thread.id ||
+      item.type !== "secret_request"
+    )
+      return [];
+    const request: ThreadPendingUserInput = {
+      requestId: RuntimeRequestId.make("fork:credential:" + item.id),
+      createdAt: DateTime.formatIso(item.updatedAt),
+      responseMode: "message",
+      responseCapability: "not_resumable",
+      dismissible: false,
+      questions: [
+        {
+          id: item.id,
+          header: item.label,
+          question: item.label,
+          options: [],
+          multiSelect: false,
+          allowCustomAnswer: false,
+          required: false,
+        },
+      ],
+    };
+    return [{ row, request }];
+  });
+}
 
 function isCurrent(thread: Thread, request: ThreadPendingUserInput) {
   const question = request.questions[0];
@@ -70,7 +132,8 @@ export function useForkQuestionSelection(
       snoozed.push(pending);
     else available.push(pending);
   }
-  const all = tasks ? [...available, ...tasks.requests] : available;
+  const secure = useSecureChoices(first ? null : thread);
+  const all = [...available, ...(tasks?.requests ?? []), ...secure.map((entry) => entry.request)];
   const cursor = useForkReviewCursor(scope, all, first);
   const { choices, active } = forkInboxSelection(all, cursor.selected);
   // A successful wake can arrive before the updated thread projection.
@@ -80,6 +143,7 @@ export function useForkQuestionSelection(
       cursor.select(waking.id);
   }
   const request = active[0] ?? null;
+  const secret = secure.find((entry) => entry.request === request)?.row;
   const task = tasks?.entries[tasks.requests.findIndex((r) => r === request)];
   const change = async (target: ThreadPendingUserInput, until: string | null) => {
     const revision = target.questions[0]?.forkRevision;
@@ -110,12 +174,14 @@ export function useForkQuestionSelection(
     canSubmit: () =>
       thread !== null &&
       request !== null &&
+      !secret &&
       !task &&
       appAtomRegistry.get(busy) !== request.requestId &&
       isCurrent(thread, request),
     inboxBar: {
       ...cursor,
       choices,
+      secret,
       task,
       wakeActions: [
         ...snoozed.map((target) => ({

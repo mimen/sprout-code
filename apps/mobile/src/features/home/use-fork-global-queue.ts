@@ -19,7 +19,7 @@ const scopeOf = (entry: { readonly environmentId: string; readonly threadId: str
 // pager and the snoozed menu can use the scoped index, even across environments.
 export function useForkGlobalQueue(filtered: readonly EnvironmentThreadShell[]) {
   const gt = useGT();
-  const { questions, drafts, secretThreads, tasks, snoozed } = useForkWaiting();
+  const { questions, drafts, secretItems, tasks, snoozed } = useForkWaiting();
   const now = Date.parse(
     useThreadListNow(
       questions.map((q) => ({ snoozedUntil: q.questions[0]?.forkSnoozedUntil ?? null })),
@@ -35,7 +35,7 @@ export function useForkGlobalQueue(filtered: readonly EnvironmentThreadShell[]) 
   for (const entry of [
     ...tasks,
     ...drafts,
-    ...secretThreads,
+    ...secretItems,
     ...filtered.flatMap(forkBackgroundActions),
   ]) {
     const scope = scopeOf(entry);

@@ -3906,13 +3906,16 @@ export default function ChatView(props: ChatViewProps) {
   }
 
   // fork: inbox
+  const visibleRequest =
+    inboxBar.credential ??
+    (activePendingUserInput?.questions[0]?.forkContext ? activePendingUserInput : null);
   const inboxReader =
     !activePendingApproval &&
     !isThreadFindActive &&
     activeThreadRef &&
     inboxBar.selected &&
-    activePendingUserInput?.questions[0]?.forkContext
-      ? { request: activePendingUserInput, threadRef: activeThreadRef, cwd: activeWorkspaceRoot }
+    visibleRequest
+      ? { request: visibleRequest, threadRef: activeThreadRef, cwd: activeWorkspaceRoot }
       : null;
 
   const rightPanelContent = activeThreadRef ? (
@@ -4365,6 +4368,9 @@ export default function ChatView(props: ChatViewProps) {
                               <ChatComposer
                                 // fork: keep navigation in the same place while the question drawer changes height.
                                 forkReadingContext={!!inboxReader}
+                                forkReadingCredential={
+                                  !!inboxBar.credential && !activePendingApproval
+                                }
                                 forkInboxBar={
                                   isServerThread &&
                                   !activePendingApproval &&

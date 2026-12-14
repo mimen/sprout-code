@@ -69,6 +69,9 @@ export const ForkBotQuestionsResult = Schema.Struct({
   questions: Schema.Array(ForkBotQuestion),
   // Only the destination travels through the index. Credentials stay on the live call.
   secretThreads: Schema.optional(Schema.Array(ThreadId)),
+  secretItems: Schema.optional(
+    Schema.Array(Schema.Struct({ threadId: ThreadId, turnItemId: TurnItemId })),
+  ),
   // A server from before drafts sends none.
   drafts: Schema.Array(ForkBotDraft).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
 });

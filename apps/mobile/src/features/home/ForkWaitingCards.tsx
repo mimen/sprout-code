@@ -212,7 +212,11 @@ function WaitingThread({
             key={key}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
-            contentContainerClassName="gap-3 px-4 py-2"
+            contentContainerClassName={
+              extra.item.type === "secret_request"
+                ? "grow justify-end px-4 py-2"
+                : "gap-3 px-4 py-2"
+            }
           >
             {extra.item.type === "secret_request" ? (
               <SecretRequestCard

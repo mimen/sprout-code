@@ -611,6 +611,10 @@
       "types": "./src/work-log/itemDetail.ts",
       "default": "./src/work-log/itemDetail.ts"
     },
+    "./work-log/fork-inbox-links": {
+      "types": "./src/work-log/forkInboxLinks.ts",
+      "default": "./src/work-log/forkInboxLinks.ts"
+    },
     "./work-log/thread-feed": {
       "types": "./src/work-log/threadFeed.ts",
       "default": "./src/work-log/threadFeed.ts"

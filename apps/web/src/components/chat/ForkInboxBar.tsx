@@ -35,7 +35,7 @@ export function ForkInboxBar(props: {
   now: string;
   requests: readonly PendingUserInput[];
   selected: RuntimeRequestId | null;
-  ready: readonly PendingUserInput[];
+  ready: readonly { readonly requestId: RuntimeRequestId }[];
   index: number;
   move: (index: number, review: boolean) => void;
 }) {

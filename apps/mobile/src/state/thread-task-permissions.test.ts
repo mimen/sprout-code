@@ -157,6 +157,18 @@ vi.mock("@effect/atom-react", async () => {
   return { useAtomValue: <A>(atom: Atom.Atom<A>) => appAtomRegistry.get(atom) };
 });
 vi.mock("./entities", () => ({ useEnvironmentServerConfig: () => null }));
+// fork: inbox
+vi.mock("./server", async () => {
+  const { Atom } = await import("effect/reactivity");
+  return {
+    serverEnvironment: {
+      answerSecretRequest: {
+        permissionAtom: (environmentId: string) =>
+          Atom.make(state.grantedEnvironments.has(environmentId)),
+      },
+    },
+  };
+});
 vi.mock("./orchestration", () => ({ orchestrationEnvironment: {} }));
 vi.mock("./query", () => ({ useEnvironmentQuery: () => ({ data: undefined }) }));
 vi.mock("./session", () => ({
@@ -190,6 +202,7 @@ vi.mock("./threads", async () => {
       checkpointSummariesAtom: () => Atom.make([]),
       sequenceAtom: () => Atom.make(0),
       pendingRequestsAtom: () => Atom.make(state.pendingRequests),
+      timelineVisibleTurnItemsAtom: () => Atom.make([]), // fork: inbox
     },
     threadEnvironment: {
       respondToApproval: state.approve,

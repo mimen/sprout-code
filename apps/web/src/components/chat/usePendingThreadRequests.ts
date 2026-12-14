@@ -1,4 +1,5 @@
 import { useNowMinute } from "../../hooks/useNowMinute"; // fork: inbox
+import { forkPendingCredentials } from "./forkInboxCredentials"; // fork: inbox
 import { useForkInboxCursor } from "./forkInboxCursor"; // fork: inbox
 import { msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
@@ -349,7 +350,12 @@ export function usePendingThreadRequests(input: {
   // fork: inbox. Async requests take over the answer controls only when selected.
   const now = useNowMinute() + "Z";
   const { choices, active: forms } = forkInboxSelection(allUserInputs, null);
-  const cursor = useForkInboxCursor(displacedDraftKey, choices, now);
+  const cursor = useForkInboxCursor(
+    displacedDraftKey,
+    choices,
+    now,
+    forms.length ? [] : forkPendingCredentials(serverProjection, activeThreadId),
+  );
   const pendingUserInputs = cursor.selected
     ? choices.filter((request) => request.requestId === cursor.selected)
     : forms;

@@ -211,29 +211,37 @@ export const makeForkBotQuestions = Effect.gen(function* () {
       return { values, next };
     });
 
-    const secretThreads =
+    // Page by thread so concurrent requests stay together at the cursor boundary.
+    const readSecrets =
       after && !after.secrets
         ? Effect.succeed([])
-        : sql<{ threadId: ForkBotQuestion["threadId"] }>`
-    SELECT DISTINCT i.thread_id AS "threadId"
-    FROM orchestration_v2_projection_turn_items i
-    JOIN orchestration_v2_projection_runs r ON r.run_id=i.run_id AND r.thread_id=i.thread_id
-    JOIN orchestration_v2_projection_threads t ON t.thread_id=i.thread_id
-    WHERE i.status='waiting' AND json_extract(i.payload_json,'$.secretStatus')='pending'
-      AND i.type='secret_request' AND r.status IN ('preparing','starting','running','waiting')
-      AND t.archived_at IS NULL AND t.deleted_at IS NULL
-      ${after?.secrets ? sql`AND i.thread_id > ${after.secrets}` : sql``}
-    ORDER BY i.thread_id LIMIT ${limit}
-  `.pipe(Effect.map((rows) => rows.map((row) => row.threadId)));
-    const [questions, drafts, threads] = yield* Effect.all([
+        : sql<NonNullable<ForkBotQuestionsResult["secretItems"]>[number]>`
+    WITH pending AS (
+      SELECT i.thread_id, i.turn_item_id, i.ordinal
+      FROM orchestration_v2_projection_turn_items i
+      JOIN orchestration_v2_projection_runs r ON r.run_id=i.run_id AND r.thread_id=i.thread_id
+      JOIN orchestration_v2_projection_threads t ON t.thread_id=i.thread_id
+      WHERE i.status='waiting' AND json_extract(i.payload_json,'$.secretStatus')='pending'
+        AND i.type='secret_request' AND r.status IN ('preparing','starting','running','waiting')
+        AND t.archived_at IS NULL AND t.deleted_at IS NULL
+        ${after?.secrets ? sql`AND i.thread_id > ${after.secrets}` : sql``}
+    )
+    SELECT thread_id AS "threadId", turn_item_id AS "turnItemId" FROM pending
+    WHERE thread_id IN (SELECT DISTINCT thread_id FROM pending ORDER BY thread_id LIMIT ${limit})
+    ORDER BY thread_id, ordinal, turn_item_id
+  `;
+    const [questions, drafts, items] = yield* Effect.all([
       readQuestions,
       readDrafts,
-      secretThreads,
+      readSecrets,
     ]).pipe(
       Effect.tapError((cause) => Effect.logWarning("bots: questions read failed", { cause })),
       Effect.mapError(() => new ForkBotQuestionsError({ message: "Could not read the Inbox." })),
     );
+    const threads = [...new Set(items.map((item) => item.threadId))];
     const secrets = nextPage(threads, (id) => id);
+    const secretThreads = threads.slice(0, size);
+    const overflowThread = threads[secretThreads.length];
     const next = {
       ...(questions.next && { questions: questions.next }),
       ...(drafts.next && { drafts: drafts.next }),
@@ -242,7 +250,10 @@ export const makeForkBotQuestions = Effect.gen(function* () {
     return {
       questions: questions.values,
       drafts: drafts.values,
-      secretThreads: threads.slice(0, size),
+      secretThreads,
+      secretItems: overflowThread
+        ? items.filter((item) => item.threadId !== overflowThread)
+        : items,
       ...(Object.keys(next).length ? { next } : {}),
     } satisfies ForkBotQuestionsResult;
   });

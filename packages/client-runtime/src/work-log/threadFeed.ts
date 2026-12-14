@@ -1,3 +1,4 @@
+import { forkInboxLink, forkInboxPeers } from "./forkInboxLinks.ts"; // fork: inbox
 import { forkInboxAnswerVisibleOnCard, forkInboxDetail } from "@t3tools/contracts"; // fork: inbox
 import type { ThreadPendingApproval, ThreadPendingUserInput } from "../state/threadRequests.ts";
 import type { ThreadHistoryRow } from "../state/threadHistoryMerge.ts";
@@ -100,6 +101,7 @@ export type PendingApproval = ThreadPendingApproval;
 export type PendingUserInput = ThreadPendingUserInput;
 
 export interface ThreadFeedActivity {
+  readonly forkLink?: ReturnType<typeof forkInboxLink>; // fork: inbox
   readonly id: string;
   readonly createdAt: string;
   readonly runId: RunId | null;
@@ -1430,6 +1432,7 @@ export function threadFeedEntryMatchesSource(
   if (entry.type === "message") return entry.id === sourceId;
   if (entry.type !== "activity-group") return false;
   const item = entry.activities?.[0]?.projectedItem.item;
+  if (entry.activities?.[0]?.forkLink?.delivery) return item?.id === sourceId; // fork: inbox
   if (item?.type === "user_input_request" && item.questions[0]?.forkRevision)
     return item.id === sourceId; // fork: inbox
   return item?.type === "proposed_plan" && item.id === sourceId;
@@ -3167,6 +3170,7 @@ interface ThreadFeedBuild {
   readonly locale: string | undefined;
   readonly attempts: ReadonlyArray<OrchestrationV2RunAttempt> | undefined;
   readonly nodes: ReadonlyArray<OrchestrationV2ExecutionNode> | undefined;
+  readonly inboxPeers: ReturnType<typeof forkInboxPeers>; // fork: inbox
   readonly foldedAnswerRunIdByMessageId: ReadonlyMap<string, RunId | null>;
   readonly delegatedChildrenByRun: ReadonlyMap<RunId, ReadonlySet<string>>;
   readonly feed: ReadonlyArray<ThreadFeedEntry>;
@@ -3272,6 +3276,7 @@ export function buildThreadFeed(
   }
 
   const cache = options?.cache;
+  const inboxPeers = forkInboxPeers(foldedAnswerRunIdByMessageId.size ? visibleTurnItems : []); // fork: inbox
   const previous = cache?.feedBuild ?? null;
   let restartIndex = -1;
   if (
@@ -3280,6 +3285,7 @@ export function buildThreadFeed(
     previous.locale === locale &&
     previous.attempts === options?.attempts &&
     previous.nodes === options?.nodes &&
+    mapsEqual(previous.inboxPeers, inboxPeers) && // fork: inbox
     mapsEqual(previous.foldedAnswerRunIdByMessageId, foldedAnswerRunIdByMessageId) &&
     setMapsEqual(previous.delegatedChildrenByRun, delegatedChildrenByRun)
   ) {
@@ -3321,8 +3327,10 @@ export function buildThreadFeed(
       item.status === "pending"
     )
       continue;
+    const peer = inboxPeers.get(row); // fork: inbox
     if (
       item.type === "user_message" &&
+      !peer &&
       forkInboxAnswerVisibleOnCard(foldedAnswerRunIdByMessageId, item.messageId, item.runId) // fork: inbox
     )
       continue;
@@ -3336,6 +3344,19 @@ export function buildThreadFeed(
       continue;
     }
     const attemptId = resolveAttemptId(item);
+    // fork: inbox. The peer can page in or out while the source row stays cached.
+    if (peer) {
+      const activity = toFeedActivity(row, attemptId, resolve);
+      entries.push({
+        type: "activity",
+        id: activity.id,
+        createdAt: activity.createdAt,
+        runId: item.runId,
+        activity: { ...activity, prominent: true, forkLink: forkInboxLink(row, peer) },
+      });
+      entryRows.push(index);
+      continue;
+    }
     const cached = projectedEntriesCache.get(row);
     if (cached?.attemptId === attemptId && cached.locale === locale) {
       for (const entry of cached.entries) {
@@ -3503,6 +3524,7 @@ export function buildThreadFeed(
             locale,
             attempts: options?.attempts,
             nodes: options?.nodes,
+            inboxPeers, // fork: inbox
             foldedAnswerRunIdByMessageId,
             delegatedChildrenByRun,
             feed,

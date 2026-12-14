@@ -1,0 +1,52 @@
+import { forkInboxTopic, type OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
+import { turnItemIsWithdrawnReply } from "../state/turnItemPresentation.ts";
+
+type Row = OrchestrationV2ProjectedTurnItem;
+
+export function forkInboxPeers(rows: readonly Row[]) {
+  const peers = new Map<Row, Row>();
+  const origins = new Map<string, Row>();
+  let last: Row | undefined;
+  for (const row of rows) {
+    const { item } = row;
+    if (item.type === "checkpoint" || item.type === "todo_list" || turnItemIsWithdrawnReply(item))
+      continue;
+    if (
+      item.type === "user_message" &&
+      item.inputIntent === "queued_turn" &&
+      item.status === "pending"
+    )
+      continue;
+    if (row.visibility === "local" && item.threadId === row.sourceThreadId) {
+      if (
+        item.type === "user_input_request" &&
+        item.questions[0]?.forkRevision &&
+        item.questionAnswer?.requestId === item.requestId &&
+        item.requestId.startsWith("fork:inbox:")
+      ) {
+        origins.set(`async-answer:${item.requestId}`, row);
+      } else if (item.type === "user_message" && item.creationSource === "server") {
+        const ask = origins.get(item.messageId);
+        if (ask && ask !== last && ask.sourceThreadId === row.sourceThreadId) {
+          peers.set(ask, row);
+          peers.set(row, ask);
+        }
+      }
+    }
+    last = row;
+  }
+  return peers;
+}
+
+export function forkInboxLink(row: Row, peer: Row) {
+  const delivery = row.item.type === "user_message";
+  const ask = delivery ? peer.item : row.item;
+  const answer = delivery ? row.item : peer.item;
+  return {
+    delivery,
+    target: peer.item.id,
+    topic: forkInboxTopic(ask) ?? "",
+    answeredAt: DateTime.formatIso(answer.startedAt ?? answer.updatedAt),
+  };
+}

@@ -56,7 +56,7 @@ import { isElectron } from "~/env";
 import { useNowMinute } from "../hooks/useNowMinute";
 import { m } from "../i18n/messages";
 import { usePendingUserInputAnswers } from "../questionAttachments";
-import { SecretRequestCard } from "./chat/SecretRequestCard";
+import { ForkCredentialCard } from "./chat/ForkCredentialCard";
 import {
   forkBackgroundActions,
   type ForkBackgroundAction,
@@ -71,7 +71,13 @@ import {
 } from "../state/forkBots";
 import { serverEnvironment } from "../state/server";
 import { useAtomCommand } from "../state/use-atom-command";
-import { threadEnvironment } from "../state/threads";
+import { Atom } from "effect/reactivity";
+import {
+  forkCredentialKey,
+  forkPendingCredentials,
+  type ForkCredentialRef,
+} from "./chat/forkInboxCredentials";
+import { environmentThreadDetails, threadEnvironment } from "../state/threads";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { buildThreadRouteParams } from "../threadRoutes";
 import { cn, isMacPlatform, newMessageId } from "../lib/utils";
@@ -310,11 +316,26 @@ export function ForkThreadDecisions({
   );
 }
 
+// Older hosts index credentials by thread only. Split them once local detail arrives.
+const credentialItemsAtom = Atom.family((refs: readonly ForkCredentialRef[]) =>
+  Atom.make((get) =>
+    refs.flatMap((ref): ForkCredentialRef[] => {
+      if (ref.turnItemId) return [ref];
+      const projection = get(environmentThreadDetails.quietThreadAtom(ref))?.projection;
+      const pendingItems = forkPendingCredentials(projection, ref.threadId);
+      return pendingItems.length
+        ? pendingItems.map(({ id }) => ({ ...ref, turnItemId: id }))
+        : [ref];
+    }),
+  ),
+);
+
 /** Fork: one place to answer every thread's questions, live pickers and logged asks alike. */
 export function ForkBotQuestionsPage() {
   const gt = useGT();
-  const { pending, questions, drafts, items, bots, sidebarOrder, secretThreads } =
+  const { pending, questions, drafts, items, bots, sidebarOrder, secretItems } =
     useForkBotQuestions();
+  const credentials = useAtomValue(credentialItemsAtom(secretItems));
   const { answeredBots, answeredRequests, sendingItems, answeredDrafts } =
     useForkBotQuestionsSession();
   // The minute tick is a UTC time with its `Z` cut off.
@@ -350,7 +371,7 @@ export function ForkBotQuestionsPage() {
           (cards) => resolveForkBotDepartment(cards[0]!, bots).id === activeDepartment,
         );
   const waits = useThreadShells().flatMap(forkBackgroundActions);
-  const count = totalCardCount + secretThreads.length + waits.length;
+  const count = totalCardCount + credentials.length + waits.length;
   const olderAsks = filterByForkBotDepartment(built.olderAsks, bots, activeDepartment);
   const snoozed = filterByForkBotDepartment<QueueEntry | SnoozedPicker>(
     [...built.snoozed, ...built.snoozedPickers],
@@ -429,7 +450,7 @@ export function ForkBotQuestionsPage() {
     return (
       <PhoneInbox
         cards={visibleGroups.flat()}
-        secrets={activeDepartment === null ? secretThreads : []}
+        secrets={activeDepartment === null ? credentials : []}
         waits={activeDepartment === null ? waits : []}
         pending={pending}
         filters={filters}
@@ -484,9 +505,9 @@ export function ForkBotQuestionsPage() {
             {activeDepartment === null &&
               waits.map((wait) => <InboxWait key={wait.requestId} wait={wait} />)}
             {activeDepartment === null &&
-              secretThreads.map((ref) => (
+              credentials.map((ref) => (
                 <InboxAction
-                  key={ref.environmentId + "-" + ref.threadId}
+                  key={forkCredentialKey(ref)}
                   thread={ref}
                   label={gt`Enter credentials in thread`}
                 />
@@ -514,7 +535,7 @@ function PhoneInbox({
   panel,
 }: {
   cards: readonly Card[];
-  secrets: readonly ReturnType<typeof scopeThreadRef>[];
+  secrets: readonly ForkCredentialRef[];
   waits: readonly ForkBackgroundAction[];
   pending: boolean;
   filters: React.ReactNode;
@@ -529,7 +550,7 @@ function PhoneInbox({
     ...cards.map((card) => ({ key: cardKey(card), card, secret: null, wait: null })),
     ...waits.map((wait) => ({ key: wait.requestId, card: null, wait, secret: null })),
     ...secrets.map((secret) => ({
-      key: JSON.stringify(["secret", secret.environmentId, secret.threadId]),
+      key: forkCredentialKey(secret),
       card: null,
       wait: null,
       secret,
@@ -603,12 +624,14 @@ function PhoneInbox({
           </section>
         ) : active?.secret || active?.wait ? (
           <>
-            <div key={active.key} className="min-h-0 flex-1 overflow-y-auto p-3">
-              {active.wait ? (
-                <InboxWait wait={active.wait} />
-              ) : (
-                <InboxAction thread={active.secret} label={gt`Enter credentials in thread`} />
-              )}
+            <div key={active.key} className="flex min-h-0 flex-1 flex-col overflow-y-auto p-3">
+              <div className="mt-auto shrink-0">
+                {active.wait ? (
+                  <InboxWait wait={active.wait} />
+                ) : (
+                  <InboxAction thread={active.secret} label={gt`Enter credentials in thread`} />
+                )}
+              </div>
             </div>
             <div className="flex justify-center pb-3">{pager}</div>
           </>
@@ -648,31 +671,26 @@ function InboxAction({
   wait,
 }: {
   wait?: boolean;
-  thread: ReturnType<typeof scopeThreadRef>;
+  thread: ForkCredentialRef;
   label: string;
 }) {
   const projection = useQuietThreadProjection(wait ? null : thread)?.projection;
   const source = useThreadShell(thread);
-  const live = projection?.visibleTurnItems.flatMap(({ item, visibility, sourceThreadId }) =>
-    visibility === "local" &&
-    sourceThreadId === thread.threadId &&
-    item.type === "secret_request" &&
-    item.secretStatus === "pending" &&
-    item.status === "waiting"
-      ? [
-          <SecretRequestCard
-            key={item.id}
-            item={item}
-            environmentId={thread.environmentId}
-            visibility={visibility}
-          />,
-        ]
-      : [],
-  );
+  const live = wait
+    ? undefined
+    : forkPendingCredentials(projection, thread.threadId).find(
+        (item) => item.id === thread.turnItemId,
+      );
 
   if (!source) return null;
   return (
-    <article className="rounded-2xl border bg-card p-4 shadow-xs">
+    <article
+      className={
+        live
+          ? "md:rounded-2xl md:border md:bg-card md:p-4 md:shadow-xs"
+          : "rounded-2xl border bg-card p-4 shadow-xs"
+      }
+    >
       <Link
         to="/$environmentId/$threadId"
         params={buildThreadRouteParams(thread)}
@@ -680,11 +698,11 @@ function InboxAction({
       >
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="truncate text-xs text-muted-foreground">{source.title}</span>
-          {!live?.length && <span className="break-words">{label}</span>}
+          {!live && <span className="break-words">{label}</span>}
         </span>
         <ArrowUpRightIcon className="size-4 shrink-0" />
       </Link>
-      {live}
+      {live && <ForkCredentialCard item={live} environmentId={thread.environmentId} />}
     </article>
   );
 }
