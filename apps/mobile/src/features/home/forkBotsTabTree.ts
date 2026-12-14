@@ -5,8 +5,6 @@ import {
   botAsks,
   botAsksDue,
   botOwed,
-  botRowAsks,
-  botRowOwed,
   botRowState,
 } from "@t3tools/client-runtime/state/fork-bots-section";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
@@ -82,9 +80,6 @@ export const FORK_BOTS_TAB_TOP_QUIET = "top";
 const keyOf = (thread: { readonly environmentId: string; readonly id: string }) =>
   `${thread.environmentId}:${thread.id}`;
 
-/** Wants the user: asking, replied, failed, or holding asks. */
-const wantsYou = (state: BotRowState) => state !== "working" && state !== "quiet";
-
 export function resolveForkBotsTab<T extends ForkBotsTabThread>(
   threads: readonly T[],
   input: {
@@ -155,11 +150,9 @@ export function resolveForkBotsTab<T extends ForkBotsTabThread>(
       expandable: owned(bot).length > 0 || members.length > 0,
       owned: owned(bot),
       hiddenOwned: owned(bot).length - shownOwned.length,
-      // A folded department counts its members' asks, like the web's group row.
-      asks: folded
-        ? all.reduce((sum, each) => sum + botAsks(each, input.nowMs), 0)
-        : botRowAsks(state, bot, input.nowMs),
-      owed: folded ? all.reduce((sum, each) => sum + botOwed(each), 0) : botRowOwed(state, bot),
+      // Unlike the web, counts stay beside any status, so opening a department hides none.
+      asks: (folded ? all : [bot]).reduce((sum, each) => sum + botAsks(each, input.nowMs), 0),
+      owed: (folded ? all : [bot]).reduce((sum, each) => sum + botOwed(each), 0),
       due: (folded ? all : [bot]).some((each) => botAsksDue(each, input.nowMs)),
       divider: depth === 0 && entries.length > 0,
     });
@@ -206,8 +199,13 @@ export function resolveForkBotsTab<T extends ForkBotsTabThread>(
   );
   if (topRevealed) for (const unit of quietUnits) unitEntries(unit);
 
+  // An unread reply alone keeps the row bold but does not need the user.
   const needsYou = bots.filter(
-    (bot) => wantsYou(stateOf.get(bot)!) || waitingOwned(bot).length > 0,
+    (bot) =>
+      stateOf.get(bot) === "asking" ||
+      stateOf.get(bot) === "failed" ||
+      botAsks(bot, input.nowMs) > 0 ||
+      waitingOwned(bot).length > 0,
   );
   return { entries, needsYou, waitingOwned };
 }

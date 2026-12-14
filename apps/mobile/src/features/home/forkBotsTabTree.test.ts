@@ -116,4 +116,25 @@ describe("resolveForkBotsTab", () => {
     const chief = result.entries[2];
     expect(chief?.kind === "bot" && [chief.asks, chief.divider]).toEqual([2, true]);
   });
+
+  it("docks a replied bot only for its asks, and its row keeps them", () => {
+    const reply = { botReply: { completedAt: "2026-12-01T11:30:00.000Z" } };
+    const report = { asks: 1, status: "Two drafts", reportedAt: ran.completedAt };
+    const result = resolveForkBotsTab(
+      [bot("Replied", reply), bot("Asker", { ...reply, botReport: report })],
+      {
+        grouping: () => null,
+        open: new Set(),
+        revealed: new Set(),
+        showAll: false,
+        nowMs: Date.parse("2026-12-01T12:00:00.000Z"),
+        waiting: () => false,
+      },
+    );
+    expect(result.needsYou.map((each) => each.title)).toEqual(["Asker"]);
+    const asker = result.entries.find(
+      (entry) => entry.kind === "bot" && entry.thread.title === "Asker",
+    );
+    expect(asker?.kind === "bot" && [asker.state, asker.asks]).toEqual(["replied", 1]);
+  });
 });
