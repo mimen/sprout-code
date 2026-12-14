@@ -1,4 +1,5 @@
 import {
+  type ThreadId,
   type ForkBotDraft,
   type ForkBotQuestion,
   type ForkBotQuestionsResult,
@@ -11,6 +12,19 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+
+export const pendingReportItems = (sql: SqlClient.SqlClient, threadId: ThreadId) =>
+  sql<{ readonly id: string }>`
+    SELECT json_extract(i.payload_json, '$.questions[0].forkReportItemId') AS id
+    FROM orchestration_v2_projection_runtime_requests r
+    JOIN orchestration_v2_projection_turn_items i
+      ON i.thread_id = r.thread_id AND i.node_id = r.node_id
+      AND i.type = 'user_input_request'
+      AND json_extract(i.payload_json, '$.requestId') = r.runtime_request_id
+    WHERE r.thread_id = ${threadId} AND r.status = 'pending' AND r.kind = 'user_input'
+      AND r.runtime_request_id GLOB 'fork:inbox:*'
+      AND json_type(i.payload_json, '$.questions[0].forkReportItemId') = 'text'
+  `.pipe(Effect.map((rows) => new Set(rows.map((row) => row.id))));
 
 const decodeQuestions = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Array(OrchestrationV2UserInputQuestion)),

@@ -73,7 +73,11 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
   command: ForkInboxCommand,
   store: Pick<
     ProjectionStoreV2Shape,
-    "getThread" | "getRunningTurnContext" | "getRuntimeResponseContext" | "getNextTurnItemOrdinal"
+    | "pendingReportItems"
+    | "getThread"
+    | "getRunningTurnContext"
+    | "getRuntimeResponseContext"
+    | "getNextTurnItemOrdinal"
   >,
 ) {
   const { threadId, change } = command;
@@ -170,9 +174,10 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
   const keys = change.questions.flatMap((q) => (q.reportItemId ? [q.reportItemId] : []));
   if (keys.length) {
     const thread = yield* store.getThread(threadId);
+    const pending = yield* store.pendingReportItems(threadId);
     for (const id of keys) {
       const item = thread.botReport?.items?.find((entry) => entry.id === id);
-      if (!thread.botId || !item || promoted.has(id))
+      if (!thread.botId || !item || promoted.has(id) || pending.has(id))
         return yield* Effect.fail("Use each open report item once in its own bot thread.");
       promoted.set(id, item);
     }

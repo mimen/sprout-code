@@ -5635,6 +5635,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }
       markUnreadVisitedAt = DateTime.subtract(latestRunCompletedAt, { milliseconds: 1 });
     }
+    // fork: inbox. A new summary cannot reopen a report item while its decision is pending.
+    const promoted =
+      command.type === "thread.bot.report" && command.items?.length
+        ? yield* projectionStore
+            .pendingReportItems(command.threadId)
+            .pipe(mapDispatchError(command))
+        : undefined;
     const updatedThread: OrchestrationV2AppThread = (() => {
       switch (command.type) {
         case "thread.archive":
@@ -5794,7 +5801,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             botReport: command.botId === thread.botId ? thread.botReport : null,
           };
         case "thread.bot.report": {
-          const { asks, owed, status, due, items } = command;
+          const { asks, owed, status, due } = command;
+          const items = command.items?.filter((item) => !promoted?.has(item.id));
           return {
             ...thread,
             botReport: forkBotReport({ asks, owed, status, due, items }, now, thread.botReport),

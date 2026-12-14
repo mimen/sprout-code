@@ -271,7 +271,7 @@ it.effect(
           botId: "artist",
         }),
     };
-    const report: CommandBuilder = {
+    const report = (summary = decide.summary): CommandBuilder => ({
       _tag: "CommandBuilder",
       threadId,
       label: "report",
@@ -284,9 +284,9 @@ it.effect(
           owed: 1,
           due: false,
           status: "Preparing",
-          items: [task, decide],
+          items: [task, { ...decide, summary }],
         }),
-    };
+    });
     const reply = (stale = false): CommandBuilder => ({
       _tag: "CommandBuilder",
       threadId,
@@ -359,7 +359,7 @@ it.effect(
       Story.runningTurn(threadId, "Prepare a mix"),
       Story.emit(Provider.turnCompleted(threadId)),
       Story.when(bot),
-      Story.when(report),
+      Story.when(report()),
       pending(["upload", "mix"]),
       Story.when(reply(true)),
       Story.rejected("OrchestratorDispatchError", /changed|closed/i),
@@ -373,7 +373,9 @@ it.effect(
       Story.when(promote),
       Story.rejected("OrchestratorDispatchError", /open report item/i),
       Story.emit(Provider.turnCompleted(threadId)),
-      Story.when(report),
+      Story.when(report()),
+      pending([]),
+      Story.when(report("Which mix should we release?")),
       pending([]),
       Story.projection(threadId, (p) => {
         const questions = p.turnItems.flatMap((i) =>
