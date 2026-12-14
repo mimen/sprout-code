@@ -20,7 +20,7 @@ export type ForkBotRowItemId = (typeof FORK_BOT_ROW_ITEMS)[number]["id"];
 
 /** Bot rows: one dense line, the asks right after the name so hover controls never move them. */
 export const FORK_BOT_DEFAULT_STORED_LAYOUT = {
-  top: ["botIcon", "title", "botAsks", "botOwed", "spacer", "time"],
+  top: ["pin", "botIcon", "title", "botAsks", "botOwed", "spacer", "time"],
   middle: [],
   bottom: [],
   hidden: [

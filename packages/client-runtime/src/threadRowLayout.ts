@@ -3,6 +3,8 @@ import { FORK_BOT_ROW_ITEMS, type ForkBotRowItemId } from "./forkBotRowLayout.ts
 
 export * from "./forkBotRowLayout.ts"; // fork: bots
 export * from "./forkCompactStatus.ts"; // fork: compact-status
+import { forkPinStoredLayout } from "./forkPinChip.ts"; // fork: pin-chip
+export * from "./forkPinChip.ts"; // fork: pin-chip
 
 const SIDEBAR_ROW_LINES = ["top", "middle", "bottom", "hidden"] as const;
 export type SidebarRowLine = (typeof SIDEBAR_ROW_LINES)[number];
@@ -31,6 +33,7 @@ export const SIDEBAR_ROW_ITEMS = [
     })`Time and status`,
   },
   { id: "spacer", label: msg({ context: "flexible empty space in a layout" })`Spacer` },
+  { id: "pin", label: msg({ context: "the mark on a pinned thread" })`Pin` }, // fork: pin-chip
 ] as const;
 
 export type SidebarRowItemId = (typeof SIDEBAR_ROW_ITEMS)[number]["id"] | ForkBotRowItemId; // fork: bots
@@ -82,7 +85,7 @@ export type DefaultStoredLayout = Readonly<Record<SidebarRowLine, ReadonlyArray<
 // The card as it looked before rows could be arranged, so nobody's sidebar changes until they edit
 // it. Running subagents is new; it only shows while a thread runs some.
 const DEFAULT_STORED_LAYOUT: DefaultStoredLayout = {
-  top: ["projectIcon", "projectName", "spacer", "time"],
+  top: ["projectIcon", "pin", "projectName", "spacer", "time"], // fork: pin-chip
   middle: ["title"],
   bottom: [
     "environment:wide",
@@ -115,14 +118,15 @@ export const MOBILE_DEFAULT_STORED_LAYOUT: DefaultStoredLayout = {
   top: ["projectIcon", "title:wrap", "time"],
   middle: [],
   bottom: ["environment:wide", "spacer", "pullRequest", "agents"],
-  hidden: ["projectName", "branch:wide", "terminals", "subagents", "issues"],
+  hidden: ["projectName", "branch:wide", "terminals", "subagents", "issues", "pin"], // fork: pin-chip
   keep: ["middle", "bottom"],
 };
 
 export function resolveSidebarRowLayout(
-  stored: StoredSidebarRowLayout,
+  savedLayout: StoredSidebarRowLayout,
   defaults: DefaultStoredLayout = DEFAULT_STORED_LAYOUT,
 ): SidebarRowLayout {
+  const stored = forkPinStoredLayout(savedLayout, defaults); // fork: pin-chip
   const placed = new Set<string>();
   let spacers = 0;
   const layout: MutableLayout = {

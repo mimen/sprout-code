@@ -12,6 +12,7 @@ import { SidebarThreadRow } from "../sidebar/SidebarThreadRow";
 import {
   FORK_BOT_DEFAULT_STORED_LAYOUT,
   FORK_BOT_ROW_ITEMS,
+  SIDEBAR_ROW_ITEMS,
   forkBotStoredLayout,
   type SidebarRowItemId,
   type SidebarRowLayout,
@@ -46,7 +47,9 @@ function saveBotLayout(layout: SidebarRowLayout) {
 }
 
 const botItemLabel = (id: SidebarRowItemId) =>
-  id === "title" ? BOT_NAME : FORK_BOT_ROW_ITEMS.find((item) => item.id === id)?.label;
+  id === "title"
+    ? BOT_NAME
+    : [...FORK_BOT_ROW_ITEMS, ...SIDEBAR_ROW_ITEMS].find((item) => item.id === id)?.label;
 
 /** Settings → Bots → Bot rows: the thread-row editor, on the bot rows' own layout. */
 export function ForkBotRowLayoutRow() {

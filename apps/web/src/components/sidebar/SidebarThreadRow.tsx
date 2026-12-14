@@ -1697,6 +1697,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             {statusNode ?? activityTime}
           </span>
         );
+      case "pin": // fork: pin-chip
+        return pinIndicator;
       case "title":
         return (
           <>
@@ -1754,6 +1756,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         token.id !== "projectName" &&
         token.id !== "title" &&
         token.id !== "time" &&
+        token.id !== "pin" && // fork: pin-chip
         !endsOutline(token),
     );
   const resolvedLines = resolveSidebarRowLines(
@@ -1954,7 +1957,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             ) : multiline ? (
               titleLineItems
             ) : null}
-            {pinIndicator}
+            {shows("pin") ? pinIndicator : null /* fork: pin-chip */}
             {hostPressureIcon}
             {multiline || !shows("terminals") ? null : terminalStatusIcon}
             {multiline || !shows("issues") ? null : issueBadge}
@@ -2207,9 +2210,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             >
               {draftIndicator}
               {renderLine("top", topTokens.slice(0, leadingTopTokens))}
-              {/* Left of the status slot, the pin would slide when hover swaps the
-                  label for the wider row controls. */}
-              {pinIndicator}
               {hostPressureIcon}
               {renderLine("top", topTokens.slice(leadingTopTokens))}
             </div>

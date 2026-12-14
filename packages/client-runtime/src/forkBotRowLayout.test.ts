@@ -20,7 +20,7 @@ const ids = (layout: SidebarRowLayout) => ({
 describe("bot row layout", () => {
   it("defaults to one line, with the asks right after the name", () => {
     expect(ids(resolveSidebarRowLayout({}, FORK_BOT_DEFAULT_STORED_LAYOUT))).toEqual({
-      top: ["botIcon", "title", "botAsks", "botOwed", "spacer", "time"],
+      top: ["pin", "botIcon", "title", "botAsks", "botOwed", "spacer", "time"],
       middle: [],
       bottom: [],
       hidden: [
@@ -53,9 +53,22 @@ describe("bot row layout", () => {
     const saved = { top: ["botIcon", "title", "botAsks", "spacer", "time"], hidden: ["botStatus"] };
     expect(
       ids(resolveSidebarRowLayout(forkBotStoredLayout(saved), FORK_BOT_DEFAULT_STORED_LAYOUT)).top,
-    ).toEqual(["botIcon", "title", "botAsks", "botOwed", "spacer", "time"]);
+    ).toEqual(["pin", "botIcon", "title", "botAsks", "botOwed", "spacer", "time"]);
     const placed = { top: ["title"], hidden: ["botOwed", "botAsks"] };
     expect(forkBotStoredLayout(placed)).toBe(placed);
+  });
+
+  it("keeps the pin where it was drawn in a layout saved before it could move", () => {
+    const thread = { top: ["projectIcon", "title", "time"], hidden: ["projectName"] };
+    expect(ids(resolveSidebarRowLayout(thread)).top).toEqual([
+      "projectIcon",
+      "pin",
+      "title",
+      "time",
+    ]);
+    const hidden = { top: ["title"], hidden: ["pin"] };
+    expect(ids(resolveSidebarRowLayout(hidden)).hidden).toContain("pin");
+    expect(ids(resolveSidebarRowLayout({})).top.slice(0, 2)).toEqual(["projectIcon", "pin"]);
   });
 
   it("leaves the thread rows' layout without bot items", () => {

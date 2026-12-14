@@ -5,6 +5,7 @@ import {
   ListTodoIcon,
   FolderTreeIcon,
   MessageSquareTextIcon,
+  PinIcon,
   RadioTowerIcon,
 } from "lucide-react";
 import type { Msg } from "gt-react";
@@ -31,7 +32,8 @@ export interface ForkRowLayoutTarget {
 
 export const ForkRowLayoutTargetContext = createContext<ForkRowLayoutTarget | null>(null);
 
-export const FORK_BOT_ITEM_ICONS: Record<ForkBotRowItemId, typeof BotIcon> = {
+export const FORK_BOT_ITEM_ICONS: Record<ForkBotRowItemId | "pin", typeof BotIcon> = {
+  pin: PinIcon,
   botIcon: BotIcon,
   botAsks: CircleDotIcon,
   botOwed: ListTodoIcon,
