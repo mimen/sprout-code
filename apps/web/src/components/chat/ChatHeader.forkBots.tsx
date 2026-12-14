@@ -95,12 +95,27 @@ function TaskCrumbIcon() {
 
 export function useForkQuestionCrumb(
   request:
+    | import("../ForkBotQuestions").ThreadInboxExtra
     | PendingUserInput
     | { readonly label: string }
     | { readonly recipientName: string; readonly platform: ForkCommaDraftPlatform }
     | null,
 ) {
   const phone = useMediaQuery("(max-width: 767px)");
+  const gt = useGT();
+  if (request && "kind" in request && request.kind !== "draft") {
+    const title =
+      request.kind === "item"
+        ? request.item.summary
+        : (request.wait.description ?? gt`Waiting on a background task`);
+    return {
+      phone,
+      title,
+      question: title,
+      Icon:
+        request.kind === "item" && request.item.kind === "decide" ? ForkInputIcon : TaskCrumbIcon,
+    };
+  }
   if (request && "recipientName" in request)
     return {
       phone,

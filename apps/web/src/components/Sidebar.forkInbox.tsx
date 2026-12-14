@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { Link, useLocation } from "@tanstack/react-router";
 import { forkBackgroundActions } from "@t3tools/client-runtime/state/fork-bots";
 import { Atom } from "effect/reactivity";
+import { countInboxByThread } from "@t3tools/client-runtime/state/fork-bots-section";
 import { useGT } from "gt-react";
 import { InboxIcon } from "lucide-react";
 import { useNowMinute } from "../hooks/useNowMinute";
@@ -58,10 +59,17 @@ export function useForkInbox() {
   return { pending, credentials, bots, built, nowMinute, waits, count };
 }
 
-export function SidebarInbox() {
+export function useForkInboxCounts() {
+  const { built, credentials, waits, nowMinute } = useForkInbox();
+  return countInboxByThread(
+    [...built.groups.flat(), ...credentials, ...waits],
+    Date.parse(nowMinute),
+  );
+}
+
+export function SidebarInbox({ count }: { count: number }) {
   const gt = useGT();
   const { isMobile, setOpenMobile } = useSidebarMobile();
-  const { count } = useForkInbox();
   const active = useLocation({ select: (location) => location.pathname === "/bots/questions" });
   return (
     <div className="mt-1">

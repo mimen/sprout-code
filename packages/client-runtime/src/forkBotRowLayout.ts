@@ -6,11 +6,7 @@ import type { StoredSidebarRowLayout } from "./threadRowLayout.ts";
 // any id upstream adds later.
 export const FORK_BOT_ROW_ITEMS = [
   { id: "botIcon", label: msg("Bot icon") },
-  { id: "botAsks", label: msg({ context: "how many questions a bot has for the user" })`Asks` },
-  {
-    id: "botOwed",
-    label: msg({ context: "acts only the user can do, like replies or calls" })`To-dos`,
-  },
+  { id: "botAsks", label: msg("Inbox") },
   { id: "botStatus", label: msg({ context: "a bot's one-line note" })`Status line` },
   { id: "botNextRun", label: msg({ context: "when a bot's schedule runs next" })`Next run` },
   { id: "botGroup", label: msg({ context: "the group a bot belongs to" })`Group` },
@@ -18,9 +14,9 @@ export const FORK_BOT_ROW_ITEMS = [
 ] as const;
 export type ForkBotRowItemId = (typeof FORK_BOT_ROW_ITEMS)[number]["id"];
 
-/** Bot rows: one dense line, the asks right after the name so hover controls never move them. */
+/** Bot rows: one dense line, the Inbox count right after the name so hover controls never move them. */
 export const FORK_BOT_DEFAULT_STORED_LAYOUT = {
-  top: ["pin", "botIcon", "title", "botAsks", "botOwed", "spacer", "time"],
+  top: ["pin", "botIcon", "title", "botAsks", "spacer", "time"],
   middle: [],
   bottom: [],
   hidden: [
@@ -37,14 +33,22 @@ export const FORK_BOT_DEFAULT_STORED_LAYOUT = {
 
 const tokenId = (value: string) => value.split(":")[0];
 
-/** A layout saved before `botOwed` existed gets it right after the asks, not at the line's end. */
+/** Keep a visible badge in its old slot, preferring the asks slot when both were visible. */
 export function forkBotStoredLayout(stored: StoredSidebarRowLayout): StoredSidebarRowLayout {
-  const values = Object.values(stored).flat();
-  if (values.some((value) => tokenId(value) === "botOwed")) return stored;
+  const lines = Object.entries(stored);
+  if (!lines.some(([, items]) => items.some((value) => tokenId(value) === "botOwed")))
+    return stored;
+  const keepAsks = lines.some(
+    ([line, items]) => line !== "hidden" && items.some((value) => tokenId(value) === "botAsks"),
+  );
   return Object.fromEntries(
-    Object.entries(stored).map(([line, items]) => [
+    lines.map(([line, items]) => [
       line,
-      items.flatMap((value) => (tokenId(value) === "botAsks" ? [value, "botOwed"] : [value])),
+      items.flatMap((value) => {
+        if (tokenId(value) === "botOwed") return keepAsks ? [] : ["botAsks"];
+        if (tokenId(value) === "botAsks" && !keepAsks) return [];
+        return [value];
+      }),
     ]),
   );
 }

@@ -18,9 +18,9 @@ const ids = (layout: SidebarRowLayout) => ({
 });
 
 describe("bot row layout", () => {
-  it("defaults to one line, with the asks right after the name", () => {
+  it("defaults to one line, with the Inbox count right after the name", () => {
     expect(ids(resolveSidebarRowLayout({}, FORK_BOT_DEFAULT_STORED_LAYOUT))).toEqual({
-      top: ["pin", "botIcon", "title", "botAsks", "botOwed", "spacer", "time"],
+      top: ["pin", "botIcon", "title", "botAsks", "spacer", "time"],
       middle: [],
       bottom: [],
       hidden: [
@@ -49,13 +49,21 @@ describe("bot row layout", () => {
     expect(resolveSidebarRowLayout(saved, FORK_BOT_DEFAULT_STORED_LAYOUT)).toEqual(compact);
   });
 
-  it("puts owed right after the asks in a layout saved before owed existed", () => {
-    const saved = { top: ["botIcon", "title", "botAsks", "spacer", "time"], hidden: ["botStatus"] };
-    expect(
-      ids(resolveSidebarRowLayout(forkBotStoredLayout(saved), FORK_BOT_DEFAULT_STORED_LAYOUT)).top,
-    ).toEqual(["pin", "botIcon", "title", "botAsks", "botOwed", "spacer", "time"]);
-    const placed = { top: ["title"], hidden: ["botOwed", "botAsks"] };
-    expect(forkBotStoredLayout(placed)).toBe(placed);
+  it("keeps one Inbox badge in the visible slot and honors hidden layouts", () => {
+    const saved = { top: ["title", "botAsks", "time"], bottom: ["botOwed"] };
+    expect(forkBotStoredLayout(saved)).toEqual({ top: saved.top, bottom: [] });
+    expect(forkBotStoredLayout({ top: ["title", "botOwed"], hidden: ["botAsks"] })).toEqual({
+      top: ["title", "botAsks"],
+      hidden: [],
+    });
+    const hidden = { top: ["title"], hidden: ["botOwed", "botAsks"] };
+    const layout = ids(
+      resolveSidebarRowLayout(forkBotStoredLayout(hidden), FORK_BOT_DEFAULT_STORED_LAYOUT),
+    );
+    expect(layout.hidden).toContain("botAsks");
+    expect(layout.top).not.toContain("botAsks");
+    const single = { top: ["title"], hidden: ["botAsks"] };
+    expect(forkBotStoredLayout(single)).toBe(single);
   });
 
   it("keeps the pin where it was drawn in a layout saved before it could move", () => {

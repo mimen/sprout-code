@@ -59,22 +59,13 @@ import {
 import { useEffect, useRef, useState } from "react";
 
 import { isElectron } from "~/env";
-import { useNowMinute } from "../hooks/useNowMinute";
 import { m } from "../i18n/messages";
 import { usePendingUserInputAnswers } from "../questionAttachments";
 import { ForkCredentialCard } from "./chat/ForkCredentialCard";
-import {
-  forkBackgroundActions,
-  type ForkBackgroundAction,
-} from "@t3tools/client-runtime/state/fork-bots";
+import { type ForkBackgroundAction } from "@t3tools/client-runtime/state/fork-bots";
 import { useQuietThreadProjection, useThreadShell } from "../state/entities";
 import { useEnvironmentScope } from "../state/session";
-import {
-  refreshForkBotQueue,
-  refreshForkBotQuestions,
-  useForkBot,
-  useForkBotQuestions,
-} from "../state/forkBots";
+import { refreshForkBotQueue, refreshForkBotQuestions, useForkBot } from "../state/forkBots";
 import { serverEnvironment } from "../state/server";
 import { useAtomCommand } from "../state/use-atom-command";
 import { useForkInbox } from "./Sidebar.forkInbox";
@@ -99,7 +90,6 @@ import ChatMarkdown from "./ChatMarkdown";
 import { COMMA_DRAFT_ICON, commaDraftFailureMessage } from "./chat/CommaDraftCard";
 import { OptionRadio } from "./chat/ComposerPendingUserInputPanel";
 import {
-  buildForkBotCards,
   buildForkBotDepartments,
   createForkBotSubmissionBuffer,
   filterByForkBotDepartment,
@@ -304,53 +294,27 @@ function useSubmissionUndo() {
   }, []);
 }
 
-// The bot report on the shell holds counts only. Read the queue as soon as the thread opens.
+export type ThreadInboxExtra =
+  | Exclude<Card, { kind: "picker" }>
+  | { kind: "wait"; wait: ForkBackgroundAction };
+
 export function ForkThreadDecisions({
-  environmentId,
-  threadId,
-  children,
-  ready,
+  extra,
+  navigation,
 }: {
-  environmentId: EnvironmentId;
-  threadId: ThreadId;
-  ready: readonly { requestId: string }[];
-  children: (cards: readonly React.ReactElement[]) => React.ReactNode;
+  extra: ThreadInboxExtra | null;
+  navigation: React.ReactNode;
 }) {
-  const gt = useGT();
-  const { questions, items, drafts } = useForkBotQuestions();
-  const source = useThreadShell(scopeThreadRef(environmentId, threadId));
-  const waits = source ? forkBackgroundActions(source) : [];
-  const { answeredBots, sendingItems, answeredDrafts } = useForkBotQuestionsSession();
-  const nowMs = Date.parse(`${useNowMinute()}Z`);
   useSubmissionUndo();
-  const belongs = (entry: { environmentId: EnvironmentId; threadId: string }) =>
-    entry.environmentId === environmentId && entry.threadId === threadId;
-  const decisions = buildForkBotCards(
-    questions.filter(belongs),
-    items.filter(belongs),
-    drafts.filter(
-      (draft) =>
-        belongs(draft) &&
-        !ready.some((r) => r.requestId === "fork:comma_draft:" + draft.turnItemId) &&
-        !answeredDrafts.has(forkBotDraftKey(draft)),
-    ),
-    {
-      sidebarOrder: [],
-      answeredBots,
-      sendingItems,
-      nowMs,
-    },
-  )
-    .groups.flat()
-    .filter((card) => card.kind !== "picker");
-  return children([
-    ...decisions.map((card) => <ForkBotQuestionCard key={cardKey(card)} card={card} />),
-    ...waits.map((wait) => (
-      <div key={wait.requestId} className="px-3 py-2 text-sm">
-        {wait.description ?? gt`Waiting on a background task`}
-      </div>
-    )),
-  ]);
+  return extra?.kind === "item" ? (
+    <ForkBotQuestionCard key={cardKey(extra)} card={extra} navigation={navigation} />
+  ) : (
+    navigation
+  );
+}
+
+export function ForkThreadDraft({ card }: { card: Extract<Card, { kind: "draft" }> }) {
+  return <ForkBotQuestionCard key={cardKey(card)} card={card} reader />;
 }
 
 /** Fork: one place to answer every thread's questions, live pickers and logged asks alike. */
@@ -835,6 +799,7 @@ function BotGroupHeader(props: { readonly card: Card }) {
 function ForkBotQuestionCard(props: {
   readonly card: Card;
   reader?: boolean;
+  navigation?: React.ReactNode;
   pager?: React.ReactNode;
 }) {
   const { card } = props;
@@ -1205,7 +1170,7 @@ function ForkBotQuestionCard(props: {
   };
 
   const mobileQuestion =
-    phone &&
+    (phone || props.navigation) &&
     single &&
     !card.drafts.length &&
     (props.reader || !context.length) &&
@@ -1369,7 +1334,7 @@ function ForkBotQuestionCard(props: {
                   />
                 ) : (
                   <ComposerPendingUserInputPanel
-                    forkReadingContext={!!props.reader}
+                    forkReadingContext={!!(props.reader || props.navigation)}
                     pendingUserInputs={[
                       {
                         requestId:
@@ -1411,6 +1376,7 @@ function ForkBotQuestionCard(props: {
                 if (ready && answerable) submit();
               }}
             >
+              {props.navigation}
               <div className="px-1.5 pt-1.5 text-base">
                 {mobileQuestion.allowCustomAnswer !== false && (
                   <Textarea

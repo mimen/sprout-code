@@ -426,7 +426,7 @@ export const ChatHeader = memo(function ChatHeader({
               <h2 className="min-w-0" dir={textDirection(activeThreadTitle)}>
                 <WorkspaceBreadcrumbText>{activeThreadTitle}</WorkspaceBreadcrumbText>
               </h2>
-              {!topic?.phone && (
+              {!topic && (
                 <ChevronDownIcon
                   aria-hidden
                   data-thread-title-chevron

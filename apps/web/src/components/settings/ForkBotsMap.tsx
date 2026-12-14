@@ -7,13 +7,13 @@ import { part, plural, useGT } from "gt-react";
 import { Maximize2Icon, MaximizeIcon, MinusIcon, PlusIcon, SearchIcon, XIcon } from "lucide-react";
 import { type PointerEvent, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 
-import { useNowMinute } from "~/hooks/useNowMinute";
 import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 import { useForkBotsEnvironmentId, useForkBotsQuery } from "~/state/forkBots";
 import { environmentThreadShells } from "~/state/threads";
 import { buildThreadRouteParams } from "../../threadRoutes";
-import { BotAsksBadge, BotTodosBadge, ForkBotIcon } from "../Sidebar.forkBots";
+import { BotInboxBadge, ForkBotIcon } from "../Sidebar.forkBots";
+import { useForkInboxCounts } from "../Sidebar.forkInbox";
 import { RelativeTimeLabel } from "../sidebar/SidebarThreadRow";
 import { Button } from "../ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
@@ -70,12 +70,10 @@ export function ForkBotsMap(props: {
   const inboundMarkerId = `${markerId}-in`;
 
   const bots = list?.bots ?? [];
-  // The minute tick is a UTC time with its `Z` cut off.
-  const nowMs = Date.parse(`${useNowMinute()}Z`);
+  const inboxCounts = useForkInboxCounts();
   const map = buildBotsMap(
     bots,
     shells.filter((thread) => thread.environmentId === resolvedEnvironmentId && thread.botId),
-    nowMs,
   );
   const width = measured?.width ?? null;
   const layout = layoutBotsMap(map.clusters, width ?? 720);
@@ -697,6 +695,7 @@ export function ForkBotsMap(props: {
             {[...map.nodes.values()].map((node) => {
               const rect = layout.nodes.get(node.id);
               if (rect === undefined) return null;
+              const inbox = node.inboxKey === null ? undefined : inboxCounts.get(node.inboxKey);
               const lead = map.clusters.some((cluster) => cluster.leadId === node.id);
               return (
                 <button
@@ -748,8 +747,7 @@ export function ForkBotsMap(props: {
                       )}
                     </span>
                   </span>
-                  <BotAsksBadge count={node.count} due={node.due} />
-                  <BotTodosBadge count={node.owed} asks={node.count} due={node.due} />
+                  {inbox && <BotInboxBadge count={inbox.count} overdue={inbox.overdue} />}
                 </button>
               );
             })}

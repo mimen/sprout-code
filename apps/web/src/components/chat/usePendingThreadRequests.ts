@@ -356,6 +356,7 @@ export function usePendingThreadRequests(input: {
     choices,
     now,
     forms.length ? [] : forkPendingCards(serverProjection, activeThreadId),
+    forms.length || !activeThreadId ? null : { environmentId, threadId: activeThreadId },
   );
   const pendingUserInputs = cursor.selected
     ? choices.filter((request) => request.requestId === cursor.selected)

@@ -1,12 +1,8 @@
+import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
 import type { ForkBot } from "@t3tools/contracts";
 
-import {
-  type BotThread,
-  botAsks,
-  botAsksDue,
-  botOwed,
-} from "@t3tools/client-runtime/state/fork-bots-section";
+import type { BotThread } from "@t3tools/client-runtime/state/fork-bots-section";
 import type { FleetRect } from "./environmentsMap.logic";
 
 export interface BotsMapNode<T> {
@@ -14,10 +10,7 @@ export interface BotsMapNode<T> {
   readonly bot: ForkBot;
   /** The bot's own thread; a settled helper that still carries its bot never stands in for it. */
   readonly thread: T | null;
-  /** What the sidebar shows: the asks the bot last reported, and its one-line status. */
-  readonly count: number;
-  readonly owed: number;
-  readonly due: boolean;
+  readonly inboxKey: string | null;
   readonly status: string | null;
   readonly running: boolean;
   readonly lastRunAt: string | null;
@@ -70,7 +63,6 @@ const HUB_MIN_LINKS = 3;
 export function buildBotsMap<T extends BotThread>(
   bots: ReadonlyArray<ForkBot>,
   threads: ReadonlyArray<T>,
-  nowMs: number,
 ): BotsMap<T> {
   const nodes = new Map<string, BotsMapNode<T>>();
   for (const bot of bots) {
@@ -80,9 +72,7 @@ export function buildBotsMap<T extends BotThread>(
       id: bot.id,
       bot,
       thread,
-      count: thread === null ? 0 : botAsks(thread, nowMs),
-      owed: thread === null ? 0 : botOwed(thread),
-      due: thread !== null && botAsksDue(thread, nowMs),
+      inboxKey: thread ? scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)) : null,
       status: thread?.botReport?.status || null,
       running: thread !== null && isThreadWorking(thread),
       lastRunAt: thread?.latestRun?.completedAt ?? thread?.latestRun?.startedAt ?? null,

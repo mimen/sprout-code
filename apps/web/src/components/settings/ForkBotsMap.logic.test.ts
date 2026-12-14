@@ -1,3 +1,4 @@
+import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { EnvironmentId, type ForkBot, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -9,14 +10,9 @@ import {
   botsMapEdgePath,
   botsMapLeadEdgePath,
   botsMapNeighbors,
-  buildBotsMap as buildBotsMapAt,
+  buildBotsMap,
   layoutBotsMap,
 } from "./ForkBotsMap.logic";
-
-const buildBotsMap = <T extends BotThread>(
-  bots: ReadonlyArray<ForkBot>,
-  threads: ReadonlyArray<T>,
-) => buildBotsMapAt(bots, threads, Date.parse("2026-11-28T12:00:00.000Z"));
 
 const bot = (id: string, rest: Partial<ForkBot> = {}): ForkBot => ({
   id,
@@ -98,7 +94,7 @@ describe("buildBotsMap", () => {
     ]);
   });
 
-  it("reads each bot's count and run from its own thread, not a settled helper", () => {
+  it("uses the bot's own thread for the Inbox badge and last run even with a settled helper", () => {
     const map = buildBotsMap(
       [bot("cfo")],
       [
@@ -117,28 +113,28 @@ describe("buildBotsMap", () => {
       ],
     );
     expect(map.nodes.get("cfo")).toMatchObject({
-      count: 3,
+      inboxKey: scopedThreadKey(
+        scopeThreadRef(EnvironmentId.make("env"), ThreadId.make("cfo:CFO")),
+      ),
       running: false,
       lastRunAt: "2026-11-28T10:05:00.000Z",
     });
   });
 });
 
-it("shows what the bot reported: its asks, whether one is due, and its status line", () => {
+it("keeps the reported status separate from the live Inbox and handles bots without a thread", () => {
   const map = buildBotsMap(
-    [bot("cfo"), bot("quiet")],
+    [bot("cfo"), bot("quiet"), bot("unused")],
     [
       thread("cfo", "CFO · 3", report(5, "Chase tie-out off by $212", true)),
       thread("quiet", "Quiet", report(0)),
     ],
   );
   expect(map.nodes.get("cfo")).toMatchObject({
-    count: 5,
-    owed: 0,
-    due: true,
     status: "Chase tie-out off by $212",
   });
-  expect(map.nodes.get("quiet")).toMatchObject({ count: 0, due: false, status: null });
+  expect(map.nodes.get("quiet")?.status).toBeNull();
+  expect(map.nodes.get("unused")?.inboxKey).toBeNull();
 });
 
 describe("botsMapNeighbors", () => {

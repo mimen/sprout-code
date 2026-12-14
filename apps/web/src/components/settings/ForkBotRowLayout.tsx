@@ -138,8 +138,7 @@ const SAMPLE_BOTS = [
     sample: 1, // waiting on input
     name: msg({ context: "sample bot name" })`Chief of staff`,
     status: msg({ context: "sample bot status line" })`Picker open: 3 invites to confirm`,
-    asks: 3,
-    due: false,
+    inbox: { count: 3, overdue: false },
   },
   {
     sample: 2,
@@ -147,8 +146,7 @@ const SAMPLE_BOTS = [
     status: msg({
       context: "sample bot status line",
     })`Two invoices disagree by $212, due Wednesday`,
-    asks: 7,
-    due: true,
+    inbox: { count: 7, overdue: true },
     group: "Finance",
     nextRunHours: 3,
   },
@@ -156,23 +154,20 @@ const SAMPLE_BOTS = [
     sample: 0, // running
     name: msg({ context: "sample bot name" })`Expense Organizer`,
     status: msg({ context: "sample bot status line" })`Sorting 38 receipts`,
-    asks: 4,
-    due: false,
+    inbox: { count: 4, overdue: false },
     group: "Finance",
   },
   {
     sample: 6, // failed
     name: msg({ context: "sample bot name" })`Release Watch`,
     status: msg({ context: "sample bot status line" })`Run stopped: no tool access`,
-    asks: 0,
-    due: false,
+    inbox: { count: 0, overdue: false },
   },
   {
     sample: 7,
     name: msg({ context: "sample bot name" })`Docs Gardener`,
     status: msg({ context: "sample bot status line" })`Cleared 22 stale pages. Nothing for you`,
-    asks: 0,
-    due: false,
+    inbox: { count: 0, overdue: false },
     nextRunHours: 20,
   },
 ] as const;
@@ -204,9 +199,9 @@ function BotRowsPreview(props: { readonly layout: SidebarRowLayout }) {
       botId: `sample-${spec.sample}`,
       settledOverride: null,
       botReport: {
-        asks: spec.asks,
+        asks: 0,
         status: m(spec.status),
-        due: spec.due,
+        due: false,
         reportedAt: new Date(now).toISOString(),
       },
     };
@@ -219,6 +214,7 @@ function BotRowsPreview(props: { readonly layout: SidebarRowLayout }) {
         project: sample.project,
         bot: sidebarBotRow(thread, {
           row: undefined,
+          inbox: spec.inbox,
           nowMs: now,
           grouping: () => group,
           nextRunAt: () => nextRunAt,

@@ -3700,7 +3700,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               onClearSearch={clearThreadSearch}
             />
             {/* fork: inbox */}
-            <SidebarInbox />
+            <SidebarInbox count={botsSection.inboxTotal} />
           </SidebarGroup>
         }
       >

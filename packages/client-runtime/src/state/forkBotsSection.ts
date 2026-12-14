@@ -1,4 +1,4 @@
-import { forkBotDueNow, forkBotOpenAsks } from "@t3tools/contracts";
+import { ThreadId, type EnvironmentId, forkBotDueNow, forkBotOpenAsks } from "@t3tools/contracts";
 
 import { scopeThreadRef, scopedThreadKey } from "../environment/index.ts";
 import type { EnvironmentThreadShell } from "./shell.ts";
@@ -59,21 +59,29 @@ export function botOwed(thread: Pick<BotThread, "botReport" | "settledOverride">
   return thread.botReport?.owed ?? 0;
 }
 
-/** The asks a row's badge shows: none while Awaiting Input, Failed, or the spinner holds the slot. */
-export function botRowAsks(
-  state: BotRowState,
-  thread: Pick<BotThread, "botReport" | "settledOverride">,
-  nowMs: number,
-) {
-  return state === "asks" ? botAsks(thread, nowMs) : 0;
+export interface BotInboxCount {
+  readonly count: number;
+  readonly overdue: boolean;
 }
 
-/** The owed count a row shows beside its asks, under the same rule. */
-export function botRowOwed(
-  state: BotRowState,
-  thread: Pick<BotThread, "botReport" | "settledOverride">,
-) {
-  return state === "asks" ? botOwed(thread) : 0;
+export function countInboxByThread(
+  entries: readonly {
+    readonly environmentId: EnvironmentId;
+    readonly threadId: string;
+    readonly due?: number | null;
+  }[],
+  nowMs: number,
+): ReadonlyMap<string, BotInboxCount> {
+  const counts = new Map<string, BotInboxCount>();
+  for (const entry of entries) {
+    const key = scopedThreadKey(scopeThreadRef(entry.environmentId, ThreadId.make(entry.threadId)));
+    const previous = counts.get(key);
+    counts.set(key, {
+      count: (previous?.count ?? 0) + 1,
+      overdue: !!previous?.overdue || (entry.due != null && entry.due < nowMs),
+    });
+  }
+  return counts;
 }
 
 export function botAsksDue(
@@ -133,10 +141,7 @@ export interface BotGroupView<T> {
   /** The lead, or the first member when the group has none. */
   readonly iconThread: T;
   readonly notices: readonly BotNotice[];
-  /** Every member's asks, shown on the group's row while it is collapsed. */
-  readonly asks: number;
-  readonly owed: number;
-  readonly due: boolean;
+  readonly inbox: BotInboxCount;
   readonly working: boolean;
   /** Open, with quiet members the filter hides, so the row offers to show them. */
   readonly canReveal: boolean;
@@ -186,6 +191,7 @@ export function resolveBotsSection<T extends BotThread>(
     readonly routeThreadKey: string | null;
     /** The clock snoozed asks are read against, so they leave the counts and come back on time. */
     readonly nowMs: number;
+    readonly inboxCounts?: ReadonlyMap<string, BotInboxCount>;
     readonly grouping?: (thread: T) => BotGrouping | null;
     readonly expandedGroups?: ReadonlySet<string>;
     /** Groups whose quiet members the user chose to see; the section's Show all overrides it. */
@@ -196,10 +202,14 @@ export function resolveBotsSection<T extends BotThread>(
 ) {
   const byTitle = (left: { thread: T }, right: { thread: T }) =>
     left.thread.title.localeCompare(right.thread.title);
-  const states = bots
-    .map((thread) => ({ thread, state: botRowState(thread, input.nowMs) }))
-    .sort(byTitle);
   const keyOf = (thread: T) => scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
+  const states = bots
+    .map((thread) => {
+      const inbox = input.inboxCounts?.get(keyOf(thread));
+      const state = botRowState(thread, input.nowMs);
+      return { thread, inbox, state: inbox && state === "quiet" ? ("asks" as const) : state };
+    })
+    .toSorted(byTitle);
   const isRoute = (thread: T) => keyOf(thread) === input.routeThreadKey;
   // A collapsed section lists no owned threads, so they stay in their own sections.
   const ownedBy = (thread: T) => (input.expanded ? (input.owned?.get(keyOf(thread)) ?? []) : []);
@@ -212,9 +222,9 @@ export function resolveBotsSection<T extends BotThread>(
       underMember: row.inGroup,
     })),
   ];
-  const shown = ({ thread, state }: { thread: T; state: BotRowState }) =>
+  const shown = ({ thread, state, inbox }: (typeof states)[number]) =>
     isRoute(thread) ||
-    (input.expanded && (input.showAll || botWantsYou(state) || hostsOwned(thread)));
+    (input.expanded && (input.showAll || !!inbox || botWantsYou(state) || hostsOwned(thread)));
   const plain = ({ thread, state }: { thread: T; state: BotRowState }): BotSectionRow<T> => ({
     thread,
     state,
@@ -244,7 +254,7 @@ export function resolveBotsSection<T extends BotThread>(
     const leads = members.filter(({ thread }) => input.grouping?.(thread)?.lead === true);
     // A settled helper thread that shares the lead's bot never stands in for the lead.
     const lead = leads.find(({ thread }) => thread.settledOverride !== "settled") ?? leads[0];
-    const wantsYou = members.some(({ state }) => botWantsYou(state));
+    const wantsYou = members.some(({ state, inbox }) => !!inbox || botWantsYou(state));
     const quiet = members.every(({ state }) => state === "quiet");
     if (
       !input.showAll &&
@@ -261,9 +271,10 @@ export function resolveBotsSection<T extends BotThread>(
       open,
       iconThread: (lead ?? members[0]!).thread,
       notices: members.flatMap(({ state }) => botNotice(state) ?? []),
-      asks: members.reduce((sum, { thread }) => sum + botAsks(thread, input.nowMs), 0),
-      owed: members.reduce((sum, { thread }) => sum + botOwed(thread), 0),
-      due: members.some(({ thread }) => botAsksDue(thread, input.nowMs)),
+      inbox: {
+        count: members.reduce((sum, { inbox }) => sum + (inbox?.count ?? 0), 0),
+        overdue: members.some(({ inbox }) => inbox?.overdue),
+      },
       working: members.some(({ state }) => state === "working"),
       canReveal: open && !input.showAll && hiddenMembers.length > 0,
       revealed,
@@ -272,7 +283,7 @@ export function resolveBotsSection<T extends BotThread>(
       ? withOwned({ ...plain(lead), dimmed: open ? lead.state === "quiet" : quiet, group })
       : [{ kind: "group-header", group }];
     if (open) {
-      for (const member of [...members].sort(
+      for (const member of members.toSorted(
         (left, right) =>
           Number(right.state === "asking") - Number(left.state === "asking") ||
           byTitle(left, right),
@@ -288,7 +299,7 @@ export function resolveBotsSection<T extends BotThread>(
     });
   }
   const sorted = units
-    .sort(
+    .toSorted(
       (left, right) =>
         Number(right.asking) - Number(left.asking) || left.name.localeCompare(right.name),
     )
@@ -304,8 +315,8 @@ export function resolveBotsSection<T extends BotThread>(
   const rows = entries.flatMap((entry) => (entry.kind === "row" ? [entry.row] : []));
   const nested = entries.flatMap((entry) => (entry.kind === "owned" ? [entry.thread] : []));
   const needsYou = states
-    .filter(({ state }) => botWantsYou(state))
-    .sort((left, right) => Number(right.state === "asking") - Number(left.state === "asking"))
+    .filter(({ state, inbox }) => !!inbox || botWantsYou(state))
+    .toSorted((left, right) => Number(right.state === "asking") - Number(left.state === "asking"))
     .map(({ thread }) => thread);
   return {
     entries,

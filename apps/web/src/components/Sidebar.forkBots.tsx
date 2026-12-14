@@ -2,7 +2,8 @@ import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environ
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentId, ForkBot, ScopedThreadRef } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
-import { T, part, plural, useGT } from "gt-react";
+import { useForkInboxCounts } from "./Sidebar.forkInbox";
+import { T, useGT } from "gt-react";
 import {
   BotIcon,
   CalendarClockIcon,
@@ -12,12 +13,11 @@ import {
   EyeIcon,
   EyeOffIcon,
   HistoryIcon,
-  ListTodoIcon,
   ListTreeIcon,
   NetworkIcon,
 } from "lucide-react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { createElement, lazy, type ReactNode, Suspense, useState } from "react";
+import { createElement, lazy, Suspense, useState } from "react";
 
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { useNowMinute } from "../hooks/useNowMinute";
@@ -37,9 +37,7 @@ import {
   type BotNotice,
   type BotSectionRow,
   type BotThread,
-  botAsksDue,
-  botRowAsks,
-  botRowOwed,
+  type BotInboxCount,
   botNotice,
   botRowState,
   resolveBotsSection,
@@ -114,7 +112,9 @@ export function useBotsSection(
   );
   // The minute tick is a UTC time with its `Z` cut off.
   const nowMs = Date.parse(`${useNowMinute()}Z`);
+  const inboxCounts = useForkInboxCounts();
   const section = resolveBotsSection(bots, {
+    inboxCounts,
     expanded,
     showAll,
     routeThreadKey,
@@ -157,6 +157,7 @@ export function useBotsSection(
   const rowsByKey = new Map(section.rows.map((row) => [threadKeyOf(row.thread), row]));
   return {
     ...section,
+    inboxTotal: Array.from(inboxCounts.values()).reduce((sum, entry) => sum + entry.count, 0),
     threads: bots,
     expanded,
     showAll,
@@ -180,6 +181,7 @@ export function useBotsSection(
       if (owned) return owned;
       const view = sidebarBotRow(thread, {
         row: rowsByKey.get(key),
+        inbox: inboxCounts.get(key) ?? { count: 0, overdue: false },
         nowMs,
         grouping,
         nextRunAt,
@@ -433,93 +435,31 @@ function BotFailedStatus() {
   );
 }
 
-/** A count on a bot's row, explained on hover; tinted when something is due within 48 hours. */
-function BotCountPill(props: {
-  readonly label: string;
-  readonly due: boolean;
-  readonly outlined?: boolean;
-  readonly icon?: ReactNode;
-  readonly children: ReactNode;
-}) {
+export function BotInboxBadge({ count, overdue }: BotInboxCount) {
+  const gt = useGT();
+  if (!count) return null;
+  const label = overdue ? gt`Inbox · ${{ count }} · Overdue` : gt`Inbox · ${{ count }}`;
   return (
     <Tooltip>
       <TooltipTrigger
         render={
           <span
             role="img"
-            aria-label={props.label}
+            aria-label={label}
             className={cn(
               "inline-flex h-4 min-w-4 shrink-0 items-center justify-center gap-0.5 rounded-full px-1.5 text-2xs font-semibold tabular-nums",
-              props.outlined
-                ? props.due
-                  ? "border border-warning/50 text-warning-foreground"
-                  : "border border-border text-muted-foreground"
-                : props.due
-                  ? "bg-warning/20 text-warning-foreground"
-                  : "bg-secondary text-secondary-foreground",
+              overdue
+                ? "bg-warning/20 text-warning-foreground"
+                : "bg-secondary text-secondary-foreground",
             )}
           />
         }
       >
-        {props.icon}
-        {props.children}
+        {overdue && <CircleAlertIcon aria-hidden className="size-2.5" />}
+        {count}
       </TooltipTrigger>
-      <TooltipPopup side="top">{props.label}</TooltipPopup>
+      <TooltipPopup side="top">{label}</TooltipPopup>
     </Tooltip>
-  );
-}
-
-/** Decisions only the user can make. */
-export function BotAsksBadge(props: { readonly count: number; readonly due: boolean }) {
-  const gt = useGT();
-  if (props.count === 0) return null;
-  const label = props.due
-    ? gt`${plural(
-        { count: props.count },
-        {
-          one: part`${{ count: props.count }} decision waiting on you, due soon`,
-          other: part`${{ count: props.count }} decisions waiting on you, one due soon`,
-        },
-      )}`
-    : gt`${plural(
-        { count: props.count },
-        {
-          one: part`${{ count: props.count }} decision waiting on you`,
-          other: part`${{ count: props.count }} decisions waiting on you`,
-        },
-      )}`;
-  return (
-    <BotCountPill label={label} due={props.due}>
-      {props.count}
-    </BotCountPill>
-  );
-}
-
-/** To-dos only the user can do, such as replies and calls: an outlined pill beside the asks. */
-export function BotTodosBadge(props: {
-  readonly count: number;
-  readonly asks: number;
-  readonly due: boolean;
-}) {
-  const gt = useGT();
-  if (props.count === 0) return null;
-  const label = gt`${plural(
-    { count: props.count },
-    {
-      one: part`${{ count: props.count }} to-do only you can do, like a reply or a call`,
-      other: part`${{ count: props.count }} to-dos only you can do, like replies or calls`,
-    },
-  )}`;
-  return (
-    <BotCountPill
-      label={label}
-      // The asks pill already carries the tint when both are counted.
-      due={props.due && props.asks === 0}
-      outlined
-      icon={<ListTodoIcon aria-hidden className="size-2.5 shrink-0" />}
-    >
-      {props.count}
-    </BotCountPill>
   );
 }
 
@@ -633,7 +573,7 @@ export function BotGroupHeader(props: {
           "flex h-7 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-start text-sidebar-foreground hover:bg-sidebar-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
           !group.open &&
             group.notices.length === 0 &&
-            group.asks === 0 &&
+            group.inbox.count === 0 &&
             !group.working &&
             "opacity-55",
         )}
@@ -643,8 +583,7 @@ export function BotGroupHeader(props: {
           <ForkBotIcon bot={bot} />
         </span>
         <span className="min-w-0 truncate text-sm font-medium">{group.name}</span>
-        {group.open ? null : <BotAsksBadge count={group.asks} due={group.due} />}
-        {group.open ? null : <BotTodosBadge count={group.owed} asks={group.asks} due={group.due} />}
+        {group.open ? null : <BotInboxBadge {...group.inbox} />}
         <span className="flex-1" />
         {group.open ? null : <BotGroupSignal group={group} />}
       </button>
@@ -671,6 +610,7 @@ const TEXT_ITEM_CLASS_NAME =
 export function sidebarBotRow(
   thread: BotThread,
   input: {
+    readonly inbox: BotInboxCount;
     readonly row: BotSectionRow<BotThread> | undefined;
     readonly nowMs: number;
     readonly grouping: (thread: BotThread) => BotGrouping | null;
@@ -719,21 +659,7 @@ export function sidebarBotRow(
           icon
         );
       case "botAsks":
-        return collapsed ? (
-          <BotAsksBadge count={group.asks} due={group.due} />
-        ) : (
-          <BotAsksBadge count={botRowAsks(state, thread, nowMs)} due={botAsksDue(thread, nowMs)} />
-        );
-      case "botOwed":
-        return collapsed ? (
-          <BotTodosBadge count={group.owed} asks={group.asks} due={group.due} />
-        ) : (
-          <BotTodosBadge
-            count={botRowOwed(state, thread)}
-            asks={botRowAsks(state, thread, nowMs)}
-            due={botAsksDue(thread, nowMs)}
-          />
-        );
+        return <BotInboxBadge {...(collapsed ? group.inbox : input.inbox)} />;
       case "botStatus":
         return thread.botReport?.status ? (
           <span className={TEXT_ITEM_CLASS_NAME}>{thread.botReport.status}</span>

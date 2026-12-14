@@ -2,7 +2,9 @@ import {
   resolveQuestionCursor,
   type QuestionCursor,
 } from "@t3tools/client-runtime/state/thread-requests";
-import type { RuntimeRequestId } from "@t3tools/contracts";
+import type { ThreadInboxExtra } from "../ForkBotQuestions";
+import { useForkInbox } from "../Sidebar.forkInbox";
+import { RuntimeRequestId, type ScopedThreadRef } from "@t3tools/contracts";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { createContext, useState } from "react";
 import { forkCardChoice } from "./forkInboxCredentials";
@@ -17,10 +19,38 @@ export function useForkInboxCursor(
   requests: readonly PendingUserInput[],
   now: string,
   cards: readonly Parameters<typeof forkCardChoice>[0][],
+  thread: ScopedThreadRef | null,
 ) {
   const [cursor, setCursor] = useState<(QuestionCursor & { scope: string }) | null>(null);
   const time = Date.parse(now);
   const [peek, setPeek] = useState<RuntimeRequestId | null>(null);
+  const { built, waits } = useForkInbox();
+  const extras: { requestId: RuntimeRequestId; extra: ThreadInboxExtra }[] = [];
+  if (thread) {
+    const belongs = (entry: { environmentId: string; threadId: string }) =>
+      entry.environmentId === thread.environmentId && entry.threadId === thread.threadId;
+    for (const group of built.groups) {
+      if (!group[0] || !belongs(group[0])) continue;
+      for (const extra of group) {
+        if (extra.kind === "picker") continue;
+        if (
+          extra.kind === "draft" &&
+          cards.some((card) => card.type === "comma_draft" && card.id === extra.turnItemId)
+        )
+          continue;
+        extras.push({
+          requestId: RuntimeRequestId.make(
+            extra.kind === "draft"
+              ? "fork:comma_draft:" + extra.turnItemId
+              : "fork:bot-item:" + extra.item.id,
+          ),
+          extra,
+        });
+      }
+    }
+    for (const wait of waits)
+      if (belongs(wait)) extras.push({ requestId: wait.requestId, extra: { kind: "wait", wait } });
+  }
   const ready = [
     ...requests.filter(
       (request) =>
@@ -31,6 +61,7 @@ export function useForkInboxCursor(
         !snoozedQuestionUntil(request.questions[0], time),
     ),
     ...cards.map(forkCardChoice),
+    ...extras,
   ];
   const openRequest = useStableCallback((target: RuntimeRequestId) => {
     const pos = requests.findIndex((r) => r.requestId === target);
@@ -57,6 +88,8 @@ export function useForkInboxCursor(
   };
   const active = reviewing ? ready[index] : null;
   return {
+    extra: active && "extra" in active ? active.extra : null,
+    extraIndex: extras.length ? ready.length - extras.length : -1,
     card: active && "card" in active ? active.card : null,
     selected: reviewing ? (id ?? null) : null,
     openRequest,

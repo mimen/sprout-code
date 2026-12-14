@@ -12,7 +12,6 @@ import {
   type BotThread,
   botNotice,
   botOwed,
-  botRowOwed,
   botReplied,
   forkBotSessionTargets,
   splitBotThreads,
@@ -25,10 +24,7 @@ const completedAt = "2026-11-23T10:05:00.000Z";
 const NOW = Date.parse("2026-11-23T12:00:00.000Z");
 type Counted = Parameters<typeof logic.botAsks>[0];
 const botAsks = (thread: Counted) => logic.botAsks(thread, NOW);
-const botAsksDue = (thread: Counted) => logic.botAsksDue(thread, NOW);
 const botRowState = (thread: BotThread) => logic.botRowState(thread, NOW);
-const botRowAsks = (state: logic.BotRowState, thread: Counted) =>
-  logic.botRowAsks(state, thread, NOW);
 const resolveBotsSection = <T extends BotThread>(
   bots: readonly T[],
   input: Omit<Parameters<typeof logic.resolveBotsSection<T>>[1], "nowMs">,
@@ -100,14 +96,12 @@ describe("snoozed asks", () => {
     botReport: { ...report(1), snoozes: [{ until: wake, due: false }] },
   });
 
-  it("leave a row's count and due mark until their time, then count again", () => {
+  it("leave the report count until their time, then count again", () => {
     expect(logic.botAsks(snoozedOne, before)).toBe(1);
-    expect(logic.botAsksDue(snoozedOne, before)).toBe(false);
     expect(logic.botAsks(snoozedOne, after)).toBe(2);
-    expect(logic.botAsksDue(snoozedOne, after)).toBe(true);
   });
 
-  it("leave a bot with nothing else open quiet, off the needs-you count and its group's count", () => {
+  it("leave a bot with nothing else open quiet, off the needs-you count", () => {
     expect(logic.botRowState(snoozedAll, before)).toBe("quiet");
     expect(logic.botRowState(snoozedAll, after)).toBe("asks");
     const section = (nowMs: number) =>
@@ -118,14 +112,8 @@ describe("snoozed asks", () => {
         nowMs,
         grouping: () => ({ group: "label" }),
       });
-    const group = (nowMs: number) =>
-      section(nowMs).entries.flatMap((entry) =>
-        entry.kind === "group-header" ? [entry.group.asks] : [],
-      );
     expect(section(before).needsYouCount).toBe(1);
-    expect(group(before)).toEqual([1]);
     expect(section(after).needsYouCount).toBe(2);
-    expect(group(after)).toEqual([3]);
   });
 });
 
@@ -144,14 +132,6 @@ describe("botRowState", () => {
     );
     expect(botRowState(asks)).toBe("asks");
     expect(botRowState(quiet)).toBe("quiet");
-  });
-
-  it("badges asks only when nothing outranks them in the slot", () => {
-    const waiting = bot("Waiting", { hasPendingUserInput: true, botReport: report(3) });
-    expect(botRowAsks(botRowState(waiting), waiting)).toBe(0);
-    const failing = bot("Failing", { latestRun: failedRun, botReport: report(3) });
-    expect(botRowAsks(botRowState(failing), failing)).toBe(0);
-    expect(botRowAsks(botRowState(asks), asks)).toBe(botAsks(asks));
   });
 
   it("no longer lights up for a completed or unread run", () => {
@@ -185,25 +165,41 @@ describe("botRowState", () => {
 describe("owed", () => {
   const owing = bot("Inbox Watch", { botReport: { ...report(0, true), owed: 5 } });
 
-  it("asks for the user with only owed items, and shows them apart from asks", () => {
+  it("keeps legacy reports visible without adding them to the live Inbox count", () => {
     expect(botRowState(owing)).toBe("asks");
-    expect(botRowAsks("asks", owing)).toBe(0);
-    expect(botRowOwed("asks", owing)).toBe(5);
-    expect(botAsksDue(owing)).toBe(true);
-  });
-
-  it("shows nothing owed while another state holds the row, or once settled", () => {
-    expect(botRowOwed("working", owing)).toBe(0);
     expect(botOwed({ ...owing, settledOverride: "settled" })).toBe(0);
+    const section = resolveBotsSection([owing], { ...closed, grouping: () => ({ group: "Ops" }) });
+    expect(section.entries[0]).toMatchObject({ group: { inbox: { count: 0, overdue: false } } });
   });
+});
 
-  it("sums a collapsed group's owed apart from its asks", () => {
-    const section = resolveBotsSection([owing, bot("Bookings", { botReport: report(2) })], {
+describe("Inbox badges", () => {
+  it("counts visible requests independently of active status and isolates environments", () => {
+    const waiting = bot("CFO", { hasPendingUserInput: true, botReport: report(1) });
+    const other = { ...waiting, environmentId: EnvironmentId.make("other") };
+    const entry = { environmentId, threadId: waiting.id };
+    const inboxCounts = logic.countInboxByThread(
+      [
+        entry,
+        entry,
+        entry,
+        { ...entry, due: NOW + 1 },
+        { ...entry, due: NOW - 1 },
+        { ...entry, environmentId: other.environmentId },
+      ],
+      NOW,
+    );
+    expect(inboxCounts.get(keyOf(waiting))).toEqual({ count: 5, overdue: true });
+    expect(inboxCounts.get(keyOf(other))).toEqual({ count: 1, overdue: false });
+    const section = resolveBotsSection([waiting, working, quiet], {
       ...closed,
-      grouping: () => ({ group: "Ops" }),
+      inboxCounts: logic.countInboxByThread(
+        [entry, { environmentId, threadId: working.id }, { environmentId, threadId: quiet.id }],
+        NOW,
+      ),
     });
-    const header = section.entries.find((entry) => entry.kind === "group-header");
-    expect(header).toMatchObject({ group: { asks: 2, owed: 5, due: true } });
+    expect(section.needsYouCount).toBe(3);
+    expect(section.rows.map((r) => r.state)).toEqual(["asking", "asks", "working"]);
   });
 });
 
@@ -333,14 +329,22 @@ describe("bot groups", () => {
           : `${entry.row.inGroup ? "  " : ""}${entry.row.group ? `<${entry.row.group.name}> ` : ""}${entry.row.thread.title}`,
     );
 
-  it("collapses each group to one row that sums its members' asks, skipping settled helpers", () => {
-    const section = resolveBotsSection(threads, { ...closed, grouping });
+  it("collapses each group to one row summing only its members’ open Inbox cards", () => {
+    const section = resolveBotsSection(threads, {
+      ...closed,
+      grouping,
+      inboxCounts: new Map([
+        [keyOf(lead), { count: 2, overdue: false }],
+        [keyOf(bookings), { count: 3, overdue: true }],
+        [keyOf(organizer), { count: 4, overdue: false }],
+      ]),
+    });
     expect(shape(section)).toEqual(["Asks", "[Finance]", "<UW27> UW27"]);
     const uw27 = section.rows.find((row) => row.group)!.group!;
-    expect(uw27).toMatchObject({ asks: 9, due: true, open: false, notices: [] });
+    expect(uw27).toMatchObject({ inbox: { count: 5, overdue: true }, open: false, notices: [] });
     expect(section.needsYouCount).toBe(4);
     const finance = section.entries.find((entry) => entry.kind === "group-header");
-    expect(finance).toMatchObject({ group: { asks: 3, due: false } });
+    expect(finance).toMatchObject({ group: { inbox: { count: 4, overdue: false } } });
   });
 
   it("dots a collapsed group for a member asking or failed, and dims it when all are quiet", () => {
@@ -351,13 +355,13 @@ describe("bot groups", () => {
       grouping: (thread) => (thread === lead ? null : { group: "Finance" }),
     });
     const header = section.entries.find((entry) => entry.kind === "group-header");
-    expect(header).toMatchObject({ group: { notices: ["failed"], asks: 0 } });
+    expect(header).toMatchObject({ group: { notices: ["failed"], inbox: { count: 0 } } });
     const leadRow = resolveBotsSection([bot("Lead"), reconciler], {
       ...closed,
       showAll: true,
       grouping: (thread) => ({ group: "Finance", lead: thread !== reconciler }),
     }).rows[0];
-    expect(leadRow).toMatchObject({ dimmed: true, group: { asks: 0 } });
+    expect(leadRow).toMatchObject({ dimmed: true, group: { inbox: { count: 0 } } });
   });
 
   it("indents an open group's members under its lead or header", () => {

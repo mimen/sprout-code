@@ -1,4 +1,6 @@
 {
+  "9232ef2da27a2aad": ["Skrzynka odbiorcza · ", ["count"]],
+  "28a390814c2c3d43": ["Skrzynka odbiorcza · ", ["count"], " · Po terminie"],
   "15a3f1cf4597bcd5": "Wszystkie działy",
   "8673c2d27f394d4b": "Odpowiedz i zakończ",
   "9a726dafca1759f6": "Odpowiedz",
@@ -25214,22 +25216,11 @@
   "c2fca5e6d30fbf08": ["Draft to ", ["name"]],
   "5b50b750876e23e7": "Folder of bot files, one Markdown file per bot. A thread given a bot keeps that standing job. Leave empty to turn bots off.",
   "454f7daee14c59de": "Choose what each bot row shows, and where. A bot sets its asks and status line at the end of every run.",
-  "834125b5ab2a8c26": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " decision waiting on you, due soon"],
-        "other": [["count"], " decisions waiting on you, one due soon"]
-      }
-    ]
-  ],
   "ac50c69ac3ee671b": "Every bot run is posted to this hub's /ingest/run as job t3.bot.<bot>: a start, then a finish with its status and what started it. Leave empty to turn it off.",
   "bccca28d590cf541": "All bot links",
   "553aaa5227a32f24": ["Clear ", ["setting"]],
   "daf680002245c48e": "Picker open: 3 invites to confirm",
   "801c57188eb20482": "Subject:",
-  "64a676562d4c4788": "Asks",
   "27542aeea3beb87c": "Expense Organizer",
   "52786a2f71c38f9e": "Wpisz własną odpowiedź",
   "96254b6d11f9ea3f": ["Other answer for ", ["header"]],
@@ -25349,16 +25340,6 @@
   "2606a9da6a0d714f": "Budget Watch",
   "f60b3ccfb68bb815": "No bot",
   "00513a3b28638818": "View",
-  "1218fc86846c40b8": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " to-do only you can do, like a reply or a call"],
-        "other": [["count"], " to-dos only you can do, like replies or calls"]
-      }
-    ]
-  ],
   "de9ab825b91eebc2": ["The draft to ", ["name"], " is no longer in Comma."],
   "afb67b894e12f1aa": "Next run",
   "70c4276eea57cad1": "Bot name",
@@ -25408,16 +25389,6 @@
   "dc35383467dc7e2d": "This question can no longer be answered here. Open the thread.",
   "44e6b31c4e65e2df": "Bots map",
   "2a1b4e9603191e21": ["Owned by ", ["bot"]],
-  "17ee7baed3d039a5": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " decision waiting on you"],
-        "other": [["count"], " decisions waiting on you"]
-      }
-    ]
-  ],
   "51aec9c0d8580a12": ["Open bot file: ", ["bot"]],
   "278ab48642de692d": "Filter by department",
   "03027d58fe8e299a": "Bots",
@@ -25434,7 +25405,6 @@
   "845bd70fb9a0618e": "Do",
   "719cc0da6f01ee59": "Chief of staff",
   "9ca7bbf581992aac": ["Message to ", ["name"]],
-  "751493ddb261d70e": "To-dos",
   "89dcafaae296be07": "Showing all bots. Click to hide quiet ones",
   "a273501ee40134aa": "Or type a different answer",
   "3d7bbc303ccd2dd1": "Więcej czynności",
