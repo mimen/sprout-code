@@ -151,6 +151,7 @@ import { useLocalStorage } from "../hooks/useLocalStorage";
 import { LaterShelfHeader, useLaterShelf } from "./Sidebar.forkLater"; // fork: later-shelf
 import { timedSnoozePresets } from "@t3tools/client-runtime/state/thread-settled"; // fork: later-shelf
 import { laterMenuItem } from "./threadActionMenu.forkLater"; // fork: later-shelf
+import { SidebarInbox } from "./Sidebar.forkInbox"; // fork: inbox
 import { BotGroupHeader, BotsEnd, BotsHeader, useBotsSection } from "./Sidebar.forkBots"; // fork: bots
 import { splitBotThreads } from "./Sidebar.forkBots.logic"; // fork: bots
 import { readForkBotMenuState, useForkBotMenuHandler } from "../state/forkBots"; // fork: bots
@@ -3698,6 +3699,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               activeSearchResultIndex={activeSearchResultIndex}
               onClearSearch={clearThreadSearch}
             />
+            {/* fork: inbox */}
+            <SidebarInbox />
           </SidebarGroup>
         }
       >

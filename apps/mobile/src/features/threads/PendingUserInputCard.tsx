@@ -44,7 +44,7 @@ import {
 import type { PendingUserInput } from "@t3tools/client-runtime/work-log/thread-feed";
 
 export interface PendingUserInputCardProps {
-  readonly submitLabel?: string | undefined; // fork: inbox
+  readonly taskActions?: React.ReactNode; // fork: inbox
   readonly inboxBar?: ForkInboxBarProps | undefined; // fork: inbox
   readonly inline?: boolean; // fork: inbox
   readonly textOnly?: boolean; // fork: inbox
@@ -406,6 +406,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
         })}
       </ScrollView>
       {split &&
+        !props.taskActions &&
         !signIn &&
         props.pendingUserInput.questions[0]?.allowCustomAnswer !== false &&
         renderAnswer(props.pendingUserInput.questions[0]!)}
@@ -422,15 +423,18 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
           />
         )}
         <View className="min-w-0 flex-1">
-          {!signIn && (
-            <Button
-              label={props.submitLabel ?? gt`Submit answers`} // fork: inbox
-              fullWidth
-              tone={props.answers ? "primary" : "secondary"}
-              disabled={!props.canOperateThread || responseDisabled || props.answers === null}
-              onPress={() => void props.onSubmit()}
-            />
-          )}
+          {/* fork: inbox */}
+          {props.taskActions
+            ? renderAnswer(props.pendingUserInput.questions[0]!)
+            : !signIn && (
+                <Button
+                  label={gt`Submit answers`}
+                  fullWidth
+                  tone={props.answers ? "primary" : "secondary"}
+                  disabled={!props.canOperateThread || responseDisabled || props.answers === null}
+                  onPress={() => void props.onSubmit()}
+                />
+              )}
         </View>
         {props.inboxBar?.onLater && (
           <ForkRequestActions
@@ -446,6 +450,8 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
         )}
         {stopButton(false)}
       </View>
+      {props.taskActions}
+      {/* fork: inbox */}
       {props.pendingUserInput.dismissible && !props.inboxBar?.onLater ? (
         <Button
           label={gt`Dismiss without answering`}

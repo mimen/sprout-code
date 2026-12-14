@@ -14,7 +14,6 @@ import {
   HistoryIcon,
   ListTodoIcon,
   ListTreeIcon,
-  MessageCircleQuestionIcon,
   NetworkIcon,
 } from "lucide-react";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -227,7 +226,6 @@ export function BotsHeader(props: {
       })`Owned threads listed in place. Click to nest them under their bots`;
   const mapLabel = gt({ context: "sidebar bots section" })`Open the bots map`;
   const sessionLabel = gt({ context: "sidebar bots section" })`Start /here with every bot`;
-  const questionsLabel = gt({ context: "sidebar bots section" })`Inbox`;
   const startSessions = useStartForkBotSessions();
   const navigate = useNavigate();
   const sessionTargets = forkBotSessionTargets(section.threads);
@@ -292,20 +290,6 @@ export function BotsHeader(props: {
           <TooltipPopup side="top">{sessionLabel}</TooltipPopup>
         </Tooltip>
       ) : null}
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Link
-              to="/bots/questions"
-              aria-label={questionsLabel}
-              className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-sidebar-muted-foreground hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
-            />
-          }
-        >
-          <MessageCircleQuestionIcon className="size-3" />
-        </TooltipTrigger>
-        <TooltipPopup side="top">{questionsLabel}</TooltipPopup>
-      </Tooltip>
       <Tooltip>
         <TooltipTrigger
           render={

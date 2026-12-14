@@ -1,3 +1,12 @@
+import {
+  forkInboxDirectory,
+  forkInboxDepartments,
+  type ForkInboxType,
+} from "@t3tools/client-runtime/state/thread-requests";
+import { filterGroup } from "../../ui/NavigationBar.tsx";
+import { MenuChips } from "../../ui/MenuChips.tsx";
+import { msg } from "gt-i18n";
+import { useMessages } from "../../i18n/messages.ts";
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { useState } from "react";
@@ -10,22 +19,68 @@ import { useTheme } from "../../ui/theme.ts";
 import { useForkQuestionReview } from "../thread/ForkInboxBar.tsx";
 import { ForkInboxReader, ForkRequestIcon } from "../thread/ForkInboxReader.tsx";
 
-import { inboxThreadKey as keyOf, useForkGlobalQueue } from "../../state/forkInbox.ts";
+import { forkInbox, inboxThreadKey as keyOf, useForkGlobalQueue } from "../../state/forkInbox.ts";
 
-export function ForkWaitingCards({
-  threads: filtered,
-  onOpen,
-}: {
+const directory = forkInboxDirectory(forkInbox);
+type InboxProps = {
   readonly threads: readonly EnvironmentThreadShell[];
   readonly onOpen: (thread: EnvironmentThreadShell) => void;
-}) {
+};
+export function ForkWaitingCards(props: InboxProps) {
+  const m = useMessages();
+  const [type, setType] = useState<ForkInboxType>("all");
+  const [department, setDepartment] = useState("all");
+  const group = forkInboxDepartments(
+    props.threads,
+    useAtomValue(directory),
+    department,
+    m(msg("Chats")),
+  );
+  const types = filterGroup<ForkInboxType>(
+    m(msg("All types")),
+    [
+      { value: "all", label: m(msg("All types")) },
+      { value: "questions", label: m(msg("Questions")) },
+      { value: "tasks", label: m(msg("Tasks")) },
+      { value: "messages", label: m(msg("Messages")) },
+      { value: "emails", label: m(msg("Emails")) },
+      { value: "auth", label: m(msg("Authentication")) },
+    ],
+    type,
+    setType,
+  );
+  const departments = filterGroup(
+    m(msg("All departments")),
+    [{ value: "all", label: m(msg("All departments")) }, ...group.options],
+    group.active,
+    setDepartment,
+  );
+  return (
+    <>
+      <MenuChips groups={group.options.length > 1 ? [types, departments] : [types]} inset={20} />
+      <FilteredCards
+        key={JSON.stringify([type, group.active])}
+        threads={group.threads}
+        type={type}
+        onOpen={props.onOpen}
+      />
+    </>
+  );
+}
+function FilteredCards({ threads: filtered, onOpen, type }: InboxProps & { type: ForkInboxType }) {
+  const m = useMessages();
   const theme = useTheme();
-  const { threads, counts, wakeActions } = useForkGlobalQueue(filtered);
+  const { threads, counts, wakeActions } = useForkGlobalQueue(filtered, type);
   const [position, setPosition] = useState({ id: "", index: 0, last: false });
   const matched = threads.findIndex((t) => keyOf(t) === position.id);
   const index = matched >= 0 ? matched : position.index < threads.length ? position.index : 0;
   const thread = threads[index];
-  if (!thread) return null;
+  if (!thread)
+    return (
+      <Text fontSize={14} color={theme.muted} layout={{ padding: 16 }}>
+        {m(msg("No results"))}
+      </Text>
+    );
   const id = keyOf(thread);
   if (position.id !== id || position.index !== index) setPosition({ id, index, last: false });
   const choose = (next: number, last = false) => {
@@ -35,6 +90,7 @@ export function ForkWaitingCards({
   return (
     <View layout={{ flex: 1 }}>
       <WaitingThread
+        type={type}
         key={id}
         offset={threads.slice(0, index).reduce((n, t) => n + (counts.get(keyOf(t)) ?? 1), 0)}
         otherCount={threads.reduce(
@@ -90,6 +146,7 @@ export function ForkWaitingCards({
 
 // Load only the selected thread's projection, even when the inbox spans remote machines.
 function WaitingThread({
+  type,
   children,
   thread,
   last,
@@ -98,6 +155,7 @@ function WaitingThread({
   otherCount,
   remoteWake,
 }: {
+  readonly type: ForkInboxType;
   readonly children: React.ReactNode;
   readonly thread: EnvironmentThreadShell;
   readonly last: boolean;
@@ -110,6 +168,7 @@ function WaitingThread({
   const pending = useAtomValue(environmentThreadDetails.pendingRequestsAtom(threadRef));
   const visible = useAtomValue(environmentThreadDetails.timelineVisibleTurnItemsAtom(threadRef));
   const review = useForkQuestionReview(pending?.userInputs ?? [], threadRef, thread, visible, {
+    type,
     last,
     offset,
     otherCount,

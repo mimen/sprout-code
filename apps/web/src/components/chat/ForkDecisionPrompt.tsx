@@ -1,4 +1,6 @@
 import { ForkRequestIcon, ForkRequestId, type RequestKind } from "./ForkRequestIdentity";
+import { useMediaQuery } from "~/hooks/useMediaQuery";
+import { MenuItem } from "../ui/menu";
 import { cn } from "../../lib/utils";
 import { ScrollArea } from "../ui/scroll-area";
 import { Button } from "../ui/button";
@@ -18,8 +20,12 @@ import { useGT } from "gt-react";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import ChatMarkdown from "../ChatMarkdown";
 
+export const inboxMarkdown =
+  "md:[&_table]:text-xs! md:[&_:is(th,td)]:py-1! md:[&_h2]:text-sm! md:[&_h3]:text-sm!";
+
 export function ForkDecisionPrompt({
   question,
+  due,
   context,
   requestId,
   kind,
@@ -27,6 +33,7 @@ export function ForkDecisionPrompt({
   cwd,
 }: {
   question: string;
+  due?: React.ReactNode;
   requestId: string;
   kind: RequestKind;
   context?: string | undefined;
@@ -37,14 +44,19 @@ export function ForkDecisionPrompt({
     <div className="flex min-w-0 flex-col gap-2 wrap-anywhere md:gap-1.5">
       <div className="flex items-start gap-2">
         <ForkRequestIcon kind={kind} />
-        <div className="min-w-0 flex-1" role="heading" aria-level={3}>
+        <div
+          className="min-w-0 flex flex-wrap items-center gap-x-2 gap-y-1"
+          role="heading"
+          aria-level={3}
+        >
           <ChatMarkdown
             text={question}
             cwd={cwd}
             threadRef={threadRef}
             lineBreaks
-            className="text-lg leading-snug font-semibold tracking-tight text-foreground md:text-sm md:tracking-normal"
+            className="w-auto text-lg leading-snug font-semibold tracking-tight text-foreground md:text-sm md:tracking-normal"
           />
+          {due}
         </div>
         <ForkRequestId id={requestId} />
       </div>
@@ -54,7 +66,10 @@ export function ForkDecisionPrompt({
           text={context}
           cwd={cwd}
           threadRef={threadRef}
-          className="text-sm leading-relaxed text-foreground/75 md:text-xs md:leading-5"
+          className={cn(
+            inboxMarkdown,
+            "text-sm leading-relaxed text-foreground/75 md:text-xs md:leading-5",
+          )}
         />
       )}
     </div>
@@ -111,35 +126,41 @@ export function ForkDecisionOption({
 
 export function ForkRequestHeader({
   question,
+  due,
   prompt,
   threadRef,
   disabled,
   onDismiss,
 }: {
   question: string;
+  due?: React.ReactNode;
   prompt: PendingUserInput;
   threadRef: ScopedThreadRef;
   disabled: boolean;
   onDismiss: (id: RuntimeRequestId) => void;
 }) {
   const gt = useGT();
+  const phone = useMediaQuery("(max-width: 767px)");
   const task = prompt.requestId.startsWith("bot-task:");
   const logged = task || prompt.requestId.startsWith("bot-item:");
   return (
-    <div className="flex items-start gap-1 ps-4 pe-2 pt-1.5 pb-1">
+    <div className="flex items-start gap-1 ps-3 pe-1 pt-1.5 pb-1">
       <span className="pt-1.5 pe-1">
         <ForkRequestIcon
           kind={task ? "task" : prompt.questions[0]?.forkSignInInstanceId ? "auth" : "question"}
         />
       </span>
       <div
-        className="flex-1 min-w-0 max-h-[18dvh] overflow-y-auto pt-1 text-base font-semibold leading-snug wrap-anywhere"
+        className={cn(
+          "flex-1 min-w-0 max-h-[18dvh] overflow-y-auto pt-1 font-semibold leading-snug wrap-anywhere",
+          task ? "text-sm" : "text-base",
+        )}
         dir="auto"
       >
         {question}
+        {due && <span className="ms-2 inline-block align-middle">{due}</span>}
       </div>
       <div className="flex shrink-0 text-muted-foreground">
-        <ForkRequestId compact id={logged ? prompt.questions[0]!.id : prompt.requestId} />
         {!logged && (
           <ForkQuestionSnooze
             compact
@@ -148,7 +169,15 @@ export function ForkRequestHeader({
             request={prompt}
           />
         )}
-        {prompt.dismissible && (
+        <ForkRequestId compact id={logged ? prompt.questions[0]!.id : prompt.requestId}>
+          {prompt.dismissible && (
+            <MenuItem disabled={disabled} onClick={() => onDismiss(prompt.requestId)}>
+              <BanIcon />
+              {gt`Dismiss`}
+            </MenuItem>
+          )}
+        </ForkRequestId>
+        {!phone && prompt.dismissible && (
           <Button
             size="icon-sm"
             variant="ghost"

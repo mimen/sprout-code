@@ -3,6 +3,7 @@ import {
   forkBackgroundActions,
   type ForkBackgroundAction,
   forkBotItemAnswer,
+  forkBotTaskAnswer,
   forkBotItemDismiss,
   forkBotItemKey,
   forkInboxTasks,
@@ -14,7 +15,11 @@ import {
   type PendingUserInputDraftAnswer,
 } from "@t3tools/client-runtime/state/pending-user-input";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { ThreadPendingUserInput } from "@t3tools/client-runtime/state/thread-requests";
+import {
+  forkInboxFilter,
+  type ForkInboxType,
+  type ThreadPendingUserInput,
+} from "@t3tools/client-runtime/state/thread-requests";
 import {
   AuthOrchestrationOperateScope,
   RuntimeRequestId,
@@ -22,6 +27,8 @@ import {
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { useGT } from "gt-react-native";
+import { View } from "react-native";
+import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import { forkInbox, useForkReply } from "../../state/fork-inbox";
 import { appAtomRegistry } from "../../state/atom-registry";
@@ -60,7 +67,6 @@ export type Task = BotTask | ForkBackgroundAction;
 function taskRequest(
   entry: Task,
   thread: EnvironmentThreadShell,
-  done: string,
   waiting: string,
 ): ThreadPendingUserInput {
   if (!("item" in entry)) {
@@ -96,8 +102,7 @@ function taskRequest(
         header: item.summary,
         question: item.kind === "do" ? item.summary : item.question,
         ...(item.context ? { forkContext: item.context } : {}),
-        options:
-          item.kind === "do" ? [{ label: done, description: done, value: "Done" }] : item.options,
+        options: item.kind === "do" ? [] : item.options,
         multiSelect: item.multiSelect ?? false,
         allowCustomAnswer: true,
         required: true,
@@ -106,7 +111,8 @@ function taskRequest(
   };
 }
 
-export function useForkThreadTasks(thread: EnvironmentThreadShell | null) {
+export function useForkThreadTasks(thread: EnvironmentThreadShell | null, type?: ForkInboxType) {
+  const show = forkInboxFilter(type);
   const gt = useGT();
   const { tasks, snoozed } = useForkWaiting(!!thread?.botId);
   const canOperate = useEnvironmentScope(
@@ -115,14 +121,14 @@ export function useForkThreadTasks(thread: EnvironmentThreadShell | null) {
   );
   const snooze = useAtomCommand(threadEnvironment.snoozeBotItem);
   if (!thread) return undefined;
-  const waits = forkBackgroundActions(thread);
+  const waits = show.tasks ? forkBackgroundActions(thread) : [];
   if (!thread.botId && !waits.length) return undefined;
   const own = (entry: { environmentId: string; threadId: string }) =>
     entry.environmentId === thread.environmentId && entry.threadId === thread.id;
-  const entries = [...tasks.filter(own), ...waits];
-  const asleep = snoozed.filter(own);
+  const entries = [...tasks.filter((t) => own(t) && show.task(t.item)), ...waits];
+  const asleep = snoozed.filter((t) => own(t) && show.task(t.item));
   const requests = entries.map((entry) =>
-    taskRequest(entry, thread, gt`Done`, gt`Waiting on a background task`),
+    taskRequest(entry, thread, gt`Waiting on a background task`),
   );
   const changeSnooze = async (itemId: string, snoozedUntil: string | null) => {
     const result = await snooze({
@@ -181,13 +187,35 @@ function TaskCard({ entry, ...props }: PendingUserInputCardProps & { readonly en
       return next;
     });
   };
+  const text = draft?.customAnswer?.trim() ?? "";
+  const sendTask = (done: boolean) => reply(forkBotTaskAnswer(question.id, text, done));
+  const taskActions =
+    entry.item.kind === "do" ? (
+      <View className="flex-row gap-2">
+        {!!text && (
+          <Button
+            label={gt`Reply`}
+            tone="primary"
+            disabled={!canOperate || sending}
+            onPress={() => void sendTask(false)}
+          />
+        )}
+        <View className="flex-1">
+          <Button
+            fullWidth
+            label={text ? gt`Reply & mark done` : gt`Done`}
+            tone={text ? "secondary" : "primary"}
+            disabled={!canOperate || sending}
+            onPress={() => void sendTask(true)}
+          />
+        </View>
+      </View>
+    ) : null;
   return (
     <PendingUserInputCard
       {...props}
       textOnly
-      submitLabel={
-        entry.item.kind === "do" && draft?.customAnswer?.trim() ? gt`Reply to agent` : undefined
-      }
+      taskActions={taskActions}
       drafts={drafts}
       answers={answers}
       respondingUserInputId={sending ? request.requestId : null}

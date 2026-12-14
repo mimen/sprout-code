@@ -1,7 +1,11 @@
 import { forkInboxLabel } from "@t3tools/client-runtime/state/thread-requests";
 import { Icon } from "../../ui/Icon.tsx";
 import { useAtomValue } from "@effect/atom-react";
-import { AuthOrchestrationOperateScope, type ScopedThreadRef } from "@t3tools/contracts";
+import {
+  forkBotItemDueMs,
+  AuthOrchestrationOperateScope,
+  type ScopedThreadRef,
+} from "@t3tools/contracts";
 import { msg } from "gt-i18n";
 import { useMessages } from "../../i18n/messages.ts";
 import { Text, View } from "nitro-ui-renderer";
@@ -59,6 +63,14 @@ export function ForkInboxReader({
   const insets = useSafeArea("top", "bottom");
   const canOperate = useEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope);
   const { opened, request, task } = review;
+  const due = task?.entry.item.due;
+  const date = due
+    ? new Date(forkBotItemDueMs(due)).toLocaleString(undefined, {
+        dateStyle: "medium",
+        ...(due.includes("T") ? { timeStyle: "short" } : {}),
+      })
+    : undefined;
+  const suffix = date ? " · " + m(msg`Due ${{ date }}`) : "";
   const { drafts, questions } = useAtomValue(forkInbox.inboxAtom);
   const row = opened && "row" in opened ? opened.row : null;
   const sameThread = (entry: { threadId: string; environmentId: string }) =>
@@ -157,7 +169,7 @@ export function ForkInboxReader({
                 {question.header}
               </Text>
             ) : null}
-            <MessageMarkdown threadRef={threadRef} text={question.question} />
+            <MessageMarkdown threadRef={threadRef} text={question.question + suffix} />
             {question.forkSignInInstanceId && (
               <ForkInboxSignIn
                 threadRef={threadRef}

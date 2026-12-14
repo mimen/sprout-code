@@ -1,5 +1,8 @@
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { CheckIcon, CopyIcon, SquareCheckIcon, KeyRoundIcon } from "lucide-react";
+import { useMediaQuery } from "~/hooks/useMediaQuery";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
+import { Button } from "../ui/button";
+import { EllipsisIcon, CheckIcon, CopyIcon, SquareCheckIcon, KeyRoundIcon } from "lucide-react";
 import { useGT, useMessages, msg } from "gt-react";
 import { useRef } from "react";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
@@ -13,7 +16,15 @@ export function ForkRequestIcon({ kind }: { kind: RequestKind }) {
   if (kind === "task") return <SquareCheckIcon aria-hidden className={style + " text-red-500"} />;
   return <ForkInputIcon className={style} />;
 }
-export function ForkRequestId({ id, compact = false }: { id: string; compact?: boolean }) {
+export function ForkRequestId({
+  id,
+  compact = false,
+  children,
+}: {
+  id: string;
+  compact?: boolean;
+  children?: React.ReactNode;
+}) {
   const gt = useGT();
   const resolve = useMessages();
   const ref = useRef<HTMLButtonElement>(null);
@@ -21,6 +32,32 @@ export function ForkRequestId({ id, compact = false }: { id: string; compact?: b
     onError: (error) => showAnchoredCopyErrorToast(ref, error),
   });
   const label = isCopied ? gt`Copied` : resolve(msg("Copy ID"));
+  const phone = useMediaQuery("(max-width: 767px)");
+  if (phone)
+    return (
+      <Menu>
+        <MenuTrigger
+          render={
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="ghost"
+              ref={ref}
+              aria-label={gt`More actions`}
+            />
+          }
+        >
+          {isCopied ? <CheckIcon /> : <EllipsisIcon />}
+        </MenuTrigger>
+        <MenuPopup align="end">
+          <MenuItem onClick={() => void copyToClipboard(id, undefined)}>
+            <CopyIcon />
+            {label}
+          </MenuItem>
+          {children}
+        </MenuPopup>
+      </Menu>
+    );
   const Icon = isCopied ? CheckIcon : CopyIcon;
   return (
     <SharedTooltipTrigger

@@ -710,13 +710,13 @@ function ChatsContent() {
       recalledQuery === null
         ? waitingThreads.length
           ? [
-              ...chipGroups,
               {
                 id: "waiting",
                 label: m(msg("Inbox")) + " · " + waitingThreads.length,
                 active: showWaiting,
                 onPress: () => setOnlyWaiting(!showWaiting),
               },
+              ...chipGroups,
             ]
           : chipGroups
         : [

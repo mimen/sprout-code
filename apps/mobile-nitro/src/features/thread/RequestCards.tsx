@@ -323,7 +323,7 @@ export function PendingUserInputCard(props: {
   readonly task?: {
     // fork: inbox
     readonly busy: boolean;
-    readonly humanTask: boolean;
+    readonly taskReply: ((text: string, done: boolean) => void) | undefined;
     readonly submit: (answers: Record<string, string | readonly string[]>) => void;
     readonly dismiss: () => void;
     readonly snooze?: (until: string) => void;
@@ -412,7 +412,7 @@ export function PendingUserInputCard(props: {
           </Text>
         )}
         <ForkAnswerTray
-          humanTask={props.task?.humanTask === true}
+          taskReply={props.task?.taskReply}
           threadRef={props.threadRef}
           request={request}
           draft={drafts[single.id]}

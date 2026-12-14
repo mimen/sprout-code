@@ -17,13 +17,14 @@ import {
 import { useMessages } from "../../i18n/messages.ts";
 import { MessageMarkdown } from "./MessageMarkdown.tsx";
 import { selectUserInputOption, setUserInputCustomAnswer } from "../../state/threadRequests.ts";
+import { Button } from "../../ui/Button.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { MenuOverlay } from "../../ui/MenuButton.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { useScreenSize } from "./embedWidth.ts";
 
 export function ForkAnswerTray(props: {
-  readonly humanTask: boolean;
+  readonly taskReply: ((text: string, done: boolean) => void) | undefined;
   readonly threadRef: ScopedThreadRef;
   readonly request: ThreadPendingUserInput;
   readonly draft: PendingUserInputDraftAnswer | undefined;
@@ -74,7 +75,7 @@ export function ForkAnswerTray(props: {
             ref={input}
             defaultValue={text}
             placeholder={
-              props.humanTask ? m(msg("Reply to agent")) : m(msg("Or type a custom answer"))
+              props.taskReply ? m(msg("Reply to agent")) : m(msg("Or type a custom answer"))
             }
             onBeforeTextChange={(edit) => (props.disabled ? edit.text : edit.proposedText)}
             onTextChanged={(change) => {
@@ -94,28 +95,49 @@ export function ForkAnswerTray(props: {
         ) : (
           <View layout={{ flex: 1 }} />
         )}
-        <View
-          layout={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
-          style={{ background: props.onSend ? theme.primary : theme.subtle, cornerRadius: 22 }}
-        >
-          <Icon
-            name="arrow.up"
-            size={18}
-            color={props.onSend ? theme.primaryForeground : theme.iconMuted}
-          />
-          {props.onSend && (
-            <MenuOverlay
-              items={[]}
-              accessibilityTitle={
-                props.humanTask && text.trim() ? m(msg("Reply to agent")) : m(msg("Submit answers"))
-              }
-              onPress={props.onSend}
-              onSelect={() => {}}
+        {!props.taskReply && (
+          <View
+            layout={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
+            style={{ background: props.onSend ? theme.primary : theme.subtle, cornerRadius: 22 }}
+          >
+            <Icon
+              name="arrow.up"
+              size={18}
+              color={props.onSend ? theme.primaryForeground : theme.iconMuted}
             />
-          )}
-        </View>
+            {props.onSend && (
+              <MenuOverlay
+                items={[]}
+                accessibilityTitle={m(msg("Submit answers"))}
+                onPress={props.onSend}
+                onSelect={() => {}}
+              />
+            )}
+          </View>
+        )}
         {props.stop}
       </View>
+      {props.taskReply && (
+        <View layout={{ flexDirection: "row", gap: 8 }}>
+          {!!text.trim() && (
+            <Button
+              label={m(msg("Reply"))}
+              tone="primary"
+              disabled={props.disabled}
+              onPress={() => props.taskReply?.(text, false)}
+            />
+          )}
+          <View layout={{ flex: 1 }}>
+            <Button
+              fullWidth
+              label={text.trim() ? m(msg("Reply & mark done")) : m(msg("Done"))}
+              tone={text.trim() ? "secondary" : "primary"}
+              disabled={props.disabled}
+              onPress={() => props.taskReply?.(text, true)}
+            />
+          </View>
+        </View>
+      )}
     </View>
   );
 }

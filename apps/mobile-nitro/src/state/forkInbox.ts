@@ -1,3 +1,4 @@
+import { forkInboxFilter, type ForkInboxType } from "@t3tools/client-runtime/state/thread-requests";
 import { useAtomValue } from "@effect/atom-react";
 import {
   createForkInboxAtoms,
@@ -70,6 +71,7 @@ export function useForkWaitingThreads(threads: readonly EnvironmentThreadShell[]
         (thread) =>
           thread.archivedAt === null &&
           (thread.hasPendingUserInput ||
+            forkBackgroundActions(thread).length > 0 ||
             external.has(key({ environmentId: thread.environmentId, threadId: thread.id })) ||
             (thread.botId && pending(thread).length > 0)),
       ),
@@ -109,22 +111,29 @@ export const inboxThreadKey = (thread: EnvironmentThreadShell) =>
   key({ environmentId: thread.environmentId, threadId: thread.id });
 
 // Keep remote thread details lazy. The scoped index covers the other threads' counts and wake actions.
-export function useForkGlobalQueue(filtered: readonly EnvironmentThreadShell[]) {
+export function useForkGlobalQueue(
+  filtered: readonly EnvironmentThreadShell[],
+  type: ForkInboxType,
+) {
+  const show = forkInboxFilter(type);
   const { tasks, sleeping, inbox, nowMs } = useForkInbox();
   const scopes = new Map(filtered.map((thread) => [inboxThreadKey(thread), thread]));
   const counts = new Map<string, number>();
   const snoozed = new Set<string>();
   const wakeActions = [];
   for (const entry of [
-    ...tasks,
-    ...inbox.secretItems,
-    ...inbox.drafts,
-    ...filtered.flatMap(forkBackgroundActions),
+    ...tasks.filter((entry) => show.task(entry.item)),
+    ...inbox.drafts.filter(show.draft),
+    ...(show.auth ? inbox.secretItems : []),
+    ...(show.tasks ? filtered.flatMap(forkBackgroundActions) : []),
   ]) {
     const scope = key(entry);
     counts.set(scope, (counts.get(scope) ?? 0) + 1);
   }
-  for (const entry of [...inbox.questions, ...sleeping]) {
+  for (const entry of [
+    ...inbox.questions.filter(show.question),
+    ...sleeping.filter((e) => show.task(e.item)),
+  ]) {
     const scope = key(entry);
     const thread = scopes.get(scope);
     if (!thread) continue;
@@ -166,7 +175,10 @@ export function useForkGlobalQueue(filtered: readonly EnvironmentThreadShell[]) 
     });
   }
   const active = filtered.filter(
-    (t) => counts.has(inboxThreadKey(t)) || !snoozed.has(inboxThreadKey(t)),
+    (t) => counts.has(inboxThreadKey(t)) || (type === "all" && !snoozed.has(inboxThreadKey(t))),
   );
-  return { threads: active.length ? active : filtered.slice(0, 1), counts, wakeActions };
+  const fallback = active.length
+    ? active
+    : filtered.filter((t) => snoozed.has(inboxThreadKey(t))).slice(0, 1);
+  return { threads: fallback, counts, wakeActions, show };
 }

@@ -194,6 +194,10 @@ export function forkBotItemAnswer(id: string, answer: string | readonly string[]
   return `${id}: ${typeof answer === "string" ? answer.trim() : answer.join(", ")}`;
 }
 
+export function forkBotTaskAnswer(id: string, reply: string, done: boolean) {
+  return forkBotItemAnswer(id, done ? ["Done", reply.trim()].filter(Boolean).join("\n") : reply);
+}
+
 /** The line that dismisses a logged ask without answering it. */
 export function forkBotItemDismiss(id: string) {
   return forkBotItemAnswer(id, FORK_BOT_DISMISS_TEXT);

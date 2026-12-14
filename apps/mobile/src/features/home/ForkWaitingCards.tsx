@@ -1,3 +1,11 @@
+import {
+  forkInboxDirectory,
+  forkInboxDepartments,
+  type ForkInboxType,
+} from "@t3tools/client-runtime/state/thread-requests";
+import { forkBackgroundActions } from "@t3tools/client-runtime/state/fork-bots";
+import { forkInbox } from "../../state/fork-inbox";
+import { ListFilterMenu } from "../layout/workspace/ListFilterMenu";
 import { useGT } from "gt-react-native";
 import { AppText } from "../../components/ui/AppText";
 import { useAtomValue } from "@effect/atom-react";
@@ -27,33 +35,97 @@ import { keyOf, useForkGlobalQueue } from "./use-fork-global-queue";
 export function useForkWaitingThreads(threads: readonly EnvironmentThreadShell[]) {
   const { tasks, snoozed, secretThreads, drafts, questions } = useForkWaiting();
   const waiting = new Set(
-    [
-      ...secretThreads,
-      ...tasks,
-      ...snoozed,
-      ...drafts,
-      ...questions.filter((q) => q.questions[0]?.forkSnoozedUntil),
-    ].map((ref) => JSON.stringify([ref.environmentId, ref.threadId])),
+    [...secretThreads, ...tasks, ...snoozed, ...drafts, ...questions].map((ref) =>
+      JSON.stringify([ref.environmentId, ref.threadId]),
+    ),
   );
   return threads.filter(
-    (t) => t.archivedAt === null && (t.hasPendingUserInput || waiting.has(keyOf(t))),
+    (t) =>
+      t.archivedAt === null &&
+      (t.hasPendingUserInput || waiting.has(keyOf(t)) || forkBackgroundActions(t).length > 0),
   );
 }
 
-export function ForkWaitingCards({
-  threads: filtered,
-  openThread,
-}: {
+const directory = forkInboxDirectory(forkInbox);
+type InboxProps = {
   readonly threads: readonly EnvironmentThreadShell[];
   readonly openThread: (thread: EnvironmentThreadShell) => void;
-}) {
-  const queue = useForkGlobalQueue(filtered);
+};
+
+export function ForkWaitingCards(props: InboxProps) {
+  const gt = useGT();
+  const [type, setType] = useState<ForkInboxType>("all");
+  const [department, setDepartment] = useState("all");
+  const group = forkInboxDepartments(props.threads, useAtomValue(directory), department, gt`Chats`);
+  const types = [
+    { value: "all", label: gt`All types` },
+    { value: "questions", label: gt`Questions` },
+    { value: "tasks", label: gt`Tasks` },
+    { value: "messages", label: gt`Messages` },
+    { value: "emails", label: gt`Emails` },
+    { value: "auth", label: gt`Authentication` },
+  ] as const;
+  const departments = [{ value: "all", label: gt`All departments` }, ...group.options];
+  const menu = <T extends string>(
+    choices: readonly { value: T; label: string }[],
+    selected: T,
+    choose: (value: T) => void,
+  ) => (
+    <ListFilterMenu
+      label={choices.find((x) => x.value === selected)?.label ?? choices[0]!.label}
+      accessibilityLabel={choices[0]!.label}
+      active={selected !== "all"}
+      actions={choices.map((x) => ({
+        id: x.value,
+        title: x.label,
+        state: x.value === selected ? "on" : "off",
+      }))}
+      onSelect={(id) => {
+        const item = choices.find((x) => x.value === id);
+        if (item) choose(item.value);
+      }}
+    />
+  );
+  return (
+    <>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={{ flexGrow: 0, flexShrink: 0 }}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 8, gap: 8 }}
+      >
+        {menu(types, type, setType)}
+        {departments.length > 2 && menu(departments, group.active, setDepartment)}
+      </ScrollView>
+      <FilteredCards
+        key={JSON.stringify([type, group.active])}
+        threads={group.threads}
+        type={type}
+        openThread={props.openThread}
+      />
+    </>
+  );
+}
+
+function FilteredCards({
+  threads: filtered,
+  openThread,
+  type,
+}: InboxProps & { type: ForkInboxType }) {
+  const gt = useGT();
+  const queue = useForkGlobalQueue(filtered, type);
   const { threads } = queue;
   const [cursor, setCursor] = useState({ key: "", index: 0, reverse: false });
   const found = threads.findIndex((t) => keyOf(t) === cursor.key);
-  const index = found < 0 ? cursor.index % threads.length : found;
+  const index = found < 0 ? cursor.index % Math.max(threads.length, 1) : found;
   const thread = threads[index];
-  if (!thread) return null;
+  if (!thread)
+    return (
+      <AppText
+        textRole="footnote"
+        className="px-5 py-4 text-foreground-muted"
+      >{gt`No results`}</AppText>
+    );
   if (found !== cursor.index || found === -1)
     setCursor({ key: keyOf(thread), index, reverse: found !== -1 && cursor.reverse });
   return (
@@ -96,7 +168,7 @@ function WaitingThread({
   const items = useAtomValue(
     environmentThreadDetails.visibleTurnItemsAtom({ environmentId, threadId }),
   );
-  const tasks = useForkThreadTasks(thread);
+  const tasks = useForkThreadTasks(thread, queue.show.type);
   const gt = useGT();
   const { threads, drafts, counts } = queue;
   const iconColor = useControlTheme().colors["--color-icon-subtle"];
@@ -107,7 +179,7 @@ function WaitingThread({
   const maxHeight = useDerivedValue(() =>
     Math.min(availableHeight.value, Math.max(224, Math.min(360, availableHeight.value * 0.5))),
   );
-  const inputs = pending?.userInputs ?? [];
+  const inputs = pending?.userInputs.filter(queue.show.question) ?? [];
   const now = Date.parse(
     useThreadListNow(
       inputs.map((r) => ({ snoozedUntil: r.questions[0]?.forkSnoozedUntil ?? null })),
@@ -122,10 +194,11 @@ function WaitingThread({
       visibility === "local" &&
       sourceThreadId === threadId &&
       item.threadId === threadId &&
-      ((item.type === "secret_request" &&
+      ((queue.show.auth &&
+        item.type === "secret_request" &&
         item.status === "waiting" &&
         item.secretStatus === "pending") ||
-        (item.type === "comma_draft" && item.draftStatus === "open")),
+        (item.type === "comma_draft" && item.draftStatus === "open" && queue.show.draft(item))),
   );
   const keys = [
     ...inputs.filter((r) => !asleep.includes(r)).map((r) => "request:" + r.requestId),
@@ -255,6 +328,9 @@ function WaitingThread({
             <>
               {inboxBar.choices.length ? (
                 <ForkRequestReader
+                  due={
+                    inboxBar?.task && "item" in inboxBar.task ? inboxBar.task.item.due : undefined
+                  }
                   responding={inboxBar.responding}
                   environmentId={environmentId}
                   threadId={threadId}

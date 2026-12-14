@@ -1,3 +1,4 @@
+import { forkInboxFilter, type ForkInboxType } from "@t3tools/client-runtime/state/thread-requests";
 import { forkBackgroundActions } from "@t3tools/client-runtime/state/fork-bots";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
@@ -17,7 +18,11 @@ const scopeOf = (entry: { readonly environmentId: string; readonly threadId: str
 
 // A full thread subscription belongs only to the active request. The rest of the
 // pager and the snoozed menu can use the scoped index, even across environments.
-export function useForkGlobalQueue(filtered: readonly EnvironmentThreadShell[]) {
+export function useForkGlobalQueue(
+  filtered: readonly EnvironmentThreadShell[],
+  type: ForkInboxType,
+) {
+  const show = forkInboxFilter(type);
   const gt = useGT();
   const { questions, drafts, secretItems, tasks, snoozed } = useForkWaiting();
   const now = Date.parse(
@@ -33,15 +38,18 @@ export function useForkGlobalQueue(filtered: readonly EnvironmentThreadShell[]) 
   const sleepers = new Set<string>();
   const wakeActions = [];
   for (const entry of [
-    ...tasks,
-    ...drafts,
-    ...secretItems,
-    ...filtered.flatMap(forkBackgroundActions),
+    ...tasks.filter((entry) => show.task(entry.item)),
+    ...drafts.filter(show.draft),
+    ...(show.auth ? secretItems : []),
+    ...(show.tasks ? filtered.flatMap(forkBackgroundActions) : []),
   ]) {
     const scope = scopeOf(entry);
     counts.set(scope, (counts.get(scope) ?? 0) + 1);
   }
-  for (const entry of [...questions, ...snoozed]) {
+  for (const entry of [
+    ...questions.filter(show.question),
+    ...snoozed.filter((e) => show.task(e.item)),
+  ]) {
     const scope = scopeOf(entry);
     const thread = scopes.get(scope);
     if (!thread) continue;
@@ -81,6 +89,11 @@ export function useForkGlobalQueue(filtered: readonly EnvironmentThreadShell[]) 
       wake: () => void wake(),
     });
   }
-  const active = filtered.filter((t) => counts.has(keyOf(t)) || !sleepers.has(keyOf(t)));
-  return { threads: active.length ? active : filtered.slice(0, 1), counts, wakeActions, drafts };
+  const active = filtered.filter(
+    (t) => counts.has(keyOf(t)) || (type === "all" && !sleepers.has(keyOf(t))),
+  );
+  const fallback = active.length
+    ? active
+    : filtered.filter((t) => sleepers.has(keyOf(t))).slice(0, 1);
+  return { threads: fallback, counts, wakeActions, show, drafts };
 }

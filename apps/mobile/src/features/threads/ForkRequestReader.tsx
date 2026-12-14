@@ -1,3 +1,5 @@
+import { forkBotItemDueMs } from "@t3tools/contracts";
+import { useGT } from "gt-react-native";
 import { useAtomValue } from "@effect/atom-react";
 import { forkInbox } from "../../state/fork-inbox";
 import { ScrollView, View } from "react-native";
@@ -14,10 +16,23 @@ export function ForkRequestReader({
   workspaceRoot,
   maxWidth,
   responding,
+  due,
 }: Pick<
   PendingUserInputCardProps,
   "pendingUserInput" | "environmentId" | "threadId" | "workspaceRoot"
-> & { readonly maxWidth?: number | undefined; readonly responding?: boolean | undefined }) {
+> & {
+  readonly due?: string | undefined;
+  readonly maxWidth?: number | undefined;
+  readonly responding?: boolean | undefined;
+}) {
+  const gt = useGT();
+  const date = due
+    ? new Date(forkBotItemDueMs(due)).toLocaleString(undefined, {
+        dateStyle: "medium",
+        ...(due.includes("T") ? { timeStyle: "short" } : {}),
+      })
+    : undefined;
+  const suffix = date ? " · " + gt`Due ${{ date }}` : "";
   const { questions } = useAtomValue(forkInbox.inboxAtom);
   const context = questions.find(
     (q) =>
@@ -52,7 +67,7 @@ export function ForkRequestReader({
             {request.requestId.startsWith("fork:wait:") ? (
               <AppText textRole="body">{q.question}</AppText>
             ) : (
-              renderText(q.question)
+              renderText(q.question + suffix)
             )}
             {q.forkContext && renderText(q.forkContext)}
             {q.forkSignInInstanceId && (

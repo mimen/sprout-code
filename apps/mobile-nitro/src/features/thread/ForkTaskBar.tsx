@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   forkBotItemAnswer,
+  forkBotTaskAnswer,
   forkBotItemDismiss,
   forkBotItemKey,
   type forkInboxTasks,
@@ -14,7 +15,7 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell
 import { AuthOrchestrationOperateScope, RuntimeRequestId } from "@t3tools/contracts";
 import { msg } from "gt-i18n";
 import { useRef, useState } from "react";
-import { useMessages, type MessageResolver } from "../../i18n/messages.ts";
+import { useMessages } from "../../i18n/messages.ts";
 import { userInputDraftsAtom } from "../../state/threadRequests.ts";
 import { forkInbox, sendInboxMessage } from "../../state/forkInbox.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
@@ -24,13 +25,8 @@ import { PendingUserInputCard, RequestError } from "./RequestCards.tsx";
 
 type Task = ReturnType<typeof forkInboxTasks>[number];
 
-export function taskRequest(
-  thread: EnvironmentThreadShell,
-  entry: Task,
-  m: MessageResolver,
-): ThreadPendingUserInput {
+export function taskRequest(thread: EnvironmentThreadShell, entry: Task): ThreadPendingUserInput {
   const { item } = entry;
-  const done = m(msg("Done"));
   const requestId = RuntimeRequestId.make("bot-item:" + forkBotItemKey(entry));
   return {
     requestId,
@@ -43,8 +39,7 @@ export function taskRequest(
         header: "",
         question: item.kind === "do" ? item.summary : item.question,
         ...(item.context ? { forkContext: item.context } : {}),
-        options:
-          item.kind === "do" ? [{ label: done, description: done, value: "Done" }] : item.options,
+        options: item.kind === "do" ? [] : item.options,
         multiSelect: item.multiSelect ?? false,
         allowCustomAnswer: true,
       },
@@ -116,7 +111,10 @@ export function TaskCard({
       request={request}
       task={{
         busy,
-        humanTask: item.kind === "do",
+        taskReply:
+          item.kind === "do"
+            ? (text: string, done: boolean) => void submit(forkBotTaskAnswer(item.id, text, done))
+            : undefined,
         submit: (answers) => {
           const answer = answers[item.id];
           if (answer !== undefined) void submit(forkBotItemAnswer(item.id, answer));

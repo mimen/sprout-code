@@ -5,6 +5,8 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import {
+  forkInboxFilter,
+  type ForkInboxType,
   forkInboxLabel,
   resolveQuestionCursor,
   type QuestionCursor,
@@ -36,6 +38,7 @@ export function useForkQuestionReview(
   thread: EnvironmentThreadShell | null,
   items: readonly OrchestrationV2ProjectedTurnItem[],
   global?: {
+    readonly type: ForkInboxType;
     readonly offset: number;
     readonly otherCount: number;
     readonly remoteWake: ReturnType<typeof useForkGlobalQueue>["wakeActions"];
@@ -46,11 +49,12 @@ export function useForkQuestionReview(
 ) {
   const m = useMessages();
   const { pending, sleeping: delayed } = useForkInbox(!!thread?.botId);
+  const show = useMemo(() => forkInboxFilter(global?.type), [global?.type]);
   const listed = (id: string) => choices.some((q) => pickerNamesItem(q, id));
   const tasks = thread?.botId
     ? pending(thread)
-        .filter((entry) => !listed(entry.item.id))
-        .map((entry) => ({ entry, thread, request: taskRequest(thread, entry, m) }))
+        .filter((entry) => !listed(entry.item.id) && show.task(entry.item))
+        .map((entry) => ({ entry, thread, request: taskRequest(thread, entry) }))
     : [];
   const snoozedTasks = thread?.botId
     ? delayed
@@ -58,7 +62,8 @@ export function useForkQuestionReview(
           (row) =>
             row.environmentId === thread.environmentId &&
             row.threadId === thread.id &&
-            !listed(row.item.id),
+            !listed(row.item.id) &&
+            show.task(row.item),
         )
         .map(({ item }) => ({ item, thread }))
     : [];
@@ -74,29 +79,31 @@ export function useForkQuestionReview(
           return [];
         const { item } = row;
         const title =
+          show.auth &&
           item.type === "secret_request" &&
           item.secretStatus === "pending" &&
           item.status === "waiting"
             ? item.label
-            : item.type === "comma_draft" && item.draftStatus === "open"
+            : item.type === "comma_draft" && item.draftStatus === "open" && show.draft(item)
               ? item.recipientName
               : null;
         return title === null
           ? []
           : [{ requestId: RuntimeRequestId.make("item:" + item.id), title, row }];
       }),
-    [items, threadRef.threadId],
+    [items, threadRef.threadId, show],
   );
-  const waits = thread
-    ? forkBackgroundActions(thread).map((entry) => ({
-        requestId: entry.requestId,
-        taskId: entry.taskId,
-        title: entry.description ?? m(msg("Waiting on a background task")),
-        wait: true,
-      }))
-    : [];
+  const waits =
+    thread && show.tasks
+      ? forkBackgroundActions(thread).map((entry) => ({
+          requestId: entry.requestId,
+          taskId: entry.taskId,
+          title: entry.description ?? m(msg("Waiting on a background task")),
+          wait: true,
+        }))
+      : [];
   const awake = [
-    ...choices.filter((q) => !sleeping.has(q.requestId)),
+    ...choices.filter((q) => !sleeping.has(q.requestId) && show.question(q)),
     ...tasks.map((t) => t.request),
     ...waits,
     ...extras,
@@ -151,7 +158,7 @@ export function useForkQuestionReview(
   };
   return {
     awake,
-    sleeping: choices.filter((q) => sleeping.has(q.requestId)),
+    sleeping: choices.filter((q) => sleeping.has(q.requestId) && show.question(q)),
     snoozedTasks,
     task: tasks.find((t) => t.request === request),
     preview,

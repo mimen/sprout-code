@@ -531,7 +531,7 @@ export function HomeScreen(homeProps: HomeScreenProps) {
   const pendingOrder = usePendingThreadOrder();
   // fork: inbox
   const [onlyWaiting, setOnlyWaiting] = useState(false);
-  const waitingThreads = useForkWaitingThreads(useForkWaitingSource(props.threads)); // fork: bots-tab
+  const waitingThreads = useForkWaitingThreads(useForkWaitingSource(homeProps.threads)); // fork: bots-tab
   const showWaiting = onlyWaiting && waitingThreads.length > 0;
   const {
     layout: threadListV2Layout,
@@ -613,6 +613,7 @@ export function HomeScreen(homeProps: HomeScreenProps) {
   });
   const homeListItems = insertThreadListShelfSpacer(threadListV2Items);
   const hasAnyThreads =
+    waitingThreads.length > 0 || // fork: inbox
     props.threads.some((thread) => thread.archivedAt === null) ||
     props.pendingTasks.length > 0 ||
     threadListV2Layout.settledCount > 0 ||
@@ -1087,7 +1088,8 @@ export function HomeScreen(homeProps: HomeScreenProps) {
     );
   }
 
-  if (Platform.OS === "android" && threadListV2Items.length === 0) {
+  if (Platform.OS === "android" && threadListV2Items.length === 0 && !waitingThreads.length) {
+    // fork: inbox
     return (
       <View className={containerClassName}>
         <ScreenContent surface="screen">

@@ -219,7 +219,11 @@ export function QuestionAttachments(props: {
                 focusedRef.current = false;
                 onInputFocusChange?.(false);
               }}
-              placeholder={gt`Or type a custom answer`}
+              placeholder={
+                props.textOnly && !props.question.options.length
+                  ? gt`Reply to agent`
+                  : gt`Or type a custom answer`
+              } // fork: inbox
               className={
                 props.compact
                   ? "min-h-11 max-h-20 rounded-2xl border border-input-border bg-input px-3 py-2 font-sans text-base text-foreground"

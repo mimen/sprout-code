@@ -14,6 +14,7 @@ import {
   forkBotDraftClarificationMessage,
   forkBotDraftKey,
   forkBotItemAnswer,
+  forkBotTaskAnswer,
   forkBotItemDismiss,
   forkBotItemKey,
   type ForkBotPendingUndoEntry,
@@ -355,6 +356,9 @@ describe("answering a logged ask", () => {
     const question = forkBotAskQuestion({ ...entry, ...ask, kind: "decide" });
     expect(question).toMatchObject({ id: "ADS-1", header: "ADS-1", allowCustomAnswer: true });
     expect(forkBotItemAnswer("ADS-1", "A (Recommended)")).toBe("ADS-1: A (Recommended)");
+    expect(forkBotTaskAnswer("ADS-1", " where? ", false)).toBe("ADS-1: where?");
+    expect(forkBotTaskAnswer("ADS-1", "  ", true)).toBe("ADS-1: Done");
+    expect(forkBotTaskAnswer("ADS-1", " uploaded ", true)).toBe("ADS-1: Done\nuploaded");
     expect(forkBotItemAnswer("ADS-1", ["A", "B"])).toBe("ADS-1: A, B");
     expect(forkBotItemAnswer("ADS-1", "  in my words ")).toBe("ADS-1: in my words");
   });

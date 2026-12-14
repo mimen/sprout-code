@@ -665,6 +665,10 @@ export function createChildThreadApprovalsAtom(input: {
 export {
   type ForkSignInTarget,
   forkSignInInput,
+  type ForkInboxType,
+  forkInboxFilter,
+  forkInboxDirectory,
+  forkInboxDepartments,
   forkInboxSelection,
   forkInboxLabel,
   resolveQuestionCursor,

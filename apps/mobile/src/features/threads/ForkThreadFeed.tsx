@@ -109,6 +109,7 @@ export function ForkThreadFeed({
             </ScrollView>
           ) : (
             <ForkRequestReader
+              due={inboxBar?.task && "item" in inboxBar.task ? inboxBar.task.item.due : undefined}
               environmentId={feed.environmentId}
               threadId={feed.threadId}
               responding={inboxBar?.responding}
