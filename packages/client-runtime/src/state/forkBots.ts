@@ -2,6 +2,8 @@ import { scopeThreadRef } from "../environment/scoped.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import {
   type ForkBotQuestion,
+  type ForkBotQuestionsInput,
+  ForkBotQuestionsError,
   type ForkBotAskItem,
   type ForkBotItem,
   isForkBotAskItem,
@@ -14,6 +16,8 @@ import {
   type ServerSettings,
   WS_METHODS,
 } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import { currentSession, requestInSession } from "../rpc/client.ts";
 import { Atom, AsyncResult } from "effect/reactivity";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
@@ -97,6 +101,40 @@ export function createForkInboxAtoms<R, E>(
     questions: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:fork-bots:questions",
       tag: WS_METHODS.forkBotQuestions,
+      execute: Effect.fn("ForkInbox.read")(function* () {
+        const session = yield* currentSession();
+        const read = (after?: ForkBotQuestionsInput["after"]) =>
+          requestInSession(session, WS_METHODS.forkBotQuestions, {
+            paged: true,
+            ...(after && { after }),
+          });
+        let page = yield* read();
+        if (!page.next) return page;
+        // A legacy question can own drafts from another page. Publish the complete group at once.
+        const questions = [...page.questions];
+        const drafts = [...page.drafts];
+        const secretThreads = [...(page.secretThreads ?? [])];
+        while (page.next) {
+          const cursor = page.next;
+          page = yield* read(cursor);
+          if (
+            page.next &&
+            ((page.next.questions &&
+              (!cursor.questions ||
+                page.next.questions.requestId === cursor.questions.requestId)) ||
+              (page.next.drafts &&
+                (!cursor.drafts || page.next.drafts.turnItemId === cursor.drafts.turnItemId)) ||
+              (page.next.secrets && (!cursor.secrets || page.next.secrets === cursor.secrets)))
+          )
+            return yield* new ForkBotQuestionsError({
+              message: "Inbox pagination did not advance.",
+            });
+          questions.push(...page.questions);
+          drafts.push(...page.drafts);
+          secretThreads.push(...(page.secretThreads ?? []));
+        }
+        return { questions, drafts, secretThreads };
+      }),
       refreshTrigger: ({ environmentId }) => botPickersKeyAtom(environmentId),
     }),
   };

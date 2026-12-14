@@ -1,3 +1,4 @@
+import { ScrollArea } from "../ui/scroll-area";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -38,9 +39,8 @@ export function ForkDecisionPrompt({
         />
       </div>
       {context && (
-        <ForkRequestContext
-          question={question}
-          expandable
+        <ChatMarkdown
+          lineBreaks
           text={context}
           cwd={cwd}
           threadRef={threadRef}
@@ -102,7 +102,7 @@ export function ForkRequestHeader({
   return (
     <div className="flex items-start gap-1 ps-4 pe-2 pt-1.5 pb-1">
       <div
-        className="flex-1 min-w-0 pt-1 text-base font-semibold leading-snug wrap-anywhere"
+        className="flex-1 min-w-0 max-h-[18dvh] overflow-y-auto pt-1 text-base font-semibold leading-snug wrap-anywhere"
         dir="auto"
       >
         {question}
@@ -169,5 +169,36 @@ export function ForkRequestContext({
         </DialogPopup>
       </Dialog>
     </>
+  );
+}
+
+export function ForkDecisionReading({
+  title,
+  text,
+  threadRef,
+  cwd,
+}: {
+  title: string;
+  text: string;
+  threadRef: ScopedThreadRef;
+  cwd?: string | undefined;
+}) {
+  return (
+    <ScrollArea className="min-h-0 flex-1" scrollFade observeContent>
+      <div className="mx-auto w-full max-w-(--chat-content-max-width) px-4 pt-5 pb-8 wrap-anywhere sm:pt-8">
+        {title && title !== "Question" && (
+          <h2 dir="auto" className="mb-3 text-lg font-semibold leading-snug tracking-tight">
+            {title}
+          </h2>
+        )}
+        <ChatMarkdown
+          text={text}
+          cwd={cwd}
+          threadRef={threadRef}
+          lineBreaks
+          className="text-base leading-relaxed text-foreground/90"
+        />
+      </div>
+    </ScrollArea>
   );
 }

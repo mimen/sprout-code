@@ -3816,7 +3816,7 @@ export const layerWsRpc = (
         [WS_METHODS.serverDiscoverSourceControl]: (_input) => sourceControlDiscovery.discover,
         [WS_METHODS.forkBotsList]: (_input) => forkBots.list, // fork: bots
         [WS_METHODS.forkBotQueue]: (_input) => forkBotQueue, // fork: bots
-        [WS_METHODS.forkBotQuestions]: (_input) => forkBotQuestions, // fork: bots
+        [WS_METHODS.forkBotQuestions]: forkBotQuestions, // fork: bots
         [WS_METHODS.serverCheckSecretSource]: (input) => secretCheck.check(input.source),
         [WS_METHODS.serverGetTraceDiagnostics]: (_input) =>
           TraceDiagnostics.readTraceDiagnostics({

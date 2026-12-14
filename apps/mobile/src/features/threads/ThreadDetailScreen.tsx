@@ -1181,7 +1181,7 @@ function ThreadDetailBody(
   const readingRequest = !!props.activePendingUserInput && !!props.inboxBar?.choices.length;
   const pendingUserInputMaxHeight = useDerivedValue(() =>
     derivePendingUserInputMaxHeight({
-      fillAvailable: readingRequest,
+      answerTray: readingRequest,
       windowHeight: screenAreaHeight,
       keyboardHeight: keyboardStickyEnabled ? -keyboardTranslation.value : 0,
       navigationHeaderHeight,
@@ -1676,6 +1676,8 @@ function ThreadDetailBody(
               <ColumnWidth width={columnWidth}>
                 <McpServerIconsProvider environmentId={props.environmentId}>
                   <ForkThreadFeed
+                    readerTop={navigationHeaderHeight}
+                    keyboardHeight={keyboardStickyEnabled ? liveKeyboardHeight : 0}
                     inboxBar={props.inboxBar}
                     toolCallVisibility={toolCallVisibility}
                     windowsHost={props.serverConfig?.environment.platform.os === "windows"}
@@ -1866,7 +1868,7 @@ function ThreadDetailBody(
                         ? { count: browserTabCount, onPress: () => openBrowserPreview() }
                         : null
                     }
-                    showScrollToEnd={showScrollToEndButton}
+                    showScrollToEnd={!readingRequest && showScrollToEndButton}
                     onScrollToEnd={handleScrollToEnd}
                     queuedCount={queuedCount}
                     onOpenQueue={() => {

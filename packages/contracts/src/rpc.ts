@@ -201,7 +201,11 @@ import {
 } from "./review.ts";
 import { KeybindingsConfigError } from "./keybindings.ts";
 import { ForkBotQueueResult, ForkBotsListResult } from "./forkBots.ts"; // fork: bots
-import { ForkBotQuestionsResult } from "./forkBotQuestions.ts"; // fork: bots
+import {
+  ForkBotQuestionsError,
+  ForkBotQuestionsInput,
+  ForkBotQuestionsResult,
+} from "./forkBotQuestions.ts"; // fork: bots
 import {
   ForkCommaDraftActInput,
   ForkCommaDraftActResult,
@@ -1208,9 +1212,9 @@ const WsForkBotQueueRpc = Rpc.make(WS_METHODS.forkBotQueue, {
 
 const WsForkBotQuestionsRpc = Rpc.make(WS_METHODS.forkBotQuestions, {
   // fork: bots
-  payload: Schema.Struct({}),
+  payload: ForkBotQuestionsInput,
   success: ForkBotQuestionsResult,
-  error: EnvironmentAuthorizationError,
+  error: Schema.Union([ForkBotQuestionsError, EnvironmentAuthorizationError]),
 });
 
 const WsForkCommaDraftActRpc = Rpc.make(WS_METHODS.forkCommaDraftAct, {

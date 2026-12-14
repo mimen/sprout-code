@@ -2,6 +2,8 @@ import {
   type ForkBotDraft,
   type ForkBotQuestion,
   type ForkBotQuestionsResult,
+  type ForkBotQuestionsInput,
+  ForkBotQuestionsError,
   ForkCommaDraftPlatform,
   OrchestrationV2UserInputQuestion,
 } from "@t3tools/contracts";
@@ -31,6 +33,7 @@ interface QuestionRow {
 }
 
 interface DraftRow {
+  readonly ordinal: number;
   readonly threadId: ForkBotDraft["threadId"];
   readonly botId: string;
   readonly turnItemId: ForkBotDraft["turnItemId"];
@@ -84,8 +87,17 @@ export const makeForkBotQuestions = Effect.gen(function* () {
       ORDER BY c.ordinal
     ) WHERE text IS NOT NULL AND trim(text) <> ''
   )`;
-  const readQuestions = Effect.gen(function* () {
-    const rows = yield* sql<QuestionRow>`
+  return Effect.fn("ForkBotQuestions.read")(function* (input: ForkBotQuestionsInput) {
+    const { after } = input;
+    // Older clients do not understand continuations and must still see their entire queue.
+    const size = input.paged || after ? 32 : undefined;
+    const limit = size === undefined ? -1 : size + 1;
+    const nextPage = <A, B>(rows: readonly A[], key: (row: A) => B) =>
+      size !== undefined && rows.length > size ? key(rows[size - 1]!) : undefined;
+    const readQuestions = Effect.gen(function* () {
+      const cursor = after?.questions;
+      if (after && !cursor) return { values: [], next: undefined };
+      const rows = yield* sql<QuestionRow>`
       SELECT
         r.thread_id AS "threadId",
         COALESCE(json_extract(t.payload_json, '$.botId'), 'thread:' || t.thread_id) AS "botId",
@@ -106,35 +118,40 @@ export const makeForkBotQuestions = Effect.gen(function* () {
         AND r.kind = 'user_input'
         AND t.archived_at IS NULL AND t.deleted_at IS NULL
         AND (json_extract(t.payload_json, '$.botId') IS NOT NULL OR json_extract(r.payload_json, '$.responseCapability.type') = 'message')
-      ORDER BY r.created_at
+        ${cursor ? sql`AND (r.created_at,r.runtime_request_id) > (${cursor.createdAt},${cursor.requestId})` : sql``}
+      ORDER BY r.created_at, r.runtime_request_id LIMIT ${limit}
     `;
-    return rows.flatMap((row): ForkBotQuestion[] => {
-      const decoded = Option.getOrUndefined(decodeQuestions(row.questions ?? "[]"));
-      if (decoded === undefined || decoded.length === 0) return [];
-      return [
-        {
-          threadId: row.threadId,
-          botId: row.botId,
-          requestId: row.requestId,
-          createdAt: row.createdAt,
-          questions: decoded,
-          responseCapability:
-            row.capability === "live" || row.capability === "message"
-              ? row.capability
-              : "not_resumable",
-          context: strings(row.context),
-        },
-      ];
+      const next = nextPage(rows, ({ createdAt, requestId }) => ({ createdAt, requestId }));
+      const values = rows.slice(0, size).flatMap((row): ForkBotQuestion[] => {
+        const decoded = Option.getOrUndefined(decodeQuestions(row.questions ?? "[]"));
+        if (decoded === undefined || decoded.length === 0) return [];
+        return [
+          {
+            threadId: row.threadId,
+            botId: row.botId,
+            requestId: row.requestId,
+            createdAt: row.createdAt,
+            questions: decoded,
+            responseCapability:
+              row.capability === "live" || row.capability === "message"
+                ? row.capability
+                : "not_resumable",
+            context: strings(row.context),
+          },
+        ];
+      });
+      return { values, next };
     });
-  });
 
-  const readDrafts = Effect.gen(function* () {
-    // Restrict the lookup to the Comma card id range before reading draft bodies.
-    const rows = yield* sql<DraftRow>`
+    const readDrafts = Effect.gen(function* () {
+      const cursor = after?.drafts;
+      if (after && !cursor) return { values: [], next: undefined };
+      // Restrict the lookup to the Comma card id range before reading draft bodies.
+      const rows = yield* sql<DraftRow>`
       SELECT
         i.thread_id AS "threadId",
         COALESCE(json_extract(t.payload_json, '$.botId'), 'thread:' || t.thread_id) AS "botId",
-        i.turn_item_id AS "turnItemId",
+        i.ordinal AS ordinal, i.turn_item_id AS "turnItemId",
         json_extract(i.payload_json, '$.startedAt') AS "createdAt",
         CASE WHEN json_extract(t.payload_json, '$.botId') IS NULL THEN '[]' ELSE ${contextBeforeItem} END AS context,
         json_extract(i.payload_json, '$.conversationId') AS "conversationId",
@@ -151,40 +168,46 @@ export const makeForkBotQuestions = Effect.gen(function* () {
         AND t.archived_at IS NULL AND t.deleted_at IS NULL
         AND NOT EXISTS (SELECT 1 FROM orchestration_v2_projection_runs r WHERE r.run_id=i.run_id AND r.status='rolled_back')
         AND json_extract(i.payload_json, '$.draftStatus') = 'open'
-      ORDER BY i.ordinal
+        ${cursor ? sql`AND (i.ordinal,i.turn_item_id) > (${cursor.ordinal},${cursor.turnItemId})` : sql``}
+      ORDER BY i.ordinal,i.turn_item_id LIMIT ${limit}
     `;
-    return rows.flatMap((row): ForkBotDraft[] => {
-      const platform = Option.getOrUndefined(decodePlatform(row.platform));
-      if (
-        platform === undefined ||
-        row.createdAt === null ||
-        !row.conversationId ||
-        row.text === null ||
-        row.url === null
-      ) {
-        return [];
-      }
-      return [
-        {
-          threadId: row.threadId,
-          botId: row.botId,
-          turnItemId: row.turnItemId,
-          createdAt: row.createdAt,
-          context: strings(row.context),
-          conversationId: row.conversationId,
-          platform,
-          recipientName: row.recipientName ?? "",
-          recipientAddress: row.recipientAddress ?? "",
-          ...(row.subject === null ? {} : { subject: row.subject }),
-          text: row.text,
-          attachments: strings(row.attachments),
-          url: row.url,
-        },
-      ];
+      const next = nextPage(rows, ({ ordinal, turnItemId }) => ({ ordinal, turnItemId }));
+      const values = rows.slice(0, size).flatMap((row): ForkBotDraft[] => {
+        const platform = Option.getOrUndefined(decodePlatform(row.platform));
+        if (
+          platform === undefined ||
+          row.createdAt === null ||
+          !row.conversationId ||
+          row.text === null ||
+          row.url === null
+        ) {
+          return [];
+        }
+        return [
+          {
+            threadId: row.threadId,
+            botId: row.botId,
+            turnItemId: row.turnItemId,
+            createdAt: row.createdAt,
+            context: strings(row.context),
+            conversationId: row.conversationId,
+            platform,
+            recipientName: row.recipientName ?? "",
+            recipientAddress: row.recipientAddress ?? "",
+            ...(row.subject === null ? {} : { subject: row.subject }),
+            text: row.text,
+            attachments: strings(row.attachments),
+            url: row.url,
+          },
+        ];
+      });
+      return { values, next };
     });
-  });
 
-  const secretThreads = sql<{ threadId: ForkBotQuestion["threadId"] }>`
+    const secretThreads =
+      after && !after.secrets
+        ? Effect.succeed([])
+        : sql<{ threadId: ForkBotQuestion["threadId"] }>`
     SELECT DISTINCT i.thread_id AS "threadId"
     FROM orchestration_v2_projection_turn_items i
     JOIN orchestration_v2_projection_runs r ON r.run_id=i.run_id AND r.thread_id=i.thread_id
@@ -192,17 +215,28 @@ export const makeForkBotQuestions = Effect.gen(function* () {
     WHERE i.status='waiting' AND json_extract(i.payload_json,'$.secretStatus')='pending'
       AND i.type='secret_request' AND r.status IN ('preparing','starting','running','waiting')
       AND t.archived_at IS NULL AND t.deleted_at IS NULL
+      ${after?.secrets ? sql`AND i.thread_id > ${after.secrets}` : sql``}
+    ORDER BY i.thread_id LIMIT ${limit}
   `.pipe(Effect.map((rows) => rows.map((row) => row.threadId)));
-  return Effect.all({ questions: readQuestions, drafts: readDrafts, secretThreads }).pipe(
-    Effect.map((result) => result satisfies ForkBotQuestionsResult),
-    Effect.catchCause((cause) =>
-      Effect.logWarning("bots: questions read failed", { cause }).pipe(
-        Effect.as({
-          questions: [],
-          drafts: [],
-          secretThreads: [],
-        } satisfies ForkBotQuestionsResult),
-      ),
-    ),
-  );
+    const [questions, drafts, threads] = yield* Effect.all([
+      readQuestions,
+      readDrafts,
+      secretThreads,
+    ]).pipe(
+      Effect.tapError((cause) => Effect.logWarning("bots: questions read failed", { cause })),
+      Effect.mapError(() => new ForkBotQuestionsError({ message: "Could not read the Inbox." })),
+    );
+    const secrets = nextPage(threads, (id) => id);
+    const next = {
+      ...(questions.next && { questions: questions.next }),
+      ...(drafts.next && { drafts: drafts.next }),
+      ...(secrets && { secrets }),
+    };
+    return {
+      questions: questions.values,
+      drafts: drafts.values,
+      secretThreads: threads.slice(0, size),
+      ...(Object.keys(next).length ? { next } : {}),
+    } satisfies ForkBotQuestionsResult;
+  });
 });

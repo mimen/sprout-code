@@ -1,0 +1,137 @@
+import { useAtomValue } from "@effect/atom-react";
+import { AuthOrchestrationOperateScope, type ScopedThreadRef } from "@t3tools/contracts";
+import { msg } from "gt-i18n";
+import { useMessages } from "../../i18n/messages.ts";
+import { Text, View } from "nitro-ui-renderer";
+import { forkInbox } from "../../state/forkInbox.ts";
+import { useEnvironmentScope } from "../../state/server.ts";
+import { ScrollPage } from "../../ui/ScrollPage.tsx";
+import { useSafeArea } from "../../ui/safeArea.ts";
+import { useTheme } from "../../ui/theme.ts";
+import { AgentRequestCard } from "./AgentRequestCards.tsx";
+import { useThreadContentInsets } from "./embedWidth.ts";
+import { ForkInboxBar, type ForkReview } from "./ForkInboxBar.tsx";
+import { ForkInboxSignIn } from "./ForkInboxSignIn.tsx";
+import { TaskCard } from "./ForkTaskBar.tsx";
+import { MessageMarkdown } from "./MessageMarkdown.tsx";
+import { PendingUserInputCard } from "./RequestCards.tsx";
+
+export function ForkInboxReader({
+  review,
+  threadRef,
+  onStop,
+}: {
+  readonly review: ForkReview;
+  readonly threadRef: ScopedThreadRef;
+  readonly onStop: (() => void) | null;
+}) {
+  const theme = useTheme();
+  const m = useMessages();
+  const sides = useThreadContentInsets();
+  const insets = useSafeArea("bottom");
+  const canOperate = useEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope);
+  const { opened, request, task } = review;
+  const { drafts, questions } = useAtomValue(forkInbox.inboxAtom);
+  const row = opened && "row" in opened ? opened.row : null;
+  const sameThread = (entry: { threadId: string; environmentId: string }) =>
+    entry.environmentId === threadRef.environmentId && entry.threadId === threadRef.threadId;
+  const question = request?.questions.length === 1 ? request.questions[0] : null;
+  const context =
+    question?.forkContext ||
+    (question && !task
+      ? questions
+          .find((q) => sameThread(q) && q.requestId === request?.requestId)
+          ?.context.join("\n\n")
+      : row?.item.type === "comma_draft"
+        ? drafts.find((d) => sameThread(d) && d.turnItemId === row.item.id)?.context.join("\n\n")
+        : null);
+  const key = JSON.stringify([opened?.requestId, question?.forkRevision]);
+  const card = task ? (
+    <TaskCard key={key} {...task} onStop={onStop} />
+  ) : request ? (
+    <PendingUserInputCard
+      inline
+      key={key}
+      threadRef={threadRef}
+      request={request}
+      canOperate={canOperate}
+      onStop={onStop}
+      composerShowsStop={false}
+    />
+  ) : null;
+  const footer = (
+    <View
+      layout={{
+        position: "absolute",
+        left: 0,
+        right: 0,
+        bottom: 0,
+        paddingLeft: sides.left + 12,
+        paddingRight: sides.right + 12,
+        paddingBottom: Math.max(insets.bottom, 8),
+        paddingTop: 4,
+        gap: 4,
+      }}
+      style={{ background: theme.screen }}
+    >
+      <ForkInboxBar review={review} threadRef={threadRef} />
+      {question && card}
+    </View>
+  );
+  return (
+    <ScrollPage
+      key={key}
+      gap={12}
+      paddingTop={8}
+      paddingBottom={16}
+      bottomAccessory={footer}
+      background={theme.screen}
+      safeArea={!!review.close}
+    >
+      {!opened && (
+        <Text fontSize={14} color={theme.secondary} layout={{ paddingHorizontal: 16 }}>
+          {review.sleeping.length || review.snoozedTasks.length || review.global?.remoteWake.length
+            ? m(msg({ context: "thread list section" })`Snoozed`)
+            : review.global?.loading
+              ? m(msg("Loading…"))
+              : m(msg("No questions of this kind wait on you."))}
+        </Text>
+      )}
+      <View layout={{ paddingHorizontal: 16, gap: 12 }}>
+        {question && request && (
+          <>
+            {question.header.trim() &&
+            question.header.trim() !== question.question.trim() &&
+            !question.forkContext ? (
+              <Text color={theme.secondary} fontSize={14}>
+                {question.header}
+              </Text>
+            ) : null}
+            <MessageMarkdown threadRef={threadRef} text={question.question} />
+            {question.forkSignInInstanceId && (
+              <ForkInboxSignIn
+                threadRef={threadRef}
+                requestId={request.requestId}
+                questionId={question.id}
+                instanceId={question.forkSignInInstanceId}
+              />
+            )}
+          </>
+        )}
+        {context ? <MessageMarkdown threadRef={threadRef} text={context} /> : null}
+        {question?.options.map((option) =>
+          option.preview ? (
+            <View key={option.value ?? option.label} layout={{ gap: 6 }}>
+              <Text fontSize={15} fontWeight="medium" color={theme.foreground}>
+                {option.label}
+              </Text>
+              <MessageMarkdown threadRef={threadRef} text={option.preview} />
+            </View>
+          ) : null,
+        )}
+        {!question && card}
+      </View>
+      {row && <AgentRequestCard environmentId={threadRef.environmentId} projectedItem={row} />}
+    </ScrollPage>
+  );
+}

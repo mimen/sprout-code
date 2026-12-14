@@ -1,103 +1,120 @@
-import { truncateEnd } from "@t3tools/client-runtime/thread-pull-requests";
-import { ForkInboxBar, useForkQuestionReview } from "../thread/ForkInboxBar.tsx";
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
 import { useState } from "react";
-import { View } from "nitro-ui-renderer";
+import { Text, View } from "nitro-ui-renderer";
 import { environmentThreadDetails } from "../../state/threads.ts";
-import { forkInbox } from "../../state/forkInbox.ts";
-import { MessageMarkdown } from "../thread/MessageMarkdown.tsx";
-import { TaskCard } from "../thread/ForkTaskBar.tsx";
-import { AgentRequestCard } from "../thread/AgentRequestCards.tsx";
-import { useEnvironmentScope } from "../../state/server.ts";
-import { MenuChips } from "../../ui/MenuChips.tsx";
-import { PendingUserInputCard } from "../thread/RequestCards.tsx";
+import { Icon } from "../../ui/Icon.tsx";
+import { MenuOverlay } from "../../ui/MenuButton.tsx";
+import { Pressable } from "../../ui/Pressable.tsx";
+import { useTheme } from "../../ui/theme.ts";
+import { useForkQuestionReview } from "../thread/ForkInboxBar.tsx";
+import { ForkInboxReader } from "../thread/ForkInboxReader.tsx";
 
-const keyOf = (t: EnvironmentThreadShell) => JSON.stringify([t.environmentId, t.id]);
-export function ForkWaitingCards({ threads }: { threads: readonly EnvironmentThreadShell[] }) {
-  const [selected, setSelected] = useState("");
-  const thread = threads.find((t) => keyOf(t) === selected) ?? threads[0];
+import { inboxThreadKey as keyOf, useForkGlobalQueue } from "../../state/forkInbox.ts";
+
+export function ForkWaitingCards({
+  threads: filtered,
+  onOpen,
+}: {
+  readonly threads: readonly EnvironmentThreadShell[];
+  readonly onOpen: (thread: EnvironmentThreadShell) => void;
+}) {
+  const theme = useTheme();
+  const { threads, counts, wakeActions } = useForkGlobalQueue(filtered);
+  const [position, setPosition] = useState({ id: "", index: 0, last: false });
+  const matched = threads.findIndex((t) => keyOf(t) === position.id);
+  const index = matched >= 0 ? matched : position.index < threads.length ? position.index : 0;
+  const thread = threads[index];
   if (!thread) return null;
+  const id = keyOf(thread);
+  if (position.id !== id || position.index !== index) setPosition({ id, index, last: false });
+  const choose = (next: number, last = false) => {
+    const selected = threads[next];
+    if (selected) setPosition({ id: keyOf(selected), index: next, last });
+  };
   return (
-    <View layout={{ gap: 8 }}>
-      {threads.length > 1 && (
-        <MenuChips
-          inset={20}
-          groups={threads.map((t) => ({
-            id: keyOf(t),
-            label: truncateEnd(t.title, 24),
-            icon: "bubble.left",
-            active: thread === t,
-            onPress: () => setSelected(keyOf(t)),
-          }))}
-        />
-      )}
-      <WaitingThread key={keyOf(thread)} thread={thread} />
+    <View layout={{ flex: 1 }}>
+      <View layout={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 16 }}>
+        <View layout={{ flex: 1, flexDirection: "row", height: 44, alignItems: "center", gap: 6 }}>
+          <Text
+            fontSize={15}
+            fontWeight="medium"
+            color={theme.foreground}
+            numberOfLines={1}
+            layout={{ flexShrink: 1 }}
+          >
+            {thread.title}
+          </Text>
+          {threads.length > 1 && (
+            <>
+              <Icon name="chevron.down" size={12} color={theme.iconMuted} />
+              <MenuOverlay
+                accessibilityTitle={thread.title}
+                items={threads.map((t) => ({
+                  id: keyOf(t),
+                  title: t.title,
+                  on: t === thread,
+                  group: "",
+                }))}
+                onSelect={(id) => choose(threads.findIndex((t) => keyOf(t) === id))}
+              />
+            </>
+          )}
+        </View>
+        <Pressable
+          layout={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
+          onPress={() => onOpen(thread)}
+        >
+          <Icon name="arrow.up.right" color={theme.iconMuted} size={15} />
+        </Pressable>
+      </View>
+      <WaitingThread
+        key={id}
+        offset={threads.slice(0, index).reduce((n, t) => n + (counts.get(keyOf(t)) ?? 1), 0)}
+        otherCount={threads.reduce(
+          (n, t) => n + (t === thread ? 0 : (counts.get(keyOf(t)) ?? 1)),
+          0,
+        )}
+        remoteWake={wakeActions.filter((action) => action.scope !== id)}
+        thread={thread}
+        last={matched >= 0 && position.last}
+        onBoundary={
+          threads.length > 1
+            ? (direction) =>
+                choose((index + direction + threads.length) % threads.length, direction < 0)
+            : undefined
+        }
+      />
     </View>
   );
 }
-function WaitingThread({ thread }: { thread: EnvironmentThreadShell }) {
+
+// Load only the selected thread's projection, even when the inbox spans remote machines.
+function WaitingThread({
+  thread,
+  last,
+  onBoundary,
+  offset,
+  otherCount,
+  remoteWake,
+}: {
+  readonly thread: EnvironmentThreadShell;
+  readonly last: boolean;
+  readonly offset: number;
+  readonly otherCount: number;
+  readonly remoteWake: ReturnType<typeof useForkGlobalQueue>["wakeActions"];
+  readonly onBoundary: ((direction: number) => void) | undefined;
+}) {
   const threadRef = { environmentId: thread.environmentId, threadId: thread.id };
   const pending = useAtomValue(environmentThreadDetails.pendingRequestsAtom(threadRef));
-  const canOperate = useEnvironmentScope(thread.environmentId, AuthOrchestrationOperateScope);
-  const choices = pending?.userInputs ?? [];
-  const review = useForkQuestionReview(choices, threadRef, thread, true);
-  const { request } = review;
-  const { drafts } = useAtomValue(forkInbox.inboxAtom);
   const visible = useAtomValue(environmentThreadDetails.timelineVisibleTurnItemsAtom(threadRef));
-  const actionable = visible.filter(
-    ({ sourceThreadId, visibility, item }) =>
-      sourceThreadId === thread.id &&
-      visibility === "local" &&
-      ((item.type === "secret_request" &&
-        item.secretStatus === "pending" &&
-        item.status === "waiting") ||
-        (item.type === "comma_draft" && item.draftStatus === "open")),
-  );
-  return (
-    <View layout={{ gap: 8 }}>
-      {actionable.map((row) => {
-        const context =
-          row.item.type === "comma_draft"
-            ? drafts
-                .find(
-                  (d) =>
-                    d.turnItemId === row.item.id &&
-                    d.environmentId === thread.environmentId &&
-                    d.threadId === thread.id,
-                )
-                ?.context.join("\n\n")
-            : null;
-        return (
-          <View key={row.item.id} layout={{ gap: 8 }}>
-            {context ? (
-              <View layout={{ paddingHorizontal: 16 }}>
-                <MessageMarkdown threadRef={threadRef} text={context} />
-              </View>
-            ) : null}
-            <AgentRequestCard environmentId={thread.environmentId} projectedItem={row} />
-          </View>
-        );
-      })}
-      <View layout={{ gap: 8, paddingHorizontal: 16 }}>
-        <ForkInboxBar review={review} threadRef={threadRef} />
-        {review.task ? (
-          <TaskCard key={review.task.request.requestId} {...review.task} />
-        ) : (
-          request && (
-            <PendingUserInputCard
-              inline
-              key={request.requestId}
-              threadRef={threadRef}
-              request={request}
-              canOperate={canOperate}
-              onStop={null}
-              composerShowsStop={false}
-            />
-          )
-        )}
-      </View>
-    </View>
-  );
+  const review = useForkQuestionReview(pending?.userInputs ?? [], threadRef, thread, visible, {
+    last,
+    offset,
+    otherCount,
+    remoteWake,
+    loading: pending === null,
+    ...(onBoundary ? { onBoundary } : {}),
+  });
+  return <ForkInboxReader review={review} threadRef={threadRef} onStop={null} />;
 }

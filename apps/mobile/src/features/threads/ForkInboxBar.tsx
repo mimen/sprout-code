@@ -19,10 +19,17 @@ export interface ForkInboxBarProps extends ReturnType<typeof useForkReviewCursor
   readonly onLater?: ((until: string) => void) | undefined;
 }
 
-function ForkQuestionPager({ bar }: { readonly bar: ForkInboxBarProps }) {
+export function ForkQuestionPager({
+  count,
+  index,
+  move,
+}: {
+  readonly count: number;
+  readonly index: number;
+  readonly move: (step: number) => void;
+}) {
   const gt = useGT();
-  const { choices, index, move } = bar;
-  if (choices.length < 2) return null;
+  if (count < 2) return null;
   const step = (direction: number) => (
     <Pressable
       accessibilityRole="button"
@@ -46,7 +53,7 @@ function ForkQuestionPager({ bar }: { readonly bar: ForkInboxBarProps }) {
         textRole="footnote"
         className="font-t3-medium tabular-nums text-foreground-secondary"
       >
-        {String(index + 1) + " / " + String(choices.length)}
+        {String(index + 1) + " / " + String(count)}
       </AppText>
       {step(1)}
     </View>
@@ -95,7 +102,7 @@ export function ForkReviewHeader({ bar }: { readonly bar: ForkInboxBarProps }) {
   return (
     <View className="flex-row items-center justify-between gap-1">
       {bar.backToChat && <Mode bar={bar} />}
-      <ForkQuestionPager bar={bar} />
+      <ForkQuestionPager count={bar.choices.length} index={bar.index} move={bar.move} />
       <ForkSnoozedMenu wakeActions={bar.wakeActions} />
     </View>
   );

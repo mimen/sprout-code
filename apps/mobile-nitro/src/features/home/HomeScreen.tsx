@@ -191,7 +191,6 @@ const NO_HARDWARE_COMMANDS: ReadonlyArray<HardwareKeyboardCommand> = [];
 type Rows = {
   shelfGap: null;
   chips: {
-    readonly waiting?: readonly EnvironmentThreadShell[];
     readonly groups: ReadonlyArray<FilterGroup | ChipButton>;
   };
   thread: ThreadRowData;
@@ -242,12 +241,7 @@ const SHELF_PREFERENCE = {
 
 const chatRenderers: ListRenderers<Rows> = {
   shelfGap: ({ item }) => <View layout={{ height: item.height }} />,
-  chips: ({ item }) => (
-    <View>
-      <MenuChips groups={item.data.groups} inset={20} />
-      {item.data.waiting?.length ? <ForkWaitingCards threads={item.data.waiting} /> : null}
-    </View>
-  ), // fork: inbox
+  chips: ({ item }) => <MenuChips groups={item.data.groups} inset={20} />,
   thread: ({ item }) => <ThreadListRow {...item.data} />,
   threadSlim: ({ item }) => <ThreadListRow {...item.data} />,
   pending: ({ item }) => (
@@ -355,7 +349,7 @@ const sameThreadRow = (left: { data: ThreadRowData }, right: { data: ThreadRowDa
 
 const rowContent: NonNullable<ListDataSourceConfig<Rows>["isContentEqualByType"]> = {
   shelfGap: () => true,
-  chips: (left, right) => left.key === right.key && left.data.waiting === right.data.waiting,
+  chips: (left, right) => left.key === right.key,
   thread: sameThreadRow,
   threadSlim: sameThreadRow,
   pending: (left, right) =>
@@ -1336,10 +1330,7 @@ function ChatsContent() {
             {
               type: "chips" as const,
               key: `chips:${recalledQuery ?? ""}:${rowChipsKey}`,
-              data: {
-                groups: shownChips,
-                ...(showWaiting && !selectionMode ? { waiting: visibleThreads } : {}),
-              },
+              data: { groups: shownChips },
             },
           ]
         : [];
@@ -1471,9 +1462,6 @@ function ChatsContent() {
     focused,
     hasAnyThreads,
     environmentCount,
-    showWaiting,
-    selectionMode,
-    visibleThreads,
     rowChipsKey,
     rowChips,
     gap,
@@ -1640,6 +1628,8 @@ function ChatsContent() {
     );
   };
 
+  const reviewingInbox =
+    showWaiting && !selectionMode && hasVisibleThreads && recalledQuery === null; // fork: inbox
   return (
     <View layout={{ flex: 1 }} style={{ background: inSidebar ? theme.drawer : theme.screen }}>
       <NavigationBar
@@ -1679,7 +1669,30 @@ function ChatsContent() {
           : {})}
         railCompose
       />
-      {hasAnyThreads ? (
+      {/* fork: inbox */}
+      {reviewingInbox ? (
+        <View
+          layout={{
+            flex: 1,
+            paddingTop: insets.top,
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
+          }}
+        >
+          <MenuChips groups={rowChips} inset={20} />
+          <ForkWaitingCards
+            threads={visibleThreads}
+            onOpen={(thread) =>
+              selectSplitDetail<DetailRoutes, "Thread">(stackNavigation, splitRole, "Thread", {
+                environmentId: thread.environmentId,
+                threadId: thread.id,
+                title: thread.title,
+                subtitle: "",
+              })
+            }
+          />
+        </View>
+      ) : hasAnyThreads ? (
         chatsList
       ) : (
         <HomeEmptyState
@@ -1715,7 +1728,7 @@ function ChatsContent() {
           onDelete={handleBulkDelete}
           onClearanceChange={setNoticeClearance}
         />
-      ) : (
+      ) : reviewingInbox ? null : (
         <HostPressurePill
           onClearanceChange={setNoticeClearance}
           onOpenThread={(target) =>

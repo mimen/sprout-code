@@ -461,6 +461,7 @@ export interface ChatComposerHandle {
 }
 
 export interface ChatComposerProps {
+  forkReadingContext?: boolean; // fork: avoid rendering the same media in both surfaces
   forkInboxBar?: React.ReactNode; // fork: inbox
   composerDraftTarget: ScopedThreadRef | DraftId;
   environmentId: EnvironmentId;
@@ -766,6 +767,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     onInterrupt,
     onSelectActivePendingUserInputOption,
     onAdvanceActivePendingUserInput,
+    forkReadingContext = false, // fork: inbox
     forkInboxBar, // fork: inbox
     onDismissActivePendingUserInput,
     onPreviousActivePendingUserInputQuestion,
@@ -4573,6 +4575,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               <ComposerBanner.Root data-chat-composer-top-drawer="true" variant="info">
                 {pendingUserInputs.length > 0 ? (
                   <ComposerPendingUserInputPanel
+                    forkReadingContext={forkReadingContext} // fork: inbox
                     pendingUserInputs={pendingUserInputs}
                     cwd={gitCwd ?? undefined}
                     threadRef={routeThreadRef}

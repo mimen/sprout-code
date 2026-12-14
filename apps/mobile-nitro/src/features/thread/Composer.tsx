@@ -1,4 +1,3 @@
-import { TaskCard } from "./ForkTaskBar.tsx"; // fork: inbox
 import { ForkInboxBar, type ForkReview } from "./ForkInboxBar.tsx"; // fork: inbox
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -1397,28 +1396,12 @@ export function Composer(props: {
       gap: 6,
     },
   };
-  // fork: inbox. The editor restores its document and caret from this mounted composer on return.
+  // fork: inbox. Keep the chat editor mounted without letting it intercept answers.
   const review = props.run?.inbox;
-  if (review?.request && !dictating) {
-    return (
-      <View {...root}>
-        <ForkInboxBar threadRef={props.threadRef} review={review} />
-        {review.task ? (
-          <TaskCard key={review.request.requestId} onStop={onStop} {...review.task} />
-        ) : (
-          <PendingUserInputCard
-            inline
-            key={review.request.requestId}
-            threadRef={props.threadRef}
-            request={review.request}
-            canOperate={canOperate}
-            onStop={onStop}
-            composerShowsStop={false}
-          />
-        )}
-      </View>
-    );
-  }
+  const reviewing = !!review?.opened;
+  useLayoutEffect(() => {
+    if (reviewing) editor.current?.blur();
+  }, [reviewing]);
   return (
     <View {...root}>
       <ComposerCommandMenu

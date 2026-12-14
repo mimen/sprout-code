@@ -3905,6 +3905,16 @@ export default function ChatView(props: ChatViewProps) {
     return embedded ? null : <NoActiveThreadState />;
   }
 
+  // fork: inbox
+  const inboxReader =
+    !activePendingApproval &&
+    !isThreadFindActive &&
+    activeThreadRef &&
+    inboxBar.selected &&
+    activePendingUserInput?.questions[0]?.forkContext
+      ? { request: activePendingUserInput, threadRef: activeThreadRef, cwd: activeWorkspaceRoot }
+      : null;
+
   const rightPanelContent = activeThreadRef ? (
     <RightPanelSurfaceContent
       surface={renderedRightPanelSurface}
@@ -4138,6 +4148,7 @@ export default function ChatView(props: ChatViewProps) {
             >
               <WorkspaceMutationIdContext value={workspaceMutationId}>
                 <ForkThreadTimeline
+                  reader={inboxReader}
                   openRequest={activePendingApproval ? null : inboxBar.openRequest}
                   pendingApprovals={pendingApprovals}
                   heldApprovalRequestIds={heldApprovalRequestIds}
@@ -4257,7 +4268,7 @@ export default function ChatView(props: ChatViewProps) {
                 />
               </WorkspaceMutationIdContext>
 
-              {showScrollToBottom && !isThreadFindActive && (
+              {showScrollToBottom && !isThreadFindActive && !inboxReader && (
                 <ScrollToEndButton
                   bottom={scrollToEndClearance + 4}
                   summary={scrollToEndSummary}
@@ -4352,6 +4363,7 @@ export default function ChatView(props: ChatViewProps) {
                             {!composerMounted ? null : (
                               <ChatComposer
                                 // fork: keep navigation in the same place while the question drawer changes height.
+                                forkReadingContext={!!inboxReader}
                                 forkInboxBar={
                                   isServerThread &&
                                   !activePendingApproval &&
@@ -4425,7 +4437,9 @@ export default function ChatView(props: ChatViewProps) {
                                                 : projectCloneSendBlockReason))
                                 }
                                 isPreparingWorktree={isPreparingWorktree && !sendQueuesBehindSetup}
-                                scrollToEndShown={showScrollToBottom && !isThreadFindActive}
+                                scrollToEndShown={
+                                  showScrollToBottom && !isThreadFindActive && !inboxReader
+                                }
                                 bannerItems={
                                   isDraftHeroState || composerBannerItems.length === 0
                                     ? EMPTY_COMPOSER_BANNER_ITEMS

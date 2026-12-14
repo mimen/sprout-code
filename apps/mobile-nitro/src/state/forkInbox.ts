@@ -36,17 +36,24 @@ const emptyInbox = Atom.make<Atom.Type<typeof forkInbox.inboxAtom>>({
 });
 export function useForkInbox(enabled = true) {
   const inbox = useAtomValue(enabled ? forkInbox.inboxAtom : emptyInbox);
-  const now = useThreadListNow(inbox.items.map(({ item }) => item));
+  const now = useThreadListNow([
+    ...inbox.items.map(({ item }) => item),
+    ...inbox.questions.map(({ questions }) => ({
+      snoozedUntil: questions[0]?.forkSnoozedUntil ?? null,
+    })),
+  ]);
   return useMemo(() => {
     const nowMs = Date.parse(now);
     const tasks = forkInboxTasks(inbox, nowMs);
     const sleeping = inbox.items.filter(({ item }) => isForkBotItemSnoozed(item, nowMs));
-    const external = new Set([...inbox.drafts, ...inbox.secretThreads].map(key));
+    const external = new Set(
+      [...inbox.drafts, ...inbox.secretThreads, ...inbox.questions, ...sleeping].map(key),
+    );
     const pending = (thread: EnvironmentThreadShell) =>
       tasks.filter(
         (entry) => entry.environmentId === thread.environmentId && entry.threadId === thread.id,
       );
-    return { pending, sleeping, external };
+    return { pending, sleeping, external, tasks, inbox, nowMs };
   }, [inbox, now]);
 }
 
@@ -91,4 +98,65 @@ export async function sendInboxMessage(ref: ScopedThreadRef, text: string, entry
   if (entry)
     appAtomRegistry.refresh(forkInbox.queue({ environmentId: ref.environmentId, input: {} }));
   return true;
+}
+
+export const inboxThreadKey = (thread: EnvironmentThreadShell) =>
+  key({ environmentId: thread.environmentId, threadId: thread.id });
+
+// Keep remote thread details lazy. The scoped index covers the other threads' counts and wake actions.
+export function useForkGlobalQueue(filtered: readonly EnvironmentThreadShell[]) {
+  const { tasks, sleeping, inbox, nowMs } = useForkInbox();
+  const scopes = new Map(filtered.map((thread) => [inboxThreadKey(thread), thread]));
+  const counts = new Map<string, number>();
+  const snoozed = new Set<string>();
+  const wakeActions = [];
+  for (const entry of [...tasks, ...inbox.secretThreads, ...inbox.drafts]) {
+    const scope = key(entry);
+    counts.set(scope, (counts.get(scope) ?? 0) + 1);
+  }
+  for (const entry of [...inbox.questions, ...sleeping]) {
+    const scope = key(entry);
+    const thread = scopes.get(scope);
+    if (!thread) continue;
+    const q = "questions" in entry ? entry.questions[0] : null;
+    const item = "item" in entry ? entry.item : null;
+    const until = q?.forkSnoozedUntil;
+    if (!item && !(until && Date.parse(until) > nowMs)) {
+      counts.set(scope, (counts.get(scope) ?? 0) + 1);
+      continue;
+    }
+    snoozed.add(scope);
+    const { environmentId, id: threadId } = thread;
+    const requestId = "requestId" in entry ? entry.requestId : null;
+    const revision = q?.forkRevision;
+    const wake = async () => {
+      if (!readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return;
+      const result = item
+        ? await runAtomCommand(appAtomRegistry, threadEnvironment.snoozeBotItem, {
+            environmentId,
+            input: { threadId, itemId: item.id, snoozedUntil: null },
+          })
+        : requestId && revision !== undefined
+          ? await runAtomCommand(appAtomRegistry, threadEnvironment.snoozeUserInput, {
+              environmentId,
+              input: { threadId, requestId, revision, snoozedUntil: null },
+            })
+          : null;
+      if (result?._tag === "Success") {
+        if (item) appAtomRegistry.refresh(forkInbox.queue({ environmentId, input: {} }));
+        else refreshInbox(environmentId);
+      }
+    };
+    wakeActions.push({
+      scope,
+      id: JSON.stringify([scope, requestId, item?.id]),
+      title: q?.question ?? item?.summary ?? "",
+      disabled: !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope),
+      wake,
+    });
+  }
+  const active = filtered.filter(
+    (t) => counts.has(inboxThreadKey(t)) || !snoozed.has(inboxThreadKey(t)),
+  );
+  return { threads: active.length ? active : filtered.slice(0, 1), counts, wakeActions };
 }

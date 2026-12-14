@@ -989,9 +989,6 @@ export function HomeScreen(props: HomeScreenProps) {
           />
         </View>
       ) : null}
-      {showWaiting && !selectionMode && visibleThreads.length > 0 && (
-        <ForkWaitingCards threads={visibleThreads} openThread={selectThread} />
-      )}
       {Platform.OS === "ios" && workspace ? (
         <ThreadListFilters
           gutter={sidebarSurface ? 8 : 0}
@@ -1060,6 +1057,33 @@ export function HomeScreen(props: HomeScreenProps) {
         variant={Platform.OS === "android" ? "plain" : undefined}
       />
     );
+
+  // fork: inbox
+  if (showWaiting && !selectionMode) {
+    return (
+      <View className={containerClassName}>
+        <ScreenContent surface="screen">
+          <View
+            className={cn("flex-1", contentBackground)}
+            style={{
+              paddingTop: Platform.OS === "ios" ? contentTopInset : 0,
+              paddingLeft: contentSideInsets?.left ?? 0,
+              paddingRight: contentSideInsets?.right ?? 0,
+              paddingBottom: listPaddingBottom,
+            }}
+          >
+            {v2ListHeader}
+            {visibleThreads.length ? (
+              <ForkWaitingCards threads={visibleThreads} openThread={selectThread} />
+            ) : (
+              v2ListEmpty
+            )}
+          </View>
+        </ScreenContent>
+        {bottomNotice}
+      </View>
+    );
+  }
 
   if (Platform.OS === "android" && threadListV2Items.length === 0) {
     return (

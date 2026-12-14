@@ -1,3 +1,4 @@
+import { ForkInboxReader } from "./ForkInboxReader.tsx"; // fork: inbox
 import { useForkQuestionReview } from "./ForkInboxBar.tsx"; // fork: inbox
 import { forkInboxSelection } from "@t3tools/client-runtime/state/thread-requests"; // fork: inbox
 import { resolveThreadRequest } from "@t3tools/client-runtime/state/thread-status";
@@ -445,7 +446,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   const approval = requests?.approvals[0] ?? null;
   // fork: inbox
   const { active, choices } = forkInboxSelection(requests?.userInputs ?? [], null);
-  const inbox = useForkQuestionReview(choices, threadRef, shell);
+  const inbox = useForkQuestionReview(choices, threadRef, shell, items);
   const userInput = approval === null ? (active[0] ?? inbox.request ?? null) : null;
   const runControls = useThreadRunControls(threadRef);
   const [feedCache] = useState(createThreadFeedCache);
@@ -1804,6 +1805,23 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
             />
           )}
         </KeyboardInset>
+        {/* fork: inbox. Cover the mounted timeline so Chat retains its scroll position. */}
+        {inbox.opened &&
+          !approval &&
+          !active.length &&
+          !handoffClosesComposer &&
+          !isProviderSubagent && (
+            <View
+              layout={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
+              style={{ background: theme.screen }}
+            >
+              <ForkInboxReader
+                review={inbox}
+                threadRef={threadRef}
+                onStop={runControls.interruptibleRunId != null ? stop : null}
+              />
+            </View>
+          )}
       </TimelineContext.Provider>
     </ThreadInspectorPreviewContext.Provider>
   );

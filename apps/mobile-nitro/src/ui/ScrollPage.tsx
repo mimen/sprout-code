@@ -61,6 +61,7 @@ export function ScrollPage(props: {
   /** Pads the sides for the safe area (UIKit insets top and bottom); off when the caller already insets. */
   readonly safeArea?: boolean;
   readonly refreshControl?: RefreshControl;
+  readonly bottomAccessory?: ReactNode; // fork: inbox
 }) {
   const safeInsets = useSafeArea("left", "right");
   const insets = props.safeArea === false ? { left: 0, right: 0 } : safeInsets;
@@ -101,7 +102,7 @@ export function ScrollPage(props: {
         {...(props.background === undefined ? {} : { style: { background: props.background } })}
       />
       {/* KeyboardInset rides its last child on the keyboard; an empty one leaves only the inset. */}
-      <View layout={{ height: 0 }} />
+      {props.bottomAccessory ?? <View layout={{ height: 0 }} />}
     </KeyboardInset>
   );
 }

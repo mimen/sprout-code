@@ -2,6 +2,7 @@ import { makeForkBotQuestions } from "./ForkBotQuestions.ts";
 import { assert, it } from "@effect/vitest";
 import {
   EventId,
+  ForkBotQuestionsResult,
   MessageId,
   ProjectId,
   ProviderInstanceId,
@@ -12,6 +13,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
@@ -26,6 +28,7 @@ const layerTest = Layer.mergeAll(
   ProjectStore.layer,
 ).pipe(Layer.provideMerge(SqlitePersistence.layerMemory));
 
+const decodePage = Schema.decodeEffect(ForkBotQuestionsResult);
 const providerInstanceId = ProviderInstanceId.make("codex");
 const at = (minute: number) => DateTime.makeUnsafe(Date.UTC(2026, 10, 27, 0, minute));
 
@@ -152,7 +155,7 @@ it.layer(layerTest)("fork fleet search", (it) => {
     () =>
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
-        const inbox = yield* makeForkBotQuestions;
+        const inbox = (yield* makeForkBotQuestions)({});
         const project = ProjectId.make("project:credentials");
         const tid = ThreadId.make("thread:credentials");
         yield* createProject(project);
@@ -182,7 +185,7 @@ it.layer(layerTest)("fork fleet search", (it) => {
     Effect.gen(function* () {
       const search = yield* ThreadSearch.ThreadSearch;
       const sql = yield* SqlClient.SqlClient;
-      const inbox = yield* makeForkBotQuestions;
+      const inbox = (yield* makeForkBotQuestions)({});
       const project = ProjectId.make("project:music");
       const tid = ThreadId.make("thread:music");
       yield* createProject(project);
@@ -435,6 +438,82 @@ it.layer(layerTest)("fork fleet search", (it) => {
         }),
       ]);
       assert.strictEqual((yield* indexed)[0]?.count, 3);
+    }),
+  );
+  it.effect("pages tied Inbox rows independently as earlier rows disappear", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const read = yield* makeForkBotQuestions;
+      const project = ProjectId.make("project:pages");
+      const now = DateTime.formatIso(at(1));
+      const ids = Array.from({ length: 66 }, (_, i) =>
+        ThreadId.make("page:" + String(i).padStart(2, "0")),
+      );
+      yield* createProject(project);
+      yield* apply(ids.map((id) => thread(id, project)));
+      yield* sql`INSERT INTO orchestration_v2_projection_runtime_requests
+        (runtime_request_id, thread_id, node_id, provider_turn_id, kind, status, created_at, payload_json)
+        SELECT 'request:'||thread_id, thread_id, 'node:'||thread_id, NULL, 'user_input', 'pending',
+          ${now}, '{"responseCapability":{"type":"message"}}'
+        FROM orchestration_v2_projection_threads WHERE project_id=${project}`;
+      yield* sql`INSERT INTO orchestration_v2_projection_turn_items
+        (turn_item_id, thread_id, node_id, ordinal, type, status, updated_at, payload_json)
+        SELECT 'question:'||thread_id, thread_id, node_id, 1, 'user_input_request', 'waiting', ${now},
+          json_object('requestId',runtime_request_id,'questions',json('[{"id":"pick","header":"Mix","question":"Which mix?","options":[]}]'))
+        FROM orchestration_v2_projection_runtime_requests WHERE thread_id LIKE 'page:%'`;
+      yield* sql`INSERT INTO orchestration_v2_projection_runs
+        (run_id,thread_id,ordinal,provider,provider_instance_id,status,requested_at,payload_json)
+        SELECT 'run:'||thread_id,thread_id,1,'codex','codex','running',${now},'{}'
+        FROM orchestration_v2_projection_threads WHERE project_id=${project} AND thread_id<=${ids[33]!}`;
+      yield* sql`INSERT INTO orchestration_v2_projection_turn_items
+        (turn_item_id, thread_id, run_id, ordinal, type, status, updated_at, payload_json)
+        SELECT 'secret:'||thread_id,thread_id,run_id,2,'secret_request','waiting',${now},'{"secretStatus":"pending"}'
+        FROM orchestration_v2_projection_runs WHERE thread_id LIKE 'page:%'`;
+      yield* sql`INSERT INTO orchestration_v2_projection_turn_items
+        (turn_item_id, thread_id, run_id, ordinal, type, status, updated_at, payload_json)
+        SELECT 'comma-draft:'||thread_id,thread_id,run_id,3,'comma_draft','completed',${now},
+          ${JSON.stringify({ platform: "gmail", startedAt: now, draftStatus: "open", text: "Hello", url: "https://example.invalid", conversationId: "conv" })}
+        FROM orchestration_v2_projection_runs WHERE thread_id LIKE 'page:%' AND thread_id<=${ids[32]!}`;
+      const legacy = yield* read({});
+      assert.deepStrictEqual(
+        legacy.questions.map((q) => q.threadId),
+        ids,
+      );
+      assert.deepStrictEqual(
+        legacy.drafts.map((d) => d.threadId),
+        ids.slice(0, 33),
+      );
+      assert.deepStrictEqual(legacy.secretThreads, ids.slice(0, 34));
+      assert.isUndefined(legacy.next);
+
+      const first = yield* read({ paged: true }).pipe(Effect.flatMap(decodePage));
+      assert.lengthOf(first.questions, 32);
+      assert.lengthOf(first.drafts, 32);
+      assert.lengthOf(first.secretThreads!, 32);
+      assert.isDefined(first.next);
+      // The cursor row has gone, and an unseen question closed before the next read.
+      yield* sql`UPDATE orchestration_v2_projection_threads SET archived_at=${now} WHERE thread_id=${ids[31]!}`;
+      yield* sql`UPDATE orchestration_v2_projection_runtime_requests SET status='resolved' WHERE thread_id=${ids[32]!}`;
+      const second = yield* read({ after: first.next });
+      assert.deepStrictEqual(
+        second.questions.map((q) => q.threadId),
+        ids.slice(33, 65),
+      );
+      assert.deepStrictEqual(
+        second.drafts.map((d) => d.threadId),
+        ids.slice(32, 33),
+      );
+      assert.deepStrictEqual(second.secretThreads, ids.slice(32, 34));
+      assert.deepStrictEqual(Object.keys(second.next!), ["questions"]);
+      const last = yield* read({ after: second.next });
+      assert.deepStrictEqual(
+        last.questions.map((q) => q.threadId),
+        ids.slice(65),
+      );
+      assert.deepStrictEqual(last.drafts, []);
+      assert.deepStrictEqual(last.secretThreads, []);
+      assert.isUndefined(last.next);
+      yield* sql`UPDATE orchestration_v2_projection_threads SET archived_at=${now} WHERE project_id=${project}`;
     }),
   );
 });

@@ -43,6 +43,8 @@ import {
   AlarmClockOffIcon,
   ArrowUpRightIcon,
   ChevronRightIcon,
+  ChevronLeftIcon,
+  EllipsisIcon,
   ClockIcon,
   CornerDownRightIcon,
   PaperclipIcon,
@@ -69,7 +71,11 @@ import { threadEnvironment } from "../state/threads";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { buildThreadRouteParams } from "../threadRoutes";
 import { cn, isMacPlatform, newMessageId } from "../lib/utils";
-import { ForkDecisionPrompt, ForkDecisionOption } from "./chat/ForkDecisionPrompt";
+import {
+  ForkDecisionReading,
+  ForkDecisionPrompt,
+  ForkDecisionOption,
+} from "./chat/ForkDecisionPrompt";
 import ChatMarkdown from "./ChatMarkdown";
 import { COMMA_DRAFT_ICON, commaDraftFailureMessage } from "./chat/CommaDraftCard";
 import { OptionRadio } from "./chat/ComposerPendingUserInputPanel";
@@ -119,6 +125,7 @@ import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { CheckboxMark } from "./ui/checkbox";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "./ui/collapsible";
+import { Popover, PopoverTrigger, PopoverPopup } from "./ui/popover";
 import { ScrollArea } from "./ui/scroll-area";
 import { SidebarInset } from "./ui/sidebar";
 import { Spinner } from "./ui/spinner";
@@ -346,6 +353,79 @@ export function ForkBotQuestionsPage() {
   );
 
   useSubmissionUndo();
+  const phone = useMediaQuery("(max-width: 767px)");
+  const filters =
+    departments.length > 1 || activeDepartment !== null ? (
+      <div
+        data-testid="fork-bot-department-filters"
+        role="group"
+        aria-label={gt`Filter by department`}
+        className="flex flex-wrap items-center gap-1.5"
+      >
+        <Button
+          size="compact"
+          variant={activeDepartment === null ? "default" : "outline"}
+          aria-pressed={activeDepartment === null}
+          data-testid="fork-bot-department-tab"
+          data-department-id="all"
+          onClick={() => setSelectedDepartment(null)}
+        >
+          <T context="department filter, all departments">All</T>
+          <span
+            className={cn(
+              "tabular-nums",
+              activeDepartment === null ? "opacity-80" : "text-muted-foreground",
+            )}
+          >
+            {totalCardCount}
+          </span>
+        </Button>
+        {departments.map((department) => (
+          <Button
+            key={department.id}
+            size="compact"
+            variant={activeDepartment === department.id ? "default" : "outline"}
+            aria-pressed={activeDepartment === department.id}
+            data-testid="fork-bot-department-tab"
+            data-department-id={department.id}
+            onClick={() => setSelectedDepartment(department.id)}
+          >
+            <ForkBotIcon
+              bot={
+                department.iconBotKey === null ? null : (bots.get(department.iconBotKey) ?? null)
+              }
+              className={cn(
+                "size-3.5",
+                activeDepartment === department.id && "text-primary-foreground",
+              )}
+            />
+            <span>{department.label}</span>
+            <span
+              className={cn(
+                "tabular-nums",
+                activeDepartment === department.id ? "opacity-80" : "text-muted-foreground",
+              )}
+            >
+              {department.count}
+            </span>
+          </Button>
+        ))}
+      </div>
+    ) : null;
+  if (phone)
+    return (
+      <PhoneInbox
+        cards={visibleGroups.flat()}
+        secrets={activeDepartment === null ? secretThreads : []}
+        pending={pending}
+        filters={filters}
+        older={olderAsks}
+        snoozed={snoozed}
+        now={nowMinute}
+        clearFilter={activeDepartment ? () => setSelectedDepartment(null) : null}
+        panel={panelThread === null ? null : <ForkBotQuestionsFilePane thread={panelThread} />}
+      />
+    );
   return (
     <SidebarInset className="relative h-dvh min-h-0 flex-row overflow-hidden overscroll-y-none">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
@@ -357,65 +437,7 @@ export function ForkBotQuestionsPage() {
         </WorkspacePageHeader>
         <ScrollArea className="min-h-0 flex-1" observeContent>
           <WorkspacePageContainer className="max-w-3xl gap-6 px-3 pt-4 sm:px-6 sm:pt-7">
-            {departments.length > 1 || activeDepartment !== null ? (
-              <div
-                data-testid="fork-bot-department-filters"
-                role="group"
-                aria-label={gt`Filter by department`}
-                className="flex flex-wrap items-center gap-1.5"
-              >
-                <Button
-                  size="compact"
-                  variant={activeDepartment === null ? "default" : "outline"}
-                  aria-pressed={activeDepartment === null}
-                  data-testid="fork-bot-department-tab"
-                  data-department-id="all"
-                  onClick={() => setSelectedDepartment(null)}
-                >
-                  <T context="department filter, all departments">All</T>
-                  <span
-                    className={cn(
-                      "tabular-nums",
-                      activeDepartment === null ? "opacity-80" : "text-muted-foreground",
-                    )}
-                  >
-                    {totalCardCount}
-                  </span>
-                </Button>
-                {departments.map((department) => (
-                  <Button
-                    key={department.id}
-                    size="compact"
-                    variant={activeDepartment === department.id ? "default" : "outline"}
-                    aria-pressed={activeDepartment === department.id}
-                    data-testid="fork-bot-department-tab"
-                    data-department-id={department.id}
-                    onClick={() => setSelectedDepartment(department.id)}
-                  >
-                    <ForkBotIcon
-                      bot={
-                        department.iconBotKey === null
-                          ? null
-                          : (bots.get(department.iconBotKey) ?? null)
-                      }
-                      className={cn(
-                        "size-3.5",
-                        activeDepartment === department.id && "text-primary-foreground",
-                      )}
-                    />
-                    <span>{department.label}</span>
-                    <span
-                      className={cn(
-                        "tabular-nums",
-                        activeDepartment === department.id ? "opacity-80" : "text-muted-foreground",
-                      )}
-                    >
-                      {department.count}
-                    </span>
-                  </Button>
-                ))}
-              </div>
-            ) : null}
+            {filters}
             {count === 0 ? (
               <p className="flex items-center gap-2 text-sm text-muted-foreground">
                 {pending ? <Spinner size="xs" /> : null}
@@ -459,6 +481,123 @@ export function ForkBotQuestionsPage() {
         </ScrollArea>
       </div>
       {panelThread === null ? null : <ForkBotQuestionsFilePane thread={panelThread} />}
+    </SidebarInset>
+  );
+}
+
+function PhoneInbox({
+  cards,
+  secrets,
+  pending,
+  filters,
+  older,
+  snoozed,
+  now,
+  clearFilter,
+  panel,
+}: {
+  cards: readonly Card[];
+  secrets: readonly ReturnType<typeof scopeThreadRef>[];
+  pending: boolean;
+  filters: React.ReactNode;
+  older: React.ComponentProps<typeof OlderAsks>["entries"];
+  snoozed: React.ComponentProps<typeof SnoozedAsks>["entries"];
+  now: string;
+  clearFilter: (() => void) | null;
+  panel: React.ReactNode;
+}) {
+  const gt = useGT();
+  const entries = [
+    ...cards.map((card) => ({ key: cardKey(card), card, secret: null })),
+    ...secrets.map((secret) => ({
+      key: JSON.stringify(["secret", secret.environmentId, secret.threadId]),
+      card: null,
+      secret,
+    })),
+  ];
+  const [cursor, setCursor] = useState({ key: "", index: 0 });
+  const found = entries.findIndex((e) => e.key === cursor.key);
+  const index = found >= 0 ? found : cursor.index < entries.length ? cursor.index : 0;
+  const active = entries[index];
+  if (active && (cursor.key !== active.key || index !== cursor.index))
+    setCursor({ key: active.key, index });
+  const move = (by: number) => {
+    const target = (index + entries.length + by) % entries.length;
+    const entry = entries[target];
+    if (entry) setCursor({ key: entry.key, index: target });
+  };
+  const more = !!filters || !!older.length || !!snoozed.length;
+  return (
+    <SidebarInset className="relative h-dvh min-h-0 flex-row overflow-hidden overscroll-y-none">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
+        <WorkspacePageHeader className="border-b">
+          <h1 className="flex-1 truncate text-sm font-medium">{gt`Inbox`}</h1>
+          {entries.length > 1 && (
+            <div className="flex items-center gap-1 text-muted-foreground">
+              <Button
+                size="icon"
+                variant="ghost"
+                aria-label={gt`Previous request`}
+                onClick={() => move(-1)}
+              >
+                <ChevronLeftIcon />
+              </Button>
+              <span aria-live="polite" className="text-xs tabular-nums">
+                {index + 1} / {entries.length}
+              </span>
+              <Button
+                size="icon"
+                variant="ghost"
+                aria-label={gt`Next request`}
+                onClick={() => move(1)}
+              >
+                <ChevronRightIcon />
+              </Button>
+            </div>
+          )}
+          {more && (
+            <Popover>
+              <PopoverTrigger
+                render={<Button size="icon" variant="ghost" aria-label={gt`More actions`} />}
+              >
+                <EllipsisIcon />
+              </PopoverTrigger>
+              <PopoverPopup align="end" width="md" padding="compact">
+                <div className="flex max-h-[60dvh] flex-col gap-4 overflow-y-auto">
+                  {filters}
+                  {older.length > 0 && <OlderAsks entries={older} />}
+                  {snoozed.length > 0 && <SnoozedAsks entries={snoozed} now={now} />}
+                </div>
+              </PopoverPopup>
+            </Popover>
+          )}
+        </WorkspacePageHeader>
+        {active?.card ? (
+          <section key={active.key} className="flex min-h-0 flex-1 flex-col pb-3">
+            <div className="px-4 pt-4">
+              <BotGroupHeader card={active.card} />
+            </div>
+            <ForkBotQuestionCard card={active.card} reader />
+          </section>
+        ) : active?.secret ? (
+          <div key={active.key} className="overflow-y-auto p-3">
+            <InboxAction thread={active.secret} label={gt`Enter credentials in thread`} />
+          </div>
+        ) : (
+          <div className="flex flex-col items-center gap-3 p-5 text-sm text-muted-foreground">
+            {pending ? gt`Loading inbox…` : gt`No open requests.`}
+            {clearFilter && (
+              <Button size="xs" variant="outline" onClick={clearFilter}>
+                <T>Show all</T>
+              </Button>
+            )}
+            {snoozed.length > 0 && <SnoozedAsks entries={snoozed} now={now} />}
+            {older.length > 0 && <OlderAsks entries={older} />}
+          </div>
+        )}
+        <div className="pb-safe" />
+      </div>
+      {panel}
     </SidebarInset>
   );
 }
@@ -542,7 +681,7 @@ function BotGroupHeader(props: { readonly card: Card }) {
  * options and an Other box, then any Comma drafts to send or not. A live picker answers through
  * the request; a logged ask goes to the bot thread as `<id>: <answer>`.
  */
-function ForkBotQuestionCard(props: { readonly card: Card }) {
+function ForkBotQuestionCard(props: { readonly card: Card; reader?: boolean }) {
   const { card } = props;
   const phone = useMediaQuery("(max-width: 767px)");
   const gt = useGT();
@@ -874,7 +1013,7 @@ function ForkBotQuestionCard(props: { readonly card: Card }) {
     phone &&
     single &&
     !card.drafts.length &&
-    !context.length &&
+    (props.reader || !context.length) &&
     (card.kind === "item" || (card.kind === "picker" && card.responseCapability === "message"))
       ? single
       : null;
@@ -900,9 +1039,13 @@ function ForkBotQuestionCard(props: { readonly card: Card }) {
     <article
       data-testid="fork-bot-question-card"
       className={
-        mobileQuestion
-          ? "flex min-w-0 flex-col gap-1"
-          : "flex min-w-0 flex-col gap-4 rounded-2xl border border-foreground/10 bg-card p-4 shadow-xs sm:gap-5 sm:p-6"
+        props.reader
+          ? mobileQuestion
+            ? "flex min-h-0 flex-1 flex-col [&>[data-slot=composer-shell]]:w-[calc(100%-1.5rem)]"
+            : "flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4"
+          : mobileQuestion
+            ? "flex min-w-0 flex-col gap-1"
+            : "flex min-w-0 flex-col gap-4 rounded-2xl border border-foreground/10 bg-card p-4 shadow-xs sm:gap-5 sm:p-6"
       }
     >
       {card.due === null && card.followUpTo === null ? null : (
@@ -927,7 +1070,21 @@ function ForkBotQuestionCard(props: { readonly card: Card }) {
           )}
         </div>
       )}
-      {context.length > 0 ? (
+      {props.reader && mobileQuestion ? (
+        <ForkDecisionReading
+          key={mobileQuestion.id}
+          title={
+            mobileQuestion.header === mobileQuestion.question || card.kind === "item"
+              ? ""
+              : mobileQuestion.header
+          }
+          text={
+            [...context, mobileQuestion.forkContext].filter(Boolean).join("\n\n") ||
+            mobileQuestion.question
+          }
+          threadRef={threadRef}
+        />
+      ) : context.length > 0 ? (
         <Collapsible defaultOpen>
           <CollapsibleTrigger className="group flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
             <ChevronRightIcon className="size-3.5 transition-transform group-data-panel-open:rotate-90" />
@@ -954,6 +1111,7 @@ function ForkBotQuestionCard(props: { readonly card: Card }) {
             <ComposerBanner.Root variant="info">
               <BackgroundThreadContext value={true}>
                 <ComposerPendingUserInputPanel
+                  forkReadingContext={!!props.reader}
                   pendingUserInputs={[
                     {
                       requestId:
@@ -1156,7 +1314,7 @@ function SnoozedAsks(props: {
               <SnoozedAsk key={forkBotItemKey(entry)} entry={entry} now={props.now} />
             ) : (
               <li key={forkBotRequestKey(entry)} className="flex min-w-0 items-center gap-2">
-                <span className="min-w-0 flex-1 truncate">{entry.questions[0]?.question}</span>
+                <span className="min-w-0 flex-1 wrap-anywhere">{entry.questions[0]?.question}</span>
                 <ForkQuestionSnooze
                   environmentId={entry.environmentId}
                   threadId={entry.threadId}
@@ -1266,7 +1424,7 @@ function QuestionBlock(props: {
         />
       )}
       {question.options.length > 0 && (
-        <div className="flex flex-col gap-2">
+        <div className="-mx-1.5 flex flex-col">
           {recommendedFirst(question.options).map((option) => {
             const value = option.value ?? option.label;
             const selected = isPendingUserInputOptionSelected(question, draft, value);
@@ -1278,12 +1436,7 @@ function QuestionBlock(props: {
                 onClick={() =>
                   props.onChange(togglePendingUserInputOptionSelection(question, draft, value))
                 }
-                className={cn(
-                  "flex w-full items-center gap-3 rounded-xl border px-3.5 py-3 text-start outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-60",
-                  selected
-                    ? "border-primary/70 bg-primary/5 text-foreground"
-                    : "border-foreground/12 bg-background/50 hover:border-foreground/25 hover:bg-muted/40",
-                )}
+                className={optionClassName(selected)}
               >
                 <span className="pointer-events-none flex h-5 shrink-0 items-center">
                   {question.multiSelect ? (

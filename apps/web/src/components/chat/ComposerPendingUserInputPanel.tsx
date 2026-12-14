@@ -30,6 +30,7 @@ import { ComposerBanner } from "./ComposerBanner";
 import ChatMarkdown from "../ChatMarkdown";
 
 interface PendingUserInputPanelProps {
+  forkReadingContext?: boolean; // fork: inbox
   pendingUserInputs: PendingUserInput[];
   cwd: string | undefined;
   threadRef: ScopedThreadRef;
@@ -46,6 +47,7 @@ interface PendingUserInputPanelProps {
 }
 
 export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserInputPanel({
+  forkReadingContext = false, // fork: inbox
   pendingUserInputs,
   cwd,
   threadRef,
@@ -65,6 +67,7 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
   return (
     <ComposerPendingUserInputCard
       key={activePrompt.requestId}
+      forkReadingContext={forkReadingContext} // fork: inbox
       prompt={activePrompt}
       cwd={cwd}
       threadRef={threadRef}
@@ -81,6 +84,7 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
 });
 
 const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard({
+  forkReadingContext, // fork: inbox
   prompt,
   cwd,
   threadRef,
@@ -93,6 +97,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   onDismiss,
   providerLabel,
 }: {
+  forkReadingContext: boolean; // fork: inbox
   prompt: PendingUserInput;
   cwd: string | undefined;
   threadRef: ScopedThreadRef;
@@ -351,14 +356,16 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
         <ComposerBanner.Scroll>
           <ComposerBanner.Body className="ps-11 pe-4 pb-2 wrap-anywhere sm:ps-10.5">
             {/* fork: inbox — show context with its question */}
-            <ForkRequestContext
-              question={activeQuestion.question}
-              text={activeQuestion.forkContext ?? activeQuestion.question}
-              expandable={!!activeQuestion.forkContext}
-              cwd={cwd}
-              threadRef={threadRef}
-              className={cn("pt-0.5 text-foreground/85", questionTextAlign)}
-            />
+            {!forkReadingContext && (
+              <ForkRequestContext
+                question={activeQuestion.question}
+                text={activeQuestion.forkContext ?? activeQuestion.question}
+                expandable={!!activeQuestion.forkContext}
+                cwd={cwd}
+                threadRef={threadRef}
+                className={cn("pt-0.5 text-foreground/85", questionTextAlign)}
+              />
+            )}
             {activeQuestion.forkSignInInstanceId && (
               <ForkInboxSignIn
                 threadRef={threadRef}

@@ -85,7 +85,7 @@ export function ForkRequestActions({
   );
   return (
     <>
-      {(!task || task.snooze) &&
+      {(request.questions[0]?.forkRevision !== undefined || task?.snooze) &&
         action("clock", m(msg({ context: "verb, confirm button" })`Snooze`), () => void later())}
       {request.dismissible &&
         action("xmark", m(msg("Dismiss without answering")), () =>

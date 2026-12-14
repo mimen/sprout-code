@@ -44,7 +44,27 @@ export const ForkBotDraft = Schema.Struct({
 });
 export type ForkBotDraft = typeof ForkBotDraft.Type;
 
+export class ForkBotQuestionsError extends Schema.TaggedError<ForkBotQuestionsError>()(
+  "ForkBotQuestionsError",
+  { message: Schema.String },
+) {}
+
+// Absent keys on a continuation mean that source has already drained.
+const ForkInboxCursor = Schema.Struct({
+  questions: Schema.optional(
+    Schema.Struct({ createdAt: IsoDateTime, requestId: RuntimeRequestId }),
+  ),
+  drafts: Schema.optional(Schema.Struct({ ordinal: Schema.Int, turnItemId: TurnItemId })),
+  secrets: Schema.optional(ThreadId),
+});
+export const ForkBotQuestionsInput = Schema.Struct({
+  paged: Schema.optional(Schema.Boolean),
+  after: Schema.optional(ForkInboxCursor),
+});
+export type ForkBotQuestionsInput = typeof ForkBotQuestionsInput.Type;
+
 export const ForkBotQuestionsResult = Schema.Struct({
+  next: Schema.optional(ForkInboxCursor),
   questions: Schema.Array(ForkBotQuestion),
   // Only the destination travels through the index. Credentials stay on the live call.
   secretThreads: Schema.optional(Schema.Array(ThreadId)),

@@ -1,4 +1,9 @@
-import { AuthOrchestrationOperateScope, type ScopedThreadRef } from "@t3tools/contracts";
+import {
+  RuntimeRequestId,
+  type OrchestrationV2ProjectedTurnItem,
+  AuthOrchestrationOperateScope,
+  type ScopedThreadRef,
+} from "@t3tools/contracts";
 import {
   forkInboxLabel,
   resolveQuestionCursor,
@@ -7,10 +12,10 @@ import {
 } from "@t3tools/client-runtime/state/thread-requests";
 import { msg } from "gt-i18n";
 import { pickerNamesItem } from "@t3tools/client-runtime/state/fork-bots";
-import { useState, useCallback } from "react";
+import { useState, useCallback, useMemo } from "react";
 import { Text, View } from "nitro-ui-renderer";
 import { useMessages } from "../../i18n/messages.ts";
-import { useForkInbox } from "../../state/forkInbox.ts";
+import { useForkInbox, type useForkGlobalQueue } from "../../state/forkInbox.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { environmentThreadDetails } from "../../state/threads.ts";
 import { snoozeTask, taskRequest } from "./ForkTaskBar.tsx";
@@ -27,7 +32,15 @@ export function useForkQuestionReview(
   choices: readonly ThreadPendingUserInput[],
   threadRef: ScopedThreadRef,
   thread: EnvironmentThreadShell | null,
-  inline = false,
+  items: readonly OrchestrationV2ProjectedTurnItem[],
+  global?: {
+    readonly offset: number;
+    readonly otherCount: number;
+    readonly remoteWake: ReturnType<typeof useForkGlobalQueue>["wakeActions"];
+    readonly loading: boolean;
+    readonly last: boolean;
+    readonly onBoundary?: (direction: number) => void;
+  },
 ) {
   const m = useMessages();
   const { pending, sleeping: delayed } = useForkInbox(!!thread?.botId);
@@ -48,9 +61,34 @@ export function useForkQuestionReview(
         .map(({ item }) => ({ item, thread }))
     : [];
   const sleeping = useSleepingQuestions(choices);
+  const extras = useMemo(
+    () =>
+      items.flatMap((row) => {
+        if (
+          row.sourceThreadId !== threadRef.threadId ||
+          row.item.threadId !== threadRef.threadId ||
+          row.visibility !== "local"
+        )
+          return [];
+        const { item } = row;
+        const title =
+          item.type === "secret_request" &&
+          item.secretStatus === "pending" &&
+          item.status === "waiting"
+            ? item.label
+            : item.type === "comma_draft" && item.draftStatus === "open"
+              ? item.recipientName
+              : null;
+        return title === null
+          ? []
+          : [{ requestId: RuntimeRequestId.make("item:" + item.id), title, row }];
+      }),
+    [items, threadRef.threadId],
+  );
   const awake = [
     ...choices.filter((q) => !sleeping.has(q.requestId)),
     ...tasks.map((t) => t.request),
+    ...extras,
   ];
   const [cursor, setCursor] = useState<QuestionCursor>({ id: null, index: 0, reviewing: false });
   const [opening, setOpening] = useState<string | null>(null);
@@ -58,7 +96,11 @@ export function useForkQuestionReview(
   if (opening && !sleeping.has(opening)) setOpening(null);
   const current = resolveQuestionCursor(
     awake,
-    target ? { id: target.requestId, index: cursor.index, reviewing: true } : cursor,
+    target
+      ? { id: target.requestId, index: cursor.index, reviewing: true }
+      : global?.last && cursor.id === null && awake.length
+        ? { ...cursor, index: awake.length - 1 }
+        : cursor,
   );
   if (current !== cursor) setCursor(current);
   const preview = awake[current.index];
@@ -88,7 +130,14 @@ export function useForkQuestionReview(
     },
     [threadRef],
   );
-  const request = inline || current.reviewing ? preview : null;
+  const opened = global || current.reviewing ? preview : null;
+  const request = opened && "questions" in opened ? opened : null;
+  const step = (direction: number) => {
+    const next = current.index + direction;
+    if (global?.onBoundary && (next < 0 || next >= awake.length))
+      return global.onBoundary(direction);
+    if (awake.length) open((next + awake.length) % awake.length);
+  };
   return {
     awake,
     sleeping: choices.filter((q) => sleeping.has(q.requestId)),
@@ -97,7 +146,11 @@ export function useForkQuestionReview(
     preview,
     index: current.index,
     request,
-    close: inline
+    opened,
+    step,
+    cross: !!global?.onBoundary,
+    global,
+    close: global
       ? undefined
       : () => {
           setOpening(null);
@@ -136,12 +189,27 @@ export function ForkInboxBar({
   const m = useMessages();
   const theme = useTheme();
   const canOperate = useEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope);
-  const { awake, sleeping, preview, index, open, close, request } = review;
+  const { awake, sleeping, preview, index, open, close, request, opened, step, cross } = review;
   const count = awake.length;
   const { snoozedTasks } = review;
-  if (!preview && !sleeping.length && !snoozedTasks.length) return null;
+  if (
+    !preview &&
+    !cross &&
+    !sleeping.length &&
+    !snoozedTasks.length &&
+    !review.global?.remoteWake.length
+  )
+    return null;
   const wake = m(msg("Wake now"));
   const menu = [
+    ...(review.global?.remoteWake ?? []).map(({ id, title, disabled }) => ({
+      id,
+      title,
+      disabled,
+      group: wake,
+      systemImage: "clock",
+      on: false,
+    })),
     ...sleeping.map((q) => ({
       id: "wake:" + q.requestId,
       title: forkInboxLabel(q) || q.questions[0]?.question || "",
@@ -160,6 +228,8 @@ export function ForkInboxBar({
     })),
   ];
   const action = (id: string) => {
+    const remote = review.global?.remoteWake.find((action) => action.id === id);
+    if (remote) return void remote.wake();
     if (!canOperate) return;
     if (id.startsWith("wake:")) review.openRequest(id.slice(5));
     const target = snoozedTasks.find((t) => "task:" + t.item.id === id);
@@ -176,7 +246,7 @@ export function ForkInboxBar({
       />
     </View>
   ) : null;
-  if (!preview || (!close && count < 2))
+  if (!cross && (!preview || (!close && count < 2)))
     return (
       more && (
         <GlassSurface cornerRadius={22} layout={{ alignSelf: "flex-end" }}>
@@ -195,15 +265,15 @@ export function ForkInboxBar({
           flex={1}
           options={[
             { value: "chat", label: m(msg("Chat")) },
-            { value: "inbox", label: m(msg("Inbox")) + (request ? "" : " · " + count) },
+            { value: "inbox", label: m(msg("Inbox")) + (opened ? "" : " · " + count) },
           ]}
-          selected={request ? "inbox" : "chat"}
+          selected={opened ? "inbox" : "chat"}
           onSelect={(mode) => (mode === "chat" ? close() : open(index))}
         />
       )}
-      {request && count > 1 && (
+      {(cross || (opened && count > 1)) && (
         <>
-          <Step back onPress={() => open((index + count - 1) % count)} />
+          <Step back onPress={() => step(-1)} />
           <View
             layout={{
               flex: close ? undefined : 1,
@@ -214,20 +284,22 @@ export function ForkInboxBar({
             }}
           >
             <Text fontSize={13} color={theme.muted}>
-              {String(index + 1) + " / " + count}
+              {String((review.global?.offset ?? 0) + index + 1) +
+                " / " +
+                ((review.global?.otherCount ?? 0) + Math.max(count, 1))}
             </Text>
             <MenuOverlay
               accessibilityTitle={m(msg("Open request"))}
               items={awake.map((q) => ({
                 id: q.requestId,
-                title: q.questions[0]?.question ?? "",
+                title: "title" in q ? q.title : (q.questions[0]?.question ?? ""),
                 group: "",
                 on: q === preview,
               }))}
               onSelect={(id) => open(awake.findIndex((q) => q.requestId === id))}
             />
           </View>
-          <Step back={false} onPress={() => open((index + 1) % count)} />
+          <Step back={false} onPress={() => step(1)} />
         </>
       )}
       {more}

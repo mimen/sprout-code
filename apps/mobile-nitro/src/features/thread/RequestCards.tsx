@@ -1,6 +1,5 @@
 import { ForkInboxSignIn } from "./ForkInboxSignIn.tsx"; // fork: inbox
 import { useAtomValue } from "@effect/atom-react";
-import { isPendingUserInputOptionSelected } from "@t3tools/client-runtime/state/pending-user-input";
 import {
   approvalTextParts,
   FULL_ACCESS_OVERRIDE_QUESTION,
@@ -22,7 +21,6 @@ import {
   dismissUserInput,
   respondingRequestsAtom,
   respondToApproval,
-  selectUserInputOption,
   setUserInputCustomAnswer,
   submitUserInput,
   userInputDrafts,
@@ -30,7 +28,7 @@ import {
 } from "../../state/threadRequests.ts";
 import { Button } from "../../ui/Button.tsx";
 import { GlassSurface } from "../../ui/GlassSurface.tsx";
-import { GroupedSection } from "../../ui/Grouped.tsx";
+import { ForkAnswerTray, ForkOptions } from "./ForkAnswerTray.tsx"; // fork: inbox
 import { MenuOverlay } from "../../ui/MenuButton.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
@@ -341,7 +339,6 @@ export function PendingUserInputCard(props: {
   const answers = buildPendingUserInputAnswers(request.questions, drafts);
   const canRespond = request.responseCapability !== "not_resumable";
   const disabled = !canRespond || responding;
-  const inbox = !!props.task || request.questions[0]?.forkRevision !== undefined; // fork: inbox
   const stop = props.onStop ? (
     <View
       layout={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
@@ -402,6 +399,57 @@ export function PendingUserInputCard(props: {
     );
   }
 
+  // fork: inbox
+  const single = props.inline && request.questions.length === 1 ? request.questions[0] : undefined;
+  if (single)
+    return (
+      <>
+        {!canRespond && (
+          <Text fontSize={14} color={theme.muted}>
+            {m(NO_LONGER_AVAILABLE)}
+          </Text>
+        )}
+        <ForkAnswerTray
+          threadRef={props.threadRef}
+          request={request}
+          draft={drafts[single.id]}
+          disabled={!props.canOperate || disabled}
+          onSend={
+            !props.canOperate || disabled || !answers
+              ? null
+              : () =>
+                  props.task
+                    ? props.task.submit(answers)
+                    : void submitUserInput(props.threadRef, request)
+          }
+          actions={
+            <ForkRequestActions
+              threadRef={props.threadRef}
+              request={request}
+              task={props.task}
+              disabled={!props.canOperate || disabled}
+            />
+          }
+          stop={stop}
+        >
+          <ForkOptions
+            compact
+            request={request}
+            threadRef={props.threadRef}
+            question={single}
+            draft={drafts[single.id]}
+            disabled={!props.canOperate || disabled}
+          />
+        </ForkAnswerTray>
+        {props.task?.footer}
+        {!props.canOperate && (
+          <Text fontSize={12} color={theme.tertiary}>
+            {m(msg("This connection cannot submit answers."))}
+          </Text>
+        )}
+      </>
+    );
+
   return (
     <ScreenBoundCard>
       {canRespond ? null : (
@@ -418,7 +466,6 @@ export function PendingUserInputCard(props: {
         <ScrollViewContent layout={{ gap: 10 }}>
           {request.questions.map((question) => {
             const draft = drafts[question.id];
-            const hint = question.multiSelect ? m(msg("Select all that apply")) : null;
             return (
               <View key={question.id} layout={{ gap: 8, paddingTop: 4 }}>
                 {/* fork: inbox — show context with its question */}
@@ -441,76 +488,13 @@ export function PendingUserInputCard(props: {
                     {question.header}
                   </Text>
                 ) : null}
-                {hint ? (
-                  <Text fontSize={14} color={theme.secondary}>
-                    {hint}
-                  </Text>
-                ) : null}
-                <GroupedSection>
-                  {question.options.map((option) => {
-                    const value = option.value ?? option.label.trim();
-                    const selected = isPendingUserInputOptionSelected(question, draft, value);
-                    const description =
-                      option.description !== option.label ? option.description : undefined;
-                    const title = [option.label, description].filter(Boolean).join(", ");
-                    const selection = selected
-                      ? m(msg`${{ title }} (selected)`)
-                      : m(msg`${{ title }} (not selected)`);
-                    return (
-                      <View key={value}>
-                        <View
-                          layout={{
-                            flexDirection: "row",
-                            alignItems: "center",
-                            minHeight: 56,
-                            gap: 12,
-                            paddingLeft: 16,
-                            paddingRight: 16,
-                            paddingTop: 12,
-                            paddingBottom: 12,
-                          }}
-                          style={{ opacity: disabled ? 0.45 : 1 }}
-                        >
-                          <View layout={{ flex: 1, gap: 2 }}>
-                            <Text fontSize={16} color={theme.foreground} numberOfLines={0}>
-                              {option.label}
-                            </Text>
-                            {description ? (
-                              <Text
-                                fontSize={14}
-                                lineHeight={20}
-                                color={theme.secondary}
-                                numberOfLines={0}
-                              >
-                                {description}
-                              </Text>
-                            ) : null}
-                          </View>
-                          <View layout={{ width: 24, alignItems: "center" }}>
-                            {selected ? (
-                              <Icon name="checkmark" size={18} color={theme.primaryText} />
-                            ) : null}
-                          </View>
-                          {disabled ? null : (
-                            <MenuOverlay
-                              items={[]}
-                              onSelect={NOOP_SELECT}
-                              accessibilityTitle={hint ? [selection, hint].join(". ") : selection}
-                              onPress={() =>
-                                selectUserInputOption(props.threadRef, request, question, value)
-                              }
-                            />
-                          )}
-                        </View>
-                        {option.preview ? (
-                          <View layout={{ paddingLeft: 16, paddingRight: 16, paddingBottom: 12 }}>
-                            <MessageMarkdown threadRef={props.threadRef} text={option.preview} />
-                          </View>
-                        ) : null}
-                      </View>
-                    );
-                  })}
-                </GroupedSection>
+                <ForkOptions
+                  request={request}
+                  threadRef={props.threadRef}
+                  question={question}
+                  draft={draft}
+                  disabled={disabled}
+                />
                 {question.allowCustomAnswer !== false ? (
                   <TextInput
                     multiline
@@ -541,7 +525,7 @@ export function PendingUserInputCard(props: {
           })}
         </ScrollViewContent>
       </ScrollView>
-      <View layout={{ flexDirection: "row", alignItems: "center", gap: inbox ? 4 : 12 }}>
+      <View layout={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
         {!props.inline && (
           <View
             layout={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
@@ -558,33 +542,19 @@ export function PendingUserInputCard(props: {
             />
           </View>
         )}
-        {/* fork: inbox */}
-        {inbox && (
-          <ForkRequestActions
-            threadRef={props.threadRef}
-            request={request}
-            disabled={!props.canOperate || disabled}
-            task={props.task}
-          />
-        )}
         <View layout={{ flex: 1 }}>
           <Button
-            compact={inbox}
             label={m(msg("Submit answers"))}
             fullWidth
             tone={answers ? "primary" : "secondary"}
             disabled={!props.canOperate || disabled || answers === null}
-            onPress={() =>
-              props.task
-                ? answers && props.task.submit(answers)
-                : void submitUserInput(props.threadRef, request)
-            }
+            onPress={() => void submitUserInput(props.threadRef, request)}
           />
         </View>
         {stop}
       </View>
       {/* fork: inbox */}
-      {request.dismissible && !inbox && (
+      {request.dismissible && (
         <Button
           label={m(msg("Dismiss without answering"))}
           tone="text"
@@ -593,7 +563,6 @@ export function PendingUserInputCard(props: {
           onPress={() => void dismissUserInput(props.threadRef, request)}
         />
       )}
-      {props.task?.footer}
       {props.canOperate ? null : (
         <Text fontSize={12} color={theme.tertiary}>
           {m(msg("This connection cannot submit answers."))}
