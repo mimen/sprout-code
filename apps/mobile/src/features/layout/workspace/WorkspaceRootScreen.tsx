@@ -198,7 +198,7 @@ function WorkspaceRootContent() {
             <WorkspaceSettingsList />
           ) : enabled.length === 0 ? (
             <WorkspaceNoTabs />
-          ) : state.selectedTab === "threads" ? (
+          ) : state.selectedTab === "threads" || state.selectedTab === "bots" ? ( // fork: bots-tab
             <HomeRouteScreen />
           ) : state.selectedTab === "pullRequests" ? (
             <PullRequestsScreen />

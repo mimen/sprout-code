@@ -121,6 +121,7 @@ import { useNativeLayoutMetrics } from "../../native/native-layout-metrics";
 import { AndroidHingeObserver } from "../../native/AndroidHingeObserver";
 import { WindowHingeContext } from "../../native/window-hinge-context";
 import { useAndroidWorkspaceRoot } from "./workspace/AndroidWorkspaceTabsProvider";
+import { forkChatsSelectionCheck } from "../home/forkBotsTab"; // fork: bots-tab
 import { dispatchRootStackReset, rootStackState } from "../../lib/root-stack-reset";
 import {
   currentWorkspaceSelections,
@@ -583,7 +584,7 @@ function AdaptiveWorkspaceLayoutContent(
           Platform.OS === "ios" &&
           (workspace?.isTabActive("threads") !== true ||
             routes.some((route) => route.name === "Settings")),
-        check: workspaceSelectionCheck,
+        check: forkChatsSelectionCheck(workspaceSelectionCheck), // fork: bots-tab
         overlays,
         seedPullRequest: withKnownPullRequestSummary,
       },
