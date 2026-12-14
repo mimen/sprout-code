@@ -139,7 +139,6 @@ final class T3SidebarTabBarView: ExpoView, UITabBarDelegate {
     guard let item = itemsByTab["bots"] else { return }
     item.badgeValue = forkBotsBadge > 0 && selectedTab != "bots" ? "\(forkBotsBadge)" : nil
     item.badgeColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.506, green: 0.549, blue: 0.973, alpha: 1) : UIColor(red: 0.310, green: 0.275, blue: 0.898, alpha: 1) }
-    item.accessibilityLabel = "Bots"
   }
 
   private func updateItems() {
