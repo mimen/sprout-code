@@ -13,8 +13,8 @@ import { ForkInboxBar } from "../threads/ForkInboxBar";
 import { useControlTheme } from "../../components/ui/useControlTheme";
 import { SecretRequestCard } from "../threads/SecretRequestCard";
 import { CommaDraftCard } from "../threads/CommaDraftCard";
-import { ForkThreadTasks, useForkWaiting } from "../threads/ForkThreadTasks";
-import { PendingUserInputCard, QuestionText } from "../threads/PendingUserInputCard";
+import { useForkThreadTasks, ForkRequestCard, useForkWaiting } from "../threads/ForkThreadTasks";
+import { QuestionText } from "../threads/PendingUserInputCard";
 
 const keyOf = (t: EnvironmentThreadShell) => JSON.stringify([t.environmentId, t.id]);
 
@@ -64,7 +64,6 @@ export function ForkWaitingCards({
       <View key={keyOf(thread)} className="gap-3">
         <WaitingThread thread={thread} />
         <WaitingActions thread={thread} />
-        {thread.botId && <ForkThreadTasks thread={thread} inline />}
       </View>
     </View>
   );
@@ -75,18 +74,18 @@ function WaitingThread({ thread }: { thread: EnvironmentThreadShell }) {
   const pending = useAtomValue(
     environmentThreadDetails.pendingRequestsAtom({ environmentId, threadId }),
   );
-  const state = useThreadRequestsForInbox(thread, pending, true);
+  const state = useThreadRequestsForInbox(thread, pending, true, useForkThreadTasks(thread));
   const { activePendingUserInput: request, inboxBar } = state;
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const { height } = useWindowDimensions();
-  const maxHeight = useDerivedValue(() => height * 0.58);
+  const maxHeight = useDerivedValue(() => height * 0.72);
   const progress = useSharedValue(1);
   const coverage = useSharedValue(0);
   if (!request) return <ForkInboxBar {...inboxBar} />;
   return (
     <>
       <View className="px-4">
-        <PendingUserInputCard
+        <ForkRequestCard
           inline
           inboxBar={inboxBar}
           key={request.requestId}

@@ -29,6 +29,8 @@ import {
   type EnvironmentId,
   type ForkBotDraft,
   type ForkBotQueueEntry,
+  type ForkBotResolution,
+  forkBotResolution,
   type ForkBotQuestion,
   type OrchestrationV2UserInputQuestion,
   ThreadId,
@@ -55,7 +57,12 @@ import { usePendingUserInputAnswers } from "../questionAttachments";
 import { SecretRequestCard } from "./chat/SecretRequestCard";
 import { useQuietThreadProjection, useThreadShell } from "../state/entities";
 import { useEnvironmentScope } from "../state/session";
-import { refreshForkBotQuestions, useForkBot, useForkBotQuestions } from "../state/forkBots";
+import {
+  refreshForkBotQueue,
+  refreshForkBotQuestions,
+  useForkBot,
+  useForkBotQuestions,
+} from "../state/forkBots";
 import { serverEnvironment } from "../state/server";
 import { useAtomCommand } from "../state/use-atom-command";
 import { threadEnvironment } from "../state/threads";
@@ -252,8 +259,8 @@ export function ForkThreadDecisions({
   threadId: ThreadId;
 }) {
   const gt = useGT();
-  const { pending, questions, items } = useForkBotQuestions();
-  const { answeredBots, answeredItems, sendingItems } = useForkBotQuestionsSession();
+  const { pending, questions, items, drafts } = useForkBotQuestions();
+  const { answeredBots, sendingItems, answeredDrafts } = useForkBotQuestionsSession();
   const nowMs = Date.parse(`${useNowMinute()}Z`);
   useSubmissionUndo();
   const belongs = (entry: { environmentId: EnvironmentId; threadId: string }) =>
@@ -261,23 +268,23 @@ export function ForkThreadDecisions({
   const decisions = buildForkBotCards(
     questions.filter(belongs),
     items.filter(belongs),
-    [] as Draft[],
+    drafts.filter((draft) => belongs(draft) && !answeredDrafts.has(forkBotDraftKey(draft))),
     {
       sidebarOrder: [],
       answeredBots,
-      answeredItems: new Set([...answeredItems, ...sendingItems]),
+      sendingItems,
       nowMs,
     },
   )
     .groups.flat()
-    .filter((card) => card.kind === "item");
+    .filter((card) => card.kind !== "picker");
   return (
     <div className="max-h-[min(46dvh,32rem)] space-y-3 overflow-y-auto overscroll-contain px-2 py-1">
       {decisions.length ? (
         decisions.map((card) => <ForkBotQuestionCard key={cardKey(card)} card={card} />)
       ) : (
         <p className="text-xs text-muted-foreground">
-          {pending ? gt`Loading questions…` : gt`No open questions.`}
+          {pending ? gt`Loading inbox…` : gt`No open requests in this thread.`}
         </p>
       )}
     </div>
@@ -289,7 +296,7 @@ export function ForkBotQuestionsPage() {
   const gt = useGT();
   const { pending, questions, drafts, items, bots, sidebarOrder, secretThreads } =
     useForkBotQuestions();
-  const { answeredBots, answeredRequests, answeredItems, sendingItems, answeredDrafts } =
+  const { answeredBots, answeredRequests, sendingItems, answeredDrafts } =
     useForkBotQuestionsSession();
   // The minute tick is a UTC time with its `Z` cut off.
   const nowMinute = `${useNowMinute()}Z`;
@@ -302,7 +309,7 @@ export function ForkBotQuestionsPage() {
     {
       sidebarOrder,
       answeredBots,
-      answeredItems: new Set([...answeredItems, ...sendingItems]),
+      sendingItems,
       nowMs: Date.parse(nowMinute),
     },
   );
@@ -412,7 +419,7 @@ export function ForkBotQuestionsPage() {
             {count === 0 ? (
               <p className="flex items-center gap-2 text-sm text-muted-foreground">
                 {pending ? <Spinner size="xs" /> : null}
-                {pending ? gt`Loading questions…` : gt`No open questions.`}
+                {pending ? gt`Loading inbox…` : gt`No open requests.`}
               </p>
             ) : visibleGroups.length === 0 && activeDepartment !== null ? (
               <div
@@ -559,11 +566,11 @@ function ForkBotQuestionCard(props: { readonly card: Card }) {
           : [{ ...forkBotAskQuestion(card.item), forkContext: card.item.context }]
         : [];
   const context = card.kind === "item" ? [] : card.context;
-  const draftKey = userInputDraftKey(
-    card.environmentId,
-    card.threadId,
-    card.kind === "picker" ? card.requestId : `bot-item:${cardKey(card)}`,
-  );
+  // Logged items are not runtime requests. Resolving a picker must not prune their drafts.
+  const draftKey =
+    card.kind === "picker"
+      ? userInputDraftKey(card.environmentId, card.threadId, card.requestId)
+      : "bot-item:" + cardKey(card);
   const stored = usePendingUserInputAnswers((state) => state[draftKey] ?? NO_DRAFTS);
   const drafts = seedUserInputDraftAnswers(questions, stored);
   const answers = buildPendingUserInputAnswers(questions, drafts);
@@ -787,39 +794,75 @@ function ForkBotQuestionCard(props: { readonly card: Card }) {
     if (thread === null) return;
     const targetThread = thread;
     markForkBotItemSending(item);
+    const send = async (batchedText: string, resolutions?: readonly ForkBotResolution[]) => {
+      const error = await startTurn({
+        environmentId: item.environmentId,
+        input: {
+          threadId: targetThread.id,
+          ...(resolutions ? { forkBotResolutions: resolutions } : {}),
+          message: {
+            messageId: newMessageId(),
+            role: "user",
+            text: batchedText,
+            attachments: [],
+          },
+          runtimeMode: targetThread.runtimeMode,
+          interactionMode: targetThread.interactionMode,
+          dispatchMode: "auto",
+        },
+      })
+        .then((result) => (result._tag === "Success" ? null : failureMessage(result)))
+        .catch((cause: unknown) => thrownErrorMessage(cause, m) ?? gt`Failed to send the answer.`);
+      if (error !== null)
+        toastManager.add({
+          type: "error",
+          title: gt`Failed to send the answer.`,
+          description: error,
+        });
+      await refreshForkBotQueue(item.environmentId);
+      return error;
+    };
+    const settle = (error: string | null) => {
+      if (error === null) {
+        usePendingUserInputAnswers.setState((state) => {
+          if (state[draftKey] !== stored) return state;
+          const next = { ...state };
+          delete next[draftKey];
+          return next;
+        }, true);
+      }
+      settleForkBotItem(item, error, options);
+    };
+    const restore = () => restoreForkBotItem(item);
+    if (kind === "clarify") {
+      submissionBuffer.enqueueStandalone({
+        kind,
+        label: item.item.id,
+        restore,
+        dispatch: async () => settle(await send(text)),
+      });
+      return;
+    }
     submissionBuffer.enqueueBatched({
       kind,
       label: item.item.id,
       threadKey: `${item.environmentId}\n${item.threadId}`,
       text,
-      send: async (batchedText) => {
-        const result = await startTurn({
-          environmentId: item.environmentId,
-          input: {
-            threadId: targetThread.id,
-            message: {
-              messageId: newMessageId(),
-              role: "user",
-              text: batchedText,
-              attachments: [],
-            },
-            runtimeMode: targetThread.runtimeMode,
-            interactionMode: targetThread.interactionMode,
-            dispatchMode: "auto",
-          },
-        });
-        if (result._tag === "Success" || isAtomCommandInterrupted(result)) return null;
-        return failureMessage(result);
-      },
-      settle: (error) => settleForkBotItem(item, error, options),
-      restore: () => restoreForkBotItem(item),
+      resolution: forkBotResolution(item.item),
+      send,
+      settle,
+      restore,
     });
   };
 
   const submitItem = (item: ItemCard) => {
     const answer = answers?.[item.item.id];
-    if (!ready || answer === undefined) return;
-    sendItemAnswer(item, forkBotItemAnswer(item.item.id, answer), "answer");
+    if (!ready || !answerable || answer === undefined) return;
+    const question = questions[0];
+    const feedback =
+      item.item.kind === "do" &&
+      (!question || !isPendingUserInputOptionSelected(question, drafts[item.item.id], gt`Done`));
+    sendItemAnswer(item, forkBotItemAnswer(item.item.id, answer), feedback ? "clarify" : "answer");
   };
 
   const dismissItem = (item: ItemCard) => {
@@ -980,7 +1023,7 @@ function ForkBotQuestionCard(props: { readonly card: Card }) {
                     {error}
                   </p>
                 )}
-                {snoozeControl}
+                {!mobileQuestion.forkRevision && snoozeControl}
                 <ComposerPrimaryActions
                   compact
                   canOperateThread={answerable}

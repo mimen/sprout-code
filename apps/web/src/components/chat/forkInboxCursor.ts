@@ -2,9 +2,13 @@ import {
   resolveQuestionCursor,
   type QuestionCursor,
 } from "@t3tools/client-runtime/state/thread-requests";
-import { useState } from "react";
+import type { RuntimeRequestId } from "@t3tools/contracts";
+import { useStableCallback } from "~/hooks/useStableCallback";
+import { createContext, useState } from "react";
 import type { PendingUserInput } from "../../session-logic";
 import { snoozedQuestionUntil } from "./ForkInboxSnooze.logic";
+
+export const ForkInboxNavigation = createContext<((id: RuntimeRequestId) => boolean) | null>(null);
 
 export function useForkInboxCursor(
   scope: string,
@@ -13,7 +17,25 @@ export function useForkInboxCursor(
 ) {
   const [cursor, setCursor] = useState<(QuestionCursor & { scope: string }) | null>(null);
   const time = Date.parse(now);
-  const ready = requests.filter((request) => !snoozedQuestionUntil(request.questions[0], time));
+  const [peek, setPeek] = useState<RuntimeRequestId | null>(null);
+  const ready = requests.filter(
+    (request) =>
+      (request.requestId === peek &&
+        cursor?.scope === scope &&
+        cursor.id === peek &&
+        cursor.reviewing) ||
+      !snoozedQuestionUntil(request.questions[0], time),
+  );
+  const openRequest = useStableCallback((target: RuntimeRequestId) => {
+    const pos = requests.findIndex((r) => r.requestId === target);
+    if (pos < 0) return false;
+    const position = requests
+      .slice(0, pos)
+      .filter((r) => !snoozedQuestionUntil(r.questions[0], time)).length;
+    setPeek(snoozedQuestionUntil(requests[pos]?.questions[0], time) ? target : null);
+    setCursor({ scope, id: target, index: position, reviewing: true });
+    return true;
+  });
   const current = cursor?.scope === scope ? cursor : null;
   const { index, id, reviewing } = resolveQuestionCursor(
     ready,
@@ -24,10 +46,12 @@ export function useForkInboxCursor(
   }
   const move = (target: number, review: boolean) => {
     const next = ready[target];
+    if (!review || next?.requestId !== peek) setPeek(null);
     if (next) setCursor({ scope, id: next.requestId, index: target, reviewing: review });
   };
   return {
     selected: reviewing ? (id ?? null) : null,
+    openRequest,
     ready,
     index,
     move,

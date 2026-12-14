@@ -983,7 +983,7 @@ export function HomeScreen(props: HomeScreenProps) {
       {waitingThreads.length && !selectionMode ? (
         <View className="items-start px-5 pb-2">
           <Chip
-            label={gt`Waiting` + " · " + waitingThreads.length}
+            label={gt`Inbox` + " (" + waitingThreads.length + ")"}
             selected={showWaiting}
             onPress={() => setOnlyWaiting(!showWaiting)}
           />

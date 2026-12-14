@@ -719,7 +719,7 @@ function ChatsContent() {
               ...chipGroups,
               {
                 id: "waiting",
-                label: m(msg("Waiting")) + " · " + waitingThreads.length,
+                label: m(msg("Inbox")) + " · " + waitingThreads.length,
                 active: showWaiting,
                 onPress: () => setOnlyWaiting(!showWaiting),
               },

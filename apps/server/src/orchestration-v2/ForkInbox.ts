@@ -1,5 +1,10 @@
 import {
   forkInboxRequestId,
+  forkBotResolution,
+  type ForkBotItem,
+  resolveForkBotItems,
+  type OrchestrationV2Command,
+  type OrchestrationV2ThreadProjection,
   NodeId,
   TurnItemId,
   type ForkInboxSnooze,
@@ -17,9 +22,10 @@ import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 // Answers are keyed by question id. Changing it on revision rejects stale submissions
 // even on clients that predate the Inbox.
 function question(input: typeof ForkInboxQuestion.Type, revision: number) {
-  const { context, signInInstanceId, ...fields } = input;
+  const { context, signInInstanceId, reportItemId, ...fields } = input;
   return {
     ...fields,
+    ...(reportItemId ? { forkReportItemId: reportItemId } : {}),
     ...(signInInstanceId ? { forkSignInInstanceId: signInInstanceId } : {}),
     id: `decision-${revision}`,
     forkContext: context,
@@ -66,7 +72,7 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
   command: ForkInboxCommand,
   store: Pick<
     ProjectionStoreV2Shape,
-    "getRunningTurnContext" | "getRuntimeResponseContext" | "getNextTurnItemOrdinal"
+    "getThread" | "getRunningTurnContext" | "getRuntimeResponseContext" | "getNextTurnItemOrdinal"
   >,
 ) {
   const { threadId, change } = command;
@@ -116,6 +122,14 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
       return yield* Effect.fail("Question changed or closed. List open requests before updating.");
     }
     if (change.replacement && !change.withdrawReason) {
+      const previous = item.questions[0];
+      if (
+        change.replacement.reportItemId &&
+        change.replacement.reportItemId !== previous.forkReportItemId
+      )
+        return yield* Effect.fail(
+          "A revision cannot change which report item the question replaces.",
+        );
       events.push({
         type: "turn-item.updated",
         threadId,
@@ -125,7 +139,13 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
         payload: {
           ...item,
           forkPriorQuestions: [...(item.forkPriorQuestions ?? []), item.questions[0]],
-          questions: [question(change.replacement, change.revision + 1)],
+          questions: [
+            {
+              ...question(change.replacement, change.revision + 1),
+              ...(previous.forkReportItemId ? { forkReportItemId: previous.forkReportItemId } : {}),
+              ...(previous.forkReportDue ? { forkReportDue: previous.forkReportDue } : {}),
+            },
+          ],
           updatedAt: now,
         },
       });
@@ -145,8 +165,33 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
     return events;
   }
 
+  const promoted = new Map<string, ForkBotItem>();
+  const keys = change.questions.flatMap((q) => (q.reportItemId ? [q.reportItemId] : []));
+  if (keys.length) {
+    const thread = yield* store.getThread(threadId);
+    for (const id of keys) {
+      const item = thread.botReport?.items?.find((entry) => entry.id === id);
+      if (!thread.botId || !item || promoted.has(id))
+        return yield* Effect.fail("Use each open report item once in its own bot thread.");
+      promoted.set(id, item);
+    }
+    const botReport = resolveForkBotItems(
+      thread.botReport,
+      [...promoted.values()].map(forkBotResolution),
+      now,
+    );
+    if (!botReport) return yield* Effect.fail("The reported items changed. Refresh the queue.");
+    events.push({
+      type: "thread.bot-set",
+      threadId,
+      providerInstanceId: thread.providerInstanceId,
+      occurredAt: now,
+      payload: { ...thread, botReport },
+    });
+  }
   const ordinal = yield* store.getNextTurnItemOrdinal(threadId);
   for (const [index, input] of change.questions.entries()) {
+    const source = input.reportItemId ? promoted.get(input.reportItemId) : undefined;
     const requestId = forkInboxRequestId(command.commandId, index);
     const nodeId = NodeId.make(`node:${requestId}`);
     const shared = {
@@ -191,10 +236,54 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
         updatedAt: now,
         type: "user_input_request",
         requestId,
-        questions: [question(input, 1)],
+        questions: [
+          {
+            ...question(input, 1),
+            ...(source?.due ? { forkReportDue: source.due } : {}),
+            ...(source?.snoozedUntil ? { forkSnoozedUntil: source.snoozedUntil } : {}),
+          },
+        ],
         responseMode: "message",
       },
     );
   }
   return events;
+});
+
+// The bot report change and the user's message share one commit. A rejected
+// dispatch leaves the queue intact, and a competing client sees the new report.
+export const settleBotReply = Effect.fn("ForkInbox.settleBotReply")(function* (
+  command: Extract<OrchestrationV2Command, { type: "message.dispatch" }>,
+  thread: OrchestrationV2ThreadProjection["thread"],
+) {
+  if (
+    !thread.botId ||
+    !command.forkBotResolutions ||
+    command.createdBy !== "user" ||
+    command.senderThreadId ||
+    command.linkedSender ||
+    command.guestMessageId ||
+    command.scheduledTaskId ||
+    command.sender ||
+    command.notification ||
+    command.idleCompaction ||
+    !command.text.trim()
+  ) {
+    return yield* Effect.fail(
+      "Only a user reply in the original bot thread can close a queued item.",
+    );
+  }
+  const now = yield* DateTime.now;
+  const botReport = resolveForkBotItems(thread.botReport, command.forkBotResolutions, now);
+  if (!botReport)
+    return yield* Effect.fail(
+      "A queued item changed or closed. Check the current report before replying.",
+    );
+  return {
+    type: "thread.bot-set" as const,
+    threadId: thread.id,
+    providerInstanceId: thread.providerInstanceId,
+    occurredAt: now,
+    payload: { ...thread, botReport },
+  };
 });

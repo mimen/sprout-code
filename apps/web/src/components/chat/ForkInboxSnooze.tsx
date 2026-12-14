@@ -6,7 +6,7 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
-import { AlarmClockOffIcon, ClockIcon, EllipsisIcon } from "lucide-react";
+import { AlarmClockOffIcon, ClockIcon } from "lucide-react";
 import { useState } from "react";
 import { useClientSettings } from "../../hooks/useSettings";
 import { refreshForkBotQuestions } from "../../state/forkBots";
@@ -24,13 +24,11 @@ export function ForkQuestionSnooze({
   request,
   wake,
   compact,
-  dismiss,
 }: {
   environmentId: EnvironmentId;
   threadId: ThreadId;
   request: Pick<ForkBotQuestion, "requestId" | "questions">;
   compact?: boolean;
-  dismiss?: (() => void) | undefined;
   wake?: { now: string; until: string; label?: string | undefined };
 }) {
   const messages = useMessages();
@@ -53,7 +51,6 @@ export function ForkQuestionSnooze({
     return (
       <SnoozeMenu
         compact={!!compact}
-        dismiss={dismiss}
         environmentId={environmentId}
         disabled={disabled}
         snooze={snooze}
@@ -90,7 +87,6 @@ export function ForkQuestionSnooze({
 }
 export function SnoozeMenu(props: {
   compact?: boolean;
-  dismiss?: (() => void) | undefined;
   environmentId: EnvironmentId;
   disabled: boolean;
   snooze: (until: string | null) => void;
@@ -106,52 +102,50 @@ export function SnoozeMenu(props: {
         resolveSnoozePresets(new Date(), timestampFormat, environmentId, messages),
       )
     : [];
+  const items = (
+    <>
+      {" "}
+      {presets.map((preset) => (
+        <MenuItem
+          key={preset.id}
+          onClick={() => {
+            const picked = pickSnoozePreset(presets, preset.id, timestampFormat, environmentId);
+            if (picked) snooze(picked.snoozedUntil);
+          }}
+        >
+          {preset.label}
+          <MenuItemDetail>{preset.whenLabel}</MenuItemDetail>
+        </MenuItem>
+      ))}
+      {presets.length > 0 ? <MenuSeparator /> : null}
+      <MenuItem
+        onClick={async () => {
+          const choice = await requestCustomSnooze();
+          if (choice) snooze(choice.snoozedUntil);
+        }}
+      >
+        <T>Custom…</T>
+      </MenuItem>
+    </>
+  );
   return (
     <Menu open={open} onOpenChange={setOpen}>
       <MenuTrigger
         render={
           <Button
-            size={props.compact ? "icon-xs" : "sm"}
-            variant={props.compact ? "ghost" : "outline"}
-            aria-label={props.dismiss ? gt`More actions` : gt`Snooze`}
+            size={props.compact ? "icon-sm" : "xs"}
+            variant="ghost"
+            aria-label={gt`Snooze`}
+            title={gt`Snooze`}
             disabled={props.disabled}
           />
         }
       >
-        {props.dismiss ? <EllipsisIcon /> : <ClockIcon />}
+        <ClockIcon />
         {!props.compact && <T context="verb">Snooze</T>}
       </MenuTrigger>
       <MenuPopup side="top" align="end">
-        {props.dismiss && (
-          <div className="px-2 py-1 text-xs text-muted-foreground">{gt`Snooze`}</div>
-        )}
-        {presets.map((preset) => (
-          <MenuItem
-            key={preset.id}
-            onClick={() => {
-              const picked = pickSnoozePreset(presets, preset.id, timestampFormat, environmentId);
-              if (picked) snooze(picked.snoozedUntil);
-            }}
-          >
-            {preset.label}
-            <MenuItemDetail>{preset.whenLabel}</MenuItemDetail>
-          </MenuItem>
-        ))}
-        {presets.length > 0 ? <MenuSeparator /> : null}
-        <MenuItem
-          onClick={async () => {
-            const choice = await requestCustomSnooze();
-            if (choice) snooze(choice.snoozedUntil);
-          }}
-        >
-          <T>Custom…</T>
-        </MenuItem>
-        {props.dismiss && (
-          <>
-            <MenuSeparator />
-            <MenuItem onClick={props.dismiss}>{gt`Dismiss question without answering`}</MenuItem>
-          </>
-        )}
+        {items}
       </MenuPopup>
     </Menu>
   );

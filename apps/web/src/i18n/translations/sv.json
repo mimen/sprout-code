@@ -1,8 +1,6 @@
 {
   "98194690af665904": "Ange inloggningsuppgifter i tråden",
   "d7fd5405856262ab": "Inkorg",
-  "bc66a3f1a134e901": "Läser in frågor…",
-  "da28c78028efbbf7": "Inga öppna frågor.",
   "7b0aa21dde485b57": "Öppen",
   "0626108ab74fb9ea": "Återkallad",
   "58d2f89f470f1f63": "Avvisad",
@@ -23592,7 +23590,7 @@
   "751493ddb261d70e": "To-dos",
   "89dcafaae296be07": "Showing all bots. Click to hide quiet ones",
   "a273501ee40134aa": "Or type a different answer",
-  "3d7bbc303ccd2dd1": "More actions",
+  "3d7bbc303ccd2dd1": "Fler åtgärder",
   "6a1d62b29c4562f0": "Labs-funktioner är inte stabila",
   "d35a2f7b216acf35": "Allt i Labs är fortfarande under utveckling. Funktionerna här kan ändras, sluta fungera eller försvinna i vilken uppdatering som helst, och vissa påverkar dina trådar och datorer.",
   "66825eec862c9c1c": "Slå bara på det du vill prova. Du kan stänga av dem här senare.",
@@ -23606,5 +23604,13 @@
   "50423d47fe8e463f": "Den här kopian kan inte installera uppdateringar. Kör AppImage-filen direkt eller installera .deb-paketet på Ubuntu eller Debian.",
   "c38ec1ad5100c82e": "Manuell uppdatering krävs",
   "bfd4ecb7c3b3287e": "Öppna nedladdningssidan",
-  "f463760dbdf1e4fa": ["Uppdatera T3 Code till ", ["version"], " manuellt på den här datorn."]
+  "f463760dbdf1e4fa": ["Uppdatera T3 Code till ", ["version"], " manuellt på den här datorn."],
+  "809d9fc88a15e7e0": "Läser in inkorgen…",
+  "1a6100b7bfe11669": "Inga öppna förfrågningar i den här tråden.",
+  "f36453324ebb3447": "Inga öppna förfrågningar.",
+  "7158a4426927cf45": "Läs mer",
+  "10a0da48508e461d": "Föregående förfrågan",
+  "c3768311c0ec6b77": "Nästa förfrågan",
+  "bc54728615a2a7c2": "Alla inkorgar",
+  "fe0c473f5b35ad24": "Uppgifter och utkast"
 }

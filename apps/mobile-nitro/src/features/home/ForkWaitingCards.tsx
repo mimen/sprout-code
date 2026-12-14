@@ -8,7 +8,7 @@ import { View } from "nitro-ui-renderer";
 import { environmentThreadDetails } from "../../state/threads.ts";
 import { forkInbox } from "../../state/forkInbox.ts";
 import { MessageMarkdown } from "../thread/MessageMarkdown.tsx";
-import { ForkTaskBar } from "../thread/ForkTaskBar.tsx";
+import { TaskCard } from "../thread/ForkTaskBar.tsx";
 import { AgentRequestCard } from "../thread/AgentRequestCards.tsx";
 import { useEnvironmentScope } from "../../state/server.ts";
 import { MenuChips } from "../../ui/MenuChips.tsx";
@@ -42,7 +42,7 @@ function WaitingThread({ thread }: { thread: EnvironmentThreadShell }) {
   const pending = useAtomValue(environmentThreadDetails.pendingRequestsAtom(threadRef));
   const canOperate = useEnvironmentScope(thread.environmentId, AuthOrchestrationOperateScope);
   const choices = pending?.userInputs ?? [];
-  const review = useForkQuestionReview(choices, true);
+  const review = useForkQuestionReview(choices, threadRef, thread, true);
   const { request } = review;
   const { drafts } = useAtomValue(forkInbox.inboxAtom);
   const visible = useAtomValue(environmentThreadDetails.timelineVisibleTurnItemsAtom(threadRef));
@@ -81,20 +81,21 @@ function WaitingThread({ thread }: { thread: EnvironmentThreadShell }) {
         );
       })}
       <View layout={{ gap: 8, paddingHorizontal: 16 }}>
-        {thread.botId && <ForkTaskBar thread={thread} inline />}
-        {(choices.length > 1 || review.sleeping.length > 0) && (
-          <ForkInboxBar review={review} threadRef={threadRef} />
-        )}
-        {request && (
-          <PendingUserInputCard
-            inline
-            key={request.requestId}
-            threadRef={threadRef}
-            request={request}
-            canOperate={canOperate}
-            onStop={null}
-            composerShowsStop={false}
-          />
+        <ForkInboxBar review={review} threadRef={threadRef} />
+        {review.task ? (
+          <TaskCard key={review.task.request.requestId} {...review.task} />
+        ) : (
+          request && (
+            <PendingUserInputCard
+              inline
+              key={request.requestId}
+              threadRef={threadRef}
+              request={request}
+              canOperate={canOperate}
+              onStop={null}
+              composerShowsStop={false}
+            />
+          )
         )}
       </View>
     </View>

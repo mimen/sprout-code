@@ -21,7 +21,8 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { useNavigate } from "@tanstack/react-router";
 import { buildThreadRouteParams } from "../threadRoutes";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { Atom, AsyncResult } from "effect/reactivity";
+import { Atom, AtomRegistry, AsyncResult } from "effect/reactivity";
+import * as Effect from "effect/Effect";
 import { msg } from "gt-react";
 import { useEffect } from "react";
 
@@ -97,6 +98,18 @@ const botSidebarOrderAtom = Atom.make((get) => {
 });
 
 const forkBotKey = (environmentId: string, id: string) => `${environmentId}\n${id}`;
+
+/** Keep pending submissions hidden until the report reflects the result of the dispatch. */
+export function refreshForkBotQueue(environmentId: EnvironmentId) {
+  const queue = forkBotsEnvironment.queue({ environmentId, input: {} });
+  appAtomRegistry.refresh(queue);
+  return Effect.runPromise(
+    AtomRegistry.getResult(appAtomRegistry, queue, { suspendOnWaiting: true }).pipe(
+      Effect.timeout("10 seconds"),
+      Effect.ignore,
+    ),
+  );
+}
 
 /** Reads the environment's pickers and drafts again, after a draft changed under the page. */
 export function refreshForkBotQuestions(environmentId: EnvironmentId) {

@@ -2,6 +2,7 @@ import { msg } from "gt-i18n";
 import { translatableMessage } from "../errors/translatable.ts";
 import { remapComposerContextAttachments } from "@t3tools/shared/composerContextReferences";
 import {
+  type ForkBotResolution, // fork: inbox
   type ThreadLinkedPullRequest,
   CommandId,
   CheckpointId,
@@ -218,6 +219,7 @@ interface StartThreadBootstrap {
 }
 
 export interface StartThreadTurnInput extends ThreadCommandInput {
+  readonly forkBotResolutions?: readonly ForkBotResolution[] | undefined; // fork: inbox
   readonly manualContinuationOfRunId?: RunId;
   readonly message: {
     readonly messageId: MessageId;
@@ -985,6 +987,7 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
     return yield* dispatchMessage(
       {
         type: "message.dispatch",
+        ...(input.forkBotResolutions ? { forkBotResolutions: input.forkBotResolutions } : {}), // fork: inbox
         commandId,
         createdBy: "user",
         creationSource: input.creationSource ?? "web",
@@ -1024,6 +1027,7 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
   return yield* dispatchMessage(
     {
       type: "message.dispatch",
+      ...(input.forkBotResolutions ? { forkBotResolutions: input.forkBotResolutions } : {}), // fork: inbox
       commandId,
       createdBy: "user",
       creationSource: input.creationSource ?? "web",

@@ -1,16 +1,15 @@
-import { ForkQuestionLater } from "./ForkQuestionLater";
 import { useGT } from "gt-react-native";
 import { Keyboard, Pressable, View } from "react-native";
-import { forkInboxLabel } from "@t3tools/client-runtime/state/thread-requests";
-import { Chip } from "../../components/ui/Chip";
 import { AppText } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
-import { Menu } from "../../components/ui/Menu";
-import { useControlTheme } from "../../components/ui/useControlTheme";
+import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import type { useForkReviewCursor } from "../../state/use-fork-review-cursor";
+import type { Task } from "./ForkThreadTasks";
+import { ForkSnoozedMenu } from "./ForkQuestionLater";
 
 export interface ForkInboxBarProps extends ReturnType<typeof useForkReviewCursor> {
   readonly backToChat?: (() => void) | undefined;
+  readonly task?: Task | undefined;
   readonly wakeActions: readonly {
     readonly id: string;
     readonly title: string;
@@ -20,27 +19,16 @@ export interface ForkInboxBarProps extends ReturnType<typeof useForkReviewCursor
   readonly onLater?: ((until: string) => void) | undefined;
 }
 
-function ForkQuestionPager({
-  bar,
-  preview = false,
-}: {
-  readonly bar: ForkInboxBarProps;
-  readonly preview?: boolean;
-}) {
+function ForkQuestionPager({ bar }: { readonly bar: ForkInboxBarProps }) {
   const gt = useGT();
-  const { colorScheme } = useControlTheme();
-  const { choices, index, move, select } = bar;
-  const request = choices[index];
-  if (!request) return null;
-  const multiple = choices.length > 1;
-  if (!multiple && !preview) return null;
-  const title = request.questions[0]?.question ?? "";
-  const position = String(index + 1) + " / " + String(choices.length);
+  const { choices, index, move } = bar;
+  if (choices.length < 2) return null;
   const step = (direction: number) => (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={direction === 1 ? gt`Next question` : gt`Previous question`}
-      className="size-10 items-center justify-center active:opacity-60"
+      className="size-9 items-center justify-center active:opacity-60"
+      hitSlop={{ top: 4, bottom: 4 }}
       onPress={() => move(direction)}
     >
       <SymbolView
@@ -52,114 +40,63 @@ function ForkQuestionPager({
     </Pressable>
   );
   return (
-    <View className="min-w-0 shrink flex-row items-center justify-center">
-      {multiple && step(-1)}
-      {preview ? (
-        <View className="min-w-0 shrink">
-          <Chip
-            glass
-            colorScheme={colorScheme}
-            label={(multiple ? position + "  " : "") + (forkInboxLabel(request) || title)}
-            trailingIcon="chevron.up"
-            accessibilityLabel={position + " " + title}
-            onPress={() => {
-              Keyboard.dismiss();
-              select(request.requestId);
-            }}
-          />
-        </View>
-      ) : (
-        <AppText
-          textRole="footnote"
-          className="font-t3-medium tabular-nums text-foreground-secondary"
-        >
-          {position}
-        </AppText>
-      )}
-      {multiple && step(1)}
+    <View className="flex-row items-center">
+      {step(-1)}
+      <AppText
+        textRole="footnote"
+        className="font-t3-medium tabular-nums text-foreground-secondary"
+      >
+        {String(index + 1) + " / " + String(choices.length)}
+      </AppText>
+      {step(1)}
     </View>
   );
 }
 
-function ForkWakeMenu({ wakeActions }: ForkInboxBarProps) {
+function Mode({ bar }: { readonly bar: ForkInboxBarProps }) {
   const gt = useGT();
-  if (!wakeActions.length) return null;
+  const current = bar.choices[bar.index];
+  if (!current) return null;
   return (
-    <Menu
-      accessible
-      accessibilityRole="button"
-      accessibilityLabel={gt`Unsnooze`}
-      title={gt`Unsnooze`}
-      actions={wakeActions.map(({ id, title, disabled }) => ({
-        id,
-        title,
-        attributes: { disabled: !!disabled },
-      }))}
-      onPressAction={({ nativeEvent }) => {
-        const action = wakeActions.find((a) => a.id === nativeEvent.event);
-        if (action && !action.disabled) action.wake();
+    <SegmentedControl
+      className="min-w-0 max-w-56 flex-1"
+      size="compact"
+      options={[
+        { value: "chat", label: gt`Chat` },
+        {
+          value: "inbox",
+          label: bar.selected === null ? gt`Inbox` + " (" + bar.choices.length + ")" : gt`Inbox`,
+        },
+      ]}
+      selected={bar.selected === null ? "chat" : "inbox"}
+      onSelect={(value) => {
+        if (value === "chat") bar.backToChat?.();
+        else if (bar.selected === null) {
+          Keyboard.dismiss();
+          bar.select(current.requestId);
+        }
       }}
-    >
-      <View className="min-h-10 min-w-10 flex-row items-center justify-center gap-1.5">
-        <SymbolView name="clock" size={15} tintColorClassName="accent-icon-muted" />
-        <AppText textRole="footnote" className="text-foreground-secondary">
-          {wakeActions.length}
-        </AppText>
-      </View>
-    </Menu>
+    />
   );
 }
 
 export function ForkInboxBar(props: ForkInboxBarProps) {
   if (!props.choices.length && !props.wakeActions.length) return null;
   return (
-    <View className="flex-row items-center justify-center gap-1 px-3">
-      <ForkQuestionPager bar={props} preview />
-      <ForkWakeMenu {...props} />
+    <View className="flex-row items-center justify-center gap-1 px-4 py-1">
+      <Mode bar={props} />
+      <ForkSnoozedMenu wakeActions={props.wakeActions} />
     </View>
   );
 }
 
-export function ForkReviewHeader({
-  bar,
-  disabled,
-  onDismiss,
-}: {
-  readonly bar: ForkInboxBarProps;
-  readonly disabled: boolean;
-  readonly onDismiss: () => Promise<unknown>;
-}) {
-  const gt = useGT();
-  if (!bar.choices.length) return null;
+export function ForkReviewHeader({ bar }: { readonly bar: ForkInboxBarProps }) {
+  if (!bar.backToChat && bar.choices.length < 2 && !bar.wakeActions.length) return null;
   return (
-    <View className="flex-row items-center gap-1">
-      {bar.backToChat && (
-        <Pressable
-          onPress={bar.backToChat}
-          accessibilityRole="button"
-          accessibilityLabel={gt`Back to chat`}
-          className="min-h-10 min-w-10 shrink flex-row items-center gap-1.5 active:opacity-60"
-        >
-          <SymbolView name="chevron.down" size={14} tintColorClassName="accent-icon-muted" />
-          <AppText
-            numberOfLines={1}
-            textRole="footnote"
-            className="shrink text-foreground-secondary"
-          >{gt`Back to chat`}</AppText>
-        </Pressable>
-      )}
-      <View className="min-w-0 flex-1 items-center">
-        <ForkQuestionPager bar={bar} />
-      </View>
-      <ForkWakeMenu {...bar} />
-      {bar.onLater && (
-        <ForkQuestionLater
-          key={bar.selected}
-          onLater={bar.onLater}
-          onDismiss={onDismiss}
-          disabled={disabled}
-        />
-      )}
+    <View className="flex-row items-center justify-between gap-1">
+      {bar.backToChat && <Mode bar={bar} />}
+      <ForkQuestionPager bar={bar} />
+      <ForkSnoozedMenu wakeActions={bar.wakeActions} />
     </View>
   );
 }

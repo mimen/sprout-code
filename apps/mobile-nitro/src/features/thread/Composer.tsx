@@ -1,3 +1,4 @@
+import { TaskCard } from "./ForkTaskBar.tsx"; // fork: inbox
 import { ForkInboxBar, type ForkReview } from "./ForkInboxBar.tsx"; // fork: inbox
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -1402,15 +1403,19 @@ export function Composer(props: {
     return (
       <View {...root}>
         <ForkInboxBar threadRef={props.threadRef} review={review} />
-        <PendingUserInputCard
-          inline
-          key={review.request.requestId}
-          threadRef={props.threadRef}
-          request={review.request}
-          canOperate={canOperate}
-          onStop={onStop}
-          composerShowsStop={false}
-        />
+        {review.task ? (
+          <TaskCard key={review.request.requestId} onStop={onStop} {...review.task} />
+        ) : (
+          <PendingUserInputCard
+            inline
+            key={review.request.requestId}
+            threadRef={props.threadRef}
+            request={review.request}
+            canOperate={canOperate}
+            onStop={onStop}
+            composerShowsStop={false}
+          />
+        )}
       </View>
     );
   }

@@ -6,35 +6,105 @@ import {
   type ThreadPendingUserInput,
 } from "@t3tools/client-runtime/state/thread-requests";
 import { msg } from "gt-i18n";
-import { useState } from "react";
+import { pickerNamesItem } from "@t3tools/client-runtime/state/fork-bots";
+import { useState, useCallback } from "react";
 import { Text, View } from "nitro-ui-renderer";
 import { useMessages } from "../../i18n/messages.ts";
+import { useForkInbox } from "../../state/forkInbox.ts";
+import { appAtomRegistry } from "../../state/registry.ts";
+import { environmentThreadDetails } from "../../state/threads.ts";
+import { snoozeTask, taskRequest } from "./ForkTaskBar.tsx";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { useEnvironmentScope } from "../../state/server.ts";
 import { GlassSurface } from "../../ui/GlassSurface.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { MenuOverlay } from "../../ui/MenuButton.tsx";
+import { SegmentedControl } from "../../ui/SegmentedControl.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { setQuestionSnooze, useSleepingQuestions } from "./ForkQuestionSnooze.tsx";
 
-export function useForkQuestionReview(choices: readonly ThreadPendingUserInput[], inline = false) {
+export function useForkQuestionReview(
+  choices: readonly ThreadPendingUserInput[],
+  threadRef: ScopedThreadRef,
+  thread: EnvironmentThreadShell | null,
+  inline = false,
+) {
+  const m = useMessages();
+  const { pending, sleeping: delayed } = useForkInbox(!!thread?.botId);
+  const listed = (id: string) => choices.some((q) => pickerNamesItem(q, id));
+  const tasks = thread?.botId
+    ? pending(thread)
+        .filter((entry) => !listed(entry.item.id))
+        .map((entry) => ({ entry, thread, request: taskRequest(thread, entry, m) }))
+    : [];
+  const snoozedTasks = thread?.botId
+    ? delayed
+        .filter(
+          (row) =>
+            row.environmentId === thread.environmentId &&
+            row.threadId === thread.id &&
+            !listed(row.item.id),
+        )
+        .map(({ item }) => ({ item, thread }))
+    : [];
   const sleeping = useSleepingQuestions(choices);
-  const awake = choices.filter((q) => !sleeping.has(q.requestId));
+  const awake = [
+    ...choices.filter((q) => !sleeping.has(q.requestId)),
+    ...tasks.map((t) => t.request),
+  ];
   const [cursor, setCursor] = useState<QuestionCursor>({ id: null, index: 0, reviewing: false });
-  const current = resolveQuestionCursor(awake, cursor);
+  const [opening, setOpening] = useState<string | null>(null);
+  const target = opening ? awake.find((r) => r.requestId === opening) : undefined;
+  if (opening && !sleeping.has(opening)) setOpening(null);
+  const current = resolveQuestionCursor(
+    awake,
+    target ? { id: target.requestId, index: cursor.index, reviewing: true } : cursor,
+  );
   if (current !== cursor) setCursor(current);
   const preview = awake[current.index];
-  const open = (index: number, reviewing = true) => {
+  const open = (index: number) => {
+    setOpening(null);
     const target = awake[index];
-    if (target) setCursor({ id: target.requestId, index, reviewing });
+    if (target) setCursor({ id: target.requestId, index, reviewing: true });
   };
+  // Timeline rows outlive individual composer renders. Resolve their id against the live thread.
+  const openRequest = useCallback(
+    (id: string) => {
+      const latest = appAtomRegistry
+        .get(environmentThreadDetails.pendingRequestsAtom(threadRef))
+        ?.userInputs.find((r) => r.requestId === id);
+      if (!latest || latest.responseMode !== "message" || latest.questions.length !== 1)
+        return false;
+      const until = latest.questions[0]?.forkSnoozedUntil;
+      if (until && Date.parse(until) > Date.now()) {
+        const wake = setQuestionSnooze(threadRef, latest, null);
+        if (!wake) return false;
+        void wake.then((result) => {
+          if (result?._tag !== "Success") setOpening((old) => (old === id ? null : old));
+        });
+      }
+      setOpening(id);
+      return true;
+    },
+    [threadRef],
+  );
+  const request = inline || current.reviewing ? preview : null;
   return {
     awake,
     sleeping: choices.filter((q) => sleeping.has(q.requestId)),
+    snoozedTasks,
+    task: tasks.find((t) => t.request === request),
     preview,
     index: current.index,
-    request: inline || current.reviewing ? preview : null,
-    close: inline ? undefined : () => setCursor({ ...current, reviewing: false }),
+    request,
+    close: inline
+      ? undefined
+      : () => {
+          setOpening(null);
+          setCursor({ ...current, reviewing: false });
+        },
     open,
+    openRequest,
   };
 }
 export type ForkReview = ReturnType<typeof useForkQuestionReview>;
@@ -68,105 +138,99 @@ export function ForkInboxBar({
   const canOperate = useEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope);
   const { awake, sleeping, preview, index, open, close, request } = review;
   const count = awake.length;
-  if (!preview && !sleeping.length) return null;
-  const menu = sleeping.map((q) => ({
-    id: q.requestId,
-    title: m(msg("Wake now")) + " · " + (forkInboxLabel(q) || q.questions[0]?.question || ""),
-    on: false,
-    group: "",
-    systemImage: "clock",
-    disabled: !canOperate,
-  }));
-  const wake = (id: string) => {
-    const question = sleeping.find((q) => q.requestId === id);
-    if (question && canOperate) void setQuestionSnooze(threadRef, question, null);
+  const { snoozedTasks } = review;
+  if (!preview && !sleeping.length && !snoozedTasks.length) return null;
+  const wake = m(msg("Wake now"));
+  const menu = [
+    ...sleeping.map((q) => ({
+      id: "wake:" + q.requestId,
+      title: forkInboxLabel(q) || q.questions[0]?.question || "",
+      on: false,
+      group: wake,
+      systemImage: "clock",
+      disabled: !canOperate,
+    })),
+    ...snoozedTasks.map((t) => ({
+      id: "task:" + t.item.id,
+      title: t.item.summary,
+      on: false,
+      group: wake,
+      systemImage: "clock",
+      disabled: !canOperate,
+    })),
+  ];
+  const action = (id: string) => {
+    if (!canOperate) return;
+    if (id.startsWith("wake:")) review.openRequest(id.slice(5));
+    const target = snoozedTasks.find((t) => "task:" + t.item.id === id);
+    if (target) void snoozeTask(target.thread, target.item.id, null);
   };
-  const wakeMenu = (
-    <View
-      layout={{
-        height: 44,
-        minWidth: 44,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 5,
-        paddingHorizontal: 8,
-      }}
-    >
-      <Icon name="clock" size={15} color={theme.icon} />
-      <Text fontSize={13} color={theme.muted}>
-        {String(menu.length)}
-      </Text>
-      <MenuOverlay accessibilityTitle={m(msg("Wake now"))} items={menu} onSelect={wake} />
+  const more = menu.length ? (
+    <View layout={target}>
+      <Icon name="ellipsis" size={17} color={theme.icon} />
+      <MenuOverlay
+        key={JSON.stringify([request?.requestId, request?.questions[0]?.forkRevision])}
+        accessibilityTitle={m(msg("More actions"))}
+        items={menu}
+        onSelect={action}
+      />
     </View>
-  );
-  if (!preview)
+  ) : null;
+  if (!preview || (!close && count < 2))
     return (
-      <GlassSurface cornerRadius={22} layout={{ alignSelf: "center" }}>
-        {wakeMenu}
-      </GlassSurface>
+      more && (
+        <GlassSurface cornerRadius={22} layout={{ alignSelf: "flex-end" }}>
+          {more}
+        </GlassSurface>
+      )
     );
-  const title = forkInboxLabel(preview) || preview.questions[0]?.question || "";
   return (
     <GlassSurface
       cornerRadius={22}
       layout={{ height: 44, flexDirection: "row", alignItems: "center", paddingHorizontal: 4 }}
     >
-      {count > 1 && <Step back onPress={() => open((index + count - 1) % count, !!request)} />}
-      <View
-        layout={{
-          flex: 1,
-          height: 44,
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 6,
-          paddingHorizontal: count > 1 ? 0 : 10,
-        }}
-      >
-        {count > 1 ? (
-          <Text fontSize={13} color={theme.muted}>
-            {index + 1 + " / " + count}
-          </Text>
-        ) : (
-          <Icon name="questionmark.bubble" size={15} color={theme.icon} />
-        )}
-        <Text
-          fontSize={14}
-          fontWeight="medium"
-          numberOfLines={1}
-          color={theme.foreground}
-          layout={{ flex: 1 }}
-        >
-          {title}
-        </Text>
-        <Icon name={request ? "chevron.down" : "chevron.up"} size={11} color={theme.iconMuted} />
-        <MenuOverlay
-          accessibilityTitle={preview.questions[0]?.question ?? title}
-          items={awake.map((q) => ({
-            id: q.requestId,
-            title: q.questions[0]?.question ?? "",
-            group: "",
-            on: q === preview,
-          }))}
-          onSelect={(id) => open(awake.findIndex((q) => q.requestId === id))}
-          {...(!request ? { onPress: () => open(index) } : {})}
+      {close && (
+        <SegmentedControl
+          compact
+          flex={1}
+          options={[
+            { value: "chat", label: m(msg("Chat")) },
+            { value: "inbox", label: m(msg("Inbox")) + (request ? "" : " · " + count) },
+          ]}
+          selected={request ? "inbox" : "chat"}
+          onSelect={(mode) => (mode === "chat" ? close() : open(index))}
         />
-      </View>
-      {count > 1 && <Step back={false} onPress={() => open((index + 1) % count, !!request)} />}
-      {menu.length > 0 && wakeMenu}
-      {request && close && (
-        <View layout={{ height: 44, paddingHorizontal: 10, justifyContent: "center" }}>
-          <Text fontSize={14} fontWeight="medium" color={theme.primaryText}>
-            {m(msg("Chat"))}
-          </Text>
-          <MenuOverlay
-            accessibilityTitle={m(msg("Back to chat"))}
-            items={[]}
-            onSelect={() => {}}
-            onPress={close}
-          />
-        </View>
       )}
+      {request && count > 1 && (
+        <>
+          <Step back onPress={() => open((index + count - 1) % count)} />
+          <View
+            layout={{
+              flex: close ? undefined : 1,
+              minWidth: 40,
+              height: 44,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Text fontSize={13} color={theme.muted}>
+              {String(index + 1) + " / " + count}
+            </Text>
+            <MenuOverlay
+              accessibilityTitle={m(msg("Open request"))}
+              items={awake.map((q) => ({
+                id: q.requestId,
+                title: q.questions[0]?.question ?? "",
+                group: "",
+                on: q === preview,
+              }))}
+              onSelect={(id) => open(awake.findIndex((q) => q.requestId === id))}
+            />
+          </View>
+          <Step back={false} onPress={() => open((index + 1) % count)} />
+        </>
+      )}
+      {more}
     </GlassSurface>
   );
 }

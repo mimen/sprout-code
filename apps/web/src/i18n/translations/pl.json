@@ -1,8 +1,6 @@
 {
   "98194690af665904": "Wprowadź dane logowania w wątku",
   "d7fd5405856262ab": "Skrzynka odbiorcza",
-  "bc66a3f1a134e901": "Ładowanie pytań…",
-  "da28c78028efbbf7": "Brak otwartych pytań.",
   "7b0aa21dde485b57": "Otwarte",
   "0626108ab74fb9ea": "Wycofane",
   "58d2f89f470f1f63": "Odrzucone",
@@ -25424,7 +25422,7 @@
   "751493ddb261d70e": "To-dos",
   "89dcafaae296be07": "Showing all bots. Click to hide quiet ones",
   "a273501ee40134aa": "Or type a different answer",
-  "3d7bbc303ccd2dd1": "More actions",
+  "3d7bbc303ccd2dd1": "Więcej czynności",
   "6a1d62b29c4562f0": "Funkcje Labs nie są stabilne",
   "d35a2f7b216acf35": "Wszystko w Labs jest wciąż w budowie. Te funkcje mogą się zmienić, przestać działać lub zniknąć w dowolnej aktualizacji, a niektóre działają na Twoich wątkach i maszynach.",
   "66825eec862c9c1c": "Włącz tylko to, co chcesz wypróbować. Każdą z nich możesz później wyłączyć tutaj.",
@@ -25438,5 +25436,17 @@
   "50423d47fe8e463f": "Ta kopia nie może instalować aktualizacji. Uruchom plik AppImage bezpośrednio lub zainstaluj pakiet .deb w Ubuntu lub Debianie.",
   "c38ec1ad5100c82e": "Wymagana ręczna aktualizacja",
   "bfd4ecb7c3b3287e": "Otwórz stronę pobierania",
-  "f463760dbdf1e4fa": ["Zaktualizuj ręcznie T3 Code do wersji ", ["version"], " na tym komputerze."]
+  "f463760dbdf1e4fa": [
+    "Zaktualizuj ręcznie T3 Code do wersji ",
+    ["version"],
+    " na tym komputerze."
+  ],
+  "809d9fc88a15e7e0": "Ładowanie skrzynki…",
+  "1a6100b7bfe11669": "Brak otwartych próśb w tym wątku.",
+  "f36453324ebb3447": "Brak otwartych próśb.",
+  "7158a4426927cf45": "Czytaj dalej",
+  "10a0da48508e461d": "Poprzednia prośba",
+  "c3768311c0ec6b77": "Następna prośba",
+  "bc54728615a2a7c2": "Wszystkie skrzynki",
+  "fe0c473f5b35ad24": "Zadania i wersje robocze"
 }

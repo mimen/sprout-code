@@ -1,3 +1,4 @@
+import { useOpenForkRequest } from "./ForkTimelineRequest"; // fork: inbox
 import { forkInboxDetail, forkInboxTopic } from "@t3tools/contracts"; // fork: inbox
 import { ProviderIcon } from "../../components/ProviderIcon";
 import { Button } from "../../components/ui/Button";
@@ -1020,6 +1021,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
   },
 ) {
   const { row, expanded } = props;
+  const openRequest = useOpenForkRequest(row.projectedItem); // fork: inbox
   const gt = useGT();
   const messages = useMessages();
   const serverIcon = useMcpServerIcon(row.workEntry.toolSource?.key);
@@ -1271,8 +1273,16 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
     );
   const toolPresentation = resolveWorkEntryToolPresentation(row.workEntry, undefined, messages);
   const answer = row.workEntry.questionAnswer;
+  // fork: inbox
+  const pendingTitle =
+    openRequest && row.projectedItem.item.type === "user_input_request"
+      ? row.projectedItem.item.questions[0]?.question
+      : undefined;
   const previewText =
-    readTitle ?? row.groupStandIn?.label ?? workEntryRowLabel(row.workEntry, false, messages);
+    pendingTitle ??
+    readTitle ??
+    row.groupStandIn?.label ??
+    workEntryRowLabel(row.workEntry, false, messages);
   const history = answer
     ? getQuestionAnswerHistory(answer, userInputRequestQuestions(row.projectedItem.item), messages)
     : null;
@@ -1280,6 +1290,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
   const answerPreview = history?.preview;
   const accessiblePreview = [previewText, answerPreview].filter(Boolean).join(": ");
   const displayText =
+    pendingTitle ??
     topic ??
     readTitle ??
     row.groupStandIn?.label ??
@@ -1330,7 +1341,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
         accessibilityRole={
           notifiedSubagentThreadId !== undefined
             ? "link"
-            : canExpand || opensMcpSignIn
+            : canExpand || opensMcpSignIn || openRequest
               ? "button"
               : undefined
         }
@@ -1344,18 +1355,24 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
                 : accessiblePreview
         }
         accessibilityHint={
-          notifiedSubagentThreadId !== undefined
-            ? gt`Opens this agent's thread. Long press to copy.`
-            : opensMcpSignIn
-              ? gt`Opens the sign-in. Long press to copy.`
-              : canExpand
-                ? expanded
-                  ? gt`Double tap to hide full details. Long press to copy.`
-                  : gt`Double tap to show full details. Long press to copy.`
-                : gt`Long press to copy.`
+          openRequest
+            ? gt`Open request`
+            : notifiedSubagentThreadId !== undefined
+              ? gt`Opens this agent's thread. Long press to copy.`
+              : opensMcpSignIn
+                ? gt`Opens the sign-in. Long press to copy.`
+                : canExpand
+                  ? expanded
+                    ? gt`Double tap to hide full details. Long press to copy.`
+                    : gt`Double tap to show full details. Long press to copy.`
+                  : gt`Long press to copy.`
         }
-        accessibilityState={canExpand ? { expanded } : undefined}
+        accessibilityState={canExpand && !openRequest ? { expanded } : undefined}
         onPress={() => {
+          if (openRequest) {
+            openRequest();
+            return;
+          } // fork: inbox
           if (notifiedSubagentThreadId !== undefined) {
             openLinkedThread({
               environmentId: String(props.environmentId),

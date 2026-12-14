@@ -1,8 +1,6 @@
 {
   "98194690af665904": "Zugangsdaten im Thread eingeben",
   "d7fd5405856262ab": "Posteingang",
-  "bc66a3f1a134e901": "Fragen werden geladen…",
-  "da28c78028efbbf7": "Keine offenen Fragen.",
   "7b0aa21dde485b57": "Offen",
   "0626108ab74fb9ea": "Zurückgezogen",
   "58d2f89f470f1f63": "Verworfen",
@@ -23818,7 +23816,7 @@
   "751493ddb261d70e": "To-dos",
   "89dcafaae296be07": "Showing all bots. Click to hide quiet ones",
   "a273501ee40134aa": "Or type a different answer",
-  "3d7bbc303ccd2dd1": "More actions",
+  "3d7bbc303ccd2dd1": "Weitere Aktionen",
   "6a1d62b29c4562f0": "Labs-Funktionen sind nicht stabil",
   "d35a2f7b216acf35": "Alles in Labs ist noch in Arbeit. Die Funktionen hier können sich mit jedem Update ändern, kaputtgehen oder verschwinden, und manche wirken sich auf deine Threads und Rechner aus.",
   "66825eec862c9c1c": "Schalte nur ein, was du ausprobieren möchtest. Du kannst alles hier später wieder ausschalten.",
@@ -23832,5 +23830,13 @@
   "50423d47fe8e463f": "Diese Kopie kann keine Updates installieren. Starte das AppImage direkt oder installiere unter Ubuntu oder Debian das .deb-Paket.",
   "c38ec1ad5100c82e": "Manuelles Update erforderlich",
   "bfd4ecb7c3b3287e": "Downloads öffnen",
-  "f463760dbdf1e4fa": ["Aktualisiere T3 Code auf diesem Computer manuell auf ", ["version"], "."]
+  "f463760dbdf1e4fa": ["Aktualisiere T3 Code auf diesem Computer manuell auf ", ["version"], "."],
+  "809d9fc88a15e7e0": "Posteingang wird geladen…",
+  "1a6100b7bfe11669": "Keine offenen Anfragen in diesem Thread.",
+  "f36453324ebb3447": "Keine offenen Anfragen.",
+  "7158a4426927cf45": "Mehr lesen",
+  "10a0da48508e461d": "Vorherige Anfrage",
+  "c3768311c0ec6b77": "Nächste Anfrage",
+  "bc54728615a2a7c2": "Alle Posteingänge",
+  "fe0c473f5b35ad24": "Aufgaben und Entwürfe"
 }

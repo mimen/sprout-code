@@ -1,6 +1,7 @@
 import * as Dialog from "../components/ui/Dialog";
 import { msg } from "gt-react-native";
 import { m } from "../i18n/messages";
+import type { useForkThreadTasks } from "../features/threads/ForkThreadTasks"; // fork: inbox
 import { useForkQuestionSelection } from "./use-fork-question-selection"; // fork: inbox
 import { useEnvironmentServerConfig } from "./entities";
 import {
@@ -199,15 +200,21 @@ function collectAnsweredRequestDrafts(
   );
 }
 
-export function useSelectedThreadRequests() {
+export function useSelectedThreadRequests(tasks?: ReturnType<typeof useForkThreadTasks>) {
   const { selectedThread } = useThreadSelection();
-  return useThreadRequestsForInbox(selectedThread, useSelectedThreadPendingRequests());
+  return useThreadRequestsForInbox(
+    selectedThread,
+    useSelectedThreadPendingRequests(),
+    false,
+    tasks,
+  );
 }
 // fork: inbox — keep attachment preparation, shared drafts and permission checks on one path.
 export function useThreadRequestsForInbox(
   selectedThreadShell: { readonly id: ThreadId; readonly environmentId: EnvironmentId } | null,
   pendingRequests: PendingThreadRequests | null | undefined,
   first = false,
+  tasks?: ReturnType<typeof useForkThreadTasks>,
 ) {
   const respondToApproval = useAtomCommand(
     threadEnvironment.respondToApproval,
@@ -236,7 +243,7 @@ export function useThreadRequestsForInbox(
     inboxBar,
     updatingId,
     canSubmit,
-  } = useForkQuestionSelection(selectedThreadShell, activePendingUserInputs, first);
+  } = useForkQuestionSelection(selectedThreadShell, activePendingUserInputs, first, tasks);
   const questionServerConfig = useEnvironmentServerConfig(
     activePendingUserInput ? (selectedThreadShell?.environmentId ?? null) : null,
   );

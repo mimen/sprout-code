@@ -129,6 +129,7 @@ import { type WorktreeSetupCardProps, WorktreeSetupFoldChip } from "./WorktreeSe
 
 /** What a row needs from the screen besides its own entry: toggles, copy and history. */
 export interface TimelineActions {
+  readonly openRequest: ((id: string) => boolean) | null; // fork: inbox
   readonly threadRef: ScopedThreadRef;
   readonly workspaceRoot: string | null;
   readonly canQuote: boolean;
@@ -1401,7 +1402,7 @@ const WorkRow = memo(function WorkRow(props: {
 }) {
   const theme = useTheme();
   const m = useMessages();
-  const { copyWorkRow, toggleRow, threadRef } = useActions();
+  const { copyWorkRow, toggleRow, threadRef, openRequest } = useActions();
   const { row, expanded } = props;
   const [copiedRowId, setCopiedRowId] = useState<string | null>(null);
   const copyFeedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1438,7 +1439,19 @@ const WorkRow = memo(function WorkRow(props: {
     ? getQuestionAnswerHistory(answer, userInputRequestQuestions(item), m).preview
     : null;
   const topic = forkInboxTopic(item); // fork: inbox
+  const pendingRequest =
+    item.type === "user_input_request" &&
+    item.status === "waiting" &&
+    !item.questionAnswer &&
+    row.projectedItem.visibility === "local" &&
+    row.projectedItem.sourceThreadId === threadRef.threadId &&
+    item.responseMode === "message" &&
+    item.questions.length === 1 &&
+    openRequest
+      ? item
+      : null;
   const label =
+    pendingRequest?.questions[0]?.question ||
     topic ||
     readTitle ||
     (row.groupStandIn?.label ?? workEntryRowLabel(row.workEntry, expanded, m));
@@ -1462,6 +1475,7 @@ const WorkRow = memo(function WorkRow(props: {
   const header = (
     <Pressable
       onPress={() => {
+        if (pendingRequest && openRequest?.(pendingRequest.requestId)) return; // fork: inbox
         if (notifiedThreadId !== undefined) {
           const target = { environmentId: threadRef.environmentId, threadId: notifiedThreadId };
           openAgentThread(
@@ -1503,7 +1517,7 @@ const WorkRow = memo(function WorkRow(props: {
       }}
       layout={readTarget !== null && readTitle ? WORK_READ_ROW : WORK_TOGGLE_ROW}
     >
-      {row.live && !expanded ? (
+      {row.live && !expanded && !pendingRequest ? (
         <ShimmerWorkContent active label={label} icon={icon} iconSlot />
       ) : (
         <>
@@ -1546,6 +1560,10 @@ const WorkRow = memo(function WorkRow(props: {
         <Text fontSize={10} fontWeight="medium" color={theme.online}>
           {m(msg("Copied"))}
         </Text>
+      ) : pendingRequest ? (
+        <Text fontSize={13} fontWeight="medium" color={theme.primaryText}>
+          {m(msg("Open request"))}
+        </Text>
       ) : mcpSignIn !== null ? (
         <Text
           fontSize={14}
@@ -1563,7 +1581,11 @@ const WorkRow = memo(function WorkRow(props: {
       ) : null}
       {failed ? <Icon name="xmark" size={11} color={`${theme.danger}66`} /> : null}
       <View layout={CHEVRON_SLOT}>
-        {canExpand ? <Chevron expanded={expanded} collapsed="down" size={11} /> : null}
+        {pendingRequest ? (
+          <Icon name="chevron.right" size={11} color={theme.iconMuted} />
+        ) : canExpand ? (
+          <Chevron expanded={expanded} collapsed="down" size={11} />
+        ) : null}
       </View>
     </Pressable>
   );

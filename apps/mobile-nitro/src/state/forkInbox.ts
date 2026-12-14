@@ -2,12 +2,14 @@ import { useAtomValue } from "@effect/atom-react";
 import { createForkInboxAtoms, forkInboxTasks } from "@t3tools/client-runtime/state/fork-bots";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
+  forkBotResolution,
   isForkBotItemSnoozed,
   AuthOrchestrationOperateScope,
   MessageId,
   type ScopedThreadRef,
   type EnvironmentId,
 } from "@t3tools/contracts";
+import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
 import { connectionAtomRuntime } from "../connection/runtime.ts";
 import { useThreadListNow } from "./threadList.ts";
@@ -25,12 +27,15 @@ type Task = ReturnType<typeof forkInboxTasks>[number];
 type Target = { readonly environmentId: string; readonly threadId: string };
 const key = (entry: Target) => JSON.stringify([entry.environmentId, entry.threadId]);
 
-export function markSubmitted(entry: Task, report: string) {
-  forkInbox.markSubmitted(appAtomRegistry, entry, report);
-}
-
-export function useForkInbox() {
-  const inbox = useAtomValue(forkInbox.inboxAtom);
+const emptyInbox = Atom.make<Atom.Type<typeof forkInbox.inboxAtom>>({
+  items: [],
+  questions: [],
+  drafts: [],
+  secretThreads: [],
+  pending: false,
+});
+export function useForkInbox(enabled = true) {
+  const inbox = useAtomValue(enabled ? forkInbox.inboxAtom : emptyInbox);
   const now = useThreadListNow(inbox.items.map(({ item }) => item));
   return useMemo(() => {
     const nowMs = Date.parse(now);
@@ -64,7 +69,9 @@ export function refreshInbox(environmentId: EnvironmentId) {
   appAtomRegistry.refresh(forkInbox.questions({ environmentId, input: {} }));
 }
 
-export async function sendInboxMessage(ref: ScopedThreadRef, text: string) {
+export async function sendInboxMessage(ref: ScopedThreadRef, text: string, entry?: Task) {
+  if (entry && (entry.environmentId !== ref.environmentId || entry.threadId !== ref.threadId))
+    return false;
   const source = appAtomRegistry.get(environmentThreadDetails.quietThreadAtom(ref))?.projection
     .thread;
   if (!source || !readEnvironmentScope(ref.environmentId, AuthOrchestrationOperateScope))
@@ -73,11 +80,15 @@ export async function sendInboxMessage(ref: ScopedThreadRef, text: string) {
     environmentId: ref.environmentId,
     input: {
       threadId: ref.threadId,
+      ...(entry ? { forkBotResolutions: [forkBotResolution(entry.item)] } : {}),
       message: { messageId: MessageId.make(randomUUID()), role: "user", text, attachments: [] },
       runtimeMode: source.runtimeMode,
       interactionMode: source.interactionMode,
       dispatchMode: "auto",
     },
   });
-  return result._tag === "Success";
+  if (result._tag !== "Success") return false;
+  if (entry)
+    appAtomRegistry.refresh(forkInbox.queue({ environmentId: ref.environmentId, input: {} }));
+  return true;
 }

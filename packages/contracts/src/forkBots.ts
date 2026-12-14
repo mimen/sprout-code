@@ -1,3 +1,4 @@
+import { canonicalJsonDigest } from "./canonicalDigest.ts";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 
@@ -84,7 +85,7 @@ const FORK_BOT_ITEM_SUMMARY_MAX_LENGTH = 120;
 const DUE_SOON_MS = 48 * 60 * 60 * 1_000;
 
 /** An ISO date (`2026-12-05`) or date-time. */
-const ForkBotItemDue = Schema.String.check(
+export const ForkBotItemDue = Schema.String.check(
   Schema.isPattern(/^\d{4}-\d{2}-\d{2}(?:T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?$/),
   Schema.makeFilter((value) => !Number.isNaN(Date.parse(value)) || "Not a real date"),
 );
@@ -101,7 +102,7 @@ export function forkBotItemDueMs(due: string): number {
   );
 }
 
-const ForkBotItemId = TrimmedNonEmptyString.check(Schema.isMaxLength(64));
+export const ForkBotItemId = TrimmedNonEmptyString.check(Schema.isMaxLength(64));
 
 /** When a snoozed ask returns to the user's questions. */
 const ForkBotSnoozedUntil = IsoDateTime.check(
@@ -185,6 +186,23 @@ export const ForkBotItem = Schema.Struct({
 });
 export type ForkBotItem = typeof ForkBotItem.Type;
 
+export const ForkBotResolution = Schema.Struct({
+  itemId: ForkBotItemId,
+  revision: Schema.String.check(Schema.isPattern(/^[0-9a-f]{16}$/)),
+});
+export type ForkBotResolution = typeof ForkBotResolution.Type;
+export const ForkBotResolutions = Schema.Array(ForkBotResolution).check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(FORK_BOT_MAX_ITEMS),
+);
+
+export function forkBotResolution({
+  snoozedUntil: _until,
+  ...item
+}: ForkBotItem): ForkBotResolution {
+  return { itemId: item.id, revision: canonicalJsonDigest(item) };
+}
+
 export function isForkBotItemSnoozed(item: Pick<ForkBotItem, "snoozedUntil">, nowMs: number) {
   return item.snoozedUntil !== undefined && Date.parse(item.snoozedUntil) > nowMs;
 }
@@ -221,6 +239,7 @@ export const ForkBotReport = Schema.Struct({
   due: Schema.Boolean,
   /** The queue itself; when present, `asks`, `owed` and `due` are read from it. */
   items: Schema.optional(ForkBotItems),
+  resolvedItems: Schema.optional(ForkBotResolutions),
   /**
    * One entry per snoozed ask. `asks` still counts them and `due` leaves them out, so a client
    * reads what is open now from its own clock: see `forkBotOpenAsks` and `forkBotDueNow`.
@@ -287,16 +306,23 @@ export function forkBotReport(
       isForkBotItemSnoozed(item, nowMs) ? [[item.id, item.snoozedUntil!] as const] : [],
     ),
   );
-  const items = input.items?.map(({ snoozedUntil: _sent, ...item }) => {
-    const until = item.kind === "decide" ? snoozedUntil.get(item.id) : undefined;
-    return until === undefined ? item : { ...item, snoozedUntil: until };
-  });
+  const resolved = new Map(previous?.resolvedItems?.map((r) => [r.itemId, r.revision]));
+  const items = input.items
+    ?.filter(
+      (item) =>
+        !resolved.has(item.id) || resolved.get(item.id) !== forkBotResolution(item).revision,
+    )
+    .map(({ snoozedUntil: _sent, ...item }) => {
+      const until = item.kind === "decide" ? snoozedUntil.get(item.id) : undefined;
+      return until === undefined ? item : { ...item, snoozedUntil: until };
+    });
   const counts =
     items === undefined
       ? { asks: input.asks, ...(input.owed ? { owed: input.owed } : {}), due: input.due }
       : forkBotItemCounts(items, nowMs);
   return {
     ...counts,
+    ...(previous?.resolvedItems ? { resolvedItems: previous.resolvedItems } : {}),
     status:
       line.length > FORK_BOT_STATUS_MAX_LENGTH
         ? `${line
@@ -306,6 +332,39 @@ export function forkBotReport(
         : line.join(""),
     ...(items === undefined ? {} : { items }),
     reportedAt: DateTime.formatIso(now),
+  };
+}
+
+// Validate the entire undo batch against one report before accepting any reply.
+// Keep only fingerprints, so a late report cannot reinstate the last batch.
+export function resolveForkBotItems(
+  report: ForkBotReport | null | undefined,
+  resolutions: readonly ForkBotResolution[],
+  now: DateTime.Utc,
+): ForkBotReport | undefined {
+  if (!report?.items || !resolutions.length) return undefined;
+  const ids = new Set<string>();
+  for (const { itemId, revision } of resolutions) {
+    const matches = report.items.filter((item) => item.id === itemId);
+    if (
+      ids.has(itemId) ||
+      matches.length !== 1 ||
+      forkBotResolution(matches[0]!).revision !== revision
+    )
+      return undefined;
+    ids.add(itemId);
+  }
+  const items = report.items.filter((item) => !ids.has(item.id));
+  const resolvedItems = [
+    ...(report.resolvedItems ?? []).filter((item) => !ids.has(item.itemId)),
+    ...resolutions,
+  ].slice(-FORK_BOT_MAX_ITEMS);
+  const { snoozes: _snoozes, owed: _owed, ...rest } = report;
+  return {
+    ...rest,
+    ...forkBotItemCounts(items, DateTime.toEpochMillis(now)),
+    items,
+    resolvedItems,
   };
 }
 
@@ -334,8 +393,8 @@ export function forkBotSnoozeItem(
 
 /** A report as every client's thread list carries it: the counts, never the queue's items. */
 export function forkBotShellReport(report: ForkBotReport): ForkBotReport {
-  if (report.items === undefined) return report;
-  const { items: _items, ...counts } = report;
+  if (report.items === undefined && !report.resolvedItems) return report;
+  const { items: _items, resolvedItems: _resolved, ...counts } = report;
   return counts;
 }
 

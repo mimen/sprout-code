@@ -1,4 +1,16 @@
-import { StarIcon } from "lucide-react";
+import { Button } from "../ui/button";
+import {
+  Dialog,
+  DialogTrigger,
+  DialogPopup,
+  DialogHeader,
+  DialogTitle,
+  DialogPanel,
+} from "../ui/dialog";
+import { ForkQuestionSnooze } from "./ForkInboxSnooze";
+import type { PendingUserInput } from "../../session-logic";
+import type { RuntimeRequestId } from "@t3tools/contracts";
+import { StarIcon, XIcon, ExpandIcon } from "lucide-react";
 import { useGT } from "gt-react";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import ChatMarkdown from "../ChatMarkdown";
@@ -26,11 +38,12 @@ export function ForkDecisionPrompt({
         />
       </div>
       {context && (
-        <ChatMarkdown
+        <ForkRequestContext
+          question={question}
+          expandable
           text={context}
           cwd={cwd}
           threadRef={threadRef}
-          lineBreaks
           className="text-sm leading-relaxed text-foreground/75"
         />
       )}
@@ -69,5 +82,92 @@ export function ForkDecisionOption({
         </span>
       )}
     </span>
+  );
+}
+
+export function ForkRequestHeader({
+  question,
+  prompt,
+  threadRef,
+  disabled,
+  onDismiss,
+}: {
+  question: string;
+  prompt: PendingUserInput;
+  threadRef: ScopedThreadRef;
+  disabled: boolean;
+  onDismiss: (id: RuntimeRequestId) => void;
+}) {
+  const gt = useGT();
+  return (
+    <div className="flex items-start gap-1 ps-4 pe-2 pt-1.5 pb-1">
+      <div
+        className="flex-1 min-w-0 pt-1 text-base font-semibold leading-snug wrap-anywhere"
+        dir="auto"
+      >
+        {question}
+      </div>
+      <div className="flex shrink-0 text-muted-foreground">
+        <ForkQuestionSnooze
+          compact
+          environmentId={threadRef.environmentId}
+          threadId={threadRef.threadId}
+          request={prompt}
+        />
+        {prompt.dismissible && (
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            disabled={disabled}
+            aria-label={gt`Dismiss question without answering`}
+            title={gt`Dismiss question without answering`}
+            onClick={() => onDismiss(prompt.requestId)}
+          >
+            <XIcon />
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function ForkRequestContext({
+  text,
+  question,
+  expandable,
+  ...props
+}: {
+  text: string;
+  question: string;
+  expandable: boolean;
+  className: string;
+  threadRef: ScopedThreadRef;
+  cwd: string | undefined;
+}) {
+  const gt = useGT();
+  const long =
+    expandable && (text.length > 280 || text.split("\n").length > 6 || /!\[|^```/m.test(text));
+  if (!long) return <ChatMarkdown {...props} text={text} lineBreaks />;
+  const intro = text.split(/\n\s*\n/)[0]?.trim();
+  return (
+    <>
+      {intro && intro.length <= 240 && !/!\[|^```|^\|/m.test(intro) && (
+        <ChatMarkdown {...props} text={intro} lineBreaks />
+      )}
+      <Dialog>
+        <DialogTrigger render={<Button size="xs" variant="ghost" />}>
+          <ExpandIcon />
+          {gt`Read more`}
+        </DialogTrigger>
+        <DialogPopup className="max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>{question}</DialogTitle>
+          </DialogHeader>
+          <DialogPanel>
+            <ChatMarkdown {...props} text={text} lineBreaks />
+          </DialogPanel>
+        </DialogPopup>
+      </Dialog>
+    </>
   );
 }

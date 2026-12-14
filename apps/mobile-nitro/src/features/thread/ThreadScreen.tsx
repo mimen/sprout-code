@@ -1,5 +1,4 @@
 import { useForkQuestionReview } from "./ForkInboxBar.tsx"; // fork: inbox
-import { ForkTaskBar } from "./ForkTaskBar.tsx"; // fork: inbox
 import { forkInboxSelection } from "@t3tools/client-runtime/state/thread-requests"; // fork: inbox
 import { resolveThreadRequest } from "@t3tools/client-runtime/state/thread-status";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
@@ -446,7 +445,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   const approval = requests?.approvals[0] ?? null;
   // fork: inbox
   const { active, choices } = forkInboxSelection(requests?.userInputs ?? [], null);
-  const inbox = useForkQuestionReview(choices);
+  const inbox = useForkQuestionReview(choices, threadRef, shell);
   const userInput = approval === null ? (active[0] ?? inbox.request ?? null) : null;
   const runControls = useThreadRunControls(threadRef);
   const [feedCache] = useState(createThreadFeedCache);
@@ -1492,10 +1491,15 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   );
   useEffect(() => subscribeClipboardWriteStart(() => workRowCopyRef.current?.cancel()), []);
 
+  const openRequest =
+    !isProviderSubagent && !handoffClosesComposer && !approval && choices.length
+      ? inbox.openRequest
+      : null; // fork: inbox
   const actions = useMemo<TimelineActions>(
     () => ({
       threadRef,
       workspaceRoot: cwd,
+      openRequest, // fork: inbox
       canQuote,
       onQuote: (citation) => insertComposerCitation(threadRef, citation),
       copyWorkRow: (request, onCopied) => {
@@ -1536,7 +1540,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
           input: { threadId },
         }),
     }),
-    [canQuote, cwd, environmentId, foldExpansion, openAgents, threadId, threadRef],
+    [canQuote, cwd, environmentId, foldExpansion, openAgents, threadId, threadRef, openRequest],
   );
 
   const timeline = useMemo(
@@ -1741,7 +1745,11 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
               workspaceMissing={missingWorkspace !== null}
               run={{
                 controls: runControls,
-                ...(approval === null && choices.length ? { inbox } : {}), // fork: inbox
+                ...(approval === null &&
+                !active.length &&
+                (inbox.preview || inbox.sleeping.length || inbox.snoozedTasks.length)
+                  ? { inbox }
+                  : {}), // fork: inbox
                 userInput,
                 approvals: userInput === null ? (requests?.approvals ?? []) : [],
                 promptSuggestion: approval === null && userInput === null ? promptSuggestion : null,
@@ -1761,8 +1769,6 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
                       environmentId={environmentId}
                     />
                   ) : null}
-                  {/* fork: inbox */}
-                  {shell?.botId && !approval && !userInput ? <ForkTaskBar thread={shell} /> : null}
                   <ChildThreadApprovals threadRef={threadRef} />
                   <ThreadGuestShareBar threadRef={threadRef} canOperateThread={canOperate} />
                   <ThreadSideChatsRow
