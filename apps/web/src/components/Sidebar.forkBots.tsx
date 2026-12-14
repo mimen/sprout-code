@@ -30,8 +30,14 @@ import {
   useForkBotsLookup,
   useForkBotsPrefetch,
   useStartForkBotSessions,
+  startForkBotGroup,
+  confirmForkBotSessions,
+  availableBotSessions,
 } from "../state/forkBots";
-import { requestConfirmDialog } from "../confirmDialog";
+import { readLocalApi } from "../localApi";
+import { readEnvironmentScope } from "../state/session";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
+import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import {
   type BotGrouping,
   type BotGroupView,
@@ -42,7 +48,6 @@ import {
   botNotice,
   botRowState,
   resolveBotsSection,
-  forkBotSessionTargets,
   ownedThreadsByBot,
   botRails,
   type BotRail,
@@ -232,12 +237,10 @@ export function BotsHeader(props: {
   const sessionLabel = gt({ context: "sidebar bots section" })`Start /here with every bot`;
   const startSessions = useStartForkBotSessions();
   const navigate = useNavigate();
-  const sessionTargets = forkBotSessionTargets(section.threads);
+  const sessionTargets = availableBotSessions(section.threads, `${useNowMinute()}Z`);
   const startAllSessions = async () => {
-    const message = `${gt`Start /here with ${{ count: sessionTargets.length }} bots?`}\n${gt`Each bot starts a live session in its own thread.`}`;
-    const confirmed = (await requestConfirmDialog(message)) ?? window.confirm(message);
-    if (!confirmed) return;
-    await startSessions(sessionTargets);
+    if (!(await confirmForkBotSessions(sessionTargets, "fleet"))) return;
+    startSessions(sessionTargets);
     await navigate({ to: "/bots/questions" });
   };
   const dock = section.expanded ? [] : section.needsYou;
@@ -487,7 +490,6 @@ function BotGroupSignal(props: { readonly group: BotGroupView<BotThread> }) {
   );
 }
 
-/** The row of a group with no lead bot; it only expands and collapses. */
 /** Shows or hides one open group's quiet members; the section's Show all covers every group. */
 function BotGroupRevealButton(props: {
   readonly group: BotGroupView<BotThread>;
@@ -535,6 +537,30 @@ export function BotGroupHeader(props: {
 }) {
   const { group } = props;
   const bot = useForkBot(group.iconThread.environmentId, group.iconThread.botId);
+  const gt = useGT();
+  const startSessions = useStartForkBotSessions();
+  const openMenu = async (event: React.MouseEvent<HTMLButtonElement>) => {
+    const api = readLocalApi();
+    if (!api) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const { environmentId } = group.iconThread;
+    const clicked = await settlePromise(() =>
+      api.contextMenu.show(
+        [
+          {
+            id: "bot:here-group",
+            label: gt`Start /here with group…`,
+            disabled: !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope),
+          },
+        ],
+        { x: event.clientX, y: event.clientY },
+        "mouse",
+      ),
+    );
+    if (clicked._tag === "Success" && clicked.value === "bot:here-group")
+      await startForkBotGroup(environmentId, group.name, startSessions);
+  };
   return (
     <SortableSidebarMarker
       marker={props.marker}
@@ -544,6 +570,7 @@ export function BotGroupHeader(props: {
       <button
         type="button"
         aria-expanded={group.open}
+        onContextMenu={(event) => void openMenu(event)}
         onClick={() => props.onToggle(group.name)}
         className={cn(
           "flex h-7 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-start text-sidebar-foreground hover:bg-sidebar-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",

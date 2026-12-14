@@ -12,6 +12,7 @@ import {
   forkQuestionsPrompt,
 } from "@t3tools/client-runtime/state/fork-bots";
 import {
+  AuthOrchestrationOperateScope,
   type EnvironmentId,
   type ForkBot,
   ForkBotsListResult,
@@ -47,7 +48,14 @@ import { useEnvironmentQuery } from "./query";
 import { serverEnvironment } from "./server";
 import { environmentThreadShells, threadEnvironment } from "./threads";
 import { useOrchestrationCommand } from "./use-orchestration-command";
-import { resolveBotsSection } from "@t3tools/client-runtime/state/fork-bots-section";
+import { enqueueForkCheckIns, FORK_CHECK_IN_LIMIT } from "./forkCheckIns";
+import { requestConfirmDialog } from "../confirmDialog";
+import { readEnvironmentScope } from "./session";
+import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
+import {
+  forkBotSessionTargets,
+  resolveBotsSection,
+} from "@t3tools/client-runtime/state/fork-bots-section";
 
 const forkBotsEnvironment = createForkInboxAtoms(
   connectionAtomRuntime,
@@ -302,10 +310,18 @@ export function readForkBotMenuState(
 ): ForkBotMenuState {
   const owned =
     current === null || threadId === undefined ? [] : forkOwnedThreads(environmentId, threadId);
+  const selected =
+    current && threadId
+      ? appAtomRegistry.get(
+          environmentThreadShells.quietThreadShellAtom(scopeThreadRef(environmentId, threadId)),
+        )
+      : null;
+  const hereDisabled = selected != null && !availableForCheckIn(selected, new Date().toISOString());
   const settings = appAtomRegistry.get(serverEnvironment.settingsValueAtom(environmentId));
-  if (!settings?.forkBotsDirectory) return { current, list: { directory: null, bots: [] }, owned };
+  if (!settings?.forkBotsDirectory)
+    return { current, list: { directory: null, bots: [] }, owned, hereDisabled };
   const list = AsyncResult.getOrElse(appAtomRegistry.get(botsListAtom(environmentId)), () => null);
-  return { current, list, owned };
+  return { current, list, owned, hereDisabled };
 }
 
 /** The open threads a bot thread owns, newest first: what its Threads submenu lists. */
@@ -322,47 +338,94 @@ function forkOwnedThreads(environmentId: EnvironmentId, threadId: ThreadId) {
     .map((thread) => ({ id: thread.id, title: thread.title }));
 }
 
-/** Sends `/here` to each bot thread at once, so every bot opens a session; reports failures once. */
+function availableForCheckIn(thread: EnvironmentThreadShell, now: string) {
+  return (
+    thread.archivedAt === null &&
+    thread.settledOverride !== "settled" &&
+    !effectiveSnoozed(thread, { now })
+  );
+}
+
+export function availableBotSessions(threads: readonly EnvironmentThreadShell[], now: string) {
+  return forkBotSessionTargets(threads.filter((thread) => availableForCheckIn(thread, now)));
+}
+
 export function useStartForkBotSessions() {
   const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
-  return async (threads: readonly EnvironmentThreadShell[]) => {
-    const results = await Promise.all(
-      threads.map((thread) =>
-        startTurn({
-          environmentId: thread.environmentId,
-          input: {
-            threadId: thread.id,
-            message: {
-              messageId: newMessageId(),
-              role: "user",
-              text: forkQuestionsPrompt(thread.botId),
-              attachments: [],
-            },
-            runtimeMode: thread.runtimeMode,
-            interactionMode: thread.interactionMode,
-            dispatchMode: "queue",
+  return (threads: readonly EnvironmentThreadShell[]) =>
+    enqueueForkCheckIns(threads, async (thread) => {
+      const result = await startTurn({
+        environmentId: thread.environmentId,
+        input: {
+          threadId: thread.id,
+          message: {
+            messageId: newMessageId(),
+            role: "user",
+            text: forkQuestionsPrompt(thread.botId),
+            attachments: [],
           },
-        }),
-      ),
+          runtimeMode: thread.runtimeMode,
+          interactionMode: thread.interactionMode,
+          dispatchMode: "queue",
+        },
+      });
+      return result._tag === "Success";
+    });
+}
+
+export async function confirmForkBotSessions(
+  targets: readonly EnvironmentThreadShell[],
+  scope: "group" | "fleet",
+) {
+  const message = [
+    targets.length === 1
+      ? m(msg("Start /here"))
+      : m(msg`Start /here with ${{ count: targets.length }} bots?`),
+    scope === "group"
+      ? targets.map((thread) => thread.title).join(", ")
+      : m(msg("Each bot starts a live session in its own thread.")),
+    m(msg`Up to ${{ count: FORK_CHECK_IN_LIMIT }} bots at a time.`),
+  ].join("\n");
+  return (await requestConfirmDialog(message)) ?? window.confirm(message);
+}
+
+export async function startForkBotGroup(
+  environmentId: EnvironmentId,
+  group: string,
+  startSessions: ReturnType<typeof useStartForkBotSessions>,
+) {
+  const readTargets = () => {
+    if (!readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return [];
+    const { list } = readForkBotMenuState(environmentId, null);
+    const members = new Set(list?.bots.filter((bot) => bot.group === group).map((bot) => bot.id));
+    const now = new Date().toISOString();
+    return availableBotSessions(
+      appAtomRegistry
+        .get(environmentThreadShells.threadShellsAtom)
+        .filter(
+          (thread) =>
+            thread.environmentId === environmentId &&
+            thread.botId !== null &&
+            members.has(thread.botId),
+        ),
+      now,
     );
-    const failed = results.filter(
-      (result) => result._tag === "Failure" && !isAtomCommandInterrupted(result),
-    ).length;
-    if (failed > 0) {
-      toastManager.add(
-        stackedThreadToast({
-          type: "error",
-          title: m(
-            msg`Couldn't start /here with ${{ count: failed }} of ${{ total: threads.length }} bots`,
-          ),
-        }),
-      );
-    }
   };
+  const targets = readTargets();
+  if (targets.length === 0) {
+    toastManager.add(
+      stackedThreadToast({ type: "info", title: m(msg("No available bots in this group")) }),
+    );
+    return;
+  }
+  if (!(await confirmForkBotSessions(targets, "group"))) return;
+  const approved = new Map(targets.map((thread) => [thread.id, thread.botId]));
+  startSessions(readTargets().filter((thread) => approved.get(thread.id) === thread.botId));
 }
 
 /** Runs a Bot submenu pick and reports a failure as a toast; false for any other menu id. */
 export function useForkBotMenuHandler() {
+  const startSessions = useStartForkBotSessions();
   const navigate = useNavigate();
   const setBot = useOrchestrationCommand(threadEnvironment.setBot, { reportFailure: false });
   const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
@@ -375,6 +438,24 @@ export function useForkBotMenuHandler() {
     if (action === undefined) return false;
     if (action.kind === "ignore") return true;
     const { environmentId, threadId } = target;
+    if (action.kind === "here") {
+      const current = appAtomRegistry.get(environmentThreadShells.threadShellAtom(target));
+      if (
+        !current?.botId ||
+        current.botId !== thread.botId ||
+        !availableForCheckIn(current, new Date().toISOString())
+      )
+        return true;
+      if (action.group) {
+        const { list } = readForkBotMenuState(environmentId, current.botId);
+        const bot = list?.bots.find((entry) => entry.id === current.botId);
+        if (bot?.lead && bot.group)
+          await startForkBotGroup(environmentId, bot.group, startSessions);
+      } else {
+        startSessions([current]);
+      }
+      return true;
+    }
     if (action.kind === "open") {
       await navigate({
         to: "/$environmentId/$threadId",

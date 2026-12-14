@@ -44,6 +44,24 @@ describe("Bot menu item", () => {
     ]);
   });
 
+  it("keeps /here on the selected bot and only offers a wider check-in on the lead", () => {
+    const grouped = {
+      ...list,
+      bots: list.bots.map((bot) => ({ ...bot, group: "Ops", lead: bot.id === "coordinator" })),
+    };
+    const checkIns = (current: string | null, canOperate = true) =>
+      buildThreadActionMenuItems({
+        ...state,
+        canOperate,
+        forkBots: { current, list: grouped },
+      }).filter((item) => item.id.startsWith("bot:here"));
+    expect(checkIns(null)).toEqual([]);
+    expect(checkIns("needs-you").map((item) => item.id)).toEqual(["bot:here"]);
+    expect(checkIns("coordinator").map((item) => item.id)).toEqual(["bot:here", "bot:here-group"]);
+    expect(checkIns("coordinator", false).every((item) => item.disabled)).toBe(true);
+    expect(forkBotMenuAction("bot:here-group", null)).toEqual({ kind: "ignore" });
+  });
+
   it("offers to make the first bot when the directory is empty", () => {
     expect(botItem({ forkBots: { current: null, list: { ...list, bots: [] } } })).toMatchObject({
       children: [{ id: "bot:make", separatorBefore: false }],

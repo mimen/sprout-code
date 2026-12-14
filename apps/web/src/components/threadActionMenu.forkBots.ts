@@ -7,6 +7,8 @@ export type ForkBotMenuId =
   | "bot"
   | "bot:none"
   | "bot:make"
+  | "bot:here"
+  | "bot:here-group"
   | `bot:set:${string}`
   | "bot-threads"
   | `bot-thread:${string}`;
@@ -16,6 +18,7 @@ export const FORK_MAKE_BOT_PROMPT = "/make-bot";
 
 export interface ForkBotMenuState {
   readonly current: string | null;
+  readonly hereDisabled?: boolean;
   /** Null until the environment answers, or when it cannot list bots. */
   readonly list: ForkBotsListResult | null;
   /** The open threads this bot thread owns, newest first. */
@@ -28,6 +31,11 @@ export function forkBotMenuItems(
 ): ReadonlyArray<ContextMenuItem<ForkBotMenuId>> {
   if (state === undefined) return [];
   const bots = state.list?.bots ?? [];
+  const current = bots.find((bot) => bot.id === state.current);
+  const leadsGroup =
+    current?.lead &&
+    current.group &&
+    bots.some((bot) => bot.id !== current.id && bot.group === current.group);
   const hint =
     state.list === null
       ? resolve(msg("Loading bots…"))
@@ -35,6 +43,18 @@ export function forkBotMenuItems(
         ? resolve(msg("Set a bots directory in Settings"))
         : undefined;
   return [
+    ...(state.current && !state.hereDisabled
+      ? [{ id: "bot:here" as const, label: resolve(msg("Start /here")), icon: "message-square" }]
+      : []),
+    ...(leadsGroup && !state.hereDisabled
+      ? [
+          {
+            id: "bot:here-group" as const,
+            label: resolve(msg("Start /here with group…")),
+            icon: "list-tree",
+          },
+        ]
+      : []),
     {
       id: "bot",
       label: resolve(msg({ context: "submenu: the standing job a thread runs" })`Bot`),
@@ -88,6 +108,7 @@ export function forkBotMenuItems(
 export type ForkBotMenuAction =
   | { readonly kind: "set"; readonly botId: string | null }
   | { readonly kind: "make" }
+  | { readonly kind: "here"; readonly group: boolean }
   /** Opens a thread this bot owns. */
   | { readonly kind: "open"; readonly threadId: string }
   /** A pick that would move a bot thread to another bot; it does nothing. */
@@ -98,6 +119,8 @@ export function forkBotMenuAction(
   id: string,
   current: string | null | undefined,
 ): ForkBotMenuAction | undefined {
+  if (id === "bot:here" || id === "bot:here-group")
+    return current ? { kind: "here", group: id === "bot:here-group" } : { kind: "ignore" };
   if (id === "bot:make") return { kind: "make" };
   if (id.startsWith("bot-thread:"))
     return { kind: "open", threadId: id.slice("bot-thread:".length) };
