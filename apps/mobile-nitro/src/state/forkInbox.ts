@@ -1,5 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
-import { createForkInboxAtoms, forkInboxTasks } from "@t3tools/client-runtime/state/fork-bots";
+import {
+  createForkInboxAtoms,
+  forkBackgroundActions,
+  forkInboxTasks,
+} from "@t3tools/client-runtime/state/fork-bots";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
   forkBotResolution,
@@ -110,7 +114,12 @@ export function useForkGlobalQueue(filtered: readonly EnvironmentThreadShell[]) 
   const counts = new Map<string, number>();
   const snoozed = new Set<string>();
   const wakeActions = [];
-  for (const entry of [...tasks, ...inbox.secretThreads, ...inbox.drafts]) {
+  for (const entry of [
+    ...tasks,
+    ...inbox.secretThreads,
+    ...inbox.drafts,
+    ...filtered.flatMap(forkBackgroundActions),
+  ]) {
     const scope = key(entry);
     counts.set(scope, (counts.get(scope) ?? 0) + 1);
   }

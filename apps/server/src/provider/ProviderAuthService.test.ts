@@ -473,6 +473,8 @@ describe("ProviderAuthService", () => {
         );
         assert.deepStrictEqual(response, {
           type: "runtime-request.respond",
+          createdBy: "system",
+          creationSource: "server",
           commandId: CommandId.make("inbox-sign-in:fork:inbox:test:0:decision-3"),
           threadId: target.threadId,
           requestId: target.requestId,

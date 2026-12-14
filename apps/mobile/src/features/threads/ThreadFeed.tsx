@@ -4378,6 +4378,16 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const jumpIndex = jumpReady
     ? presentedFeed.findIndex((entry) => threadFeedEntryMatchesSource(entry, jumpToMessageId))
     : null;
+  // fork: inbox. Expand the row before the native list measures the search destination.
+  if (jumpIndex !== null && jumpIndex >= 0 && jumpToMessageId?.startsWith("item:fork:inbox:")) {
+    const entry = presentedFeed[jumpIndex];
+    if (entry?.type === "activity-group" && !expandedWorkRows[entry.id]) {
+      setInteractionState((current) => ({
+        ...current,
+        expandedWorkRows: { ...current.expandedWorkRows, [entry.id]: true },
+      }));
+    }
+  }
   const landJump = useEffectEvent((index: number) => {
     const list = listRef.current;
     if (!list) return;

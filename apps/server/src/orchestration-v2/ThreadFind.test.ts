@@ -234,7 +234,7 @@ describe("V2 thread find", () => {
             {
               id: "decision-1",
               question: "Which intro?",
-              header: "Mix",
+              header: "Concertina arrangement",
               forkRevision: 1,
               forkContext: "The **accordion** is louder.",
               options: [],
@@ -247,7 +247,7 @@ describe("V2 thread find", () => {
           },
         },
       ]);
-      for (const query of ["accordion", "acoustic"]) {
+      for (const query of ["accordion", "acoustic", "Concertina arrangement", "Which intro?"]) {
         const hit = yield* projection.searchThread({ threadId, query });
         assert.equal(hit.totalMatches, 1);
         assert.equal(hit.navigation?.[0]?.entryId, id);

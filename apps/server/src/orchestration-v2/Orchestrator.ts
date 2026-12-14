@@ -1,4 +1,4 @@
-import { recordInbox, settleBotReply, snoozeInbox } from "./ForkInbox.ts"; // fork: inbox
+import { inboxReplyLabel, recordInbox, settleBotReply, snoozeInbox } from "./ForkInbox.ts"; // fork: inbox
 import type {
   OrchestrationV2ThreadLinkMetadata,
   GuestShareId,
@@ -13162,6 +13162,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             cause: "The question for this request was not found.",
           });
         }
+        // fork: inbox. Client provenance is stamped as user even if it claims server origin.
+        if (
+          approvalTurnItem.questions[0]?.forkSignInInstanceId &&
+          (command.createdBy !== "system" || command.creationSource !== "server")
+        ) {
+          return yield* new OrchestratorDispatchError({
+            commandId: command.commandId,
+            commandType: command.type,
+            cause: "Complete the provider sign-in or dismiss the request.",
+          });
+        }
         const thread = yield* projectionStore
           .getThread(command.threadId)
           .pipe(mapDispatchError(command));
@@ -13215,10 +13226,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             });
           }
           if (!answered) {
-            replies.push(question.question);
+            replies.push(inboxReplyLabel(question)); // fork: inbox
             continue;
           }
-          replies.push(`${question.question}\n${formatQuestionReplyText(question, answer)}`);
+          replies.push(
+            `${inboxReplyLabel(question)}\n${formatQuestionReplyText(question, answer)}`,
+          );
         }
         if (replies.length === 0) {
           return yield* new OrchestratorDispatchError({

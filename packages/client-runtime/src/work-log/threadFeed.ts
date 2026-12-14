@@ -544,6 +544,7 @@ function itemIsProminent(item: OrchestrationV2TurnItem): boolean {
     item.type === "thread_created" ||
     item.type === "system_notice" ||
     item.type === "proposed_plan" ||
+    (item.type === "user_input_request" && !!item.questions[0]?.forkRevision) || // fork: inbox
     item.type === "secret_request" ||
     item.type === "feedback_request" ||
     item.type === "handoff_request" ||
@@ -1143,6 +1144,11 @@ export function createWorkRowCopyCoordinator(
   return { copy, cancel };
 }
 
+// fork: inbox. Search identifies the source item, while native lists key the projected row.
+export function threadFeedActivityId(row: OrchestrationV2ProjectedTurnItem) {
+  return `${row.visibility}:${row.sourceThreadId}:${row.sourceItemId}`;
+}
+
 function toFeedActivity(
   row: OrchestrationV2ProjectedTurnItem,
   attemptId: RunAttemptId | null,
@@ -1178,7 +1184,7 @@ function toFeedActivity(
       .join("\n");
   });
   return {
-    id: `${row.visibility}:${row.sourceThreadId}:${row.sourceItemId}`,
+    id: threadFeedActivityId(row),
     createdAt,
     runId: item.runId,
     attemptId,
@@ -1424,6 +1430,8 @@ export function threadFeedEntryMatchesSource(
   if (entry.type === "message") return entry.id === sourceId;
   if (entry.type !== "activity-group") return false;
   const item = entry.activities?.[0]?.projectedItem.item;
+  if (item?.type === "user_input_request" && item.questions[0]?.forkRevision)
+    return item.id === sourceId; // fork: inbox
   return item?.type === "proposed_plan" && item.id === sourceId;
 }
 

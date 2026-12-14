@@ -58,14 +58,22 @@ export const ForkCommaDraftAction = Schema.Union([
 ]);
 export type ForkCommaDraftAction = typeof ForkCommaDraftAction.Type;
 
+export const ForkCommaDraftVersion = Schema.Struct({
+  draftId: ForkCommaDraftFields.draftId,
+  draftUpdatedAt: ForkCommaDraftFields.draftUpdatedAt,
+});
+export type ForkCommaDraftVersion = typeof ForkCommaDraftVersion.Type;
+
 export const ForkCommaDraftActInput = Schema.Struct({
+  // Decode older clients so the service can reject their unversioned actions without disconnecting them.
+  expected: Schema.optional(ForkCommaDraftVersion),
   threadId: ThreadId,
   turnItemId: TurnItemId,
   action: ForkCommaDraftAction,
 });
 export type ForkCommaDraftActInput = typeof ForkCommaDraftActInput.Type;
 
-/** `changed`: edited in Comma since the card loaded; the card now shows that text and sent nothing. */
+/** `changed`: the displayed version is stale or absent. No action was applied. */
 export const ForkCommaDraftActResult = Schema.Struct({
   outcome: Schema.Literals(["saved", "sent", "discarded", "restored", "changed", "gone"]),
 });

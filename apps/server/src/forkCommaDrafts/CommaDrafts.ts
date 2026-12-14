@@ -376,8 +376,12 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
         if (item === undefined || target === undefined) {
           return yield* new ForkCommaDraftError({ reason: "not_found" });
         }
+        const { action, expected } = input;
+        // A restore reuses the turn item. Recheck the displayed draft under the action lock.
+        if (expected?.draftId !== item.draftId || expected.draftUpdatedAt !== item.draftUpdatedAt) {
+          return { outcome: "changed" as const };
+        }
         const base = cardOf(item);
-        const { action } = input;
         if (action.type === "restore") {
           if (item.draftStatus === "open" || item.draftStatus === "sent") {
             return yield* new ForkCommaDraftError({ reason: "not_open" });

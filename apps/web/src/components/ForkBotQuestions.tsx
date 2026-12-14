@@ -4,7 +4,7 @@ import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { ComposerPendingUserInputPanel } from "./chat/ComposerPendingUserInputPanel";
 import { ComposerBanner } from "./chat/ComposerBanner";
 import { BackgroundThreadContext } from "./chat/backgroundThread";
-import { ForkInboxSignIn } from "./chat/ForkInboxSignIn"; // fork: inbox
+import { ForkInboxSignIn, ForkSignInComposer } from "./chat/ForkInboxSignIn"; // fork: inbox
 import { useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -57,7 +57,11 @@ import { useNowMinute } from "../hooks/useNowMinute";
 import { m } from "../i18n/messages";
 import { usePendingUserInputAnswers } from "../questionAttachments";
 import { SecretRequestCard } from "./chat/SecretRequestCard";
-import { useQuietThreadProjection, useThreadShell } from "../state/entities";
+import {
+  forkBackgroundActions,
+  type ForkBackgroundAction,
+} from "@t3tools/client-runtime/state/fork-bots";
+import { useQuietThreadProjection, useThreadShell, useThreadShells } from "../state/entities";
 import { useEnvironmentScope } from "../state/session";
 import {
   refreshForkBotQueue,
@@ -267,6 +271,8 @@ export function ForkThreadDecisions({
 }) {
   const gt = useGT();
   const { pending, questions, items, drafts } = useForkBotQuestions();
+  const source = useThreadShell(scopeThreadRef(environmentId, threadId));
+  const waits = source ? forkBackgroundActions(source) : [];
   const { answeredBots, sendingItems, answeredDrafts } = useForkBotQuestionsSession();
   const nowMs = Date.parse(`${useNowMinute()}Z`);
   useSubmissionUndo();
@@ -287,9 +293,15 @@ export function ForkThreadDecisions({
     .filter((card) => card.kind !== "picker");
   return (
     <div className="max-h-[min(46dvh,32rem)] space-y-3 overflow-y-auto overscroll-contain px-2 py-1">
-      {decisions.length ? (
-        decisions.map((card) => <ForkBotQuestionCard key={cardKey(card)} card={card} />)
-      ) : (
+      {decisions.map((card) => (
+        <ForkBotQuestionCard key={cardKey(card)} card={card} />
+      ))}
+      {waits.map((wait) => (
+        <div key={wait.requestId} className="px-3 py-2 text-sm">
+          {wait.description ?? gt`Waiting on a background task`}
+        </div>
+      ))}
+      {!decisions.length && !waits.length && (
         <p className="text-xs text-muted-foreground">
           {pending ? gt`Loading inbox…` : gt`No open requests in this thread.`}
         </p>
@@ -337,7 +349,8 @@ export function ForkBotQuestionsPage() {
       : allGroups.filter(
           (cards) => resolveForkBotDepartment(cards[0]!, bots).id === activeDepartment,
         );
-  const count = totalCardCount + secretThreads.length;
+  const waits = useThreadShells().flatMap(forkBackgroundActions);
+  const count = totalCardCount + secretThreads.length + waits.length;
   const olderAsks = filterByForkBotDepartment(built.olderAsks, bots, activeDepartment);
   const snoozed = filterByForkBotDepartment<QueueEntry | SnoozedPicker>(
     [...built.snoozed, ...built.snoozedPickers],
@@ -377,7 +390,7 @@ export function ForkBotQuestionsPage() {
               activeDepartment === null ? "opacity-80" : "text-muted-foreground",
             )}
           >
-            {totalCardCount}
+            {count}
           </span>
         </Button>
         {departments.map((department) => (
@@ -417,6 +430,7 @@ export function ForkBotQuestionsPage() {
       <PhoneInbox
         cards={visibleGroups.flat()}
         secrets={activeDepartment === null ? secretThreads : []}
+        waits={activeDepartment === null ? waits : []}
         pending={pending}
         filters={filters}
         older={olderAsks}
@@ -468,6 +482,8 @@ export function ForkBotQuestionsPage() {
               ))
             )}
             {activeDepartment === null &&
+              waits.map((wait) => <InboxWait key={wait.requestId} wait={wait} />)}
+            {activeDepartment === null &&
               secretThreads.map((ref) => (
                 <InboxAction
                   key={ref.environmentId + "-" + ref.threadId}
@@ -488,6 +504,7 @@ export function ForkBotQuestionsPage() {
 function PhoneInbox({
   cards,
   secrets,
+  waits,
   pending,
   filters,
   older,
@@ -498,6 +515,7 @@ function PhoneInbox({
 }: {
   cards: readonly Card[];
   secrets: readonly ReturnType<typeof scopeThreadRef>[];
+  waits: readonly ForkBackgroundAction[];
   pending: boolean;
   filters: React.ReactNode;
   older: React.ComponentProps<typeof OlderAsks>["entries"];
@@ -508,10 +526,12 @@ function PhoneInbox({
 }) {
   const gt = useGT();
   const entries = [
-    ...cards.map((card) => ({ key: cardKey(card), card, secret: null })),
+    ...cards.map((card) => ({ key: cardKey(card), card, secret: null, wait: null })),
+    ...waits.map((wait) => ({ key: wait.requestId, card: null, wait, secret: null })),
     ...secrets.map((secret) => ({
       key: JSON.stringify(["secret", secret.environmentId, secret.threadId]),
       card: null,
+      wait: null,
       secret,
     })),
   ];
@@ -581,10 +601,14 @@ function PhoneInbox({
             </div>
             <ForkBotQuestionCard card={active.card} reader pager={pager} />
           </section>
-        ) : active?.secret ? (
+        ) : active?.secret || active?.wait ? (
           <>
             <div key={active.key} className="min-h-0 flex-1 overflow-y-auto p-3">
-              <InboxAction thread={active.secret} label={gt`Enter credentials in thread`} />
+              {active.wait ? (
+                <InboxWait wait={active.wait} />
+              ) : (
+                <InboxAction thread={active.secret} label={gt`Enter credentials in thread`} />
+              )}
             </div>
             <div className="flex justify-center pb-3">{pager}</div>
           </>
@@ -607,14 +631,27 @@ function PhoneInbox({
   );
 }
 
+function InboxWait({ wait }: { wait: ForkBackgroundAction }) {
+  const gt = useGT();
+  return (
+    <InboxAction
+      thread={scopeThreadRef(wait.environmentId, wait.threadId)}
+      label={wait.description ?? gt`Waiting on a background task`}
+      wait
+    />
+  );
+}
+
 function InboxAction({
   thread,
   label,
+  wait,
 }: {
+  wait?: boolean;
   thread: ReturnType<typeof scopeThreadRef>;
   label: string;
 }) {
-  const projection = useQuietThreadProjection(thread)?.projection;
+  const projection = useQuietThreadProjection(wait ? null : thread)?.projection;
   const source = useThreadShell(thread);
   const live = projection?.visibleTurnItems.flatMap(({ item, visibility, sourceThreadId }) =>
     visibility === "local" &&
@@ -746,7 +783,8 @@ function ForkBotQuestionCard(props: {
     (card.kind !== "item" || (answers[card.item.id]?.length ?? 0) > 0) &&
     choices.every(isForkBotDraftChoiceReady);
   const baseAnswerable =
-    (card.drafts.length === 0 || canActOnDrafts) &&
+    (card.drafts.length === 0 ||
+      (canActOnDrafts && card.drafts.every((draft) => !!draft.version))) &&
     (card.kind === "picker"
       ? canOperate && card.responseCapability !== "not_resumable"
       : card.kind === "item"
@@ -779,6 +817,7 @@ function ForkBotQuestionCard(props: {
       input: {
         threadId: draft.threadId,
         turnItemId: draft.turnItemId,
+        expected: draft.version,
         action: isSend
           ? {
               type: "send",
@@ -1114,7 +1153,27 @@ function ForkBotQuestionCard(props: {
           </CollapsiblePanel>
         </Collapsible>
       ) : null}
-      {mobileQuestion ? (
+      {mobileQuestion?.forkSignInInstanceId && card.kind === "picker" ? (
+        <ComposerSurface.Shell>
+          <ComposerSurface.Host>
+            <ForkSignInComposer
+              prompt={{
+                requestId: card.requestId,
+                createdAt: card.createdAt,
+                questions: [{ ...mobileQuestion, multiSelect: false }],
+                responseMode: "message",
+                responseCapability: card.responseCapability,
+                dismissible: dismissable,
+              }}
+              threadRef={threadRef}
+              disabled={!answerable}
+              onDismiss={dismissQuestion}
+              reading={props.reader}
+              navigation={<div className="flex justify-center py-1">{props.pager}</div>}
+            />
+          </ComposerSurface.Host>
+        </ComposerSurface.Shell>
+      ) : mobileQuestion ? (
         <ComposerSurface.Shell>
           <ComposerBanner.Attachment>
             <ComposerBanner.Root variant="info">
@@ -1265,20 +1324,22 @@ function ForkBotQuestionCard(props: {
             </Button>
           ) : null}
           {snoozeControl}
-          <Button
-            size="lg"
-            variant={ready && answerable ? "default" : "secondary"}
-            disabled={!answerable || !ready}
-            onClick={submit}
-          >
-            {questions.length === 0
-              ? choices.length > 0 && choices.every((choice) => choice.decision === "clarify")
-                ? gt`Reply to agent`
-                : gt`Submit`
-              : questions.length > 1
-                ? gt`Submit answers`
-                : gt`Submit answer`}
-          </Button>
+          {!single?.forkSignInInstanceId && (
+            <Button
+              size="lg"
+              variant={ready && answerable ? "default" : "secondary"}
+              disabled={!answerable || !ready}
+              onClick={submit}
+            >
+              {questions.length === 0
+                ? choices.length > 0 && choices.every((choice) => choice.decision === "clarify")
+                  ? gt`Reply to agent`
+                  : gt`Submit`
+                : questions.length > 1
+                  ? gt`Submit answers`
+                  : gt`Submit answer`}
+            </Button>
+          )}
         </footer>
       )}
     </article>
@@ -1438,7 +1499,7 @@ function QuestionBlock(props: {
           instanceId={question.forkSignInInstanceId}
         />
       )}
-      {question.options.length > 0 && (
+      {!question.forkSignInInstanceId && question.options.length > 0 && (
         <div className="-mx-1.5 flex flex-col">
           {recommendedFirst(question.options).map((option) => {
             const value = option.value ?? option.label;
@@ -1466,7 +1527,7 @@ function QuestionBlock(props: {
           })}
         </div>
       )}
-      {question.allowCustomAnswer === false ? null : (
+      {question.forkSignInInstanceId || question.allowCustomAnswer === false ? null : (
         <Textarea
           size="lg"
           aria-label={gt`Other answer for ${{ header: question.header }}`}

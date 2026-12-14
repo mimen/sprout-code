@@ -167,13 +167,13 @@ it.layer(layerTest)("fork fleet search", (it) => {
         yield* sql`INSERT INTO orchestration_v2_projection_turn_items
         (turn_item_id,thread_id,run_id,ordinal,type,status,updated_at,payload_json)
         VALUES ('secret:1',${tid},'run:cred',1,'secret_request','waiting',${now},'{"secretStatus":"pending","reason":"private-example"}'),
-        ('comma-draft:1',${tid},'run:cred',2,'comma_draft','completed',${now},${JSON.stringify({ platform: "gmail", startedAt: now, draftStatus: "open", text: "Hello", url: "https://example.invalid", conversationId: "conv" })})`;
+        ('comma-draft:1',${tid},'run:cred',2,'comma_draft','completed',${now},${JSON.stringify({ platform: "gmail", startedAt: now, draftStatus: "open", draftId: "mail-1", draftUpdatedAt: 120, text: "Hello", url: "https://example.invalid", conversationId: "conv" })})`;
         const result = yield* inbox;
         assert.deepStrictEqual(result.secretThreads, [tid]);
         assert.isFalse(JSON.stringify(result).includes("private-example"));
         assert.deepStrictEqual(
-          result.drafts.map((d) => d.platform),
-          ["gmail"],
+          result.drafts.map((d) => [d.platform, d.version]),
+          [["gmail", { draftId: "mail-1", draftUpdatedAt: 120 }]],
         );
         yield* sql`UPDATE orchestration_v2_projection_runs SET status='completed' WHERE run_id='run:cred'`;
         assert.deepStrictEqual((yield* inbox).secretThreads, []);

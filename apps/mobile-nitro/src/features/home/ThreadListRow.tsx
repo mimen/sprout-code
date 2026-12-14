@@ -1438,12 +1438,14 @@ function ThreadListRowView(props: ThreadRowData) {
   const projectTitle = project?.title ?? "";
   const openThread = () => {
     rememberActiveThreadSearch();
+    const match = context.searchMatch?.messageId; // fork: inbox search
     const release = warmThread({ environmentId: thread.environmentId, threadId: thread.id });
     selectSplitDetail<DetailRoutes, "Thread">(navigation, splitRole, "Thread", {
       environmentId: thread.environmentId,
       threadId: thread.id,
       title: thread.title,
       subtitle: projectTitle,
+      ...(match?.startsWith("item:fork:inbox:") ? { forkDecisionId: match } : {}), // fork: inbox search
     });
     // The thread screen's readers hold the subscription by then.
     setTimeout(release, 1000);

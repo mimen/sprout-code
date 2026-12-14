@@ -1,5 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
+  forkBackgroundActions,
+  type ForkBackgroundAction,
   forkBotItemAnswer,
   forkBotItemDismiss,
   forkBotItemKey,
@@ -27,6 +29,7 @@ import { threadEnvironment } from "../../state/threads";
 import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { PendingUserInputCard, type PendingUserInputCardProps } from "./PendingUserInputCard";
+import { ForkReviewHeader } from "./ForkInboxBar";
 import { useThreadListNow } from "./use-thread-list-now";
 
 const { inboxAtom, queue } = forkInbox;
@@ -50,13 +53,36 @@ export function useForkWaiting(enabled = true) {
   };
 }
 
-export type Task = ReturnType<typeof forkInboxTasks>[number];
+type BotTask = ReturnType<typeof forkInboxTasks>[number];
+export type Task = BotTask | ForkBackgroundAction;
 
 function taskRequest(
-  { item }: Task,
+  entry: Task,
   thread: EnvironmentThreadShell,
   done: string,
+  waiting: string,
 ): ThreadPendingUserInput {
+  if (!("item" in entry)) {
+    return {
+      requestId: entry.requestId,
+      createdAt: entry.createdAt ?? thread.updatedAt,
+      responseCapability: "message",
+      responseMode: "message",
+      dismissible: false,
+      questions: [
+        {
+          id: entry.requestId,
+          header: waiting,
+          question: entry.description ?? waiting,
+          options: [],
+          multiSelect: false,
+          allowCustomAnswer: false,
+          required: false,
+        },
+      ],
+    };
+  }
+  const { item } = entry;
   return {
     requestId: RuntimeRequestId.make("fork:task:" + item.id),
     createdAt: thread.botReport?.reportedAt ?? thread.updatedAt,
@@ -87,12 +113,16 @@ export function useForkThreadTasks(thread: EnvironmentThreadShell | null) {
     AuthOrchestrationOperateScope,
   );
   const snooze = useAtomCommand(threadEnvironment.snoozeBotItem);
-  if (!thread?.botId) return undefined;
+  if (!thread) return undefined;
+  const waits = forkBackgroundActions(thread);
+  if (!thread.botId && !waits.length) return undefined;
   const own = (entry: { environmentId: string; threadId: string }) =>
     entry.environmentId === thread.environmentId && entry.threadId === thread.id;
-  const entries = tasks.filter(own);
+  const entries = [...tasks.filter(own), ...waits];
   const asleep = snoozed.filter(own);
-  const requests = entries.map((entry) => taskRequest(entry, thread, gt`Done`));
+  const requests = entries.map((entry) =>
+    taskRequest(entry, thread, gt`Done`, gt`Waiting on a background task`),
+  );
   const changeSnooze = async (itemId: string, snoozedUntil: string | null) => {
     const result = await snooze({
       environmentId: thread.environmentId,
@@ -114,10 +144,11 @@ export function useForkThreadTasks(thread: EnvironmentThreadShell | null) {
 export function ForkRequestCard(props: PendingUserInputCardProps) {
   const entry = props.inboxBar?.task;
   if (!entry) return <PendingUserInputCard {...props} />;
+  if (!("item" in entry)) return props.inboxBar ? <ForkReviewHeader bar={props.inboxBar} /> : null;
   return <TaskCard key={forkBotItemKey(entry)} {...props} entry={entry} />;
 }
 
-function TaskCard({ entry, ...props }: PendingUserInputCardProps & { readonly entry: Task }) {
+function TaskCard({ entry, ...props }: PendingUserInputCardProps & { readonly entry: BotTask }) {
   const {
     pendingUserInput: request,
     canOperateThread: canOperate,

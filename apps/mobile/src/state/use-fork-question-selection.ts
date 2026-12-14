@@ -127,7 +127,7 @@ export function useForkQuestionSelection(
         ...(tasks?.wakeActions ?? []),
       ],
       onLater:
-        task && tasks
+        task && "item" in task && tasks
           ? (until: string) => void tasks.changeSnooze(task.item.id, until)
           : request?.questions[0]?.forkRevision
             ? (until: string) => void change(request, until)

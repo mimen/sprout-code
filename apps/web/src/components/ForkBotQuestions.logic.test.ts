@@ -969,6 +969,17 @@ describe("draft clarification choices", () => {
       clarification: "Check if Tuesday works instead",
     });
 
+    const restored = { ...entry, version: { draftId: "restored", draftUpdatedAt: 100 } };
+    const revised = { ...restored, version: { ...restored.version, draftUpdatedAt: 101 } };
+    setForkBotDraftChoice(restored, { decision: "send" });
+    for (const other of [
+      revised,
+      { ...restored, version: { ...restored.version, draftId: "new" } },
+    ]) {
+      expect(
+        forkBotDraftChoice(useForkBotQuestionsSession.getState().draftChoices, other).decision,
+      ).toBeNull();
+    }
     const editedInComma = { ...entry, text: "Updated in Comma" };
     expect(
       forkBotDraftChoice(useForkBotQuestionsSession.getState().draftChoices, editedInComma),

@@ -14,6 +14,7 @@ import {
   type OrchestrationV2ExecutionNode,
   type OrchestrationV2RuntimeRequest,
   type OrchestrationV2TurnItem,
+  type OrchestrationV2UserInputQuestion,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -287,3 +288,9 @@ export const settleBotReply = Effect.fn("ForkInbox.settleBotReply")(function* (
     payload: { ...thread, botReport },
   };
 });
+
+export function inboxReplyLabel(question: OrchestrationV2UserInputQuestion) {
+  if (!question.forkRevision) return question.question;
+  const kind = question.forkSignInInstanceId ? "Verified sign-in" : "Inbox answer";
+  return `[${kind} · ${question.header} · v${question.forkRevision}]\n${question.question}`;
+}

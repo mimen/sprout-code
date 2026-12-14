@@ -106,6 +106,11 @@ export function ForkInboxReader({
         </Text>
       )}
       <View layout={{ paddingHorizontal: 16, gap: 12 }}>
+        {opened && "wait" in opened && (
+          <Text fontSize={15} color={theme.foreground}>
+            {opened.title}
+          </Text>
+        )}
         {question && request && (
           <>
             {!topic &&

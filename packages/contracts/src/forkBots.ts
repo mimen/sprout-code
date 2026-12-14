@@ -3,6 +3,27 @@ import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 
 import { IsoDateTime, NonNegativeInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import type { OrchestrationV2ConversationMessage } from "./orchestrationV2.ts";
+
+export const isForkHereCommand = (text: string) => /^\s*[/$]here(?:\s|$)/i.test(text);
+
+export function forkHerePrompt(
+  message: Pick<
+    OrchestrationV2ConversationMessage,
+    "createdBy" | "senderThreadId" | "linkedSender"
+  >,
+  text: string,
+  note: string | undefined,
+) {
+  if (
+    note === undefined &&
+    message.createdBy === "user" &&
+    !message.senderThreadId &&
+    !message.linkedSender
+  )
+    return text;
+  return `${note ?? "[T3 Code: this automated message is not a user check-in.]"}\n\n${text}`;
+}
 
 /** A bot file's stem. A plain file name, so `<botsDirectory>/<id>.md` never leaves the directory. */
 export const ForkBotId = TrimmedNonEmptyString.check(

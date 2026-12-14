@@ -11,6 +11,7 @@ import { msg } from "gt-react";
 import { m } from "../i18n/messages";
 import {
   type ForkBotAskItem,
+  type ForkCommaDraftVersion,
   type ForkBotResolution,
   type ForkBotItem,
   forkBotItemDueMs,
@@ -40,6 +41,7 @@ interface PickerSource extends CardSource {
 
 /** An open Comma draft a bot wrote, which goes out or not with the card it sits on. */
 interface DraftSource extends CardSource {
+  readonly version?: ForkCommaDraftVersion | undefined;
   readonly turnItemId: string;
   readonly createdAt: string;
   readonly text: string;
@@ -834,10 +836,14 @@ export const forkBotRequestKey = (question: {
   readonly requestId: string;
 }) => key(question.environmentId, question.requestId);
 
-export const forkBotDraftKey = (draft: {
-  readonly environmentId: string;
-  readonly turnItemId: string;
-}) => key(draft.environmentId, draft.turnItemId);
+export const forkBotDraftKey = (draft: DraftSource) =>
+  JSON.stringify([
+    draft.environmentId,
+    draft.threadId,
+    draft.turnItemId,
+    draft.version?.draftId,
+    draft.version?.draftUpdatedAt,
+  ]);
 
 export type ForkBotDraftDecision = "send" | "discard" | "clarify";
 

@@ -1,3 +1,4 @@
+import { ForkSignInComposer } from "./ForkInboxSignIn"; // fork: inbox
 import { copySnapshot } from "./copySnapshot";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { recordingFile } from "../files/voiceWaveform";
@@ -2744,6 +2745,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       readonly ctrlEnter?: boolean;
     },
   ) => {
+    // fork: inbox
+    if (activePendingUserInput?.questions[0]?.forkSignInInstanceId) {
+      event?.preventDefault();
+      return false;
+    }
     if (voiceInputActive && !options?.afterDictation) {
       event?.preventDefault();
       const queuedOwnerKey = attachmentTargetKey;
@@ -4495,6 +4501,19 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     : shortcutLabelForCommand(keybindings, "thread.stop", {
         context: { composerEmpty: true, turnRunning: true },
       });
+  // fork: inbox
+  if (activePendingUserInput?.questions[0]?.forkSignInInstanceId) {
+    return (
+      <ForkSignInComposer
+        prompt={activePendingUserInput}
+        threadRef={routeThreadRef}
+        disabled={!canOperateThread || activePendingIsResponding}
+        onDismiss={onDismissActivePendingUserInput}
+        navigation={forkInboxBar}
+        reading={forkReadingContext}
+      />
+    );
+  }
   const composerForm = (
     <form
       ref={composerFormRef}

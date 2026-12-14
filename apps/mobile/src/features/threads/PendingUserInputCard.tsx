@@ -133,6 +133,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
   const gt = useGT();
   const { colorScheme } = useControlTheme();
   const count = props.pendingUserInput.questions.length;
+  const signIn = props.pendingUserInput.questions[0]?.forkSignInInstanceId; // fork: inbox
   const canRespond = props.pendingUserInput.responseCapability !== "not_resumable";
   const isResponding = props.respondingUserInputId === props.pendingUserInput.requestId;
   const responseDisabled = !canRespond || isResponding;
@@ -324,7 +325,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
                 </Text>
               ) : null}
               <View>
-                {question.options.map((option) => {
+                {(question.forkSignInInstanceId ? [] : question.options).map((option) => {
                   const optionValue = option.value ?? option.label.trim();
                   const selected = isPendingUserInputOptionSelected(question, draft, optionValue);
                   const description =
@@ -396,12 +397,15 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
                   );
                 })}
               </View>
-              {question.allowCustomAnswer !== false ? !split && renderAnswer(question) : null}
+              {!signIn && question.allowCustomAnswer !== false
+                ? !split && renderAnswer(question)
+                : null}
             </View>
           );
         })}
       </ScrollView>
       {split &&
+        !signIn &&
         props.pendingUserInput.questions[0]?.allowCustomAnswer !== false &&
         renderAnswer(props.pendingUserInput.questions[0]!)}
       <View className="flex-row items-center gap-3">
@@ -417,13 +421,15 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
           />
         )}
         <View className="min-w-0 flex-1">
-          <Button
-            label={gt`Submit answers`}
-            fullWidth
-            tone={props.answers ? "primary" : "secondary"}
-            disabled={!props.canOperateThread || responseDisabled || props.answers === null}
-            onPress={() => void props.onSubmit()}
-          />
+          {!signIn && (
+            <Button
+              label={gt`Submit answers`}
+              fullWidth
+              tone={props.answers ? "primary" : "secondary"}
+              disabled={!props.canOperateThread || responseDisabled || props.answers === null}
+              onPress={() => void props.onSubmit()}
+            />
+          )}
         </View>
         {props.inboxBar?.onLater && (
           <ForkRequestActions
@@ -447,7 +453,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
           onPress={() => void props.onDismiss()}
         />
       ) : null}
-      {!props.canOperateThread ? (
+      {!signIn && !props.canOperateThread ? (
         <Text className="font-sans text-xs text-foreground-tertiary">
           <T>This connection cannot submit answers.</T>
         </Text>

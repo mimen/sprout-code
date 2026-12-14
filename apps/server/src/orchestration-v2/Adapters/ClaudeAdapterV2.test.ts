@@ -2326,6 +2326,34 @@ describe("ClaudeAdapterV2 approvals, permissions, settings restrictions & plan m
     }).pipe(Effect.provide(layerAdapterTest)),
   );
 
+  // fork: inbox
+  it.effect("Plan mode accepts only the connected T3 Inbox communication tools", () =>
+    Effect.gen(function* () {
+      const h = yield* makeClaudeHarness({
+        runtimePolicy: {
+          runtimeMode: "full-access",
+          interactionMode: "plan",
+          approvalPolicy: "never",
+        },
+      });
+      yield* (yield* McpProviderSessions.McpProviderSessions).set(makeMcpSession(h.threadId));
+      yield* h.startTurn("Review the choices.");
+      for (const [toolName, expected] of [
+        ["mcp__t3-code__t3_ask_user", "allow"],
+        ["mcp__t3-code__t3_update_request", "allow"],
+        ["mcp__other__t3_ask_user", "deny"],
+        ["mcp__t3-code__t3_thread_send", "deny"],
+      ] as const) {
+        const response = yield* h.claude.requestToolPermission({
+          toolName,
+          toolInput: {},
+          toolUseID: toolName,
+        });
+        assert.equal(response?.behavior, expected, toolName);
+      }
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
   it.effect(
     "returns approval feedback to requesting tool (incl. subagent) without sending a parent prompt",
     () =>

@@ -15,6 +15,7 @@ import { pickerNamesItem } from "@t3tools/client-runtime/state/fork-bots";
 import { useState, useCallback, useMemo } from "react";
 import { Text, View } from "nitro-ui-renderer";
 import { useMessages } from "../../i18n/messages.ts";
+import { forkBackgroundActions } from "@t3tools/client-runtime/state/fork-bots";
 import { useForkInbox, type useForkGlobalQueue } from "../../state/forkInbox.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { environmentThreadDetails } from "../../state/threads.ts";
@@ -85,9 +86,17 @@ export function useForkQuestionReview(
       }),
     [items, threadRef.threadId],
   );
+  const waits = thread
+    ? forkBackgroundActions(thread).map((entry) => ({
+        requestId: entry.requestId,
+        title: entry.description ?? m(msg("Waiting on a background task")),
+        wait: true,
+      }))
+    : [];
   const awake = [
     ...choices.filter((q) => !sleeping.has(q.requestId)),
     ...tasks.map((t) => t.request),
+    ...waits,
     ...extras,
   ];
   const [cursor, setCursor] = useState<QuestionCursor>({ id: null, index: 0, reviewing: false });

@@ -1,8 +1,9 @@
-import type {
-  OrchestrationV2ConversationMessage,
-  OrchestrationV2Run,
-  RunId,
-  ThreadId,
+import {
+  isForkHereCommand,
+  type OrchestrationV2ConversationMessage,
+  type OrchestrationV2Run,
+  type RunId,
+  type ThreadId,
 } from "@t3tools/contracts";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import * as Cause from "effect/Cause";
@@ -38,12 +39,17 @@ export type ForkBotRunTrigger = "scheduled" | "here" | "bot-sent" | "user";
 export function forkBotRunTrigger(
   message: Pick<
     OrchestrationV2ConversationMessage,
-    "scheduledTaskId" | "senderThreadId" | "linkedSender" | "text"
+    "createdBy" | "scheduledTaskId" | "senderThreadId" | "linkedSender" | "text"
   >,
 ): ForkBotRunTrigger {
   if (message.scheduledTaskId !== undefined) return "scheduled";
-  if (/^\/here\b/.test(message.text.trim())) return "here";
-  if (isForkAgentSentMessage(message)) return "bot-sent";
+  if (
+    isForkAgentSentMessage(message) ||
+    message.createdBy === "agent" ||
+    message.createdBy === "system"
+  )
+    return "bot-sent";
+  if (isForkHereCommand(message.text)) return "here";
   return "user";
 }
 

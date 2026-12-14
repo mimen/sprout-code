@@ -400,6 +400,7 @@ export function PendingUserInputCard(props: {
   }
 
   // fork: inbox
+  const signIn = request.questions[0]?.forkSignInInstanceId;
   const single = props.inline && request.questions.length === 1 ? request.questions[0] : undefined;
   if (single)
     return (
@@ -442,7 +443,7 @@ export function PendingUserInputCard(props: {
           />
         </ForkAnswerTray>
         {props.task?.footer}
-        {!props.canOperate && (
+        {!signIn && !props.canOperate && (
           <Text fontSize={12} color={theme.tertiary}>
             {m(msg("This connection cannot submit answers."))}
           </Text>
@@ -488,14 +489,16 @@ export function PendingUserInputCard(props: {
                     {question.header}
                   </Text>
                 ) : null}
-                <ForkOptions
-                  request={request}
-                  threadRef={props.threadRef}
-                  question={question}
-                  draft={draft}
-                  disabled={disabled}
-                />
-                {question.allowCustomAnswer !== false ? (
+                {!signIn && (
+                  <ForkOptions
+                    request={request}
+                    threadRef={props.threadRef}
+                    question={question}
+                    draft={draft}
+                    disabled={disabled}
+                  />
+                )}
+                {!signIn && question.allowCustomAnswer !== false ? (
                   <TextInput
                     multiline
                     defaultValue={draft?.customAnswer ?? ""}
@@ -543,13 +546,15 @@ export function PendingUserInputCard(props: {
           </View>
         )}
         <View layout={{ flex: 1 }}>
-          <Button
-            label={m(msg("Submit answers"))}
-            fullWidth
-            tone={answers ? "primary" : "secondary"}
-            disabled={!props.canOperate || disabled || answers === null}
-            onPress={() => void submitUserInput(props.threadRef, request)}
-          />
+          {!signIn && (
+            <Button
+              label={m(msg("Submit answers"))}
+              fullWidth
+              tone={answers ? "primary" : "secondary"}
+              disabled={!props.canOperate || disabled || answers === null}
+              onPress={() => void submitUserInput(props.threadRef, request)}
+            />
+          )}
         </View>
         {stop}
       </View>
@@ -563,7 +568,7 @@ export function PendingUserInputCard(props: {
           onPress={() => void dismissUserInput(props.threadRef, request)}
         />
       )}
-      {props.canOperate ? null : (
+      {signIn || props.canOperate ? null : (
         <Text fontSize={12} color={theme.tertiary}>
           {m(msg("This connection cannot submit answers."))}
         </Text>

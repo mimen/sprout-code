@@ -29,6 +29,14 @@ export function ForkAnswerTray(props: {
   const { height } = useScreenSize();
   const q = props.request.questions[0];
   if (!q) return null;
+  if (q.forkSignInInstanceId)
+    return (
+      <View layout={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
+        {props.actions}
+        <View layout={{ flex: 1 }} />
+        {props.stop}
+      </View>
+    );
   return (
     <View layout={{ gap: 4 }}>
       {q.options.length > 0 && (

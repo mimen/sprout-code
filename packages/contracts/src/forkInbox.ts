@@ -71,8 +71,15 @@ export function forkInboxHistory(item: import("./orchestrationV2.ts").Orchestrat
   const answer = item.questionAnswer?.answers[q.id];
   const text = typeof answer === "string" ? answer : Array.isArray(answer) ? answer.join(", ") : "";
   const topic = forkInboxTopic(item);
+  const header = q.header.trim();
   return {
     topic: topic === q.question ? undefined : topic,
+    detailTitle:
+      topic && topic !== q.question
+        ? q.question
+        : header && header !== q.question && !genericTopic.test(header)
+          ? header
+          : undefined,
     revisions: (item.forkPriorQuestions ?? []).map((previous) => ({
       id: previous.id,
       version: previous.forkRevision,
@@ -104,6 +111,7 @@ export function forkInboxDetail(item: import("./orchestrationV2.ts").Orchestrati
   const record = forkInboxHistory(item);
   if (!record) return undefined;
   return [
+    record.detailTitle !== record.question ? record.detailTitle : undefined,
     record.question,
     record.context,
     record.options.join("\n"),
@@ -114,14 +122,14 @@ export function forkInboxDetail(item: import("./orchestrationV2.ts").Orchestrati
     .join("\n\n");
 }
 
+const genericTopic = /^(question|decision|option|answer)(\s+\d+)?$/i;
+
 export function forkInboxTopic(item: import("./orchestrationV2.ts").OrchestrationV2TurnItem) {
   if (item.type !== "user_input_request") return undefined;
   const q = item.questions[0];
   if (!q?.forkRevision || !item.questionAnswer) return undefined;
   const topic = q.header.trim();
-  return topic &&
-    !/^(question|decision|option|answer)(\s+\d+)?$/i.test(topic) &&
-    topic.length < q.question.length
+  return topic && !genericTopic.test(topic) && topic.length < q.question.length
     ? topic
     : q.question;
 }

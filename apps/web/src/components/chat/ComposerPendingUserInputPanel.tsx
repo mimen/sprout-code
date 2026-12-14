@@ -1,10 +1,9 @@
-import { ForkInboxSignIn } from "./ForkInboxSignIn"; // fork: inbox
 import { useMediaQuery } from "~/hooks/useMediaQuery"; // fork: inbox
 import { ForkDecisionOption, ForkRequestHeader, ForkRequestContext } from "./ForkDecisionPrompt"; // fork: inbox
 import { type RuntimeRequestId, type ScopedThreadRef } from "@t3tools/contracts";
 import { markdownProseDirection, textDirection } from "~/textDirection";
 import { useGT } from "gt-react";
-import { CheckIcon, MessageCircleQuestionIcon } from "lucide-react";
+import { BanIcon, CheckIcon, MessageCircleQuestionIcon } from "lucide-react";
 import {
   memo,
   use,
@@ -347,7 +346,9 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                   event.stopPropagation();
                   onDismiss(prompt.requestId);
                 }}
-              />
+              >
+                <BanIcon aria-hidden className="size-3.5" />
+              </ComposerBanner.Dismiss>
             ) : null}
           </ComposerBanner.Actions>
         </CollapsibleTrigger>
@@ -370,14 +371,6 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                 cwd={cwd}
                 threadRef={threadRef}
                 className={cn("pt-0.5 text-foreground/85", questionTextAlign)}
-              />
-            )}
-            {activeQuestion.forkSignInInstanceId && (
-              <ForkInboxSignIn
-                threadRef={threadRef}
-                requestId={prompt.requestId}
-                questionId={activeQuestion.id}
-                instanceId={activeQuestion.forkSignInInstanceId}
               />
             )}
             {/* fork: the detached reader already has an answer tray. */}

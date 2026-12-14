@@ -3,6 +3,8 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
+import { EnvironmentId, ScheduledTaskId, ThreadId } from "./baseSchemas.ts";
+import { withMessageSenderNote } from "./orchestrationV2.ts";
 import {
   type ForkBotItem,
   ForkBotItems,
@@ -18,6 +20,32 @@ import {
   forkBotShellReport,
   forkBotSnoozeItem,
 } from "./forkBots.ts";
+
+it("keeps nonhuman check-ins attributed while preserving human commands", () => {
+  const agent = { createdBy: "agent", creationSource: "mcp" } as const;
+  const human = { createdBy: "user", creationSource: "web" } as const;
+  const linkedSender = {
+    environmentId: EnvironmentId.make("remote"),
+    threadId: ThreadId.make("finance"),
+    title: "Finance",
+  };
+  const scheduled = { ...human, scheduledTaskId: ScheduledTaskId.make("nightly") };
+  const sender = { ...agent, senderThreadId: ThreadId.make("finance") };
+  const system = { createdBy: "system", creationSource: "server" } as const;
+  for (const text of ["/here", "  $HERE invoices", "/Here\nreceipts"]) {
+    expect(withMessageSenderNote(human, text)).toBe(text);
+    expect(withMessageSenderNote(system, text)).toContain("not a user check-in");
+    expect(withMessageSenderNote({ ...human, linkedSender }, text)).toContain(
+      "not a user check-in",
+    );
+    for (const source of [sender, { ...agent, linkedSender }, scheduled, agent]) {
+      expect(withMessageSenderNote(source, text)).toBe(
+        withMessageSenderNote(source, "") + "\n\n" + text,
+      );
+    }
+  }
+  expect(withMessageSenderNote(sender, "/here-after")).toBe("/here-after");
+});
 
 const NOW = DateTime.makeUnsafe("2026-12-03T12:00:00.000Z");
 const item = (id: string, kind: ForkBotItem["kind"], due?: string): ForkBotItem => ({

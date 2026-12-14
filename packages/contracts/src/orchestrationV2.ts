@@ -66,6 +66,8 @@ import {
   ForkBotResolutions,
   ForkBotReply,
   ForkBotReport,
+  forkHerePrompt,
+  isForkHereCommand,
 } from "./forkBots.ts"; // fork: bots
 import { ThreadTitleRegenerationOutcome } from "./threadTitle.ts";
 import { ThreadToolOverrides } from "./agentTools.ts";
@@ -785,6 +787,8 @@ export function withMessageSenderNote(
           : agent && message.creationSource === "mcp"
             ? "[T3 Code: this message came through T3 Code's tools, not from the user typing in this chat.]"
             : undefined;
+  // fork: bots. A forwarded check-in must retain its sender instead of invoking a human session.
+  if (isForkHereCommand(text)) return forkHerePrompt(message, text, note);
   if (note === undefined || LEADING_COMMAND.test(text)) return text;
   return text === "" ? note : `${note}\n\n${text}`;
 }

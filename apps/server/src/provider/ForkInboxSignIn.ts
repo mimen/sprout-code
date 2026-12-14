@@ -45,6 +45,8 @@ export const waitForInboxSignIn = Effect.fn("ForkInboxSignIn.wait")(function* (
     return;
   return {
     type: "runtime-request.respond" as const,
+    createdBy: "system" as const,
+    creationSource: "server" as const,
     commandId: CommandId.make("inbox-sign-in:" + target.requestId + ":" + target.questionId),
     threadId: target.threadId,
     requestId: target.requestId,

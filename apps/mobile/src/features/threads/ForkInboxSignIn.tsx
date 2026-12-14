@@ -1,4 +1,10 @@
-import { AuthProvidersManageScope, isManagedDriverAllowed } from "@t3tools/contracts";
+import { T } from "gt-react-native";
+import { AppText } from "../../components/ui/AppText";
+import {
+  AuthOrchestrationOperateScope,
+  AuthProvidersManageScope,
+  isManagedDriverAllowed,
+} from "@t3tools/contracts";
 import type { ForkSignInTarget } from "@t3tools/client-runtime/state/thread-requests";
 import { useAtomValue } from "@effect/atom-react";
 import { environmentPresentations } from "../../state/presentation";
@@ -11,14 +17,26 @@ export function ForkInboxSignIn(inbox: ForkSignInTarget) {
   const provider = useAtomValue(environmentPresentations.providersByEnvironmentAtom)
     .get(environmentId)
     ?.find((p) => p.instanceId === inbox.instanceId);
-  const permitted = useEnvironmentScope(environmentId, AuthProvidersManageScope);
+  const manage = useEnvironmentScope(environmentId, AuthProvidersManageScope);
+  const operate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const permitted = manage && operate;
   if (
     !permitted ||
     !environment?.serverConfig ||
-    !provider ||
+    !provider?.enabled ||
+    !provider.installed ||
+    !provider.setup?.canAuthenticate ||
     !isManagedDriverAllowed(environment.serverConfig.managedPolicy, provider.driver)
   )
-    return null;
+    return (
+      <AppText textRole="footnote" className="text-foreground-secondary">
+        {permitted ? (
+          <T>Configure a provider with in-app sign-in in web or desktop Settings.</T>
+        ) : (
+          <T>Limited permissions</T>
+        )}
+      </AppText>
+    );
   return (
     <ProviderAccount
       key={inbox.instanceId}

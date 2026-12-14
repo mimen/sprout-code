@@ -75,7 +75,7 @@ export function ForkRequestActions({
     if (task) task.snooze?.(until);
     else await setQuestionSnooze(threadRef, request, until);
   };
-  const action = (name: "clock" | "xmark", title: string, onPress: () => void) => (
+  const action = (name: "clock" | "slash.circle", title: string, onPress: () => void) => (
     <View layout={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
       <Icon name={name} size={16} color={disabled ? theme.tertiary : theme.iconMuted} />
       {!disabled && (
@@ -88,7 +88,7 @@ export function ForkRequestActions({
       {(request.questions[0]?.forkRevision !== undefined || task?.snooze) &&
         action("clock", m(msg({ context: "verb, confirm button" })`Snooze`), () => void later())}
       {request.dismissible &&
-        action("xmark", m(msg("Dismiss without answering")), () =>
+        action("slash.circle", m(msg("Dismiss without answering")), () =>
           task ? task.dismiss() : void dismissUserInput(threadRef, request),
         )}
     </>

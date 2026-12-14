@@ -8,7 +8,7 @@ import {
   TrimmedNonEmptyString,
   TurnItemId,
 } from "./baseSchemas.ts";
-import { ForkCommaDraftFields } from "./forkCommaDrafts.ts";
+import { ForkCommaDraftFields, ForkCommaDraftVersion } from "./forkCommaDrafts.ts";
 import { OrchestrationV2UserInputQuestion } from "./orchestrationV2.ts";
 
 /** Every assistant message and `send_to_user` text since the user's last turn or answer, oldest first. */
@@ -33,6 +33,7 @@ export const ForkBotDraft = Schema.Struct({
   turnItemId: TurnItemId,
   createdAt: IsoDateTime,
   context: BotContext,
+  version: Schema.optional(ForkCommaDraftVersion),
   conversationId: ForkCommaDraftFields.conversationId,
   platform: ForkCommaDraftFields.platform,
   recipientName: ForkCommaDraftFields.recipientName,

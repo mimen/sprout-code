@@ -34,6 +34,7 @@ import {
   createThreadFeedCache,
   deriveThreadFeedPresentation,
   messageFoldRunId,
+  threadFeedActivityId, // fork: inbox
   threadFeedEntryMatchesSource,
   type ThreadFeedCache,
   type ThreadFeedEntry,
@@ -647,6 +648,53 @@ describe("buildThreadFeed", () => {
       (entry) => entry.type === "run-fold",
     );
     expect(fold).toMatchObject({ label: "Worked for 1s", createdAt: "2026-06-20T00:00:02.000Z" });
+  });
+
+  // fork: inbox
+  it("keeps a searched decision addressable outside a folded run after paging", () => {
+    const requestId = RuntimeRequestId.make("fork:inbox:art:0");
+    const row = projected(
+      {
+        ...base("item:" + requestId, "2026-06-20T00:00:02.000Z", 2),
+        type: "user_input_request",
+        requestId,
+        questions: [
+          {
+            id: "decision-1",
+            header: "Artwork",
+            question: "Which cover?",
+            options: [],
+            forkRevision: 1,
+            forkContext: "The amber sleeve is matte.",
+          },
+        ],
+        status: "cancelled",
+        title: "The pressing was cancelled.",
+      },
+      2,
+    );
+    const page = mergeOlderHistoryIntoProjection(
+      { ...v2Projection, visibleTurnItems: [projected(assistantMessage(), 3)] },
+      [projected(userMessage(), 0), projected(command(), 1), row],
+    );
+    const feed = buildThreadFeed(page.visibleTurnItems);
+    const shown = deriveThreadFeedPresentation(
+      feed,
+      null,
+      new Set(),
+      new Set(),
+      null,
+      false,
+      undefined,
+      { toolCallVisibility: "zen", revealedMessageId: null },
+    );
+    for (const entries of [feed, shown]) {
+      const hit = entries.find((entry) => threadFeedEntryMatchesSource(entry, row.item.id));
+      expect(hit?.id).toBe(threadFeedActivityId(row));
+      expect(hit?.type === "activity-group" && hit.activities[0]?.getFullDetail()).toContain(
+        "amber sleeve",
+      );
+    }
   });
 
   it("keeps async answers in question history instead of user bubbles", () => {

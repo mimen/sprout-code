@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import {
+  EnvironmentId,
   EventId,
   MessageId,
   NodeId,
@@ -42,13 +43,24 @@ describe("forkBotRunTrigger", () => {
   it("names a schedule, /here, another bot, or the user", () => {
     assert.deepStrictEqual(
       [
-        message({ scheduledTaskId: ScheduledTaskId.make("task:1") }),
+        message({ scheduledTaskId: ScheduledTaskId.make("task:1"), text: "/here" }),
         message({ text: "  /here" }),
-        message({ senderThreadId: ThreadId.make("thread:cfo") }),
+        message({ text: "$HERE invoices" }),
+        message({ createdBy: "agent", text: "/here" }),
+        message({ senderThreadId: ThreadId.make("thread:cfo"), text: "/here" }),
+        message({
+          linkedSender: {
+            environmentId: EnvironmentId.make("remote"),
+            threadId: ThreadId.make("thread:cfo"),
+            title: "Finance",
+          },
+          text: "/here",
+        }),
         message({ text: "/hereafter is not a session" }),
+        message({ text: "/here-after" }),
         message(),
       ].map(ForkBotHubReporter.forkBotRunTrigger),
-      ["scheduled", "here", "bot-sent", "user", "user"],
+      ["scheduled", "here", "here", "bot-sent", "bot-sent", "bot-sent", "user", "user", "user"],
     );
   });
 });

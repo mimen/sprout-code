@@ -1,4 +1,5 @@
 import {
+  EnvironmentId,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2ThreadProjection,
   ProjectId,
@@ -8,11 +9,60 @@ import {
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
+import { forkBackgroundActions } from "./forkBots.ts";
 import { applyOrchestrationV2ProjectionEvent } from "./orchestrationV2Projection.ts";
 
 const now = DateTime.makeUnsafe("2026-11-23T00:00:00.000Z");
 const later = DateTime.makeUnsafe("2026-11-23T01:00:00.000Z");
 const threadId = ThreadId.make("thread-bot");
+it("tracks only live local human waits and never surfaces commands in the Inbox", () => {
+  const wait = {
+    taskId: "auth",
+    kind: "command",
+    awaited: true,
+    needsUserAction: true,
+    description: "Finish sign-in",
+    command: "private command",
+  } as const;
+  const shell = {
+    environmentId: EnvironmentId.make("environment-one"),
+    id: threadId,
+    archivedAt: null,
+    pendingBackgroundTasks: [
+      wait,
+      wait,
+      { ...wait, taskId: "inherited", sourceThreadId: ThreadId.make("other") },
+      { taskId: "build", kind: "command", awaited: true },
+    ],
+  } as const;
+  const actions = forkBackgroundActions(shell);
+  expect(actions).toHaveLength(1);
+  const id = actions[0]?.requestId;
+  expect(actions[0]?.description).toBe("Finish sign-in");
+  expect(JSON.stringify(actions)).not.toContain("private command");
+  expect(
+    forkBackgroundActions({
+      ...shell,
+      pendingBackgroundTasks: [{ ...wait, description: "https://example.invalid/private" }],
+    })[0],
+  ).toMatchObject({ requestId: id, description: null });
+  expect(
+    forkBackgroundActions({ ...shell, environmentId: EnvironmentId.make("environment-two") })[0]
+      ?.requestId,
+  ).not.toBe(id);
+  expect(
+    forkBackgroundActions({ ...shell, id: ThreadId.make("other-thread") })[0]?.requestId,
+  ).not.toBe(id);
+  expect(forkBackgroundActions({ ...shell, archivedAt: "2026-11-23T00:00:00.000Z" })).toEqual([]);
+  expect(
+    forkBackgroundActions({
+      ...shell,
+      pendingBackgroundTasks: [{ ...wait, needsUserAction: undefined }],
+    }),
+  ).toEqual([]);
+  expect(forkBackgroundActions({ ...shell, pendingBackgroundTasks: [] })).toEqual([]);
+});
+
 const projection = {
   thread: {
     id: threadId,

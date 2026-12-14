@@ -1,6 +1,7 @@
 import { scopeThreadRef } from "../environment/scoped.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import {
+  RuntimeRequestId,
   type ForkBotQuestion,
   type ForkBotQuestionsInput,
   ForkBotQuestionsError,
@@ -251,6 +252,43 @@ export const forkBotItemKey = (entry: {
   [entry.environmentId, entry.threadId, entry.item.id, forkBotResolution(entry.item).revision].join(
     "\n",
   );
+
+// A provider owns these waits. Only its roster can complete them, and no command
+// or sign-in URL should be copied into a second, answerable request.
+export function forkBackgroundActions(
+  thread: Pick<
+    EnvironmentThreadShell,
+    "environmentId" | "id" | "archivedAt" | "pendingBackgroundTasks"
+  >,
+) {
+  const { environmentId, id: threadId } = thread;
+  if (thread.archivedAt !== null || !thread.pendingBackgroundTasks?.length) return [];
+  const seen = new Set<string>();
+  return thread.pendingBackgroundTasks.flatMap((task) => {
+    if (
+      !task.needsUserAction ||
+      (task.sourceThreadId && task.sourceThreadId !== threadId) ||
+      seen.has(task.taskId)
+    )
+      return [];
+    seen.add(task.taskId);
+    const label = task.description?.trim();
+    const command = task.command?.trim();
+    return [
+      {
+        environmentId,
+        threadId,
+        requestId: RuntimeRequestId.make(
+          "fork:wait:" + JSON.stringify([environmentId, threadId, task.runId, task.taskId]),
+        ),
+        description:
+          label && !(command && label.includes(command)) && !label.includes("://") ? label : null,
+        createdAt: task.needsUserActionAt,
+      },
+    ];
+  });
+}
+export type ForkBackgroundAction = ReturnType<typeof forkBackgroundActions>[number];
 
 type InboxEntry = ForkBotQueueEntry & { readonly environmentId: EnvironmentId };
 type Task = InboxEntry & {

@@ -47,7 +47,7 @@ export function ForkRequestActions({
 }) {
   const gt = useGT();
   const [open, setOpen] = useState(false);
-  const action = (icon: "clock" | "xmark", label: string, onPress: () => void) => (
+  const action = (icon: "clock" | "slash.circle", label: string, onPress: () => void) => (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
@@ -67,7 +67,7 @@ export function ForkRequestActions({
   return (
     <View className="flex-row items-center">
       {action("clock", gt`Snooze`, () => setOpen(true))}
-      {onDismiss && action("xmark", gt`Dismiss without answering`, () => void onDismiss())}
+      {onDismiss && action("slash.circle", gt`Dismiss without answering`, () => void onDismiss())}
       {open && !disabled && <CustomSnoozeSheet onClose={() => setOpen(false)} onSnooze={onLater} />}
     </View>
   );

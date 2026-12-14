@@ -161,12 +161,7 @@ export function ProviderAccount(props: {
     !signedIn &&
     (provider.setup?.canAuthenticate === false ||
       (provider.driver === "acpRegistry" && state?.methods?.length === 0));
-  const canSignIn =
-    !(inbox && signedIn) &&
-    !active &&
-    !needsExternalSetup &&
-    provider.enabled &&
-    provider.installed;
+  const canSignIn = !active && !needsExternalSetup && provider.enabled && provider.installed;
   const canSignOut =
     !inbox &&
     !active &&

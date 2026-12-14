@@ -1,3 +1,4 @@
+import { forkBackgroundActions } from "@t3tools/client-runtime/state/fork-bots";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
@@ -31,7 +32,12 @@ export function useForkGlobalQueue(filtered: readonly EnvironmentThreadShell[]) 
   const counts = new Map<string, number>();
   const sleepers = new Set<string>();
   const wakeActions = [];
-  for (const entry of [...tasks, ...drafts, ...secretThreads]) {
+  for (const entry of [
+    ...tasks,
+    ...drafts,
+    ...secretThreads,
+    ...filtered.flatMap(forkBackgroundActions),
+  ]) {
     const scope = scopeOf(entry);
     counts.set(scope, (counts.get(scope) ?? 0) + 1);
   }

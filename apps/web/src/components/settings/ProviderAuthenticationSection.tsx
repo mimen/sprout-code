@@ -309,10 +309,7 @@ export function ProviderAuthenticationSection({
               >
                 <T>Cancel</T>
               </Button>
-            ) : !(inbox && signedIn) &&
-              !active &&
-              !needsExternalSetup &&
-              provider.setup?.canAuthenticate !== false ? (
+            ) : !active && !needsExternalSetup && provider.setup?.canAuthenticate !== false ? (
               <Button
                 size="sm"
                 variant="outline"

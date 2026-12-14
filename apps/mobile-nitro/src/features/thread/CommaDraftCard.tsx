@@ -127,7 +127,12 @@ function CommaDraft(props: {
         serverEnvironment.actOnCommaDraft,
         {
           environmentId: props.environmentId,
-          input: { threadId: item.threadId, turnItemId: item.id, action },
+          input: {
+            threadId: item.threadId,
+            turnItemId: item.id,
+            expected: { draftId: item.draftId, draftUpdatedAt: item.draftUpdatedAt },
+            action,
+          },
         },
         { reportFailure: false },
       );

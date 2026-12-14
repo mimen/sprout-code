@@ -83,9 +83,9 @@ export function ForkInboxHistory({
         ) : null}
       </summary>
       <div className="ms-3 mb-3 mt-1 space-y-2 border-s-2 ps-4 text-muted-foreground">
-        {topic && (
+        {record.detailTitle && (
           <p className="font-medium text-foreground" data-thread-find-text="true">
-            {record.question}
+            {record.detailTitle}
           </p>
         )}
         <div data-thread-find-text="true">

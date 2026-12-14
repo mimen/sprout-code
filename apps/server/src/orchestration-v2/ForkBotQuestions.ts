@@ -39,6 +39,8 @@ interface DraftRow {
   readonly turnItemId: ForkBotDraft["turnItemId"];
   readonly createdAt: string | null;
   readonly context: string | null;
+  readonly draftId: string | null;
+  readonly draftUpdatedAt: number | null;
   readonly conversationId: string | null;
   readonly platform: string | null;
   readonly recipientName: string | null;
@@ -154,6 +156,8 @@ export const makeForkBotQuestions = Effect.gen(function* () {
         i.ordinal AS ordinal, i.turn_item_id AS "turnItemId",
         json_extract(i.payload_json, '$.startedAt') AS "createdAt",
         CASE WHEN json_extract(t.payload_json, '$.botId') IS NULL THEN '[]' ELSE ${contextBeforeItem} END AS context,
+        json_extract(i.payload_json, '$.draftId') AS "draftId",
+        json_extract(i.payload_json, '$.draftUpdatedAt') AS "draftUpdatedAt",
         json_extract(i.payload_json, '$.conversationId') AS "conversationId",
         json_extract(i.payload_json, '$.platform') AS platform,
         json_extract(i.payload_json, '$.recipientName') AS "recipientName",
@@ -190,6 +194,9 @@ export const makeForkBotQuestions = Effect.gen(function* () {
             turnItemId: row.turnItemId,
             createdAt: row.createdAt,
             context: strings(row.context),
+            ...(row.draftId && row.draftUpdatedAt !== null
+              ? { version: { draftId: row.draftId, draftUpdatedAt: row.draftUpdatedAt } }
+              : {}),
             conversationId: row.conversationId,
             platform,
             recipientName: row.recipientName ?? "",

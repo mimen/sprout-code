@@ -1,3 +1,4 @@
+import { useForkDecisionJump } from "./useForkDecisionJump.ts"; // fork: inbox search
 import { ForkInboxReader } from "./ForkInboxReader.tsx"; // fork: inbox
 import { useForkQuestionReview } from "./ForkInboxBar.tsx"; // fork: inbox
 import { forkInboxSelection } from "@t3tools/client-runtime/state/thread-requests"; // fork: inbox
@@ -475,6 +476,18 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   const { expandedRuns, failedAnchorsByRun } = foldExpansionState;
   const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(new Set());
   const [expandedRows, setExpandedRows] = useState<ReadonlySet<string>>(new Set());
+  // fork: inbox search
+  const decisionKey = useForkDecisionJump(
+    threadRef,
+    inspectorPreview ? undefined : routeParams.forkDecisionId,
+    items,
+    thread !== null && !historyLoading && historyError === null,
+  );
+  const [openedDecision, setOpenedDecision] = useState<string | null>(null);
+  if (openedDecision !== decisionKey) {
+    setOpenedDecision(decisionKey);
+    if (decisionKey) setExpandedRows((current) => new Set(current).add(decisionKey));
+  }
   const [rows] = useState(() =>
     createListDataSource<Rows>({
       isContentEqualByType: {
@@ -1548,6 +1561,9 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
     () => (
       <List
         dataSource={rows}
+        {...(decisionKey
+          ? { anchorItem: { type: "activity-group" as const, key: decisionKey } }
+          : {})} // fork: inbox search
         renderers={renderers}
         estimatedItemSize={140}
         // UIKit insets top/bottom safe area; KeyboardInset covers the composer up to its top edge.
@@ -1560,7 +1576,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
         layout={{ flex: 1 }}
       />
     ),
-    [rows, contentSides.left, contentSides.right],
+    [rows, contentSides.left, contentSides.right, decisionKey],
   );
 
   const providerSubagentProvider =

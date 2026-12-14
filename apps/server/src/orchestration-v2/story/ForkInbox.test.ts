@@ -1,12 +1,15 @@
 import { assert, it } from "@effect/vitest";
 import {
   CommandId,
+  ProviderInstanceId,
   forkBotResolution,
   forkInboxRequestId,
   type ForkInboxCommand,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as DateTime from "effect/DateTime";
+import * as Stream from "effect/Stream";
+import { waitForInboxSignIn } from "../../provider/ForkInboxSignIn.ts";
 import { Provider, Story, Thread } from "./Story.ts";
 import { projectionOf, type CommandBuilder } from "./ThreadCommands.ts";
 
@@ -45,7 +48,12 @@ it.effect.each(["active", "unread", "recovered"] as const)(
         question,
         { ...question, header: "Timing" },
         { ...question, header: "Intro" },
-        { ...question, header: "Release" },
+        {
+          ...question,
+          header: "Sign in",
+          question: "Connect demo?",
+          signInInstanceId: ProviderInstanceId.make("demo"),
+        },
       ],
     });
     const third = forkInboxRequestId(askId, 2);
@@ -63,6 +71,29 @@ it.effect.each(["active", "unread", "recovered"] as const)(
           snoozedUntil,
         }),
     });
+    const verified: CommandBuilder = {
+      _tag: "CommandBuilder",
+      label: "provider confirms sign-in",
+      threadId,
+      build: (_, tid) =>
+        Effect.gen(function* () {
+          const state = {
+            instanceId: ProviderInstanceId.make("demo"),
+            flowId: "flow",
+            authorizationUrl: null,
+            expiresAt: null,
+            message: null,
+            phase: "waiting" as const,
+          };
+          const response = yield* waitForInboxSignIn(
+            { threadId: tid, requestId: forkInboxRequestId(askId, 3), questionId: "decision-1" },
+            state,
+            Stream.make({ ...state, phase: "succeeded" as const }),
+          ).pipe(Effect.orDie);
+          assert.ok(response);
+          return response;
+        }),
+    };
     const until = "2038-01-01T00:00:00.000Z";
     const checkWake = (expected: string | null | undefined) =>
       Story.projection(threadId, (p) => {
@@ -98,6 +129,13 @@ it.effect.each(["active", "unread", "recovered"] as const)(
       Story.runningTurn(threadId, "Prepare a mix"),
       Story.when(ask),
       Story.when(ask),
+      open(0, 1, 2, 3),
+      Story.when(
+        Thread.respond(threadId, forkInboxRequestId(askId, 3), {
+          answers: { "decision-1": "Signed in to demo." },
+        }),
+      ),
+      Story.rejected("OrchestratorDispatchError", /sign-in/i),
       open(0, 1, 2, 3),
       Story.when(snooze(until)),
       checkWake(until),
@@ -166,14 +204,14 @@ it.effect.each(["active", "unread", "recovered"] as const)(
               ),
             ),
             Story.when(Thread.respond(threadId, third, { answers: { "decision-2": "Second" } })),
-            Story.turnStarts(threadId, "Which intro?\nSecond"),
+            Story.turnStarts(threadId, "[Inbox answer · Mix · v2]\nWhich intro?\nSecond"),
           ]),
       Story.when(Thread.respond(threadId, third, { answers: { "decision-2": "Other device" } })),
       Story.rejected("OrchestratorDispatchError", /resolved/i),
       Story.emit(Provider.turnCompleted(threadId)),
       ...(delivery === "unread"
         ? [
-            Story.turnStarts(threadId, "Which intro?\nSecond"),
+            Story.turnStarts(threadId, "[Inbox answer · Mix · v2]\nWhich intro?\nSecond"),
             Story.emit(Provider.turnCompleted(threadId)),
           ]
         : []),
@@ -186,10 +224,26 @@ it.effect.each(["active", "unread", "recovered"] as const)(
         assert.equal(revised.forkPriorQuestions?.[0]?.question, "Which version?");
         assert.equal(revised.questions[0]?.question, "Which intro?");
         assert.lengthOf(
-          p.messages.filter((m) => m.text === "Which intro?\nSecond"),
+          p.messages.filter((m) => m.text === "[Inbox answer · Mix · v2]\nWhich intro?\nSecond"),
           1,
         );
       }),
+      ...(delivery === "active"
+        ? [
+            Story.when(verified),
+            Story.turnStarts(
+              threadId,
+              "[Verified sign-in · Sign in · v1]\nConnect demo?\nSigned in to demo.",
+            ),
+            Story.emit(Provider.turnCompleted(threadId)),
+            Story.when(verified),
+          ]
+        : [
+            Story.when(
+              Thread.respond(threadId, forkInboxRequestId(askId, 3), { decision: "cancel" }),
+            ),
+          ]),
+      open(1),
     );
   },
 );

@@ -39,7 +39,7 @@ export function ForkRequestReader({
       className="min-h-0 flex-1"
       keyboardDismissMode="on-drag"
       keyboardShouldPersistTaps="handled"
-      contentContainerClassName="items-center"
+      contentContainerClassName="grow items-center justify-end"
     >
       <View className="w-full gap-4 px-5 py-3" style={{ maxWidth }}>
         {!request.questions.some((q) => q.forkContext) && context?.length
@@ -47,7 +47,11 @@ export function ForkRequestReader({
           : null}
         {request.questions.map((q) => (
           <View key={q.id} className="gap-3">
-            {renderText(q.question)}
+            {request.requestId.startsWith("fork:wait:") ? (
+              <AppText textRole="body">{q.question}</AppText>
+            ) : (
+              renderText(q.question)
+            )}
             {q.forkContext && renderText(q.forkContext)}
             {q.forkSignInInstanceId && (
               <ForkInboxSignIn

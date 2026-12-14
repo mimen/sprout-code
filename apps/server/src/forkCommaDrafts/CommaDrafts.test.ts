@@ -20,6 +20,7 @@ import * as Threads from "../orchestration-v2/ThreadManagementService.ts";
 import * as CommaDrafts from "./CommaDrafts.ts";
 
 const threadId = ThreadId.make("thread:drafts");
+const expected = { draftId: "draft1", draftUpdatedAt: 100 };
 const card = {
   id: TurnItemId.make("comma-draft:1"),
   threadId,
@@ -30,8 +31,7 @@ const card = {
   startedAt: DateTime.makeUnsafe(0),
   completedAt: DateTime.makeUnsafe(0),
   conversationId: "conv1",
-  draftId: "draft1",
-  draftUpdatedAt: 100,
+  ...expected,
   platform: "imessage",
   recipientName: "Jordan Lee",
   recipientAddress: "(415) 555-0142",
@@ -106,6 +106,7 @@ it.effect("a send goes out as edited, closes the card, and tells the idle thread
     const result = yield* drafts.act({
       threadId,
       turnItemId: card.id,
+      expected,
       action: { type: "send", text: "Running 10 min late" },
     });
     expect(result.outcome).toBe("sent");
@@ -141,6 +142,7 @@ it.effect("a draft edited in Comma since the card loaded sends nothing and shows
     const result = yield* drafts.act({
       threadId,
       turnItemId: card.id,
+      expected,
       action: { type: "send", text: "Running late" },
     });
     expect(result.outcome).toBe("changed");
@@ -170,16 +172,36 @@ it.effect("a draft Comma no longer has closes as discarded, and Restore puts it 
   return Effect.gen(function* () {
     const gone = yield* Effect.provide(
       CommaDrafts.CommaDrafts.use((drafts) =>
-        drafts.act({ threadId, turnItemId: card.id, action: { type: "send", text: "x" } }),
+        drafts.act({
+          threadId,
+          turnItemId: card.id,
+          expected,
+          action: { type: "send", text: "x" },
+        }),
       ),
       sent.layer,
     );
     expect(gone.outcome).toBe("gone");
     expect(records(sent.dispatched).map((record) => record.draftStatus)).toEqual(["discarded"]);
 
+    const staleRestore = yield* Effect.provide(
+      CommaDrafts.CommaDrafts.use((drafts) =>
+        drafts.act({
+          threadId,
+          turnItemId: card.id,
+          expected: { ...expected, draftId: "previous" },
+          action: { type: "restore" },
+        }),
+      ),
+      restored.layer,
+    );
+    expect(staleRestore.outcome).toBe("changed");
+    expect(records(restored.dispatched)).toEqual([]);
+    expect(comma.calls.map((call) => call.route)).toEqual(["send"]);
+
     const back = yield* Effect.provide(
       CommaDrafts.CommaDrafts.use((drafts) =>
-        drafts.act({ threadId, turnItemId: card.id, action: { type: "restore" } }),
+        drafts.act({ threadId, turnItemId: card.id, expected, action: { type: "restore" } }),
       ),
       restored.layer,
     );
@@ -194,13 +216,43 @@ it.effect("a draft Comma no longer has closes as discarded, and Restore puts it 
   }).pipe(Effect.provideService(FetchHttpClient.Fetch, comma.fetch));
 });
 
+it.effect("a stale or unversioned client cannot act on an edited or restored card", () => {
+  const comma = useComma({});
+  const { layer, dispatched, steered } = harness([card], null);
+  return Effect.gen(function* () {
+    const drafts = yield* CommaDrafts.CommaDrafts;
+    for (const stale of [
+      undefined,
+      { ...expected, draftUpdatedAt: 99 },
+      { ...expected, draftId: "previous" },
+    ]) {
+      for (const action of [
+        { type: "save", text: "old" },
+        { type: "send", text: "old" },
+        { type: "discard" },
+      ] as const) {
+        const result = yield* drafts.act({
+          threadId,
+          turnItemId: card.id,
+          expected: stale,
+          action,
+        });
+        expect(result.outcome).toBe("changed");
+      }
+    }
+    expect(comma.calls).toEqual([]);
+    expect(dispatched).toEqual([]);
+    expect(steered).toEqual([]);
+  }).pipe(Effect.provide(layer), Effect.provideService(FetchHttpClient.Fetch, comma.fetch));
+});
+
 it.effect("a sent card cannot be sent again", () => {
   const comma = useComma({});
   const { layer } = harness([{ ...card, draftStatus: "sent" } as OrchestrationV2TurnItem], null);
   return Effect.gen(function* () {
     const drafts = yield* CommaDrafts.CommaDrafts;
     const error = yield* drafts
-      .act({ threadId, turnItemId: card.id, action: { type: "send", text: "again" } })
+      .act({ threadId, turnItemId: card.id, expected, action: { type: "send", text: "again" } })
       .pipe(Effect.flip);
     expect(error.reason).toBe("not_open");
   }).pipe(Effect.provide(layer), Effect.provideService(FetchHttpClient.Fetch, comma.fetch));
