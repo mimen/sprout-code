@@ -83,10 +83,8 @@ export function forkInboxAuthor(source: OrchestrationV2UserInputQuestion["forkAu
       return driver.charAt(0).toUpperCase() + driver.slice(1);
   }
 }
-export function forkInboxActor(actor: OrchestrationV2Actor | undefined, resolve: M = mFallback) {
+function forkInboxActor(actor: OrchestrationV2Actor | undefined, resolve: M = mFallback) {
   switch (actor) {
-    case "user":
-      return resolve(msg`You`);
     case "system":
       return "T3";
     case "agent":
@@ -110,8 +108,7 @@ export function forkInboxDetail(
     ]
       .filter(Boolean)
       .join(" · ");
-  const actor =
-    record.resolvedBy === "user" ? undefined : forkInboxActor(record.resolvedBy, resolve);
+  const actor = forkInboxActor(record.resolvedBy, resolve);
   return [
     ...record.revisions.map(({ version, author, lines }) =>
       [stamp(version, author), ...lines].join("\n"),

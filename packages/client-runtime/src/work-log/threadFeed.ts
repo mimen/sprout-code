@@ -4,7 +4,7 @@ import {
   forkInboxDetail,
   forkInboxWorkDetail,
 } from "./forkInboxLinks.ts"; // fork: inbox
-export { forkInboxDetail, forkInboxActor, forkInboxAuthor } from "./forkInboxLinks.ts"; // fork: inbox
+export { forkInboxDetail, forkInboxAuthor } from "./forkInboxLinks.ts"; // fork: inbox
 import { forkInboxAnswerVisibleOnCard } from "@t3tools/contracts"; // fork: inbox
 import type { ThreadPendingApproval, ThreadPendingUserInput } from "../state/threadRequests.ts";
 import type { ThreadHistoryRow } from "../state/threadHistoryMerge.ts";
