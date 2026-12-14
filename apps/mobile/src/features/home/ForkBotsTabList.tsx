@@ -6,7 +6,14 @@ import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/th
 import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { part, plural, useGT, useMessages } from "gt-react-native";
-import { useEffect, useRef, useSyncExternalStore, type ReactNode, type RefObject } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { Pressable, ScrollView, View } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -150,49 +157,58 @@ export function useForkBotsTab(input: {
   const messages = useMessages();
   const scrollTargetRef = useRef<string | null>(null);
   const nowMs = Date.parse(input.now);
-  const threads = active
-    ? forkBotsTabTreeThreads(input.threads, input.now, input.environmentId)
-    : [];
-  const tree = resolveForkBotsTab(threads, {
-    grouping: lookup,
-    open: state.open,
-    revealed: state.revealed,
-    showAll: state.showAll,
-    nowMs,
-    waiting: forkBotsTabWaiting,
-  });
-  const ownedEntries = tree.entries.flatMap((entry) => (entry.kind === "owned" ? [entry] : []));
-  const ownedItems = new Map(
-    buildThreadListV2ListItems({
-      items: ownedEntries.map((entry, index) => ({
-        thread: entry.thread,
-        variant: "card",
-        snoozed: false,
-        pinned: entry.thread.pinnedAt != null,
-        wokeAt: null,
-        isLast: index === ownedEntries.length - 1,
-      })),
-      pendingTasks: [],
-      snoozeLabelNow: input.now,
-      snoozeEnvironmentIds: input.snoozeEnvironmentIds,
-      queuedThreadKeys: input.queuedThreadKeys,
-      resolve: messages,
-    }).map((item) => [item.key, item]),
+  // The compiler leaves these unmemoized, and Home re-renders while scrolling; without this every
+  // scroll frame rebuilds the tree and the dock's chips.
+  const threads = useMemo(
+    () => (active ? forkBotsTabTreeThreads(input.threads, input.now, input.environmentId) : []),
+    [active, input.threads, input.now, input.environmentId],
   );
-  const items =
-    !active || input.searching
-      ? null
-      : tree.entries.flatMap((entry): (ThreadListV2ListItem | ForkBotsTabItem)[] => {
-          if (entry.kind === "bot")
-            return [{ type: "v2-fork-bot", key: `v2-fork-bot:${entry.key}`, entry }];
-          if (entry.kind === "quiet")
-            return [{ type: "v2-fork-bots-quiet", key: `v2-fork-bots-quiet:${entry.key}`, entry }];
-          const item = ownedItems.get(`v2-thread:${entry.key}`);
-          // The depth rides on the key, so a row that moves level is a new cell.
-          return item?.type === "v2-thread"
-            ? [{ ...item, key: `${item.key}${DEPTH_SUFFIX}${entry.depth}` }]
-            : [];
-        });
+  const tree = useMemo(
+    () =>
+      resolveForkBotsTab(threads, {
+        grouping: lookup,
+        open: state.open,
+        revealed: state.revealed,
+        showAll: state.showAll,
+        nowMs,
+        waiting: forkBotsTabWaiting,
+      }),
+    [threads, lookup, state, nowMs],
+  );
+  const searching = input.searching;
+  const { snoozeEnvironmentIds, queuedThreadKeys } = input;
+  const items = useMemo(() => {
+    if (!active || searching) return null;
+    const ownedEntries = tree.entries.flatMap((entry) => (entry.kind === "owned" ? [entry] : []));
+    const ownedItems = new Map(
+      buildThreadListV2ListItems({
+        items: ownedEntries.map((entry, index) => ({
+          thread: entry.thread,
+          variant: "card",
+          snoozed: false,
+          pinned: entry.thread.pinnedAt != null,
+          wokeAt: null,
+          isLast: index === ownedEntries.length - 1,
+        })),
+        pendingTasks: [],
+        snoozeLabelNow: input.now,
+        snoozeEnvironmentIds,
+        queuedThreadKeys,
+        resolve: messages,
+      }).map((item) => [item.key, item]),
+    );
+    return tree.entries.flatMap((entry): (ThreadListV2ListItem | ForkBotsTabItem)[] => {
+      if (entry.kind === "bot")
+        return [{ type: "v2-fork-bot", key: `v2-fork-bot:${entry.key}`, entry }];
+      if (entry.kind === "quiet")
+        return [{ type: "v2-fork-bots-quiet", key: `v2-fork-bots-quiet:${entry.key}`, entry }];
+      const item = ownedItems.get(`v2-thread:${entry.key}`);
+      // The depth rides on the key, so a row that moves level is a new cell.
+      return item?.type === "v2-thread"
+        ? [{ ...item, key: `${item.key}${DEPTH_SUFFIX}${entry.depth}` }]
+        : [];
+    });
+  }, [active, searching, tree, input.now, snoozeEnvironmentIds, queuedThreadKeys, messages]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls the native list once the bot a dock chip opened has a row
   useEffect(() => {
@@ -382,16 +398,25 @@ function CountPill(props: {
       accessible
       accessibilityLabel={props.label}
       className={cn(
-        "h-5 min-w-5 items-center justify-center rounded-full px-1.5",
+        "h-5 min-w-5 flex-row items-center justify-center gap-0.5 rounded-full px-1.5",
         props.outlined
           ? props.due
             ? "border border-warning-foreground"
-            : "border border-subtle"
+            : "border border-border"
           : props.due
             ? "bg-warning-foreground/20"
             : "bg-subtle-strong",
       )}
     >
+      {/* Owed to-dos carry a checklist so they never read as a second asks count. */}
+      {props.outlined ? (
+        <SymbolView
+          name={{ ios: "checklist", android: "check" }}
+          size={10}
+          tintColorClassName={props.due ? "accent-warning-foreground" : "accent-foreground-muted"}
+          type="monochrome"
+        />
+      ) : null}
       <Text
         className={cn(
           "text-xs font-t3-medium tabular-nums",
@@ -472,6 +497,20 @@ function ForkBotRow(props: {
         ]
       : []),
   ];
+  const asksLabel = gt`${plural(
+    { count: entry.asks },
+    {
+      one: part`${{ count: entry.asks }} decision waiting on you`,
+      other: part`${{ count: entry.asks }} decisions waiting on you`,
+    },
+  )}`;
+  const owedLabel = gt`${plural(
+    { count: entry.owed },
+    {
+      one: part`${{ count: entry.owed }} to-do only you can do`,
+      other: part`${{ count: entry.owed }} to-dos only you can do`,
+    },
+  )}`;
   const handleAction = (id: string) => {
     if (id === "open") props.onSelectThread(thread);
     else if (id === "pin") void props.onPinThread(thread);
@@ -494,10 +533,24 @@ function ForkBotRow(props: {
           accessibilityLabel={[
             props.bot?.name ?? thread.title,
             thread.botReport?.status,
+            entry.asks > 0 ? asksLabel : undefined,
+            entry.owed > 0 ? owedLabel : undefined,
             label?.label ? m(label.label) : undefined,
           ]
             .filter(Boolean)
             .join(", ")}
+          // The chevron sits inside this button, so screen readers reach it as an action instead.
+          {...(entry.expandable
+            ? {
+                accessibilityState: { expanded: entry.expanded },
+                accessibilityActions: [
+                  entry.expanded
+                    ? { name: "collapse", label: gt`Collapse` }
+                    : { name: "expand", label: gt`Expand` },
+                ],
+                onAccessibilityAction: () => toggleOpen(entry.key),
+              }
+            : {})}
           className={cn(
             "min-h-12 flex-row items-center gap-2.5 py-2",
             sidebarPane ? "pr-3" : "pr-5",
@@ -538,31 +591,12 @@ function ForkBotRow(props: {
             ) : null}
           </View>
           {entry.asks > 0 ? (
-            <CountPill
-              due={entry.due}
-              label={gt`${plural(
-                { count: entry.asks },
-                {
-                  one: part`${{ count: entry.asks }} decision waiting on you`,
-                  other: part`${{ count: entry.asks }} decisions waiting on you`,
-                },
-              )}`}
-            >
+            <CountPill due={entry.due} label={asksLabel}>
               {entry.asks}
             </CountPill>
           ) : null}
           {entry.owed > 0 ? (
-            <CountPill
-              outlined
-              due={entry.due && entry.asks === 0}
-              label={gt`${plural(
-                { count: entry.owed },
-                {
-                  one: part`${{ count: entry.owed }} to-do only you can do`,
-                  other: part`${{ count: entry.owed }} to-dos only you can do`,
-                },
-              )}`}
-            >
+            <CountPill outlined due={entry.due && entry.asks === 0} label={owedLabel}>
               {entry.owed}
             </CountPill>
           ) : null}
