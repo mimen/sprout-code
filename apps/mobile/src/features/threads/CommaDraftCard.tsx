@@ -277,7 +277,11 @@ function OpenDraft(props: {
             <Text className="font-sans text-xs text-foreground-muted">{item.recipientAddress}</Text>
           ) : null}
         </View>
-        <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(item.url)}>
+        <Pressable
+          accessibilityRole="link"
+          className="min-h-[44px] min-w-[44px] items-center justify-center"
+          onPress={() => void Linking.openURL(item.url)}
+        >
           <Text className="font-sans text-sm text-primary-text">
             <T>Open in Comma</T>
           </Text>
