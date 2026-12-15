@@ -93,6 +93,7 @@ import {
   ForkDecisionOption,
 } from "./chat/ForkDecisionPrompt";
 import ChatMarkdown from "./ChatMarkdown";
+import { ForkDraftConversation } from "./chat/ForkDraftConversation";
 import { COMMA_DRAFT_ICON, commaDraftFailureMessage } from "./chat/CommaDraftCard";
 import { OptionRadio } from "./chat/ComposerPendingUserInputPanel";
 import {
@@ -2017,6 +2018,7 @@ function DraftBlock(props: {
         </Button>
         <ForkRequestId id={draft.turnItemId} />
       </div>
+      <ForkDraftConversation draft={draft} />
       {draft.subject === undefined ? null : (
         <label className="flex flex-col gap-1 text-sm text-muted-foreground md:text-xs">
           {gt`Subject:`}

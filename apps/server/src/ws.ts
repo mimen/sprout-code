@@ -3983,6 +3983,7 @@ const layerWsRpc = (
               Effect.andThen(secretRequests.answer(input)),
             ),
           [WS_METHODS.agentFeedbackAnswerRequest]: (input) => feedbackStore.answer(input),
+          [WS_METHODS.forkCommaDraftHistory]: (input) => commaDrafts.history(input), // fork: comma-drafts
           [WS_METHODS.forkCommaDraftAct]: (input) => commaDrafts.act(input), // fork: comma-drafts
           [WS_METHODS.scheduledTasksListWebhookDeliveries]: (input) =>
             Effect.annotateCurrentSpan({ "scheduled_task.id": input.id }).pipe(

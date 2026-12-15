@@ -65,6 +65,30 @@ export const ForkCommaDraftVersion = Schema.Struct({
 });
 export type ForkCommaDraftVersion = typeof ForkCommaDraftVersion.Type;
 
+export const ForkCommaDraftHistoryInput = Schema.Struct({
+  expected: ForkCommaDraftVersion,
+  threadId: ThreadId,
+  turnItemId: TurnItemId,
+  cursor: Schema.optional(TrimmedNonEmptyString),
+});
+export type ForkCommaDraftHistoryInput = typeof ForkCommaDraftHistoryInput.Type;
+
+export const ForkCommaDraftMessage = Schema.Struct({
+  id: TrimmedNonEmptyString,
+  text: Schema.String,
+  sender: Schema.String,
+  isFromMe: Schema.Boolean,
+  sentAt: Schema.Number,
+  attachments: Schema.Array(Schema.String),
+});
+export type ForkCommaDraftMessage = typeof ForkCommaDraftMessage.Type;
+
+export const ForkCommaDraftHistoryResult = Schema.Struct({
+  messages: Schema.Array(ForkCommaDraftMessage),
+  nextCursor: Schema.optional(TrimmedNonEmptyString),
+});
+export type ForkCommaDraftHistoryResult = typeof ForkCommaDraftHistoryResult.Type;
+
 export const ForkCommaDraftActInput = Schema.Struct({
   // Decode older clients so the service can reject their unversioned actions without disconnecting them.
   expected: Schema.optional(ForkCommaDraftVersion),

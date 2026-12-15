@@ -465,3 +465,37 @@ it.effect("register requires an eligible run and never supersedes or reopens ano
     expect(comma.calls.map(({ route }) => route)).toEqual(["read", "read"]);
   }).pipe(Effect.provideService(FetchHttpClient.Fetch, comma.fetch));
 });
+
+it.effect(
+  "history follows the open card's conversation and version without changing the thread",
+  () => {
+    const comma = useComma({ history: { messages: [], nextCursor: "older" } });
+    const { layer, dispatched, steered } = harness([card], null);
+    return Effect.gen(function* () {
+      const drafts = yield* CommaDrafts.CommaDrafts;
+      const input = { threadId, turnItemId: card.id, expected };
+      for (const invalid of [
+        { ...input, threadId: ThreadId.make("other") },
+        { ...input, expected: { ...expected, draftUpdatedAt: 99 } },
+        { ...input, expected: { ...expected, draftId: "other" } },
+      ]) {
+        expect(yield* Effect.flip(drafts.history(invalid))).toHaveProperty(
+          "_tag",
+          "ForkCommaDraftError",
+        );
+      }
+      expect(yield* drafts.history({ ...input, cursor: "before" })).toEqual({
+        messages: [],
+        nextCursor: "older",
+      });
+      expect(comma.calls).toEqual([
+        {
+          route: "history",
+          body: { conversationId: "conv1", draftId: "draft1", updatedAt: 100, cursor: "before" },
+        },
+      ]);
+      expect(dispatched).toEqual([]);
+      expect(steered).toEqual([]);
+    }).pipe(Effect.provide(layer), Effect.provideService(FetchHttpClient.Fetch, comma.fetch));
+  },
+);

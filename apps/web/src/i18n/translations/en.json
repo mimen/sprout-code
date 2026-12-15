@@ -1,4 +1,10 @@
 {
+  "2a30fc2634766ea1": "Conversation",
+  "080d86230815e6d6": "Could not refresh conversation.",
+  "f5d33dd68be821fd": "Earlier messages",
+  "e2f5a3551c85ac34": "You",
+  "826b9a4e7b9779ba": "Shrink conversation",
+  "7ff9a4be9317c341": "Expand conversation",
   "1c1bfa9ce5933690": "Start /here with group…",
   "d9372dc72b1cb1b8": "Start /here",
   "785c2a25e8d4667e": ["Up to ", ["count"], " bots at a time."],

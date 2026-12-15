@@ -2,6 +2,8 @@
 // card's edits, sends, and discards against Comma's draft API. Only the user's card sends.
 import {
   CommandId,
+  type ForkCommaDraftHistoryInput,
+  ForkCommaDraftHistoryResult,
   type ForkCommaDraftActInput,
   type ForkCommaDraftActResult,
   ForkCommaDraftError,
@@ -89,6 +91,9 @@ export class CommaDrafts extends Context.Service<
       input: RegisterDraftInput,
       threadId: ThreadId,
     ) => Effect.Effect<PrepareDraftResult, ForkCommaDraftError>;
+    readonly history: (
+      input: ForkCommaDraftHistoryInput,
+    ) => Effect.Effect<ForkCommaDraftHistoryResult, ForkCommaDraftError>;
     readonly act: (
       input: ForkCommaDraftActInput,
     ) => Effect.Effect<ForkCommaDraftActResult, ForkCommaDraftError>;
@@ -105,6 +110,7 @@ const PrepareResponse = Schema.Struct({
   attachments: Schema.Array(Schema.Struct({ filename: Schema.String })),
   path: Schema.String,
 });
+const decodeHistory = Schema.decodeUnknownEffect(ForkCommaDraftHistoryResult);
 const decodePrepare = Schema.decodeUnknownEffect(PrepareResponse);
 const decodeRead = Schema.decodeUnknownEffect(
   Schema.Struct({
@@ -450,6 +456,31 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
       .pipe(Effect.ignore);
   });
 
+  const history = Effect.fn("CommaDrafts.history")(function* (input: ForkCommaDraftHistoryInput) {
+    const cards = yield* loadCards(input.threadId);
+    const item = cards.find(
+      (candidate) => candidate.id === input.turnItemId && candidate.threadId === input.threadId,
+    );
+    if (!item || !targetOf(item)) return yield* new ForkCommaDraftError({ reason: "not_found" });
+    if (
+      item.draftStatus !== "open" ||
+      item.draftId !== input.expected.draftId ||
+      item.draftUpdatedAt !== input.expected.draftUpdatedAt
+    ) {
+      return yield* new ForkCommaDraftError({ reason: "not_open" });
+    }
+    return yield* call(
+      "history",
+      {
+        conversationId: item.conversationId,
+        draftId: item.draftId,
+        updatedAt: item.draftUpdatedAt,
+        cursor: input.cursor,
+      },
+      decodeHistory,
+    );
+  });
+
   const act = Effect.fn("CommaDrafts.act")(function* (input: ForkCommaDraftActInput) {
     return yield* acting.withPermit(
       Effect.gen(function* () {
@@ -562,7 +593,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
     );
   });
 
-  return CommaDrafts.of({ prepare, register, act });
+  return CommaDrafts.of({ prepare, register, history, act });
 });
 
 /** The card's own fields, without the turn item's bookkeeping. */

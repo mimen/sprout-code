@@ -207,6 +207,8 @@ import {
   ForkBotQuestionsResult,
 } from "./forkBotQuestions.ts"; // fork: bots
 import {
+  ForkCommaDraftHistoryInput,
+  ForkCommaDraftHistoryResult,
   ForkCommaDraftActInput,
   ForkCommaDraftActResult,
   ForkCommaDraftError,
@@ -673,6 +675,7 @@ export const WS_METHODS = {
   forkBotsList: "fork.bots.list",
   forkBotQueue: "fork.bots.queue",
   forkBotQuestions: "fork.bots.questions",
+  forkCommaDraftHistory: "fork.commaDrafts.history",
   forkCommaDraftAct: "fork.commaDrafts.act", // fork: comma-drafts
   serverCheckSecretSource: "server.checkSecretSource",
   serverSearchAcpRegistry: "server.searchAcpRegistry",
@@ -1215,6 +1218,13 @@ const WsForkBotQuestionsRpc = Rpc.make(WS_METHODS.forkBotQuestions, {
   payload: ForkBotQuestionsInput,
   success: ForkBotQuestionsResult,
   error: Schema.Union([ForkBotQuestionsError, EnvironmentAuthorizationError]),
+});
+
+const WsForkCommaDraftHistoryRpc = Rpc.make(WS_METHODS.forkCommaDraftHistory, {
+  // fork: comma-drafts
+  payload: ForkCommaDraftHistoryInput,
+  success: ForkCommaDraftHistoryResult,
+  error: Schema.Union([ForkCommaDraftError, EnvironmentAuthorizationError]),
 });
 
 const WsForkCommaDraftActRpc = Rpc.make(WS_METHODS.forkCommaDraftAct, {
@@ -2817,6 +2827,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsForkBotsListRpc, // fork: bots
   WsForkBotQueueRpc, // fork: bots
   WsForkBotQuestionsRpc, // fork: bots
+  WsForkCommaDraftHistoryRpc, // fork: comma-drafts
   WsForkCommaDraftActRpc, // fork: comma-drafts
   WsServerCheckSecretSourceRpc,
   WsServerSearchAcpRegistryRpc,
