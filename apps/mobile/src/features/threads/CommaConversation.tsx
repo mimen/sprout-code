@@ -43,7 +43,7 @@ export function CommaConversation(props: ConversationProps) {
           accessibilityRole="button"
           disabled={history.loading}
           onPress={history.refresh}
-          className="min-h-10 justify-center"
+          className="min-h-[44px] min-w-[44px] items-center justify-center"
         >
           <Text className="font-sans text-sm text-primary-text">
             {history.loading && history.messages.length ? m(msg("Loading…")) : m(msg("Refresh"))}
@@ -53,7 +53,7 @@ export function CommaConversation(props: ConversationProps) {
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ expanded }}
-            className="min-h-10 justify-center"
+            className="min-h-[44px] min-w-[44px] items-center justify-center"
             onPress={() => {
               setExpanded(!expanded);
             }}
@@ -119,7 +119,7 @@ export function CommaConversation(props: ConversationProps) {
               disabled={history.loading}
               onPress={history.loadOlder}
               style={{ transform: [{ scaleY: -1 }] }}
-              className="min-h-10 justify-center items-center"
+              className="min-h-[44px] min-w-[44px] items-center justify-center"
             >
               <Text className="font-sans text-sm text-primary-text">{moreLabel}</Text>
             </Pressable>

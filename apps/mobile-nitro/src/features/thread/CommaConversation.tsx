@@ -43,14 +43,17 @@ export function CommaConversation(props: ConversationProps) {
         >
           {m(msg("Conversation"))}
         </Text>
-        <Pressable layout={{ minHeight: 40, justifyContent: "center" }} onPress={history.refresh}>
+        <Pressable
+          layout={{ minHeight: 44, minWidth: 44, justifyContent: "center", alignItems: "center" }}
+          onPress={history.refresh}
+        >
           <Text color={theme.primary} fontSize={14}>
             {history.loading && history.messages.length ? m(msg("Loading…")) : m(msg("Refresh"))}
           </Text>
         </Pressable>
         {history.messages.length > 0 && (
           <Pressable
-            layout={{ minHeight: 40, justifyContent: "center" }}
+            layout={{ minHeight: 44, minWidth: 44, justifyContent: "center", alignItems: "center" }}
             onPress={() => {
               if (!expanded) dismissKeyboard();
               setExpanded(!expanded);
@@ -115,7 +118,12 @@ export function CommaConversation(props: ConversationProps) {
               <Pressable
                 onPress={history.loadOlder}
                 style={{ scaleY: -1 }}
-                layout={{ minHeight: 40, justifyContent: "center", alignItems: "center" }}
+                layout={{
+                  minHeight: 44,
+                  minWidth: 44,
+                  justifyContent: "center",
+                  alignItems: "center",
+                }}
               >
                 <Text fontSize={14} color={theme.primary}>
                   {history.loading

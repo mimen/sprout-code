@@ -330,7 +330,10 @@ function OpenDraft(props: {
             </Text>
           ) : null}
         </View>
-        <Pressable onPress={() => openUrl(item.url)}>
+        <Pressable
+          layout={{ minHeight: 44, minWidth: 44, justifyContent: "center", alignItems: "center" }}
+          onPress={() => openUrl(item.url)}
+        >
           <Text fontSize={14} color={theme.primary}>
             {m(msg("Open in Comma"))}
           </Text>
