@@ -18,6 +18,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { McpSchema, Tool } from "effect/ai";
+import { recentInboxAnswers } from "../../../orchestration-v2/ForkInboxDecisions.ts";
 import { availableTaskCommitments } from "../../../orchestration-v2/ForkTaskGate.ts";
 import { inboxRequestIds, inboxEvidence } from "../../../orchestration-v2/ForkInbox.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
@@ -65,6 +66,19 @@ export const inboxTools = [
             ...ForkTaskCommitment.fields,
             title: Schema.String,
             sourceQuestion: Schema.optional(Schema.String),
+          }),
+        ),
+      ),
+      recentAnswers: Schema.optional(
+        Schema.Array(
+          Schema.Struct({
+            requestId: RuntimeRequestId,
+            reportItemId: Schema.optional(Schema.String),
+            revision: Schema.Number,
+            question: Schema.String,
+            answer: Schema.String,
+            answeredAt: Schema.String,
+            work: Schema.optional(ForkInboxWork),
           }),
         ),
       ),
@@ -187,7 +201,15 @@ export const inboxHandlers = {
         const commitments = availableTaskCommitments(projection).filter(
           (c) => !input.requestId || c.itemId === "item:" + input.requestId,
         );
-        const available = commitments.length ? { commitments } : {};
+        const recentAnswers = recentInboxAnswers(
+          projection.thread.id,
+          projection.turnItems,
+          input.requestId,
+        );
+        const available = {
+          ...(commitments.length ? { commitments } : {}),
+          ...(recentAnswers.length ? { recentAnswers } : {}),
+        };
         if (input.requestId?.startsWith("fork:inbox:")) {
           const item = projection.turnItems.find(
             (t) => t.type === "user_input_request" && t.requestId === input.requestId,

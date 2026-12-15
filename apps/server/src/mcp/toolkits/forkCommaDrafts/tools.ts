@@ -17,12 +17,10 @@ export const CommaDraftInput = Schema.Struct({
       "A phone number or email in any format, a Comma chat GUID, or a Comma conversation id.",
   }),
   text: Schema.String.annotate({ description: "The message, exactly as it would be sent." }),
-  context: Schema.optional(
-    TrimmedNonEmptyString.check(Schema.isMaxLength(8000)).annotate({
-      description:
-        "Markdown for the T3 reviewer explaining what this answers and why. Never sent to Comma.",
-    }),
-  ),
+  context: TrimmedNonEmptyString.check(Schema.isMaxLength(8000)).annotate({
+    description:
+      "Private Inbox Markdown. Explain this recipient's request and why this reply fits. Never sent.",
+  }),
   note: Schema.optional(
     Schema.String.annotate({
       description: "Private context shown above the draft in Comma's own composer. Never sent.",

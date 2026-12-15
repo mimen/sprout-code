@@ -18,6 +18,10 @@ import * as Schema from "effect/Schema";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { writeInboxAction } from "../src/terminal/ForkInboxAction.ts";
 import * as Stream from "effect/Stream";
+import {
+  recentInboxAnswers,
+  duplicateInboxQuestion,
+} from "../src/orchestration-v2/ForkInboxDecisions.ts";
 import { inboxRequestIds } from "../src/orchestration-v2/ForkInbox.ts";
 import { waitForInboxSignIn } from "../src/provider/ForkInboxSignIn.ts";
 import { Provider, Story, Thread } from "../testkit/story/Story.ts";
@@ -54,6 +58,102 @@ const command = (id: CommandId, change: Change | ((items: Items) => Change)): Co
     };
   }),
 });
+it("lists only recent human decisions and looks up older revisions by request ID", () => {
+  const q = {
+    ...question,
+    id: "decision-2",
+    forkRevision: 2,
+    forkReportItemId: "mix",
+    forkContext: question.context,
+    multiSelect: true,
+    options: ["A", "B"].map((label) => ({ label, description: "Mix " + label })),
+  };
+  const history = Array.from({ length: 14 }, (_, i) => {
+    const requestId = forkInboxRequestId(CommandId.make("history"), i);
+    const at = DateTime.makeUnsafe(i);
+    return {
+      type: "user_input_request",
+      id: TurnItemId.make("item:" + requestId),
+      threadId,
+      requestId,
+      runId: null,
+      nodeId: null,
+      providerThreadId: null,
+      providerTurnId: null,
+      nativeItemRef: null,
+      parentItemId: null,
+      ordinal: i,
+      status: "completed",
+      title: null,
+      startedAt: at,
+      completedAt: at,
+      updatedAt: at,
+      forkResolvedBy: "user",
+      questions: [q],
+      questionAnswer: {
+        requestId,
+        answers: { "decision-1": "obsolete", "decision-2": ["A", "B"] },
+        attachmentsByQuestionId: {},
+      },
+    } as const satisfies OrchestrationV2TurnItem;
+  });
+  const first = history[0]!;
+  const results = recentInboxAnswers(threadId, history);
+  assert.deepEqual(
+    results.map((r) => r.requestId),
+    history
+      .slice(-12)
+      .reverse()
+      .map((r) => r.requestId),
+  );
+  assert.deepEqual(recentInboxAnswers(threadId, history, first.requestId), [
+    {
+      requestId: first.requestId,
+      reportItemId: "mix",
+      revision: 2,
+      question: q.question,
+      answer: "A, B",
+      answeredAt: DateTime.formatIso(first.completedAt),
+    },
+  ]);
+  assert.deepEqual(
+    recentInboxAnswers(threadId, [
+      { ...first, threadId: Thread.ref("other") },
+      { ...first, questions: [{ ...q, forkSignInInstanceId: ProviderInstanceId.make("demo") }] },
+      { ...first, questions: [{ ...q, forkManualAuth: true }] },
+      {
+        ...first,
+        questionAnswer: { ...first.questionAnswer, answers: { "decision-1": "obsolete" } },
+      },
+      {
+        ...first,
+        questionAnswer: {
+          ...first.questionAnswer,
+          answers: { "decision-2": { token: "private" } },
+        },
+      },
+    ]),
+    [],
+  );
+  assert.ok(
+    duplicateInboxQuestion(threadId, history, {
+      ...q,
+      header: "Changed",
+      question: "Which mixes?",
+      options: q.options.toReversed(),
+    }),
+  );
+  assert.isUndefined(
+    duplicateInboxQuestion(threadId, history, {
+      ...q,
+      options: [{ label: "C", description: "New quote" }],
+    }),
+  );
+  assert.isUndefined(
+    duplicateInboxQuestion(threadId, history, { ...q, forkContext: "New quotes arrived." }),
+  );
+});
+
 it.effect(
   "reordered and partial retries preserve a resolved question and the original open request",
   () => {
@@ -67,7 +167,13 @@ it.effect(
     const [first, second] = inboxRequestIds(threadId, pairId, pair);
     return story(
       Story.runningTurn(threadId, "Prepare a mix"),
+      Story.when(
+        command(CommandId.make("bad-batch"), { type: "ask", questions: [question, question] }),
+      ),
+      Story.rejected("OrchestratorDispatchError", /once in this batch/),
       Story.when(command(pairId, pair)),
+      Story.when(command(CommandId.make("new-key"), { ...pair, clientRequestId: "new-key" })),
+      Story.rejected("OrchestratorDispatchError", /Already open/),
       Story.when(Thread.respond(threadId, first!, { answers: { "decision-1": "Original" } })),
       Story.call(Provider.steerTurn, { threadId }),
       Story.succeed(Provider.steerTurn),
@@ -260,6 +366,12 @@ it.effect.each([
       Story.succeed(Provider.steerTurn),
       Story.emit(Provider.steerUpdated(threadId, { status: "pending" })),
       Story.emit(Provider.steerUpdated(threadId, { status: "completed" })),
+      Story.projection(threadId, (p) => {
+        assert.deepEqual(
+          recentInboxAnswers(p.thread.id, p.turnItems).map((row) => row.answer),
+          createdBy === "user" ? [answer] : [],
+        );
+      }),
       task("selected", answer),
       ...(accepted ? [] : [rejectedCommitment()]),
       task("reuse-or-unselected", personal),
@@ -362,11 +474,33 @@ it.effect.each(["command_execution", "file_change"] as const)(
       Story.when(command(askId, { type: "ask", questions: [question] })),
       check("early"),
       Story.advance("1 second"),
-      Story.when(Thread.respond(threadId, requestId, { answers: { "decision-1": "Original" } })),
+      Story.when({
+        _tag: "CommandBuilder",
+        threadId,
+        label: "human answer",
+        build: (ctx, tid) =>
+          Effect.succeed({
+            type: "runtime-request.respond",
+            commandId: ctx.nextCommandId("answer"),
+            threadId: tid,
+            requestId,
+            createdBy: "user",
+            creationSource: "mobile",
+            answers: { "decision-1": "Original" },
+          }),
+      }),
       Story.call(Provider.steerTurn, { threadId }),
       Story.succeed(Provider.steerTurn),
       Story.emit(Provider.steerUpdated(threadId, { status: "pending" })),
       Story.emit(Provider.steerUpdated(threadId, { status: "completed" })),
+      Story.when(command(CommandId.make("repeat"), { type: "ask", questions: [question] })),
+      Story.rejected("OrchestratorDispatchError", /Already answered: fork:inbox:ask-version:0/),
+      Story.when(
+        command(CommandId.make("follow-up"), {
+          type: "ask",
+          questions: [{ ...question, context: "The original is no longer licensed." }],
+        }),
+      ),
       check("simultaneous"),
       link("simultaneous"),
       Story.rejected("OrchestratorDispatchError", /completed work/i),
@@ -406,6 +540,21 @@ it.effect.each(["command_execution", "file_change"] as const)(
         );
         const work = p.turnItems.find((i) => i.id === selected);
         assert.ok(item?.type === "user_input_request" && work?.completedAt);
+        assert.ok(item.completedAt && item.forkWork);
+        assert.deepEqual(recentInboxAnswers(p.thread.id, p.turnItems), [
+          {
+            requestId,
+            revision: 1,
+            question: question.question,
+            answer: "Original",
+            answeredAt: DateTime.formatIso(item.completedAt),
+            work: item.forkWork,
+          },
+        ]);
+        assert.deepEqual(
+          recentInboxAnswers(p.thread.id, p.turnItems, forkInboxRequestId(askId, 1)),
+          [],
+        );
         assert.equal(item.questionAnswer?.answers["decision-1"], "Original");
         assert.ok(work.runId && p.providerThreads[0]);
         assert.deepEqual(item.forkWork, {
