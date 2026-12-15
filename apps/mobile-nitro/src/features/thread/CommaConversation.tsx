@@ -30,6 +30,7 @@ export function CommaConversation(props: ConversationProps) {
     serverEnvironment,
   );
   if (!history.allowed) return null;
+  const chat = props.item.platform !== "gmail";
   const maxHeight = expanded ? 380 : 160;
   return (
     <View layout={{ gap: 4 }}>
@@ -93,10 +94,23 @@ export function CommaConversation(props: ConversationProps) {
         >
           <ScrollViewContent ref={content} layout={{ gap: 12 }}>
             {history.messages.map((message) => (
-              <View key={message.id} style={{ scaleY: -1 }} layout={{ gap: 4 }}>
+              <View
+                key={message.id}
+                style={{ scaleY: -1 }}
+                layout={{
+                  gap: 4,
+                  ...(chat
+                    ? ({
+                        maxWidth: "82%",
+                        alignSelf: message.isFromMe ? "flex-end" : "flex-start",
+                        alignItems: message.isFromMe ? "flex-end" : "flex-start",
+                      } as const)
+                    : {}),
+                }}
+              >
                 <View layout={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                   <Text
-                    layout={{ flex: 1 }}
+                    layout={{ flexShrink: 1 }}
                     fontSize={12}
                     fontWeight="bold"
                     color={message.isFromMe ? theme.primary : theme.foreground}
@@ -108,10 +122,32 @@ export function CommaConversation(props: ConversationProps) {
                     {formatMessageTimestamp(new Date(message.sentAt).toISOString())}
                   </Text>
                 </View>
-                <Text fontSize={14} lineHeight={20} color={theme.foreground}>
-                  {[message.text, ...message.attachments].filter(Boolean).join("\n") ||
-                    m(msg("Message unavailable"))}
-                </Text>
+                <View
+                  layout={chat ? { paddingHorizontal: 12, paddingVertical: 8 } : {}}
+                  style={
+                    chat
+                      ? {
+                          background: message.isFromMe ? theme.primary : theme.secondaryFill,
+                          cornerRadius: 16,
+                        }
+                      : {}
+                  }
+                >
+                  <Text
+                    fontSize={14}
+                    lineHeight={20}
+                    color={
+                      chat
+                        ? message.isFromMe
+                          ? theme.primaryForeground
+                          : theme.secondaryFillForeground
+                        : theme.foreground
+                    }
+                  >
+                    {[message.text, ...message.attachments].filter(Boolean).join("\n") ||
+                      m(msg("Message unavailable"))}
+                  </Text>
+                </View>
               </View>
             ))}
             {history.hasOlder && (

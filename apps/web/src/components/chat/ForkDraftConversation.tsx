@@ -157,6 +157,7 @@ function Conversation({
     return observeResize([rows, el], size);
   }, [history, open]);
 
+  const chat = draft.platform !== "gmail";
   const resize = large ? gt`Shrink conversation` : gt`Expand conversation`;
   return (
     <div
@@ -259,11 +260,12 @@ function Conversation({
                   <li
                     key={message.id}
                     className={cn(
-                      "flex max-w-[88%] flex-col",
-                      message.isFromMe ? "items-end self-end" : "items-start",
+                      "flex min-w-0 flex-col",
+                      chat ? "max-w-[82%]" : "max-w-[88%]",
+                      message.isFromMe ? "items-end self-end" : "items-start self-start",
                     )}
                   >
-                    <div className="flex items-baseline gap-2 text-xs text-muted-foreground">
+                    <div className="flex max-w-full items-baseline gap-2 px-1 text-xs text-muted-foreground">
                       <span className="wrap-anywhere font-medium">
                         {message.isFromMe ? <T>You</T> : message.sender}
                       </span>
@@ -273,8 +275,16 @@ function Conversation({
                     </div>
                     <div
                       className={cn(
-                        "mt-0.5 max-w-full rounded-xl px-3 py-1.5 text-sm whitespace-pre-wrap wrap-anywhere",
-                        message.isFromMe ? "rounded-br-sm bg-primary/10" : "rounded-bl-sm bg-muted",
+                        "mt-0.5 max-w-full px-3 py-2 text-sm whitespace-pre-wrap wrap-anywhere",
+                        chat
+                          ? message.isFromMe
+                            ? "rounded-2xl rounded-br-sm bg-primary text-primary-foreground"
+                            : "rounded-2xl rounded-bl-sm bg-foreground/10 text-foreground"
+                          : "rounded-xl",
+                        !chat &&
+                          (message.isFromMe
+                            ? "rounded-br-sm bg-primary/10"
+                            : "rounded-bl-sm bg-muted"),
                       )}
                     >
                       {message.text}

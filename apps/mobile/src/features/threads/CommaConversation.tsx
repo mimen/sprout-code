@@ -28,6 +28,7 @@ export function CommaConversation(props: ConversationProps) {
     serverEnvironment,
   );
   if (!history.allowed) return null;
+  const chat = props.item.platform !== "gmail";
   const moreLabel = history.loading
     ? m(msg("Loading…"))
     : history.failed
@@ -91,13 +92,23 @@ export function CommaConversation(props: ConversationProps) {
           }}
         >
           {history.messages.map((message) => (
-            <View key={message.id} style={{ transform: [{ scaleY: -1 }] }} className="gap-1 py-1.5">
+            <View
+              key={message.id}
+              style={{ transform: [{ scaleY: -1 }] }}
+              className={
+                !chat
+                  ? "gap-1 py-1.5"
+                  : message.isFromMe
+                    ? "max-w-[82%] self-end items-end gap-1 py-1"
+                    : "max-w-[82%] self-start items-start gap-1 py-1"
+              }
+            >
               <View className="flex-row items-center gap-2">
                 <Text
                   className={
                     message.isFromMe
-                      ? "flex-1 font-t3-bold text-xs text-primary-text"
-                      : "flex-1 font-t3-bold text-xs text-foreground"
+                      ? "shrink font-t3-bold text-xs text-primary-text"
+                      : "shrink font-t3-bold text-xs text-foreground"
                   }
                   numberOfLines={1}
                 >
@@ -107,7 +118,16 @@ export function CommaConversation(props: ConversationProps) {
                   {formatTime(new Date(message.sentAt).toISOString())}
                 </Text>
               </View>
-              <Text selectable className="font-sans text-sm leading-5 text-foreground">
+              <Text
+                selectable
+                className={
+                  !chat
+                    ? "font-sans text-sm leading-5 text-foreground"
+                    : message.isFromMe
+                      ? "rounded-2xl rounded-br-sm bg-primary px-3 py-2 font-sans text-sm leading-5 text-primary-foreground overflow-hidden"
+                      : "rounded-2xl rounded-bl-sm bg-secondary px-3 py-2 font-sans text-sm leading-5 text-secondary-foreground overflow-hidden"
+                }
+              >
                 {[message.text, ...message.attachments].filter(Boolean).join("\n") ||
                   m(msg("Message unavailable"))}
               </Text>
