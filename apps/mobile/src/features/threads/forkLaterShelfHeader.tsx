@@ -1,14 +1,14 @@
 import { memo } from "react";
 
-import { toggleLaterShelf, type ThreadListV2LaterShelfListItem } from "./forkLaterShelf";
-import { ThreadListV2ShelfHeader } from "./thread-list-v2-items";
+import { toggleLaterShelf, type ThreadListLaterShelfListItem } from "./forkLaterShelf";
+import { ThreadListShelfHeader } from "./thread-list-items";
 
-export const ThreadListV2LaterShelfHeader = memo(function ThreadListV2LaterShelfHeader(props: {
-  readonly item: ThreadListV2LaterShelfListItem;
+export const ThreadListLaterShelfHeader = memo(function ThreadListLaterShelfHeader(props: {
+  readonly item: ThreadListLaterShelfListItem;
   readonly pane?: "screen" | "sidebar";
 }) {
   return (
-    <ThreadListV2ShelfHeader
+    <ThreadListShelfHeader
       kind="later"
       count={props.item.count}
       disabled={props.item.disabled}

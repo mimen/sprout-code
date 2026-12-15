@@ -65,6 +65,7 @@ import {
 } from "@t3tools/client-runtime/thread-row-preview-threads";
 
 import { cn } from "~/lib/utils";
+import { localSidebarRowLayoutSetAt } from "../../hooks/useDefaultTheme";
 import { updateClientSettings, useClientSettings } from "../../hooks/useSettings";
 import { IssueGlyph } from "../issue/issuePresentation";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
@@ -115,7 +116,10 @@ import { useSearchableSetting } from "./settingsSearch";
 
 function saveLayout(layout: SidebarRowLayout, target?: ForkRowLayoutTarget | null) {
   if (target) return target.save(layout); // fork: bots
-  updateClientSettings({ sidebarRowLayout: storedSidebarRowLayout(layout) });
+  updateClientSettings({
+    sidebarRowLayout: storedSidebarRowLayout(layout),
+    sidebarRowLayoutSetAt: localSidebarRowLayoutSetAt(),
+  });
 }
 
 function useItemLabel() {

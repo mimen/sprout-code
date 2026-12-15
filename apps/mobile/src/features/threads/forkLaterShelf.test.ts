@@ -4,7 +4,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { makeThreadShellFixture } from "../../test-fixtures";
 import { splitLaterShelf } from "./forkLaterShelf";
-import { buildThreadListV2Items, buildThreadListV2ListItems } from "./threadListV2";
+import { buildThreadListItems, buildThreadListRowItems } from "./threadList";
 
 const environmentId = EnvironmentId.make("environment-1");
 const NOW = "2026-06-02T00:00:00.000Z";
@@ -23,14 +23,14 @@ function shelves(
   threads: EnvironmentThreadShell[],
   options: { snoozedExpanded: boolean; laterExpanded: boolean },
 ) {
-  const layout = buildThreadListV2Items({
+  const layout = buildThreadListItems({
     threads,
     environmentId: null,
     searchQuery: "",
     now: NOW,
     snoozedShelfExpanded: true,
   });
-  const items = buildThreadListV2ListItems({
+  const items = buildThreadListRowItems({
     items: layout.items,
     pendingTasks: [],
     snoozedCount: layout.snoozedCount,
@@ -40,7 +40,7 @@ function shelves(
     settledShelfHeaderIndex: layout.settledShelfHeaderIndex,
   });
   return splitLaterShelf(items, { ...options, selectedThreadKey: null }).map((entry) =>
-    entry.type === "v2-thread"
+    entry.type === "list-thread"
       ? entry.item.thread.title
       : "count" in entry
         ? `${entry.type}:${entry.count}`
@@ -59,16 +59,16 @@ describe("later shelf", () => {
   it("counts later threads under their own collapsed shelf", () => {
     expect(shelves(threads, { snoozedExpanded: false, laterExpanded: false })).toEqual([
       "active",
-      "v2-snoozed-shelf:1",
-      "v2-later-shelf:2",
+      "list-snoozed-shelf:1",
+      "list-later-shelf:2",
     ]);
   });
 
   it("expands each shelf on its own", () => {
     expect(shelves(threads, { snoozedExpanded: false, laterExpanded: true })).toEqual([
       "active",
-      "v2-snoozed-shelf:1",
-      "v2-later-shelf:2",
+      "list-snoozed-shelf:1",
+      "list-later-shelf:2",
       "later-a",
       "later-b",
     ]);
@@ -77,6 +77,6 @@ describe("later shelf", () => {
   it("drops the Snoozed shelf when only later threads remain", () => {
     expect(
       shelves([threads[0]!, threads[1]!], { snoozedExpanded: true, laterExpanded: false }),
-    ).toEqual(["active", "v2-later-shelf:1"]);
+    ).toEqual(["active", "list-later-shelf:1"]);
   });
 });

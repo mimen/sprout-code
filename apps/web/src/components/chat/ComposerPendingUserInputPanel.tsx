@@ -3,7 +3,7 @@ import { ForkDecisionOption, ForkRequestHeader, ForkRequestContext } from "./For
 import { type RuntimeRequestId, type ScopedThreadRef } from "@t3tools/contracts";
 import { markdownProseDirection, textDirection } from "~/textDirection";
 import { useGT } from "gt-react";
-import { BanIcon, CheckIcon, MessageCircleQuestionIcon } from "lucide-react";
+import { BanIcon } from "lucide-react"; // fork: inbox
 import {
   memo,
   use,
@@ -41,8 +41,6 @@ interface PendingUserInputPanelProps {
   onToggleOption: (questionId: string, optionValue: string) => boolean;
   onAdvance: () => void;
   onDismiss: (requestId: RuntimeRequestId) => void;
-  /** The provider asking, such as "Codex", for the card's heading. */
-  providerLabel?: string | null;
 }
 
 export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserInputPanel({
@@ -57,7 +55,6 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
   onToggleOption,
   onAdvance,
   onDismiss,
-  providerLabel = null,
 }: PendingUserInputPanelProps) {
   if (pendingUserInputs.length === 0) return null;
   const activePrompt = pendingUserInputs[0];
@@ -77,7 +74,6 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
       onToggleOption={onToggleOption}
       onAdvance={onAdvance}
       onDismiss={onDismiss}
-      providerLabel={providerLabel}
     />
   );
 });
@@ -94,7 +90,6 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   onToggleOption,
   onAdvance,
   onDismiss,
-  providerLabel,
 }: {
   forkReadingContext: boolean; // fork: inbox
   prompt: PendingUserInput;
@@ -107,7 +102,6 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   onToggleOption: (questionId: string, optionValue: string) => boolean;
   onAdvance: () => void;
   onDismiss: (requestId: RuntimeRequestId) => void;
-  providerLabel: string | null;
 }) {
   const gt = useGT();
   const phone = useMediaQuery("(max-width: 767px)"); // fork: inbox
@@ -243,7 +237,6 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       .join(" "),
   );
   const questionTextAlign = promptDirection === "rtl" ? "text-right" : "text-left";
-  const topic = questionTopic(activeQuestion.header);
 
   return (
     <Collapsible
@@ -276,8 +269,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
           data-pending-user-input-toggle={isCollapsed ? "collapsed" : "expanded"}
           className="px-4 py-1.5"
         >
-          {/* The heading names what this is and who asks; folded, it carries the question instead. */}
-          <ComposerBanner.Content className="gap-1.5">
+          <ComposerBanner.Content>
             {/* fork: inbox */}
             {activeQuestion.forkContext ? (
               <span
@@ -292,34 +284,29 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
               </span>
             ) : (
               <>
-                <MessageCircleQuestionIcon
-                  aria-hidden
-                  className="size-3.5 shrink-0 text-muted-foreground"
-                />
-                <span className="shrink-0 font-medium text-foreground/85">
-                  {gt({ context: "heading of a question the agent asks" })`Question`}
+                <span
+                  className={cn(
+                    "min-w-0 text-muted-foreground",
+                    isCollapsed ? "max-w-1/2 truncate" : "wrap-anywhere",
+                  )}
+                  dir={textDirection(activeQuestion.header)}
+                >
+                  {activeQuestion.header}
                 </span>
                 {isCollapsed ? (
-                  <span
-                    className={cn(
-                      "min-w-0 flex-1 truncate text-muted-foreground",
-                      questionTextAlign,
-                    )}
-                    dir={markdownProseDirection(activeQuestion.question)}
-                  >
-                    {activeQuestion.question}
-                  </span>
-                ) : (
-                  <span
-                    className="min-w-0 flex-1 truncate text-muted-foreground"
-                    dir={textDirection(topic)}
-                  >
-                    {topic ||
-                      (providerLabel
-                        ? gt`${{ provider: providerLabel }} needs an answer`
-                        : gt`The agent needs an answer`)}
-                  </span>
-                )}
+                  <>
+                    <ComposerBanner.Separator />
+                    <span
+                      className={cn(
+                        "min-w-0 flex-1 truncate text-secondary-label",
+                        questionTextAlign,
+                      )}
+                      dir={markdownProseDirection(activeQuestion.question)}
+                    >
+                      {activeQuestion.question}
+                    </span>
+                  </>
+                ) : null}
               </>
             )}
           </ComposerBanner.Content>
@@ -357,14 +344,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       )}
       <CollapsiblePanel>
         <ComposerBanner.Scroll>
-          <ComposerBanner.Body
-            className={
-              forkReadingContext
-                ? "ps-6 pe-4 pb-1 wrap-anywhere sm:ps-5.5"
-                : "ps-11 pe-4 pb-2 wrap-anywhere sm:ps-10.5"
-            }
-          >
-            {/* fork: inbox — show context with its question */}
+          <ComposerBanner.Body className="ps-6 pe-4 pb-1 wrap-anywhere sm:ps-5.5">
+            {/* fork: inbox. Shows the decision's context with its question; the detached reader already has it. */}
             {!forkReadingContext && (
               <ForkRequestContext
                 question={activeQuestion.question}
@@ -375,14 +356,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                 className={cn("pt-0.5 text-foreground/85", questionTextAlign)}
               />
             )}
-            {/* fork: the detached reader already has an answer tray. */}
-            <div
-              className={
-                forkReadingContext
-                  ? "-ms-2 mt-1.5 sm:-ms-1.5"
-                  : "mt-1.5 flex min-w-0 flex-col rounded-lg border border-border bg-background p-1 empty:hidden"
-              }
-            >
+            {/* Rows span the header row's width so the radios align with the question text and the shortcut column sits under the dismiss button. */}
+            <div className="-ms-2 mt-1.5 sm:-ms-1.5">
               {activeQuestion.options.map((option, index) => {
                 const optionValue = option.value ?? option.label;
                 const isOptimisticallySelected =
@@ -392,22 +367,21 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                   isOptimisticallySelected || draftSelectedOptions?.[index] === true;
                 const className = cn(
                   questionTextAlign,
-                  "group flex w-full items-start gap-2.5 rounded-md px-2.5 py-2 outline-none transition-colors duration-150 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary/25",
-                  forkReadingContext && "flex-row-reverse py-1.5 ps-2 pe-0 sm:ps-1.5",
-                  isSelected
-                    ? "bg-foreground/5 text-foreground"
-                    : "text-foreground/85 hover:bg-muted/30",
+                  "group flex w-full items-start gap-2.5 rounded-md bg-transparent py-1.5 ps-2 sm:ps-1.5 outline-none transition-colors duration-150 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary/25",
+                  isSelected ? "text-foreground" : "text-foreground/70 hover:bg-muted/30",
                   (disabled || isResponding) && "opacity-50 cursor-not-allowed",
                   !disabled && !isResponding && "cursor-pointer",
                 );
-                // The h-5 slots match the label's line box, so the key and the mark stay on its first line.
+                // The h-5 slots match the label's line box, so the indicator and shortcut stay on its first line.
                 const content = (
                   <>
-                    {!backgroundThread && index < 9 ? (
-                      <span className="flex h-5 min-w-5 shrink-0 items-center justify-center">
-                        <Kbd>{`${shortcutBadgePrefix}${index + 1}`}</Kbd>
-                      </span>
-                    ) : null}
+                    <span className="pointer-events-none flex h-5 shrink-0 items-center">
+                      {activeQuestion.multiSelect ? (
+                        <CheckboxMark checked={isSelected} variant="contrast" />
+                      ) : (
+                        <OptionRadio checked={isSelected} />
+                      )}
+                    </span>
                     {/* fork: inbox */}
                     {activeQuestion.forkContext && !phone ? (
                       <ForkDecisionOption option={option} />
@@ -426,15 +400,11 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                         ) : null}
                       </div>
                     )}
-                    <span className="pointer-events-none flex h-5 shrink-0 items-center">
-                      {activeQuestion.multiSelect ? (
-                        <CheckboxMark checked={isSelected} variant="contrast" />
-                      ) : forkReadingContext ? (
-                        <OptionRadio checked={isSelected} />
-                      ) : isSelected ? (
-                        <CheckIcon aria-hidden className="size-3.5" />
-                      ) : null}
-                    </span>
+                    {!backgroundThread /* fork: inbox */ && index < 9 ? (
+                      <span className="flex h-5 min-w-7 shrink-0 items-center justify-end sm:min-w-6">
+                        <Kbd>{`${shortcutBadgePrefix}${index + 1}`}</Kbd>
+                      </span>
+                    ) : null}
                   </>
                 );
                 // The preview sits outside the button: it can hold links, and a click on a single-select option advances.
@@ -457,7 +427,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                         cwd={cwd}
                         threadRef={threadRef}
                         lineBreaks
-                        className="ps-10 pe-2 pb-1.5 text-xs text-foreground/70"
+                        className="ps-9 pe-2 pb-1.5 text-xs text-foreground/70 sm:ps-8"
                       />
                     ) : null}
                   </div>
@@ -519,10 +489,4 @@ function answerBoxShortcutDigit(event: globalThis.KeyboardEvent): number {
   if (optionDigit && isMac && /^[!-/:-~]$/.test(event.key)) return Number.NaN;
   const match = /^Digit([1-9])$/.exec(event.code);
   return match ? Number(match[1]) : Number.NaN;
-}
-
-// Providers with no topic send "Question" or "Question 2" as the header; that is not a topic.
-function questionTopic(header: string): string {
-  const topic = header.trim();
-  return /^question(\s+\d+)?$/i.test(topic) ? "" : topic;
 }

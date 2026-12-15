@@ -1,3 +1,15 @@
+import {
+  DEFAULT_STORED_SIDEBAR_ROW_LAYOUT as UPSTREAM_DEFAULT_STORED_SIDEBAR_ROW_LAYOUT, // fork: pin-chip
+  SIDEBAR_ROW_ITEM_FORMS as UPSTREAM_SIDEBAR_ROW_ITEM_FORMS, // fork: compact-status
+  SIDEBAR_ROW_LINES,
+  type DefaultStoredSidebarRowLayout,
+  type SidebarRowCollapsibleLine,
+  type SidebarRowItemForm,
+  type SidebarRowItemId as UpstreamSidebarRowItemId, // fork: bots, pin-chip
+  type SidebarRowLine,
+  type StoredSidebarRowLayout,
+} from "@t3tools/shared/sidebarRowLayout";
+import type { ServerSettings } from "@t3tools/contracts";
 import { msg } from "gt-i18n";
 import { FORK_BOT_ROW_ITEMS, type ForkBotRowItemId } from "./forkBotRowLayout.ts"; // fork: bots
 
@@ -6,10 +18,24 @@ export * from "./forkCompactStatus.ts"; // fork: compact-status
 import { forkPinStoredLayout } from "./forkPinChip.ts"; // fork: pin-chip
 export * from "./forkPinChip.ts"; // fork: pin-chip
 
-const SIDEBAR_ROW_LINES = ["top", "middle", "bottom", "hidden"] as const;
-export type SidebarRowLine = (typeof SIDEBAR_ROW_LINES)[number];
+export type {
+  SidebarRowCollapsibleLine,
+  SidebarRowItemForm,
+  SidebarRowLine,
+  StoredSidebarRowLayout,
+};
 
-// Ids are stored in client settings, so never rename one.
+// fork: bots, pin-chip. Fork items stay client-side; agents arrange only upstream's items.
+export type SidebarRowItemId = UpstreamSidebarRowItemId | "pin" | ForkBotRowItemId;
+// fork: compact-status. Time and status also takes an icon-only form.
+const SIDEBAR_ROW_ITEM_FORMS: Partial<Record<SidebarRowItemId, ReadonlyArray<SidebarRowItemForm>>> =
+  { ...UPSTREAM_SIDEBAR_ROW_ITEM_FORMS, time: ["wide", "compact"] };
+// fork: pin-chip. The pin sits after the project icon by default.
+const DEFAULT_STORED_SIDEBAR_ROW_LAYOUT: DefaultStoredSidebarRowLayout = {
+  ...UPSTREAM_DEFAULT_STORED_SIDEBAR_ROW_LAYOUT,
+  top: ["projectIcon", "pin", "projectName", "spacer", "time"],
+};
+
 export const SIDEBAR_ROW_ITEMS = [
   { id: "title", label: msg("Thread title") },
   { id: "projectIcon", label: msg("Project icon") },
@@ -19,7 +45,6 @@ export const SIDEBAR_ROW_ITEMS = [
   { id: "terminals", label: msg("Running terminals") },
   { id: "pullRequest", label: msg("Pull request") },
   { id: "issues", label: msg("Linked issues") },
-  // Stored as "agents" from before it was named; it is the provider running the thread.
   {
     id: "agents",
     label: msg({ context: "the AI provider running a thread, shown as its logo" })`Provider`,
@@ -34,23 +59,7 @@ export const SIDEBAR_ROW_ITEMS = [
   },
   { id: "spacer", label: msg({ context: "flexible empty space in a layout" })`Spacer` },
   { id: "pin", label: msg({ context: "the mark on a pinned thread" })`Pin` }, // fork: pin-chip
-] as const;
-
-export type SidebarRowItemId = (typeof SIDEBAR_ROW_ITEMS)[number]["id"] | ForkBotRowItemId; // fork: bots
-export type SidebarRowItemForm = "wide" | "compact" | "truncate" | "wrap";
-
-/**
- * Items with more than one look; the first form is the default. Environment and branch show as
- * icon and name ("wide") or icon only ("compact"); the title stays on one line ("truncate") or
- * wraps onto a second ("wrap").
- */
-const SIDEBAR_ROW_ITEM_FORMS: Partial<Record<SidebarRowItemId, ReadonlyArray<SidebarRowItemForm>>> =
-  {
-    environment: ["wide", "compact"],
-    branch: ["wide", "compact"],
-    title: ["truncate", "wrap"],
-    time: ["wide", "compact"], // fork: compact-status
-  };
+] as const satisfies ReadonlyArray<{ readonly id: SidebarRowItemId; readonly label: unknown }>;
 
 /** The forms an item can take, in their default-first order; empty for items with one look. */
 export function sidebarRowItemForms(id: SidebarRowItemId): ReadonlyArray<SidebarRowItemForm> {
@@ -64,9 +73,6 @@ export interface SidebarRowToken {
   readonly key: string;
 }
 
-/** Lines that may collapse when a thread has nothing for them; the top line always shows. */
-export type SidebarRowCollapsibleLine = "middle" | "bottom";
-
 export type SidebarRowLayout = Readonly<Record<SidebarRowLine, ReadonlyArray<SidebarRowToken>>> & {
   /** Lines kept even when empty, so every card has the same height. */
   readonly keepLines: ReadonlyArray<SidebarRowCollapsibleLine>;
@@ -76,28 +82,7 @@ type MutableLayout = Record<SidebarRowLine, SidebarRowToken[]> & {
   keepLines: ReadonlyArray<SidebarRowCollapsibleLine>;
 };
 
-export type StoredSidebarRowLayout = Readonly<Record<string, ReadonlyArray<string>>>;
-export type DefaultStoredLayout = Readonly<Record<SidebarRowLine, ReadonlyArray<string>>> & {
-  readonly keep?: ReadonlyArray<SidebarRowCollapsibleLine>;
-};
-
-// Stored as "id" or "id:form". Spacers may repeat; every other item appears once.
-// The card as it looked before rows could be arranged, so nobody's sidebar changes until they edit
-// it. Running subagents is new; it only shows while a thread runs some.
-const DEFAULT_STORED_LAYOUT: DefaultStoredLayout = {
-  top: ["projectIcon", "pin", "projectName", "spacer", "time"], // fork: pin-chip
-  middle: ["title"],
-  bottom: [
-    "environment:wide",
-    "spacer",
-    "terminals",
-    "subagents",
-    "pullRequest",
-    "issues",
-    "agents",
-  ],
-  hidden: ["branch:wide"],
-};
+export type DefaultStoredLayout = DefaultStoredSidebarRowLayout; // fork: bots
 
 const ITEM_IDS = new Set<string>(
   [...SIDEBAR_ROW_ITEMS, ...FORK_BOT_ROW_ITEMS].map((item) => item.id),
@@ -114,7 +99,7 @@ function parseToken(stored: string): Omit<SidebarRowToken, "key"> | null {
 }
 
 /** Mobile's thread list keeps its two-line look until someone edits the layout. */
-export const MOBILE_DEFAULT_STORED_LAYOUT: DefaultStoredLayout = {
+export const MOBILE_DEFAULT_STORED_LAYOUT: DefaultStoredSidebarRowLayout = {
   top: ["projectIcon", "title:wrap", "time"],
   middle: [],
   bottom: ["environment:wide", "spacer", "pullRequest", "agents"],
@@ -124,7 +109,7 @@ export const MOBILE_DEFAULT_STORED_LAYOUT: DefaultStoredLayout = {
 
 export function resolveSidebarRowLayout(
   savedLayout: StoredSidebarRowLayout,
-  defaults: DefaultStoredLayout = DEFAULT_STORED_LAYOUT,
+  defaults: DefaultStoredSidebarRowLayout = DEFAULT_STORED_SIDEBAR_ROW_LAYOUT,
 ): SidebarRowLayout {
   const stored = forkPinStoredLayout(savedLayout, defaults); // fork: pin-chip
   const placed = new Set<string>();
@@ -188,7 +173,7 @@ function storedLines(layout: SidebarRowLayout): Record<SidebarRowLine | "keep", 
 
 export function isDefaultSidebarRowLayout(
   layout: SidebarRowLayout,
-  defaults: DefaultStoredLayout = DEFAULT_STORED_LAYOUT,
+  defaults: DefaultStoredSidebarRowLayout = DEFAULT_STORED_SIDEBAR_ROW_LAYOUT,
 ) {
   // Compared resolved, so a default written without its form ("title") equals "title:truncate".
   const stored = storedLines(layout);
@@ -202,7 +187,7 @@ export function isDefaultSidebarRowLayout(
 /** A layout equal to the default saves as `{}`, so later default changes still reach it. */
 export function storedSidebarRowLayout(
   layout: SidebarRowLayout,
-  defaults: DefaultStoredLayout = DEFAULT_STORED_LAYOUT,
+  defaults: DefaultStoredSidebarRowLayout = DEFAULT_STORED_SIDEBAR_ROW_LAYOUT,
 ): StoredSidebarRowLayout {
   return isDefaultSidebarRowLayout(layout, defaults) ? {} : storedLines(layout);
 }
@@ -338,4 +323,35 @@ export function resolveSidebarRowLines(input: {
         ? [...input.lines[line], ...foldedAgents]
         : input.lines[line];
   return { top: resolve("top"), middle: resolve("middle"), bottom: resolve("bottom") };
+}
+
+/**
+ * The newest layout an agent set on any connected server after `localSetAt`, when this device's
+ * layout last changed. Each client applies it once, so later edits in Settings win.
+ */
+export function newestAgentSidebarRowLayout(
+  configs: Iterable<{
+    readonly settings: Pick<
+      ServerSettings,
+      "defaultSidebarRowLayout" | "defaultSidebarRowLayoutSetAt"
+    >;
+  }>,
+  localSetAt: string,
+) {
+  let newest: { layout: StoredSidebarRowLayout; setAt: string } | null = null;
+  for (const { settings } of configs) {
+    const setAt = settings.defaultSidebarRowLayoutSetAt;
+    if (setAt > (newest?.setAt ?? localSetAt)) {
+      newest = { layout: settings.defaultSidebarRowLayout, setAt };
+    }
+  }
+  return newest;
+}
+
+/**
+ * When a local edit happened, never older than the last set time, so an agent set already applied
+ * cannot replay over the edit when a server's clock runs ahead of this device's.
+ */
+export function sidebarRowLayoutEditedAt(localSetAt: string, now: string): string {
+  return localSetAt > now ? localSetAt : now;
 }

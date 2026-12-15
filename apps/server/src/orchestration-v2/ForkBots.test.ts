@@ -9,7 +9,7 @@ import * as Path from "effect/Path";
 import { ProviderInstanceId } from "@t3tools/contracts";
 
 import * as ServerSettings from "../serverSettings.ts";
-import * as CodexAdapterV2 from "./Adapters/CodexAdapterV2.ts";
+import * as CodexAdapter from "./Adapters/CodexAdapter.ts";
 import * as ForkBots from "./ForkBots.ts";
 
 const withBots = (forkBotsDirectory: string, warnings: Array<string> = []) =>
@@ -432,7 +432,7 @@ it.layer(NodeServices.layer)("ForkBots", (it) => {
 
 it.describe("Codex bot context", () => {
   const build = (botInstructions: string | undefined, hasT3Mcp: boolean) =>
-    CodexAdapterV2.buildCodexTurnStartParams({
+    CodexAdapter.buildCodexTurnStartParams({
       nativeThreadId: "native-bot",
       codexInput: [{ type: "text", text: "test" }],
       runtimePolicy: { runtimeMode: "full-access", interactionMode: "default", cwd: "/work/app" },

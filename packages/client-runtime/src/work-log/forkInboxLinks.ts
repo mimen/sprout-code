@@ -1,4 +1,4 @@
-import { msg, mFallback, type M } from "gt-i18n";
+import { msg, mSource, type M } from "gt-i18n";
 import {
   forkInboxHistory,
   forkInboxTopic,
@@ -83,7 +83,7 @@ export function forkInboxAuthor(source: OrchestrationV2UserInputQuestion["forkAu
       return driver.charAt(0).toUpperCase() + driver.slice(1);
   }
 }
-function forkInboxActor(actor: OrchestrationV2Actor | undefined, resolve: M = mFallback) {
+function forkInboxActor(actor: OrchestrationV2Actor | undefined, resolve: M = mSource) {
   switch (actor) {
     case "system":
       return "T3";
@@ -95,7 +95,7 @@ function forkInboxActor(actor: OrchestrationV2Actor | undefined, resolve: M = mF
 }
 export function forkInboxDetail(
   item: OrchestrationV2TurnItem,
-  resolve: M = mFallback,
+  resolve: M = mSource,
   mode: "history" | "copy" = "history",
 ) {
   const record = forkInboxHistory(item);

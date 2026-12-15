@@ -29,7 +29,7 @@ export function ForkRequestId({
   const resolve = useMessages();
   const ref = useRef<HTMLButtonElement>(null);
   const { copyToClipboard, isCopied } = useCopyToClipboard({
-    onError: (error) => showAnchoredCopyErrorToast(ref, error),
+    onError: (error) => showAnchoredCopyErrorToast(ref, error, resolve),
   });
   const label = isCopied ? gt`Copied` : resolve(msg("Copy ID"));
   const phone = useMediaQuery("(max-width: 767px)");

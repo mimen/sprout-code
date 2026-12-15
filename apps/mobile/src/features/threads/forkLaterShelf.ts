@@ -1,11 +1,11 @@
 import { isSomedaySnooze } from "@t3tools/client-runtime/state/thread-settled";
 import { useSyncExternalStore } from "react";
 
-import type { ThreadListV2ListItem } from "./threadListV2";
+import type { ThreadListRowItem } from "./threadList";
 
-export interface ThreadListV2LaterShelfListItem {
-  readonly type: "v2-later-shelf";
-  readonly key: "v2-later-shelf";
+export interface ThreadListLaterShelfListItem {
+  readonly type: "list-later-shelf";
+  readonly key: "list-later-shelf";
   readonly count: number;
   readonly expanded: boolean;
   readonly disabled: boolean;
@@ -27,39 +27,39 @@ export function useLaterShelfExpanded(): boolean {
   return useSyncExternalStore(subscribe, () => laterExpanded);
 }
 
-const isThreadRow = (entry: ThreadListV2ListItem | undefined) =>
-  entry?.type === "v2-thread" && entry.item.snoozed;
+const isThreadRow = (entry: ThreadListRowItem | undefined) =>
+  entry?.type === "list-thread" && entry.item.snoozed;
 
 // The layout is built with every snoozed row; this shelves Later rows apart and collapses each shelf.
 export function splitLaterShelf(
-  items: ThreadListV2ListItem[],
+  items: ThreadListRowItem[],
   options: {
     readonly snoozedExpanded: boolean;
     readonly laterExpanded: boolean;
     readonly selectedThreadKey: string | null;
   },
-): ThreadListV2ListItem[] {
-  const shelfAt = items.findIndex((entry) => entry.type === "v2-snoozed-shelf");
+): ThreadListRowItem[] {
+  const shelfAt = items.findIndex((entry) => entry.type === "list-snoozed-shelf");
   const shelf = items[shelfAt];
-  if (shelf?.type !== "v2-snoozed-shelf") return items;
+  if (shelf?.type !== "list-snoozed-shelf") return items;
   let end = shelfAt + 1;
   while (isThreadRow(items[end])) end += 1;
   const rows = items
     .slice(shelfAt + 1, end)
-    .flatMap((entry) => (entry.type === "v2-thread" ? [entry] : []));
+    .flatMap((entry) => (entry.type === "list-thread" ? [entry] : []));
   const shown = (expanded: boolean) => (entry: (typeof rows)[number]) =>
     expanded ||
     `${entry.item.thread.environmentId}:${entry.item.thread.id}` === options.selectedThreadKey;
   const later = rows.filter((entry) => isSomedaySnooze(entry.item.thread.snoozedUntil));
   const timed = rows.filter((entry) => !later.includes(entry));
-  const block: ThreadListV2ListItem[] = [
+  const block: ThreadListRowItem[] = [
     ...(timed.length > 0 ? [{ ...shelf, count: timed.length }] : []),
     ...timed.filter(shown(options.snoozedExpanded)),
     ...(later.length > 0
       ? [
           {
-            type: "v2-later-shelf",
-            key: "v2-later-shelf",
+            type: "list-later-shelf",
+            key: "list-later-shelf",
             count: later.length,
             expanded: options.laterExpanded,
             disabled: shelf.disabled,
@@ -70,10 +70,10 @@ export function splitLaterShelf(
   ];
   const result = [...items.slice(0, shelfAt), ...block, ...items.slice(end)];
   return result.map((entry, index) => {
-    if (entry.type !== "v2-thread" && entry.type !== "v2-pending") return entry;
+    if (entry.type !== "list-thread" && entry.type !== "list-pending") return entry;
     const next = result[index + 1];
     const showTrailingDivider =
-      next?.type === "v2-thread" || (next?.type === "v2-pending" && !next.showPendingDivider);
+      next?.type === "list-thread" || (next?.type === "list-pending" && !next.showPendingDivider);
     return showTrailingDivider === entry.showTrailingDivider
       ? entry
       : { ...entry, showTrailingDivider };

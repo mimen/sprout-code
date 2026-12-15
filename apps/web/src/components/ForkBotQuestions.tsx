@@ -62,10 +62,10 @@ import {
   Undo2Icon,
   XIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { isElectron } from "~/env";
-import { m } from "../i18n/messages";
+import type { MessageResolver } from "../i18n/messages";
 import { usePendingUserInputAnswers } from "../questionAttachments";
 import { ForkCredentialCard } from "./chat/ForkCredentialCard";
 import { type ForkBackgroundAction } from "@t3tools/client-runtime/state/fork-bots";
@@ -194,7 +194,11 @@ type QueueEntry = ForkBotQueueEntry & { readonly environmentId: EnvironmentId };
 
 const submissionBuffer = createForkBotSubmissionBuffer(FORK_BOT_UNDO_WINDOW_MS);
 
-function buildUndoToastOptions(queued: readonly ForkBotPendingUndoEntry[], onClose: () => void) {
+function buildUndoToastOptions(
+  queued: readonly ForkBotPendingUndoEntry[],
+  onClose: () => void,
+  m: MessageResolver,
+) {
   const latest = queued.at(-1)!;
   const title =
     latest.kind === "dismiss"
@@ -240,10 +244,11 @@ const cardKey = (card: Card) =>
 
 function InboxHeaderTitle() {
   const gt = useGT();
+  const m = useMessages();
   const [queued, setQueued] = useState(submissionBuffer.getPending);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mirrors the shared undo buffer while this header is mounted
   useEffect(() => submissionBuffer.subscribe(setQueued), []);
-  const confirmation = queued.length ? buildUndoToastOptions(queued, () => setQueued([])) : null;
+  const confirmation = queued.length ? buildUndoToastOptions(queued, () => setQueued([]), m) : null;
   return (
     <div className="@container flex min-w-0 flex-1 items-center gap-2">
       <h1
@@ -293,6 +298,11 @@ function InboxHeaderTitle() {
 }
 
 function useSubmissionUndo(display: "toast" | "header") {
+  const m = useMessages();
+  const undoToastOptions = useEffectEvent(
+    (queued: readonly ForkBotPendingUndoEntry[], onClose: () => void) =>
+      buildUndoToastOptions(queued, onClose, m),
+  );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- syncs imperative undo toast and window keydown/pagehide listeners with submissionBuffer while mounted
   useEffect(() => {
     let toastId: ReturnType<typeof toastManager.add> | null = null;
@@ -307,7 +317,7 @@ function useSubmissionUndo(display: "toast" | "header") {
       if (toastId === null) {
         let createdId: ReturnType<typeof toastManager.add> | null = null;
         createdId = toastManager.add(
-          buildUndoToastOptions(queued, () => {
+          undoToastOptions(queued, () => {
             if (toastId === createdId) toastId = null;
           }),
         );
@@ -316,7 +326,7 @@ function useSubmissionUndo(display: "toast" | "header") {
         const currentId = toastId;
         toastManager.update(
           currentId,
-          buildUndoToastOptions(queued, () => {
+          undoToastOptions(queued, () => {
             if (toastId === currentId) toastId = null;
           }),
         );
@@ -383,6 +393,7 @@ export function ForkThreadDraft({ card }: { card: Extract<Card, { kind: "draft" 
 /** Fork: one place to answer every thread's questions, live pickers and logged asks alike. */
 export function ForkBotQuestionsPage() {
   const gt = useGT();
+  const m = useMessages();
   const { pending, credentials, bots, built, nowMinute, waits, count } = useForkInbox();
   const [shown, setShown] = useState<readonly string[]>([]);
   const [selectedDepartment, setSelectedDepartment] = useLocalStorage(
@@ -415,8 +426,10 @@ export function ForkBotQuestionsPage() {
   const activeDepartment = totalCardCount > 0 ? selectedDepartment : null;
   const filter = forkInboxFilter(selectedType);
   const typedCards = allGroups.flat().filter((card) => matchesType(card, filter));
-  const counts = new Map(buildForkBotDepartments(typedCards, bots).map((d) => [d.id, d.count]));
-  const departments = buildForkBotDepartments(allGroups.flat(), bots, activeDepartment);
+  const counts = new Map(
+    buildForkBotDepartments(typedCards, bots, null, m).map((d) => [d.id, d.count]),
+  );
+  const departments = buildForkBotDepartments(allGroups.flat(), bots, activeDepartment, m);
   const current = departments.find((d) => d.id === activeDepartment);
   const allDepartmentsCount =
     typedCards.length + (filter.auth ? credentials.length : 0) + (filter.tasks ? waits.length : 0);
@@ -940,6 +953,7 @@ function ForkBotQuestionCard(props: {
   const { card } = props;
   const phone = useMediaQuery("(max-width: 767px)");
   const gt = useGT();
+  const m = useMessages();
   const bot = useForkBot(card.environmentId, card.botId);
   const threadRef = scopeThreadRef(card.environmentId, ThreadId.make(card.threadId));
   const thread = useThreadShell(threadRef);

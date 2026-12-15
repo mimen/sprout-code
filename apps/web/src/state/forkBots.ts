@@ -25,7 +25,7 @@ import { buildThreadRouteParams } from "../threadRoutes";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { Atom, AtomRegistry, AsyncResult } from "effect/reactivity";
 import * as Effect from "effect/Effect";
-import { msg } from "gt-react";
+import { getMessages, msg } from "gt-react";
 import { useEffect } from "react";
 
 import {
@@ -35,7 +35,6 @@ import {
 } from "../components/threadActionMenu.forkBots";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { connectionAtomRuntime } from "../connection/runtime";
-import { m } from "../i18n/messages";
 import { getLocalStorageItem, setLocalStorageItem } from "../hooks/useLocalStorage";
 import { newMessageId } from "../lib/utils";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -377,6 +376,7 @@ export async function confirmForkBotSessions(
   targets: readonly EnvironmentThreadShell[],
   scope: "group" | "fleet",
 ) {
+  const m = await getMessages();
   const message = [
     targets.length === 1
       ? m(msg("Start /here"))
@@ -413,6 +413,7 @@ export async function startForkBotGroup(
   };
   const targets = readTargets();
   if (targets.length === 0) {
+    const m = await getMessages();
     toastManager.add(
       stackedThreadToast({ type: "info", title: m(msg("No available bots in this group")) }),
     );
@@ -484,6 +485,7 @@ export function useForkBotMenuHandler() {
             },
           });
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+      const m = await getMessages();
       toastManager.add(
         stackedThreadToast({
           type: "error",

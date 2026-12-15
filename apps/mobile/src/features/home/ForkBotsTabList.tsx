@@ -27,13 +27,13 @@ import { useForkBotsLookup } from "../../state/forkBots";
 import { useWorkspaceTabsSelector } from "../layout/workspace/WorkspaceTabsContext";
 import { ForkBotIcon } from "../threads/forkBotIcon";
 import { useThreadRowLayout } from "../threads/thread-row-layout";
-import { ThreadRowStatus, threadRowStatusLabel } from "../threads/thread-list-v2-items";
+import { ThreadRowStatus, threadRowStatusLabel } from "../threads/thread-list-items";
 import type { BulkThreadListHandlers } from "../threads/ThreadListSelectionBar";
 import {
-  buildThreadListV2ListItems,
+  buildThreadListRowItems,
   threadHasUnseenCompletion,
-  type ThreadListV2ListItem,
-} from "../threads/threadListV2";
+  type ThreadListRowItem,
+} from "../threads/threadList";
 import {
   FORK_BOTS_TAB_TOP_QUIET,
   type ForkBotsTabEntry,
@@ -48,11 +48,11 @@ type BotEntry = Extract<ForkBotsTabEntry<Shell>, { kind: "bot" }>;
 type QuietEntry = Extract<ForkBotsTabEntry<Shell>, { kind: "quiet" }>;
 
 export type ForkBotsTabItem =
-  | { readonly type: "v2-fork-bot"; readonly key: string; readonly entry: BotEntry }
-  | { readonly type: "v2-fork-bots-quiet"; readonly key: string; readonly entry: QuietEntry };
+  | { readonly type: "list-fork-bot"; readonly key: string; readonly entry: BotEntry }
+  | { readonly type: "list-fork-bots-quiet"; readonly key: string; readonly entry: QuietEntry };
 
 export function isForkBotsTabItem(item: { readonly type: string }): item is ForkBotsTabItem {
-  return item.type === "v2-fork-bot" || item.type === "v2-fork-bots-quiet";
+  return item.type === "list-fork-bot" || item.type === "list-fork-bots-quiet";
 }
 
 export function forkBotsTabItemsEqual(
@@ -190,7 +190,7 @@ export function useForkBotsTab(input: {
     if (!active || searching) return null;
     const ownedEntries = tree.entries.flatMap((entry) => (entry.kind === "owned" ? [entry] : []));
     const ownedItems = new Map(
-      buildThreadListV2ListItems({
+      buildThreadListRowItems({
         items: ownedEntries.map((entry, index) => ({
           thread: entry.thread,
           variant: "card",
@@ -206,14 +206,14 @@ export function useForkBotsTab(input: {
         resolve: messages,
       }).map((item) => [item.key, item]),
     );
-    return tree.entries.flatMap((entry): (ThreadListV2ListItem | ForkBotsTabItem)[] => {
+    return tree.entries.flatMap((entry): (ThreadListRowItem | ForkBotsTabItem)[] => {
       if (entry.kind === "bot")
-        return [{ type: "v2-fork-bot", key: `v2-fork-bot:${entry.key}`, entry }];
+        return [{ type: "list-fork-bot", key: `list-fork-bot:${entry.key}`, entry }];
       if (entry.kind === "quiet")
-        return [{ type: "v2-fork-bots-quiet", key: `v2-fork-bots-quiet:${entry.key}`, entry }];
-      const item = ownedItems.get(`v2-thread:${entry.key}`);
+        return [{ type: "list-fork-bots-quiet", key: `list-fork-bots-quiet:${entry.key}`, entry }];
+      const item = ownedItems.get(`list-thread:${entry.key}`);
       // The depth rides on the key, so a row that moves level is a new cell.
-      return item?.type === "v2-thread"
+      return item?.type === "list-thread"
         ? [{ ...item, key: `${item.key}${DEPTH_SUFFIX}${entry.depth}` }]
         : [];
     });
@@ -242,7 +242,7 @@ export function useForkBotsTab(input: {
     const open = new Set(state.open);
     for (const key of [...forkBotsTabPathTo(threads, bot, lookup), keyOf(bot)]) open.add(key);
     update({ open });
-    scrollTargetRef.current = `v2-fork-bot:${keyOf(bot)}`;
+    scrollTargetRef.current = `list-fork-bot:${keyOf(bot)}`;
   };
 
   const header =
@@ -263,7 +263,7 @@ export function useForkBotsTab(input: {
     ) : null;
 
   const renderItem = (item: ForkBotsTabItem) =>
-    item.type === "v2-fork-bot" ? (
+    item.type === "list-fork-bot" ? (
       <ForkBotRow
         entry={item.entry}
         bot={lookup(item.entry.thread)}
@@ -281,7 +281,7 @@ export function useForkBotsTab(input: {
       <ForkBotsQuietRow entry={item.entry} lookup={lookup} pane={input.pane} />
     );
 
-  const frame = (item: Extract<ThreadListV2ListItem, { type: "v2-thread" }>, node: ReactNode) => {
+  const frame = (item: Extract<ThreadListRowItem, { type: "list-thread" }>, node: ReactNode) => {
     if (!active) return node;
     if (input.searching) {
       const owner = ownerOf(item.item.thread);

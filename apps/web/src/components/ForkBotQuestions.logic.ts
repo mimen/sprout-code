@@ -9,8 +9,8 @@ export {
   forkBotTaskAnswer,
   forkBotItemDismiss,
 } from "@t3tools/client-runtime/state/fork-bots";
-import { msg } from "gt-react";
-import { m } from "../i18n/messages";
+import { mSource, msg } from "gt-react";
+import type { MessageResolver } from "../i18n/messages";
 import {
   type ForkBotAskItem,
   type ForkCommaDraftVersion,
@@ -347,6 +347,7 @@ function findGroupLead(
 export function resolveForkBotDepartment(
   source: Pick<CardSource, "environmentId" | "botId">,
   bots: ReadonlyMap<string, ForkBotDepartmentBot>,
+  m: MessageResolver = mSource,
 ): Omit<ForkBotDepartment, "count"> {
   if (source.botId.startsWith("thread:"))
     return { id: "threads", label: m(msg("Threads")), iconBotKey: null };
@@ -370,6 +371,7 @@ export function resolveForkBotDepartment(
 function resolveEmptyDepartment(
   selectedId: string,
   bots: ReadonlyMap<string, ForkBotDepartmentBot>,
+  m: MessageResolver,
 ): ForkBotDepartment {
   if (selectedId === "threads")
     return { id: selectedId, label: m(msg("Threads")), iconBotKey: null, count: 0 };
@@ -403,10 +405,11 @@ export function buildForkBotDepartments<C extends Pick<CardSource, "environmentI
   cards: readonly C[],
   bots: ReadonlyMap<string, ForkBotDepartmentBot>,
   selectedId: string | null = null,
+  m: MessageResolver = mSource,
 ): ForkBotDepartment[] {
   const byId = new Map<string, ForkBotDepartment>();
   for (const card of cards) {
-    const department = resolveForkBotDepartment(card, bots);
+    const department = resolveForkBotDepartment(card, bots, m);
     const existing = byId.get(department.id);
     byId.set(
       department.id,
@@ -416,7 +419,7 @@ export function buildForkBotDepartments<C extends Pick<CardSource, "environmentI
     );
   }
   if (selectedId !== null && !byId.has(selectedId)) {
-    byId.set(selectedId, resolveEmptyDepartment(selectedId, bots));
+    byId.set(selectedId, resolveEmptyDepartment(selectedId, bots, m));
   }
   return [...byId.values()].toSorted((left, right) => left.label.localeCompare(right.label));
 }

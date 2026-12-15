@@ -7,9 +7,8 @@ import type {
   UserInputAttachments,
 } from "@t3tools/contracts";
 import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
-import { msg } from "gt-react";
+import { getMessages, msg } from "gt-react";
 import { useShallow } from "zustand/react/shallow";
-import { m } from "../../i18n/messages";
 import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
 import {
   clearQuestionAttachmentDraft,
@@ -87,6 +86,7 @@ export function useForkAnswerFiles(
       stored: Record<string, PendingUserInputDraftAnswer>,
       answers: Record<string, unknown>,
     ) {
+      const m = await getMessages();
       const changed = () => {
         const latest = usePendingUserInputAnswers.getState()[draftKey];
         return (

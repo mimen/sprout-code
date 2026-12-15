@@ -374,6 +374,13 @@ const requiredScopesForRpcCall = (
   if (method === WS_METHODS.projectsMutate) {
     return requiredScopesForProjectMutation(decodeProjectMutation(payload));
   }
+  // fork: inbox. Running a reviewed Inbox action from a terminal starts agent work.
+  if (
+    method === WS_METHODS.terminalWrite &&
+    (payload as { readonly forkInboxAction?: unknown }).forkInboxAction !== undefined
+  ) {
+    return [AuthTerminalOperateScope, AuthOrchestrationOperateScope];
+  }
   const guarded = clientRpcRequiredScopes(method, payload);
   const scopes = guarded.length > 0 ? guarded : [requiredScopeForRpcMethod(method)];
   return sendsProviderSignOutPrompt(method, payload)

@@ -1,9 +1,9 @@
 import { forkTaskAnswer } from "@t3tools/client-runtime/state/fork-bots"; // fork: inbox
 import * as Dialog from "../components/ui/Dialog";
-import { msg } from "gt-react-native";
-import { m } from "../i18n/messages";
+import { useMessages, msg } from "gt-react-native";
 import type { useForkThreadTasks } from "../features/threads/ForkThreadTasks"; // fork: inbox
 import { useForkQuestionSelection } from "./use-fork-question-selection"; // fork: inbox
+
 import { useEnvironmentServerConfig } from "./entities";
 import {
   questionAttachmentDraftKey,
@@ -219,6 +219,7 @@ export function useThreadRequestsForInbox(
   first = false,
   tasks?: ReturnType<typeof useForkThreadTasks>,
 ) {
+  const m = useMessages();
   const respondToApproval = useAtomCommand(
     threadEnvironment.respondToApproval,
     "thread approval response",
@@ -299,10 +300,13 @@ export function useThreadRequestsForInbox(
                   (attachments.length > 0 && questionServerConfig === null) ||
                   (preparationCounts[key] ?? 0) > 0 ||
                   composerAttachmentsStillUploading(uploadInput) ||
-                  composerAttachmentUploadBlockReason({
-                    ...uploadInput,
-                    connected: true,
-                  }) !== null,
+                  composerAttachmentUploadBlockReason(
+                    {
+                      ...uploadInput,
+                      connected: true,
+                    },
+                    m,
+                  ) !== null,
               },
             ];
           }),

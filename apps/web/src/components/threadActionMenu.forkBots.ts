@@ -1,7 +1,7 @@
 import type { ContextMenuItem, ForkBotsListResult } from "@t3tools/contracts";
-import { msg } from "gt-react";
+import { mSource, msg } from "gt-react";
 
-import { m, type MessageResolver } from "../i18n/messages";
+import type { MessageResolver } from "../i18n/messages";
 
 export type ForkBotMenuId =
   | "bot"
@@ -27,7 +27,7 @@ export interface ForkBotMenuState {
 
 export function forkBotMenuItems(
   state: ForkBotMenuState | undefined,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): ReadonlyArray<ContextMenuItem<ForkBotMenuId>> {
   if (state === undefined) return [];
   const bots = state.list?.bots ?? [];

@@ -6,9 +6,8 @@ import {
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import type { Atom } from "effect/reactivity";
-import { msg } from "gt-react";
+import { getMessages, msg } from "gt-react";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
-import { m } from "../i18n/messages";
 import { appAtomRegistry, subscribeAtomChanges } from "../rpc/atomRegistry";
 import { liveShellEnvironmentIdsAtom } from "./shell";
 import { environmentThreadShells } from "./threads";
@@ -126,11 +125,13 @@ export function createForkCheckInQueue(
 }
 
 function reportFailure(failed: number, total: number) {
-  toastManager.add(
-    stackedThreadToast({
-      type: "error",
-      title: m(msg`Couldn't start /here with ${{ count: failed }} of ${{ total }} bots`),
-    }),
+  void getMessages().then((m) =>
+    toastManager.add(
+      stackedThreadToast({
+        type: "error",
+        title: m(msg`Couldn't start /here with ${{ count: failed }} of ${{ total }} bots`),
+      }),
+    ),
   );
 }
 
