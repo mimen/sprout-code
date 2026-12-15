@@ -41,6 +41,8 @@ import imessage from "./commaIcons/imessage.svg";
 import slack from "./commaIcons/slack.svg";
 import { Card, RequestError, RequestNote } from "./RequestCards.tsx";
 
+import { CommaConversation } from "./CommaConversation.tsx";
+
 type CommaDraftItem = Extract<OrchestrationV2TurnItem, { readonly type: "comma_draft" }>;
 
 const SERVICE_ICON: Record<ForkCommaDraftPlatform, ImageLoader> = { imessage, gmail, slack };
@@ -214,8 +216,10 @@ function CommaDraft(props: {
         item.draftId,
         item.draftUpdatedAt,
         item.recipientAddress,
+        item.conversationId,
       ])}
       item={item}
+      environmentId={props.environmentId}
       edits={edits}
       canAct={canAct}
       busy={busy}
@@ -228,6 +232,7 @@ function CommaDraft(props: {
 }
 
 function OpenDraft(props: {
+  readonly environmentId: EnvironmentId;
   readonly item: CommaDraftItem;
   readonly edits: ReturnType<typeof commaDraftEdits>;
   readonly canAct: boolean;
@@ -331,6 +336,7 @@ function OpenDraft(props: {
           </Text>
         </Pressable>
       </View>
+      {props.canAct ? <CommaConversation environmentId={props.environmentId} item={item} /> : null}
       {item.subject !== undefined ? (
         <TextInput
           placeholder={m(msg("Subject"))}

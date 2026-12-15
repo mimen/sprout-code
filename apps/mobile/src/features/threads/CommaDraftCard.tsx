@@ -34,6 +34,8 @@ import { Button } from "../../components/ui/Button";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 
+import { CommaConversation } from "./CommaConversation";
+
 type CommaDraftItem = Extract<OrchestrationV2TurnItem, { readonly type: "comma_draft" }>;
 
 export function CommaServiceIcon(props: {
@@ -221,7 +223,15 @@ function CommaDraft(props: {
 
   return (
     <OpenDraft
-      key={`${item.draftId}:${item.draftUpdatedAt}`}
+      key={JSON.stringify([
+        props.environmentId,
+        item.threadId,
+        item.id,
+        item.draftId,
+        item.draftUpdatedAt,
+        item.conversationId,
+      ])}
+      environmentId={props.environmentId}
       edits={edits}
       item={item}
       busy={busy}
@@ -235,6 +245,7 @@ function CommaDraft(props: {
 }
 
 function OpenDraft(props: {
+  readonly environmentId: EnvironmentId;
   readonly edits: ReturnType<typeof commaDraftEdits>;
   readonly item: CommaDraftItem;
   readonly busy: boolean;
@@ -272,6 +283,7 @@ function OpenDraft(props: {
           </Text>
         </Pressable>
       </View>
+      {props.canAct ? <CommaConversation environmentId={props.environmentId} item={item} /> : null}
       {item.subject !== undefined ? (
         <TextInput
           accessibilityLabel={gt`Subject`}

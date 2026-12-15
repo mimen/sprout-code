@@ -2642,6 +2642,23 @@ export function createServerEnvironmentAtoms<R, E>(
       },
     }),
     // fork: comma-drafts
+    getCommaDraftHistory: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:fork-comma-drafts:history",
+      tag: WS_METHODS.forkCommaDraftHistory,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) =>
+          JSON.stringify([
+            environmentId,
+            input.threadId,
+            input.turnItemId,
+            input.expected.draftId,
+            input.expected.draftUpdatedAt,
+            input.cursor,
+          ]),
+      },
+    }),
+    // fork: comma-drafts
     actOnCommaDraft: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:fork-comma-drafts:act",
       tag: WS_METHODS.forkCommaDraftAct,

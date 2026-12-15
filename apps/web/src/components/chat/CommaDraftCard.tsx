@@ -29,6 +29,7 @@ import {
   setForkBotDraftChoice,
   useForkBotQuestionsSession,
 } from "../ForkBotQuestions.logic";
+import { ForkDraftConversation, type ForkConversationDraft } from "./ForkDraftConversation";
 import { WorkLogRow } from "./WorkLog";
 
 type CommaDraftItem = Extract<OrchestrationV2TurnItem, { readonly type: "comma_draft" }>;
@@ -185,7 +186,7 @@ export function CommaDraftCard(props: {
 
 function OpenDraft(props: {
   readonly item: CommaDraftItem;
-  readonly draft: Parameters<typeof forkBotDraftKey>[0];
+  readonly draft: Parameters<typeof forkBotDraftKey>[0] & ForkConversationDraft;
   readonly Icon: Icon;
   readonly busy: boolean;
   readonly canAct: boolean;
@@ -247,6 +248,7 @@ function OpenDraft(props: {
           <ArrowUpRightIcon aria-hidden />
         </Button>
       </div>
+      <ForkDraftConversation draft={draft} />
       <div className="flex min-w-0 flex-col gap-2">
         {item.subject !== undefined ? (
           <Input
