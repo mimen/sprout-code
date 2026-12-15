@@ -23,6 +23,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { CHIEF_OF_STAFF_THREAD_ID, isForkAgentSentMessage } from "./ForkBotsShell.ts";
+import { duplicateInboxQuestion } from "./ForkInboxDecisions.ts";
 import { taskGate } from "./ForkTaskGate.ts";
 import type { ProviderSessionManagerV2Shape } from "./ProviderSessionManager.ts";
 import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
@@ -395,9 +396,36 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
       payload: { ...thread, botReport },
     });
   }
+  const { turnItems } = yield* store.getThreadRecords(threadId, ["turnItems"], {
+    turnItemTypes: ["user_input_request"],
+  });
+  const candidates = [...turnItems];
   const ordinal = yield* store.getNextTurnItemOrdinal(threadId);
   for (const [index, { input, requestId }] of fresh.entries()) {
     const source = input.reportItemId ? promoted.get(input.reportItemId) : undefined;
+    const current = {
+      ...(yield* question(
+        input,
+        1,
+        gate,
+        source && {
+          title: source.summary,
+          task: source.kind === "do",
+          manualAuth: source.manualAuth,
+        },
+      )),
+      forkAuthor,
+      ...(source?.due ? { forkReportDue: source.due } : {}),
+      ...(source?.snoozedUntil ? { forkSnoozedUntil: source.snoozedUntil } : {}),
+    };
+    const duplicate = duplicateInboxQuestion(threadId, candidates, current);
+    if (duplicate) {
+      if (duplicate.ordinal >= ordinal)
+        return yield* Effect.fail("Include each question only once in this batch.");
+      return yield* Effect.fail(
+        `Already ${duplicate.status === "waiting" ? "open" : "answered"}: ${duplicate.requestId}. Check t3_list_requests with that requestId. Revise open questions in place or explain what changed in the new context.`,
+      );
+    }
     const nodeId = NodeId.make(`node:${requestId}`);
     const shared = {
       threadId,
@@ -409,6 +437,20 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
       completedAt: null,
       status: "waiting" as const,
     };
+    const item: OrchestrationV2TurnItem = {
+      ...shared,
+      id: TurnItemId.make(`item:${requestId}`),
+      nodeId,
+      parentItemId: null,
+      ordinal: ordinal + index,
+      title: null,
+      updatedAt: now,
+      type: "user_input_request",
+      requestId,
+      questions: [current],
+      responseMode: "message",
+    };
+    candidates.push(item);
     record(
       {
         ...shared,
@@ -431,35 +473,7 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
         createdAt: now,
         resolvedAt: null,
       },
-      {
-        ...shared,
-        id: TurnItemId.make(`item:${requestId}`),
-        nodeId,
-        parentItemId: null,
-        ordinal: ordinal + index,
-        title: null,
-        updatedAt: now,
-        type: "user_input_request",
-        requestId,
-        questions: [
-          {
-            ...(yield* question(
-              input,
-              1,
-              gate,
-              source && {
-                title: source.summary,
-                task: source.kind === "do",
-                manualAuth: source.manualAuth,
-              },
-            )),
-            forkAuthor,
-            ...(source?.due ? { forkReportDue: source.due } : {}),
-            ...(source?.snoozedUntil ? { forkSnoozedUntil: source.snoozedUntil } : {}),
-          },
-        ],
-        responseMode: "message",
-      },
+      item,
     );
   }
   return events;
