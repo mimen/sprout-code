@@ -111,6 +111,20 @@ export const ForkBotItemDue = Schema.String.check(
   Schema.makeFilter((value) => !Number.isNaN(Date.parse(value)) || "Not a real date"),
 );
 
+/** A due a bot reports now: Date.parse rolls 2026-02-31 to March 3, so the day must exist. */
+const ForkBotReportedDue = ForkBotItemDue.check(
+  Schema.makeFilter((value) => {
+    const [year, month, day] = value.slice(0, 10).split("-").map(Number) as [
+      number,
+      number,
+      number,
+    ];
+    const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+    const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+    return (days !== undefined && day >= 1 && day <= days) || "Not a real date";
+  }),
+);
+
 /** When an item falls due: a bare date runs to the end of that local day. */
 export function forkBotItemDueMs(due: string): number {
   const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(due);
@@ -167,7 +181,7 @@ const ForkBotDecideItem = Schema.Struct({
   id: ForkBotItemId,
   kind: Schema.Literal("decide"),
   summary: ForkBotItemSummary,
-  due: Schema.optional(ForkBotItemDue),
+  due: Schema.optional(ForkBotReportedDue),
   ...ForkBotDecideFields,
   question: ForkBotDecideFields.question.annotateKey({
     messageMissingKey: "A `decide` needs `question`: the full question the user answers.",
@@ -193,7 +207,7 @@ const ForkBotDoItem = Schema.Struct({
     messageMissingKey:
       "A `do` needs `context`: explain the human step, why it is needed and what counts as done.",
   }),
-  due: Schema.optional(ForkBotItemDue),
+  due: Schema.optional(ForkBotReportedDue),
 });
 
 /** A bot's whole queue as it reports it: every decide carries its question, context and options. */

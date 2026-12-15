@@ -142,6 +142,17 @@ describe("decide items", () => {
     );
   });
 
+  it("rejects a due date that is not on the calendar instead of rolling it into the next month", () => {
+    const task = { id: "DO-1", kind: "do", summary: "Call Sam", context: "Confirm load-in." };
+    for (const due of ["2026-02-31", "2026-04-31T10:00:00Z"]) {
+      expect(Result.isFailure(decodeReported([{ ...ask, due }]))).toBe(true);
+      expect(Result.isFailure(decodeReported([{ ...task, due }]))).toBe(true);
+    }
+    expect(Result.isSuccess(decodeReported([{ ...task, due: "2028-02-29" }]))).toBe(true);
+    // Reports already stored keep reading.
+    expect(decodeStored([{ ...task, due: "2026-02-31" }])[0]?.due).toBe("2026-02-31");
+  });
+
   it("still reads decides logged before they carried a question, and tells them apart", () => {
     const stored = decodeStored([
       ask,
