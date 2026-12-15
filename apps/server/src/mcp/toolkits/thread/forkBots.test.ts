@@ -2,10 +2,15 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { expect, it } from "@effect/vitest";
 import {
   EnvironmentId,
+  NodeId,
   ProviderInstanceId,
+  ProviderSessionId,
+  ProviderTurnId,
+  RuntimeRequestId,
   ThreadId,
   type ForkBotsListResult,
   forkBotReport,
+  type OrchestrationV2RuntimeRequest,
   type OrchestrationV2ServerCommand,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
@@ -63,7 +68,11 @@ const bots = (listing: ForkBotsListResult) =>
     readCharter: Effect.undefined,
   });
 
-const withServer = (dispatched: Array<OrchestrationV2ServerCommand>, botId?: string) =>
+const withServer = (
+  dispatched: Array<OrchestrationV2ServerCommand>,
+  botId?: string,
+  runtimeRequests: ReadonlyArray<OrchestrationV2RuntimeRequest> = [],
+) =>
   McpHttpServer.layerThreadToolkit.pipe(
     Layer.provide(Layer.mock(ThreadSearch.ThreadSearch)({})),
     Layer.provide(Layer.mock(ScheduledTaskService.ScheduledTaskService)({})),
@@ -90,6 +99,7 @@ const withServer = (dispatched: Array<OrchestrationV2ServerCommand>, botId?: str
           return Effect.succeed({
             ...projection,
             thread: { ...projection.thread, botId, botReport },
+            runtimeRequests: [...projection.runtimeRequests, ...runtimeRequests],
           });
         },
         getTurnItem: () => Effect.succeed({ item: null }),
@@ -349,4 +359,48 @@ it.effect("set_owner hands a thread to a live bot thread, and clear_owner takes 
       { type: "thread.owner.set", threadId, ownerBotThreadId: null },
     ]);
   }).pipe(Effect.provide(withServer(dispatched)));
+});
+
+it.effect("t3_pending_request list excludes non-blocking message-mode Inbox requests", () => {
+  const createdAt = DateTime.makeUnsafe(0);
+  const requests: ReadonlyArray<OrchestrationV2RuntimeRequest> = [
+    {
+      id: RuntimeRequestId.make("fork:inbox:q-1"),
+      nodeId: NodeId.make("node:fork:inbox:q-1"),
+      providerTurnId: ProviderTurnId.make("turn-1"),
+      nativeRequestRef: null,
+      kind: "user_input",
+      status: "pending",
+      responseCapability: { type: "message" },
+      createdAt,
+      resolvedAt: null,
+    },
+    {
+      id: RuntimeRequestId.make("live-req-1"),
+      nodeId: NodeId.make("node:live-req-1"),
+      providerTurnId: ProviderTurnId.make("turn-2"),
+      nativeRequestRef: null,
+      kind: "user_input",
+      status: "pending",
+      responseCapability: {
+        type: "live",
+        providerSessionId: ProviderSessionId.make("fork-bots-session"),
+      },
+      createdAt,
+      resolvedAt: null,
+    },
+  ];
+  return Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    const listed = yield* server.callTool({
+      name: "t3_pending_request",
+      arguments: { action: "list", threadId },
+    });
+    expect(listed.isError).toBe(false);
+    expect(listed.structuredContent).toEqual({ requestIds: ["live-req-1"] });
+  }).pipe(
+    Effect.provideService(McpSchema.McpServerClient, client),
+    Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+    Effect.provide(withServer([], "infra", requests)),
+  );
 });

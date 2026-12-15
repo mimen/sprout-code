@@ -359,7 +359,13 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
           const { projection } = yield* readThread(input.threadId, ["runtimeRequests"]);
           return {
             requestIds: projection.runtimeRequests
-              .filter((request) => request.kind === "user_input" && request.status === "pending")
+              .filter(
+                (request) =>
+                  request.kind === "user_input" &&
+                  request.status === "pending" &&
+                  // fork: inbox. Async message-mode Inbox requests never block a run or accept t3_pending_request answers.
+                  request.responseCapability.type === "live",
+              )
               .map((request) => request.id),
           };
         }
