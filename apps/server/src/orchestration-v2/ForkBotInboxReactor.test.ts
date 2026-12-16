@@ -148,8 +148,18 @@ describe("ForkBotInboxReactor", () => {
         assert.deepStrictEqual(
           sends.map((send) => [send.messageId, send.mode, send.senderThreadId, send.text]),
           [
-            ["message:a", "steer", "cfo", "From the CFO: see the Chase thread"],
-            ["message:b", "steer", undefined, "From the Scheduler: Friday moved"],
+            [
+              `fork-bot-inbox:${THREAD_ID}:message:a`,
+              "steer",
+              "cfo",
+              "From the CFO: see the Chase thread",
+            ],
+            [
+              `fork-bot-inbox:${THREAD_ID}:message:b`,
+              "steer",
+              undefined,
+              "From the Scheduler: Friday moved",
+            ],
           ],
         );
         assert.deepStrictEqual(
@@ -169,11 +179,11 @@ describe("ForkBotInboxReactor", () => {
   it.effect("steers later inbox messages when an earlier one cannot", () =>
     Effect.gen(function* () {
       const { commands, sends } = yield* deliverTo(botThread, {
-        failMessageIds: new Set(["message:a"]),
+        failMessageIds: new Set([`fork-bot-inbox:${THREAD_ID}:message:a`]),
       });
       assert.deepStrictEqual(
         sends.map((send) => send.messageId),
-        ["message:b"],
+        [`fork-bot-inbox:${THREAD_ID}:message:b`],
       );
       assert.deepStrictEqual(
         commands.map((command) => command.type === "thread.bot.inbox" && command.delivered),
@@ -187,6 +197,22 @@ describe("ForkBotInboxReactor", () => {
     Effect.gen(function* () {
       const { sends } = yield* deliverTo({ ...botThread, botId: null });
       assert.deepStrictEqual(sends.length > 0, true);
+    }),
+  );
+
+  it.effect("ignores subagent threads even if they carry stale inbox entries", () =>
+    Effect.gen(function* () {
+      const { commands, sends } = yield* deliverTo({
+        ...botThread,
+        botId: null,
+        lineage: {
+          parentThreadId: ThreadId.make("thread:parent"),
+          relationshipToParent: "subagent",
+          rootThreadId: ThreadId.make("thread:parent"),
+        },
+      });
+      assert.deepStrictEqual(sends, []);
+      assert.deepStrictEqual(commands, []);
     }),
   );
 });

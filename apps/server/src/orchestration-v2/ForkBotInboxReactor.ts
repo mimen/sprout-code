@@ -35,15 +35,15 @@ const make = Effect.gen(function* () {
     function* (threadId: ThreadId) {
       const { thread } = yield* projections.getThreadRecords(threadId, []);
       // Any thread's inbox: bots get messages here, and sent Comma drafts leave a note (fork: comma-drafts).
-      if (thread.archivedAt !== null) return;
+      if (thread.archivedAt !== null || thread.lineage.relationshipToParent === "subagent") return;
       for (const message of thread.botInbox ?? []) {
-        // Deterministic ids, so a replayed start cannot deliver a message twice.
+        // Scope deterministic ids by threadId so a child thread can never collide with its parent.
         const steered = yield* threads
           .sendToThread({
             projectId: thread.projectId,
-            commandId: CommandId.make(`server:fork-bot-inbox:${message.messageId}`),
+            commandId: CommandId.make(`server:fork-bot-inbox:${threadId}:${message.messageId}`),
             threadId,
-            messageId: MessageId.make(message.messageId),
+            messageId: MessageId.make(`fork-bot-inbox:${threadId}:${message.messageId}`),
             ...(message.senderThreadId === undefined
               ? {}
               : { senderThreadId: ThreadId.make(message.senderThreadId) }),
@@ -57,7 +57,9 @@ const make = Effect.gen(function* () {
         if (steered._tag === "None") continue;
         yield* orchestrator.dispatch({
           type: "thread.bot.inbox",
-          commandId: CommandId.make(`server:fork-bot-inbox-delivered:${message.messageId}`),
+          commandId: CommandId.make(
+            `server:fork-bot-inbox-delivered:${threadId}:${message.messageId}`,
+          ),
           threadId,
           delivered: [message.messageId],
         });
