@@ -31,6 +31,7 @@ import { useRef, useState } from "react";
 
 import {
   type EnvironmentId,
+  type ModelSelection,
   type ProviderApprovalDecision,
   type RuntimeRequestId,
   type ThreadId,
@@ -40,6 +41,7 @@ import {
   type ThreadUserInputQuestion,
   onThreadRequestsResolved,
   pruneResolvedUserInputDrafts,
+  questionAnswerModel,
   resolvedQuestionDraftKeys,
   seedUserInputDraftAnswers,
   userInputDraftKey,
@@ -214,7 +216,11 @@ export function useSelectedThreadRequests(tasks?: ReturnType<typeof useForkThrea
 }
 // fork: inbox — keep attachment preparation, shared drafts and permission checks on one path.
 export function useThreadRequestsForInbox(
-  selectedThreadShell: { readonly id: ThreadId; readonly environmentId: EnvironmentId } | null,
+  selectedThreadShell: {
+    readonly id: ThreadId;
+    readonly environmentId: EnvironmentId;
+    readonly modelSelection?: ModelSelection;
+  } | null,
   pendingRequests: PendingThreadRequests | null | undefined,
   first = false,
   tasks?: ReturnType<typeof useForkThreadTasks>,
@@ -480,6 +486,8 @@ export function useThreadRequestsForInbox(
         })),
       );
     }
+    const threadKey = scopedThreadKey(selectedThreadShell.environmentId, selectedThreadShell.id);
+    const pick = appAtomRegistry.get(composerDraftsAtom)[threadKey]?.modelSelection;
     userInputResponsesInFlight.current.add(responseKey);
     setRespondingUserInputId(activePendingUserInput.requestId);
     const result = await respondToUserInput({
@@ -487,7 +495,8 @@ export function useThreadRequestsForInbox(
       input: {
         threadId: selectedThreadShell.id,
         requestId: activePendingUserInput.requestId,
-        answers,
+        answers, // fork: inbox
+        ...questionAnswerModel(activePendingUserInput, selectedThreadShell.modelSelection, pick),
         ...(attachmentsByQuestionId.size > 0
           ? { attachmentsByQuestionId: Object.fromEntries(attachmentsByQuestionId) }
           : {}),

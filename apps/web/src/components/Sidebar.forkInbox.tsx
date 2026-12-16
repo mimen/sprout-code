@@ -7,7 +7,7 @@ import { countInboxByThread } from "@t3tools/client-runtime/state/fork-bots-sect
 import { useGT } from "gt-react";
 import { InboxIcon } from "lucide-react";
 import { useNowMinute } from "../hooks/useNowMinute";
-import { useThreadShells } from "../state/entities";
+import { useQuietThreadShells } from "../state/entities";
 import { useForkBotQuestions } from "../state/forkBots";
 import { environmentThreadDetails } from "../state/threads";
 import {
@@ -54,7 +54,7 @@ export function useForkInbox() {
       nowMs: Date.parse(nowMinute),
     },
   );
-  const waits = useThreadShells().flatMap(forkBackgroundActions);
+  const waits = useQuietThreadShells(true).flatMap(forkBackgroundActions);
   const count =
     built.groups.reduce((sum, cards) => sum + cards.length, 0) + credentials.length + waits.length;
   return { pending, credentials, bots, built, nowMinute, waits, count };

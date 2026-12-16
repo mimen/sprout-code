@@ -226,10 +226,19 @@ export function ForkAnswerTray(props: {
                 setError(null);
                 setUserInputCustomAnswer(threadRef, request, q, change.text);
               }}
-              onPasteImages={(fileURLs) => {
+              onPasteImages={(fileURLs, _loading, providerFailed) => {
                 if (!supportsAttachments || disabled)
                   return setError(m(msg("Could not paste images")));
-                void files.pick(() => addPastedImages({ key, environmentId, fileURLs }));
+                if (fileURLs.length === 0 && !providerFailed) return;
+                void files.pick(() =>
+                  addPastedImages({
+                    key,
+                    environmentId,
+                    fileURLs,
+                    providerFailed,
+                    onFailure: () => {},
+                  }),
+                );
               }}
               onSelectionChange={() => {}}
               onContentSizeChange={(_, h) => setContentHeight(h)}
