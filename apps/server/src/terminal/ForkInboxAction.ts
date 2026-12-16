@@ -76,11 +76,28 @@ export const writeInboxAction = Effect.fn("ForkInboxAction.write")(function* (
 
   const action = yield* read;
   if (!action) return yield* stale();
-  const running = yield* terminals.listMetadata;
-  const live = running.filter((t) => t.status === "running" && t.pid !== null);
-  const current = live.find(
+  const waitStartupMs = 5_000;
+  const pollMs = 150;
+  const startMs = yield* Clock.currentTimeMillis;
+  let running = yield* terminals.listMetadata;
+  let live = running.filter((t) => t.status === "running" && t.pid !== null);
+  let current = live.find(
     (t) => t.threadId === threadId && t.terminalId === terminalId && t.pid === expectedPid,
   );
+  // Fresh fork-inbox shells may briefly run rc-file startup subprocesses before reaching their prompt.
+  while (
+    current &&
+    current.hasRunningSubprocess &&
+    terminalId.startsWith("fork-inbox-") &&
+    (yield* Clock.currentTimeMillis) - startMs < waitStartupMs
+  ) {
+    yield* Effect.sleep(`${pollMs} millis`);
+    running = yield* terminals.listMetadata;
+    live = running.filter((t) => t.status === "running" && t.pid !== null);
+    current = live.find(
+      (t) => t.threadId === threadId && t.terminalId === terminalId && t.pid === expectedPid,
+    );
+  }
   if (!current || current.hasRunningSubprocess) return yield* stale();
 
   const active = launches.get(terminals) ?? new Map<string, { terminalId: string; pid: number }>();

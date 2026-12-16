@@ -8,8 +8,10 @@ import {
   type ForkBotItem,
   resolveForkBotItems,
   type OrchestrationV2Command,
+  type OrchestrationV2ConversationMessage,
   type OrchestrationV2ThreadProjection,
   NodeId,
+  type RunId,
   TurnItemId,
   type ForkInboxSnooze,
   type ForkInboxCommand,
@@ -170,6 +172,48 @@ export function inboxEvidence(
   )
     return undefined;
   return { itemId: work.id, kind: work.type, at: DateTime.formatIso(work.completedAt) };
+}
+
+const CONTINUATION_NOTIFICATION_KINDS = new Set([
+  "background_task",
+  "subagent",
+  "delegated_task",
+  "command",
+]);
+
+function isHumanCheckInMessage(message: OrchestrationV2ConversationMessage): boolean {
+  return (
+    message.createdBy === "user" &&
+    !message.scheduledTaskId &&
+    !isForkAgentSentMessage(message) &&
+    !message.notification &&
+    !message.idleCompaction &&
+    !message.id.startsWith("async-answer:") &&
+    !message.id.startsWith("approval-feedback:")
+  );
+}
+
+function continuationWakeSource(messages: ReadonlyArray<OrchestrationV2ConversationMessage>): {
+  readonly isContinuation: boolean;
+  readonly sourceRunId?: RunId | undefined;
+} {
+  if (!messages.length) return { isContinuation: false };
+  const sorted = messages.toSorted(
+    (left, right) =>
+      DateTime.toEpochMillis(left.createdAt) - DateTime.toEpochMillis(right.createdAt),
+  );
+  const trigger = sorted[0];
+  if (
+    !trigger?.notification ||
+    trigger.scheduledTaskId ||
+    trigger.idleCompaction ||
+    trigger.id.startsWith("async-answer:") ||
+    trigger.id.startsWith("approval-feedback:") ||
+    !CONTINUATION_NOTIFICATION_KINDS.has(trigger.notification.source.kind)
+  ) {
+    return { isContinuation: false };
+  }
+  return { isContinuation: true, sourceRunId: trigger.notification.sourceRunId };
 }
 
 export const recordInbox = Effect.fn("ForkInbox.record")(function* (
@@ -346,20 +390,43 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
   const gate = taskGate(store, thread);
   let checkingIn = false;
   if (thread.botId) {
-    const { messages } = yield* store.getThreadRecords(threadId, ["messages"], {
-      messageRunIds: [run.id],
-      messageRoles: ["user"],
-    });
-    const human = messages.filter(
-      (m) =>
-        m.createdBy === "user" &&
-        !m.scheduledTaskId &&
-        !isForkAgentSentMessage(m) &&
-        !m.notification &&
-        !m.idleCompaction &&
-        !m.id.startsWith("async-answer:") &&
-        !m.id.startsWith("approval-feedback:"),
-    );
+    const loadUserMessages = (runId: RunId) =>
+      store
+        .getThreadRecords(threadId, ["messages"], {
+          messageRunIds: [runId],
+          messageRoles: ["user"],
+        })
+        .pipe(Effect.map((records) => records.messages));
+
+    let messages = yield* loadUserMessages(run.id);
+    let human = messages.filter(isHumanCheckInMessage);
+    if (!human.length) {
+      let continuation = continuationWakeSource(messages);
+      if (continuation.isContinuation) {
+        const { runs } = yield* store.getThreadRecords(threadId, ["runs"]);
+        const prior = runs
+          .filter(
+            (candidate) => candidate.status !== "rolled_back" && candidate.ordinal < run.ordinal,
+          )
+          .toSorted((left, right) => right.ordinal - left.ordinal);
+        const byId = new Map(prior.map((candidate) => [candidate.id, candidate]));
+        const visited = new Set<RunId>([run.id]);
+        let currentOrdinal = run.ordinal;
+        while (continuation.isContinuation) {
+          const next =
+            continuation.sourceRunId !== undefined
+              ? byId.get(continuation.sourceRunId)
+              : prior.find((candidate) => candidate.ordinal < currentOrdinal);
+          if (!next || visited.has(next.id)) break;
+          visited.add(next.id);
+          currentOrdinal = next.ordinal;
+          messages = yield* loadUserMessages(next.id);
+          human = messages.filter(isHumanCheckInMessage);
+          if (human.length) break;
+          continuation = continuationWakeSource(messages);
+        }
+      }
+    }
     checkingIn = human.some((m) => isForkHereCommand(m.text));
     if (
       !human.length &&
