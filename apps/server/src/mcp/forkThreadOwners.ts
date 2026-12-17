@@ -84,6 +84,8 @@ export const layer = Layer.effect(
         FROM orchestration_v2_projection_threads
         WHERE deleted_at IS NULL
           AND json_extract(payload_json, '$.ownerBotThreadId') = ${ownerThreadId}
+          AND json_extract(payload_json, '$.botId') IS NULL
+          AND json_extract(payload_json, '$.lineage.relationshipToParent') IS NOT 'subagent'
       `,
       claimed: sql<{ readonly threadId: ThreadId }>`
         SELECT thread_id AS "threadId"
