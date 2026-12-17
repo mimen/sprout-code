@@ -15,6 +15,7 @@ import {
   type OrchestrationV2DomainEvent,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
+import * as SessionLedger from "@t3tools/session-ledger/server";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
@@ -329,7 +330,7 @@ const makeEventStore = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const committedEvents = yield* PubSub.unbounded<ApplicationStoredEvent>();
   const shellChanges = makeShellChangeLog();
-  const promptHints = new Map<string, number>();
+  const ledger = SessionLedger.open("orchestration_events", sql, { format: 3 });
   const restoredPayloadJson = sql`CASE
     WHEN orchestration_events.event_type IN ('subagent.updated', 'turn-item.updated')
       AND json_type(orchestration_events.payload_json, '$.promptSequence') = 'integer'
@@ -501,7 +502,7 @@ const makeEventStore = Effect.gen(function* () {
       prompts.add(promptKey);
     }
     const encoded = yield* encodeV2EventJson(event);
-    const hint = promptKey === undefined ? undefined : promptHints.get(promptKey);
+    const hint = promptKey === undefined ? undefined : ledger.recall(promptKey);
     const payloadJson = yield* encodeJson(encoded.payload);
     // Deduplicate repeated progress prompts via anchor rows; pruning keeps anchors that retained rows reference.
     const storedPayload =
@@ -595,19 +596,14 @@ const makeEventStore = Effect.gen(function* () {
           const results =
             group.length === 1
               ? [yield* group[0]!.statement]
-              : yield* sql.batch(group.map(({ statement }) => statement));
+              : yield* ledger.commit(group.map(({ statement }) => statement));
           for (const [i, { event, promptKey, hint }] of group.entries()) {
             const row = results[i]?.[0];
             if (promptKey !== undefined && row !== undefined) {
-              promptHints.delete(promptKey);
-              promptHints.set(
+              ledger.remember(
                 promptKey,
                 hint === undefined || row.stores_full_prompt === 1 ? row.sequence : hint,
               );
-              if (promptHints.size > 4096) {
-                const oldest = promptHints.keys().next().value;
-                if (oldest !== undefined) promptHints.delete(oldest);
-              }
             }
             const { sequence, commandId } = yield* decodeV2StoredEventHeader({
               sequence: row?.sequence,
