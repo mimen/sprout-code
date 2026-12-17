@@ -81,7 +81,6 @@ const SYMBOLS: Record<string, string> = {
   checkmark: "IconCheck",
   "checkmark.circle": "IconCircleCheck",
   "checkmark.circle.fill": "IconCircleCheck:fill",
-  "checkmark.square": "IconSquircleCheck", // fork: inbox
   "checkmark.shield": "IconShield",
   "checkmark.square": "IconSquircleCheck",
   "chevron.down": "IconChevron",
