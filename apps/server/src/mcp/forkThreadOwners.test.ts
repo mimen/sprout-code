@@ -25,6 +25,11 @@ it.layer(Layer.provideMerge(ForkThreadOwners.layer, SqlitePersistence.layerMemor
             )
           `;
         yield* insert("bot:cfo", { botId: "cfo" });
+        yield* insert("bot:launched-by-cfo", { botId: "budget", ownerBotThreadId: "bot:cfo" });
+        yield* insert("subagent-stale-owner", {
+          ownerBotThreadId: "bot:cfo",
+          lineage: { parentThreadId: "bot:launched-by-cfo", relationshipToParent: "subagent" },
+        });
         yield* insert("project-open", { ownerBotThreadId: "bot:cfo" });
         yield* insert("project-done", { ownerBotThreadId: "bot:cfo" }, true);
         yield* insert("someone-elses", { ownerBotThreadId: "bot:inbox" });
@@ -42,8 +47,10 @@ it.layer(Layer.provideMerge(ForkThreadOwners.layer, SqlitePersistence.layerMemor
         const claimed = yield* owners.claimed;
         assert.deepStrictEqual(claimed.map((row) => row.threadId).toSorted(), [
           "bot:cfo",
+          "bot:launched-by-cfo",
           "project-open",
           "someone-elses",
+          "subagent-stale-owner",
         ]);
       }),
     );

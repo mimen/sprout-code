@@ -5934,6 +5934,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             ...thread,
             botId: command.botId,
             botReport: command.botId === thread.botId ? thread.botReport : null,
+            ...(command.botId === null ? {} : { ownerBotThreadId: null }),
           };
         case "thread.bot.report":
           return { ...thread, botReport: report };

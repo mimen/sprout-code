@@ -2454,7 +2454,9 @@ export function threadShellFromProjection(
     ...(projection.thread.botReport
       ? { botReport: forkBotShellReport(projection.thread.botReport) }
       : {}), // fork: bots
-    ...(projection.thread.ownerBotThreadId
+    ...(!projection.thread.botId &&
+    projection.thread.lineage.relationshipToParent !== "subagent" &&
+    projection.thread.ownerBotThreadId
       ? { ownerBotThreadId: projection.thread.ownerBotThreadId }
       : {}), // fork: bots
     ...(projection.thread.botReply ? { botReply: projection.thread.botReply } : {}), // fork: bots
@@ -2745,7 +2747,9 @@ function shellFromState(input: {
     ...(input.state.thread.botReport
       ? { botReport: forkBotShellReport(input.state.thread.botReport) }
       : {}), // fork: bots
-    ...(input.state.thread.ownerBotThreadId
+    ...(!input.state.thread.botId &&
+    input.state.thread.lineage.relationshipToParent !== "subagent" &&
+    input.state.thread.ownerBotThreadId
       ? { ownerBotThreadId: input.state.thread.ownerBotThreadId }
       : {}), // fork: bots
     ...(input.state.thread.botReply ? { botReply: input.state.thread.botReply } : {}), // fork: bots

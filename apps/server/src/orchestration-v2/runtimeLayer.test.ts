@@ -3305,6 +3305,16 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         DateTime.toEpochMillis(untaggedShell.updatedAt),
       );
       yield* orchestrator.dispatch({
+        type: "thread.owner.set",
+        commandId: CommandId.make("runtime-layer-lifecycle-owner-set"),
+        threadId,
+        ownerBotThreadId: ThreadId.make("bot-designer"),
+      });
+      assert.equal(
+        shellOf(yield* orchestrator.getShellSnapshot()).ownerBotThreadId,
+        "bot-designer",
+      );
+      yield* orchestrator.dispatch({
         type: "thread.bot.set",
         commandId: CommandId.make("runtime-layer-lifecycle-bot-set"),
         threadId,
@@ -3312,6 +3322,8 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       });
       const botShell = shellOf(yield* orchestrator.getShellSnapshot());
       assert.equal(botShell.botId, "needs-you");
+      assert.isUndefined(botShell.ownerBotThreadId);
+      assert.isNull((yield* orchestrator.getThreadProjection(threadId)).thread.ownerBotThreadId);
       assert.equal(
         DateTime.toEpochMillis(botShell.updatedAt),
         DateTime.toEpochMillis(untaggedShell.updatedAt),
