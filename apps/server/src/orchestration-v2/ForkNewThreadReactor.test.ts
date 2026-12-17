@@ -18,7 +18,7 @@ import * as Stream from "effect/Stream";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import { CodexProviderCapabilities } from "./Adapters/CodexAdapter.ts";
+import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ForkNewThreadReactor from "./ForkNewThreadReactor.ts";
 import * as Orchestrator from "./Orchestrator.ts";

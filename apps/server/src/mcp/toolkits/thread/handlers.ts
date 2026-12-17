@@ -1,4 +1,6 @@
 import { inboxHandlers } from "./forkInbox.ts"; // fork: inbox
+import { graphemeSegmenter } from "../../../utils/graphemePrefix.ts";
+
 import {
   type CommandId,
   type ProviderUserInputAnswers,
@@ -39,14 +41,13 @@ import { forkBotToSet } from "../../../orchestration-v2/ForkBots.ts"; // fork: b
 import { forkOwnerToSet } from "../../forkThreadOwners.ts"; // fork: bots
 import { forkBotStatusHandler } from "./forkBotStatus.ts"; // fork: bots
 
-const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 const MARK = /^\p{M}/u;
 
 // Keep whole grapheme clusters within the code point limit so a flag or joined emoji is never cut.
 function cutQueuedText(text: string, limit: number) {
   const starts: number[] = [];
   let count = 0;
-  for (const { index, segment } of graphemes.segment(text)) {
+  for (const { index, segment } of graphemeSegmenter().segment(text)) {
     count += Array.from(segment).length;
     if (count > limit) {
       // Segmenter splits some dependent vowel signs (Myanmar ါ) off their letter; drop the letter too.

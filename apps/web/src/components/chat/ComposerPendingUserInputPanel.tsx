@@ -356,7 +356,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
         </CollapsibleTrigger>
       )}
       <CollapsiblePanel>
-        <ComposerBanner.Scroll>
+        {/* A new question starts at the top, not at the previous question's scroll offset. */}
+        <ComposerBanner.Scroll key={activeQuestion.id}>
           <ComposerBanner.Body className="ps-6 pe-4 pb-1 wrap-anywhere sm:ps-5.5">
             {/* fork: inbox. Shows the decision's context with its question; the detached reader already has it. */}
             <div id={questionTextId}>
@@ -373,7 +374,6 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
             </div>
             {/* Rows span the header row's width so the radios align with the question text and the shortcut column sits under the dismiss button. */}
             <div
-              key={activeQuestion.id}
               ref={optionsRef}
               role="group"
               aria-labelledby={questionTextId}

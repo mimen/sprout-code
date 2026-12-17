@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { useAtomValue } from "@effect/atom-react";
 import { ScrollView, View } from "react-native";
 import { useControlTheme } from "../../components/ui/useControlTheme";
@@ -46,8 +46,10 @@ export function ForkThreadFeed({
   inboxBar,
   readerTop,
   keyboardHeight,
+  children,
   ...feed
-}: ComponentProps<typeof ThreadFeed> & {
+}: Omit<ComponentProps<typeof ThreadFeed>, "feed"> & {
+  readonly children: ReactNode;
   readonly inboxBar: ForkInboxBarProps | undefined;
   readonly readerTop: number;
   readonly keyboardHeight: number;
@@ -67,7 +69,7 @@ export function ForkThreadFeed({
         accessibilityElementsHidden={!!request}
         importantForAccessibility={request ? "no-hide-descendants" : "auto"}
       >
-        <ThreadFeed {...feed} />
+        {children}
       </View>
       {request && (
         <Animated.View
