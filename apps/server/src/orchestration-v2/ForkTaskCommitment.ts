@@ -25,7 +25,10 @@ const ambiguous = /^(?:do|handle|take care of) (?:it|that|this)\b/i;
 export function commitmentAction(quote: string) {
   const prefix = firstPerson.exec(quote) ?? assignment.exec(quote);
   if (!prefix || quote.length > 240) return "";
-  const action = quote.slice(prefix[0].length).replace(/(?: myself)?[.!]?$/i, "");
+  const action = quote
+    .slice(prefix[0].length)
+    .replace(/\s*\(recommended\)[.!]?$/i, "")
+    .replace(/(?: myself)?[.!]?$/i, "");
   if (
     !/^[a-z]+ \S/i.test(action) ||
     /[\n?!;"“”`]|\.(?:\s|$)/.test(action) ||
