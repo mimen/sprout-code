@@ -94,7 +94,6 @@
   "487cb8e319034ca3": "Posponer",
   "a7f25913df74d3ed": "Responder al agente",
   "b83812dcaadadf38": "Dejar de posponer",
-  "11bc074ea7888058": "Responder y descartar el borrador",
   "50b334d6f70f8d11": "Audio original",
   "e5b62c3f63ffccc9": "Adjunta la grabación sin transcribirla cuando el modelo admita audio.",
   "a412efdadf33bfca": "Este modelo admite audio. Puedes activar el audio original en los ajustes de voz.",

@@ -1022,19 +1022,21 @@ function ForkBotQuestionCard(props: {
   const draftChoices = useForkBotQuestionsSession((state) => state.draftChoices);
   const choices = card.drafts.map((draft) => forkBotDraftChoice(draftChoices, draft));
   // A logged ask needs a pick, words or files to avoid sending a bare item ID.
-  const actionsReady =
-    !files.blocked &&
-    !clarificationFiles.blocked &&
-    choices.every(
-      (choice, index) =>
-        isForkBotDraftChoiceReady(choice) ||
-        (choice.decision === "clarify" &&
-          !!clarificationFiles.counts[forkBotDraftKey(card.drafts[index]!)]),
-    );
+  const needsClarificationSend = choices.some((choice) => choice.decision === "clarify");
+  const actionsReady = needsClarificationSend
+    ? !clarificationFiles.blocked &&
+      choices.every(
+        (choice, index) =>
+          choice.decision !== "clarify" ||
+          isForkBotDraftChoiceReady(choice) ||
+          !!clarificationFiles.counts[forkBotDraftKey(card.drafts[index]!)],
+      )
+    : !files.blocked && choices.every(isForkBotDraftChoiceReady);
   const ready =
     actionsReady &&
-    answers !== null &&
-    (card.kind !== "item" || itemFiles || (answers[card.item.id]?.length ?? 0) > 0);
+    (needsClarificationSend ||
+      (answers !== null &&
+        (card.kind !== "item" || itemFiles || (answers[card.item.id]?.length ?? 0) > 0)));
   const baseAnswerable =
     (card.drafts.length === 0 ||
       (canActOnDrafts && card.drafts.every((draft) => !!draft.version))) &&
@@ -1043,7 +1045,6 @@ function ForkBotQuestionCard(props: {
       : card.kind === "item"
         ? canOperate && thread !== null
         : true);
-  const needsClarificationSend = choices.some((choice) => choice.decision === "clarify");
   const answerable = baseAnswerable && (!needsClarificationSend || (canOperate && thread !== null));
   const showDismiss = card.kind === "item" || (card.kind === "picker" && card.drafts.length === 0);
   const dismissable =
@@ -1064,6 +1065,8 @@ function ForkBotQuestionCard(props: {
 
   /** Sends or discards one draft, or says why it did not go. */
   const settleDraft = async (draft: Draft, choice: ForkBotDraftChoice) => {
+    if (choice.decision !== "send" && choice.decision !== "discard")
+      return gt`Failed to send the answer.`;
     const isSend = choice.decision === "send";
     const result = await actOnDraft({
       environmentId: draft.environmentId,
@@ -1105,7 +1108,7 @@ function ForkBotQuestionCard(props: {
       taskAnswer && target.kind === "picker" && target.questions[0]?.forkTask
         ? { [target.questions[0].id]: taskAnswer }
         : answers;
-    if (target.kind === "picker" && snappedAnswers === null) return;
+    if (!needsClarificationSend && target.kind === "picker" && snappedAnswers === null) return;
     const key = cardKey(target);
     const snappedChoices = [...choices];
 
@@ -1185,6 +1188,14 @@ function ForkBotQuestionCard(props: {
             if (target.kind === "picker") settleForkBotQuestion(target, failure);
             return;
           }
+          clarificationFiles.clear();
+          for (const { draft } of snappedClarifications) {
+            setForkBotDraftChoice(draft, { decision: null, clarification: "" });
+          }
+          restoreForkBotDrafts(target.drafts, key);
+          if (target.kind === "picker") restoreForkBotQuestion(target);
+          else markForkBotDraftClarified(target);
+          return;
         }
         for (const [index, draft] of target.drafts.entries()) {
           const failure = await settleDraft(draft, snappedChoices[index]!);
@@ -1219,8 +1230,6 @@ function ForkBotQuestionCard(props: {
               : failureMessage(result),
           );
         }
-        if (snappedClarifications.length > 0 && target.kind === "draft")
-          markForkBotDraftClarified(target);
       },
     });
   };
@@ -1384,14 +1393,15 @@ function ForkBotQuestionCard(props: {
       ? single
       : null;
   const actionSize = phone ? "sm-touch" : "xs";
-  const taskActions = task ? (
-    <ForkTaskActions
-      reply={hasReply}
-      disabled={!answerable || !actionsReady}
-      size={actionSize}
-      onSubmit={submitTask}
-    />
-  ) : null;
+  const taskActions =
+    task && !needsClarificationSend ? (
+      <ForkTaskActions
+        reply={hasReply}
+        disabled={!answerable || !actionsReady}
+        size={actionSize}
+        onSubmit={submitTask}
+      />
+    ) : null;
   const snoozeControl =
     card.kind === "item" ? (
       <ItemSnoozeMenu
@@ -1719,13 +1729,13 @@ function ForkBotQuestionCard(props: {
                 disabled={!answerable || !ready}
                 onClick={submit}
               >
-                {questions.length === 0
-                  ? choices.length > 0 && choices.every((choice) => choice.decision === "clarify")
-                    ? gt`Reply to agent`
-                    : gt`Submit`
-                  : questions.length > 1
-                    ? gt`Submit answers`
-                    : gt`Submit answer`}
+                {needsClarificationSend
+                  ? gt`Reply to agent`
+                  : questions.length === 0
+                    ? gt`Submit`
+                    : questions.length > 1
+                      ? gt`Submit answers`
+                      : gt`Submit answer`}
               </Button>
             ))}
         </footer>
@@ -1984,7 +1994,7 @@ function DraftBlock(props: {
     {
       decision: "clarify",
       label: gt`Reply to agent`,
-      description: gt`Do not send; ask the bot to revise or clarify`,
+      description: gt`Private feedback. Keeps the draft and leaves other choices pending.`,
       testId: "fork-bot-draft-decision-clarify",
     },
   ];
@@ -2091,7 +2101,7 @@ function DraftBlock(props: {
           threadId={ThreadId.make(draft.threadId)}
           disabled={props.disabled}
           ariaLabel={gt`Message the agent about draft to ${{ name }}`}
-          placeholder={gt`Message the agent instead…`}
+          placeholder={gt`Private message to the agent…`}
           value={choice.clarification}
           onAttach={() => setForkBotDraftChoice(draft, { decision: "clarify" })}
           onChange={(clarification) =>

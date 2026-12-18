@@ -4,19 +4,28 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type {
-  EnvironmentId,
-  ForkCommaDraftAction,
-  ForkCommaDraftPlatform,
-  OrchestrationV2TurnItem,
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import {
+  AuthOrchestrationOperateScope,
+  ThreadId,
+  type EnvironmentId,
+  type ForkCommaDraftAction,
+  type ForkCommaDraftPlatform,
+  type OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { T, msg, useMessages } from "gt-react";
-import { ArrowUpRightIcon, PaperclipIcon, SendIcon } from "lucide-react";
-import { useRef, useState, type KeyboardEvent } from "react";
+import { ArrowUpRightIcon, MessageCircleIcon, PaperclipIcon, SendIcon } from "lucide-react";
+import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { useClientSettings } from "../../hooks/useSettings";
 import { GmailIcon, type Icon, IMessageIcon, SlackIcon } from "../Icons";
+import { newMessageId } from "../../lib/utils";
+import { useThreadShell } from "../../state/entities";
+import { useEnvironmentScope } from "../../state/session";
+import { threadEnvironment } from "../../state/threads";
+import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { formatShortTimestamp } from "../../timestampFormat";
@@ -25,6 +34,7 @@ import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
 import {
   forkBotDraftChoice,
+  forkBotDraftClarificationMessage,
   forkBotDraftKey,
   setForkBotDraftChoice,
   useForkBotQuestionsSession,
@@ -203,7 +213,8 @@ function OpenDraft(props: {
   const stored = choice?.base === draft.text ? choice : undefined;
   const text = stored?.text ?? item.text;
   const subject = stored?.subject ?? item.subject ?? "";
-  const disabled = props.busy || !props.canAct;
+  const [replying, setReplying] = useState(false);
+  const disabled = replying || props.busy || !props.canAct;
   const canSend = !disabled && text.trim().length > 0;
 
   const send = () => {
@@ -294,27 +305,177 @@ function OpenDraft(props: {
           {props.error}
         </p>
       ) : null}
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {props.editedInComma ? (
-          <span className="me-auto text-xs text-muted-foreground">
-            <T>Edited in Comma</T>
-          </span>
-        ) : null}
-        <div className="grid grid-cols-2 gap-2">
+      <ForkDraftReply
+        draft={{ ...item, environmentId: draft.environmentId, subject }}
+        disabled={props.busy}
+        open={replying}
+        onOpenChange={setReplying}
+      >
+        <div className="ms-auto flex flex-wrap items-center justify-end gap-2">
+          {props.editedInComma ? (
+            <span className="me-auto text-xs text-muted-foreground">
+              <T>Edited in Comma</T>
+            </span>
+          ) : null}
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={disabled}
+              onClick={() => void props.onAction({ type: "discard" })}
+            >
+              <T>Discard</T>
+            </Button>
+            <Button size="sm" title={m(msg("Send (⌘↵)"))} disabled={!canSend} onClick={send}>
+              <T>Send</T>
+              <SendIcon aria-hidden />
+            </Button>
+          </div>
+        </div>
+      </ForkDraftReply>
+    </section>
+  );
+}
+
+function ForkDraftReply(props: {
+  readonly draft: Parameters<typeof forkBotDraftClarificationMessage>[0] & {
+    readonly environmentId: EnvironmentId;
+    readonly threadId: string;
+  };
+  readonly disabled?: boolean;
+  readonly children?: ReactNode;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
+  const { draft } = props;
+  const m = useMessages();
+  const thread = useThreadShell(scopeThreadRef(draft.environmentId, ThreadId.make(draft.threadId)));
+  const canOperate = useEnvironmentScope(draft.environmentId, AuthOrchestrationOperateScope);
+  const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
+  const { open, onOpenChange: setOpen } = props;
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [queued, setQueued] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const inFlight = useRef(false);
+  const disabled = props.disabled || busy || !canOperate || thread === null;
+
+  const reply = async () => {
+    if (disabled || thread === null || inFlight.current || !note.trim()) return;
+    inFlight.current = true;
+    setBusy(true);
+    setError(null);
+    const fallback = m(msg("Failed to send the answer."));
+    try {
+      const result = await startTurn({
+        environmentId: draft.environmentId,
+        input: {
+          threadId: thread.id,
+          message: {
+            messageId: newMessageId(),
+            role: "user",
+            text: forkBotDraftClarificationMessage(draft, note),
+            attachments: [],
+          },
+          runtimeMode: thread.runtimeMode,
+          interactionMode: thread.interactionMode,
+          dispatchMode: "auto",
+        },
+      });
+      if (result._tag !== "Success") {
+        setError(
+          isAtomCommandInterrupted(result)
+            ? fallback
+            : (thrownErrorMessage(squashAtomCommandFailure(result), m) ?? fallback),
+        );
+      } else {
+        setNote("");
+        setOpen(false);
+        setQueued(true);
+      }
+    } catch (cause) {
+      setError(thrownErrorMessage(cause, m) ?? fallback);
+    }
+    inFlight.current = false;
+    setBusy(false);
+  };
+
+  const label = m(msg("Reply to agent"));
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      {open ? (
+        <>
+          <Textarea
+            autoFocus
+            rows={2}
+            aria-label={m(msg`Message the agent about draft to ${{ name: draft.recipientName }}`)}
+            placeholder={m(msg("Message the agent instead…"))}
+            value={note}
+            disabled={busy}
+            onChange={(event) => setNote(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              event.stopPropagation();
+              if (
+                event.key === "Enter" &&
+                (event.metaKey || event.ctrlKey) &&
+                !event.nativeEvent.isComposing
+              ) {
+                event.preventDefault();
+                void reply();
+              }
+            }}
+          />
+          {error && (
+            <p role="alert" className="text-xs text-destructive">
+              {error}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="me-auto text-xs text-muted-foreground">{m(msg("Private"))}</span>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost-muted"
+              disabled={busy}
+              onClick={() => setOpen(false)}
+            >
+              <T>Cancel</T>
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={disabled || !note.trim()}
+              onClick={() => void reply()}
+            >
+              <MessageCircleIcon aria-hidden />
+              {label}
+            </Button>
+          </div>
+        </>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
           <Button
+            type="button"
             size="sm"
             variant="outline"
             disabled={disabled}
-            onClick={() => void props.onAction({ type: "discard" })}
+            onClick={() => {
+              setOpen(true);
+              setQueued(false);
+            }}
           >
-            <T>Discard</T>
+            <MessageCircleIcon aria-hidden />
+            {label}
           </Button>
-          <Button size="sm" title={m(msg("Send (⌘↵)"))} disabled={!canSend} onClick={send}>
-            <T>Send</T>
-            <SendIcon aria-hidden />
-          </Button>
+          {queued && (
+            <span role="status" className="text-xs text-muted-foreground">
+              {m(msg("Reply to agent queued"))}
+            </span>
+          )}
+          {props.children}
         </div>
-      </div>
-    </section>
+      )}
+    </div>
   );
 }

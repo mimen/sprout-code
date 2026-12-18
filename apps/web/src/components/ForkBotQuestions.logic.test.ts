@@ -1061,7 +1061,7 @@ describe("draft clarification choices", () => {
         { recipientName: "Alex Rivera", platform: "imessage" },
         "  Wait until she confirms  ",
       ),
-    ).toBe("Draft to Alex Rivera (iMessage) — do not send yet: Wait until she confirms");
+    ).toContain("draft for Alex Rivera (iMessage).");
 
     expect(
       forkBotDraftClarificationMessage(
@@ -1073,30 +1073,39 @@ describe("draft clarification choices", () => {
         },
         "Lower the quote by 10%",
       ),
-    ).toBe(
-      "Draft to Sam (Gmail, follow-up, Q4 Contract) — do not send yet: Lower the quote by 10%",
-    );
+    ).toContain("draft for Sam (Gmail, follow-up, Q4 Contract).");
 
     expect(
       forkBotDraftClarificationMessage(
         { recipientName: " #ops ", platform: "slack" },
         "Mention the rollback window",
       ),
-    ).toBe("Draft to #ops (Slack) — do not send yet: Mention the rollback window");
+    ).toContain("draft for #ops (Slack).");
 
     expect(
       forkBotDraftClarificationMessage(
         { recipientName: "  ", recipientAddress: "alex@example.com", platform: "signal" },
         "Hold off",
       ),
-    ).toBe("Draft to alex@example.com (signal) — do not send yet: Hold off");
+    ).toContain("draft for alex@example.com (signal).");
 
     expect(
       forkBotDraftClarificationMessage(
         { recipientName: "", recipientAddress: "  ", platform: "  " },
         "Clarify recipient",
       ),
-    ).toBe("Draft to recipient — do not send yet: Clarify recipient");
+    ).toContain("draft for recipient.");
+  });
+
+  it("keeps product feedback separate from outgoing copy", () => {
+    const note = "Why can't I scroll up here?";
+    const message = forkBotDraftClarificationMessage(
+      { recipientName: "Alex", platform: "slack" },
+      note,
+    );
+    expect(message).toMatch(/^Private message to the agent/);
+    expect(message).toContain("Keep the draft unchanged unless I explicitly request a revision.");
+    expect(message.endsWith("\n\n" + note)).toBe(true);
   });
 
   it("holds clarify draft submissions in the 6s undo window, restores cleanly on undo, and flushes on flushAll", async () => {

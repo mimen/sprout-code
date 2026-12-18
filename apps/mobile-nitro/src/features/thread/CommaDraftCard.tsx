@@ -86,6 +86,8 @@ export function CommaDraftCard(props: {
   return <CommaDraft environmentId={props.environmentId} item={item} />;
 }
 
+type CardAction = ForkCommaDraftAction | { readonly type: "reply"; readonly text: string };
+
 function CommaDraft(props: {
   readonly environmentId: EnvironmentId;
   readonly item: CommaDraftItem;
@@ -104,12 +106,12 @@ function CommaDraft(props: {
   const [editedInComma, setEditedInComma] = useState(false);
   const [viewing, setViewing] = useState(false);
 
-  const run = async (action: ForkCommaDraftAction, clarification?: string) => {
-    if (!canAct || appAtomRegistry.get(busyAtom)) return;
+  const run = async (action: CardAction) => {
+    if (appAtomRegistry.get(busyAtom) || !(action.type === "reply" ? canReply : canAct)) return;
     appAtomRegistry.set(busyAtom, true);
     setError(null);
     try {
-      if (clarification) {
+      if (action.type === "reply") {
         const ref = { environmentId: props.environmentId, threadId: item.threadId };
         const isCurrent = () =>
           appAtomRegistry
@@ -126,12 +128,11 @@ function CommaDraft(props: {
             );
         if (
           !isCurrent() ||
-          !(await sendInboxMessage(ref, forkBotDraftClarificationMessage(item, clarification)))
+          !(await sendInboxMessage(ref, forkBotDraftClarificationMessage(item, action.text)))
         ) {
           setError(m(msg("Could not send the answer")));
-          return;
         }
-        if (!isCurrent()) return;
+        return;
       }
       const result = await runAtomCommand(
         appAtomRegistry,
@@ -240,7 +241,7 @@ function OpenDraft(props: {
   readonly error: string | null;
   readonly editedInComma: boolean;
   readonly canReply: boolean;
-  readonly onAction: (action: ForkCommaDraftAction, clarification?: string) => Promise<void>;
+  readonly onAction: (action: CardAction) => Promise<void>;
 }) {
   const { item } = props;
   const theme = useTheme();
@@ -302,13 +303,10 @@ function OpenDraft(props: {
     const reply = await prompt({
       title: m(msg("Reply to agent")),
       initialValue: "",
-      confirmText: m(msg("Reply and discard draft")),
+      confirmText: m(msg("Reply to agent")),
     });
-    if (!reply?.trim()) {
-      if (text !== item.text && latest().text === text) scheduleSave(text);
-      return;
-    }
-    await props.onAction({ type: "discard" }, reply);
+    if (reply?.trim()) await props.onAction({ type: "reply", text: reply });
+    if (!disabled && text !== item.text && latest().text === text) scheduleSave(text);
   };
   const fieldStyle = {
     background: theme.inputBackground,
@@ -385,7 +383,7 @@ function OpenDraft(props: {
         <Button
           label={m(msg("Reply to agent"))}
           fullWidth
-          disabled={disabled}
+          disabled={props.busy}
           onPress={() => void clarify()}
         />
       )}

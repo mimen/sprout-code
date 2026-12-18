@@ -402,8 +402,8 @@ export function forkBotDraftClarificationMessage(
     (entry): entry is string => entry !== undefined && entry.length > 0,
   );
   const qualifierText = qualifiers.length > 0 ? ` (${qualifiers.join(", ")})` : "";
-  // oxlint-disable-next-line t3code/no-untranslated-copy, t3code/no-em-dash-copy -- message sent to the bot thread, not UI copy
-  return `Draft to ${recipient}${qualifierText} — do not send yet: ${clarification.trim()}`;
+  // oxlint-disable-next-line t3code/no-untranslated-copy -- message sent to the bot thread, not UI copy
+  return `Private message to the agent about the draft for ${recipient}${qualifierText}. This is not outgoing copy. Do not send or discard. Keep the draft unchanged unless I explicitly request a revision.\n\n${clarification.trim()}`;
 }
 
 type CommaDraftItem = Pick<

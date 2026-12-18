@@ -94,7 +94,6 @@
   "487cb8e319034ca3": "Reporter",
   "a7f25913df74d3ed": "Répondre à l’agent",
   "b83812dcaadadf38": "Annuler le report",
-  "11bc074ea7888058": "Répondre et supprimer le brouillon",
   "50b334d6f70f8d11": "Audio brut",
   "e5b62c3f63ffccc9": "Joignez un enregistrement sans le transcrire si le modèle accepte les fichiers audio.",
   "a412efdadf33bfca": "Ce modèle accepte les fichiers audio. Vous pouvez activer l’audio brut dans les paramètres vocaux.",
