@@ -64,6 +64,11 @@ it("binds the task title to a single explicit commitment", () => {
   expect(commitmentAction("I'll ask Mateo myself")).toBe("Ask Mateo");
   expect(commitmentAction("I'll tell Mateo myself")).toBe("Tell Mateo");
   expect(commitmentAction("I'll get the paperwork myself")).toBe("Get the paperwork");
+  expect(commitmentAction("I'll reply to Mauni myself (Recommended)")).toBe("Reply to Mauni");
+  expect(commitmentAction("I'll switch my iPhone to Gmail Contacts (Recommended).")).toBe(
+    "Switch my iPhone to Gmail Contacts",
+  );
+  expect(commitmentAction("I'll check (Recommended)")).toBe("");
   expect(commitmentAction("Remind me to cancel the order.")).toBe("Cancel the order");
   const command =
     "Put a task in my Inbox to check the printed sleeve against the blue proof on my desk.";
