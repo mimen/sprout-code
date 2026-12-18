@@ -23,7 +23,7 @@ import {
   fitFleetLayout,
   fleetCanvasHeight,
   zoomFleetView,
-} from "./environmentsMap.logic";
+} from "@t3tools/client-runtime/environments-map";
 import {
   type BotsMapCluster,
   type BotsMapEdge,
