@@ -1174,7 +1174,11 @@ const ThinkingRow = memo(function ThinkingRow(props: {
         paddingRight: 16,
       }}
     >
-      <ShimmerWorkContent active label={label} icon="brain" />
+      <ShimmerWorkContent
+        active
+        label={label}
+        icon={props.entry.waitingOnSubagents ? "robot" : "brain"}
+      />
     </View>
   );
 });
@@ -1389,8 +1393,8 @@ function WorkRowDetail(props: {
   const lines = call
     ? [
         call.command,
-        ...(call.args ?? []).map(({ key, text }) =>
-          isJsonToolText(text) ? `${key}\n${text}` : `${key} ${text}`,
+        ...(call.args ?? []).map(({ key, text, inlineJson }) =>
+          !inlineJson && isJsonToolText(text) ? `${key}\n${text}` : `${key} ${text}`,
         ),
         call.argsText,
       ].filter((line): line is string => Boolean(line))
