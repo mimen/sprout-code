@@ -818,7 +818,7 @@ export const make = Effect.gen(function* () {
         };
         const messages = yield* searchRows(request);
         // fork: fleet-search. Picker answers have no index, so every token narrows them.
-        const { substrings } = buildMessageSearch(input.query, false) ?? messageSearch;
+        const { substrings } = buildMessageSearch(input.query, false, false) ?? messageSearch;
         const hits = [...messages, ...(yield* inboxRows({ ...request, substrings }))]; // fork: inbox
         if (input.fleet !== true) return hits;
         return [...hits, ...(yield* pickerRows({ ...request, substrings }))];
