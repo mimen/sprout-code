@@ -191,7 +191,14 @@ export function ForkAnswerTray(props: {
                 enabled={!disabled}
                 supportsFiles={!!capabilities?.fileAttachments}
                 onPick={(source) =>
-                  void files.pick(() => pickDraftAttachments({ key, environmentId, source }))
+                  void files.pick(() =>
+                    pickDraftAttachments({
+                      key,
+                      environmentId,
+                      source,
+                      readExistingCount: () => 0,
+                    }),
+                  )
                 }
               />
             )}
@@ -234,6 +241,7 @@ export function ForkAnswerTray(props: {
                   addPastedImages({
                     key,
                     environmentId,
+                    existingCount: 0,
                     fileURLs,
                     providerFailed,
                     onFailure: () => {},
