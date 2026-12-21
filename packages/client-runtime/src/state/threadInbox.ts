@@ -16,6 +16,7 @@ type WorkingThreadInput = Pick<
   | "hasPendingUserInput"
   | "hasBlockingUserInput" // fork: inbox
   | "pendingSubagentRequest"
+  | "pendingGuestMessageCount"
   | "interactionMode"
   | "latestRun"
   | "runtime"
@@ -23,6 +24,12 @@ type WorkingThreadInput = Pick<
 >;
 
 export function isThreadWorking(thread: WorkingThreadInput): boolean {
+  if ((thread.pendingGuestMessageCount ?? 0) > 0) return false;
+  return isThreadRunWorking(thread);
+}
+
+/** Like `isThreadWorking`, but a pending guest request does not pause the run itself. */
+export function isThreadRunWorking(thread: WorkingThreadInput): boolean {
   if (thread.hasPendingApprovals || needsUserInput(thread)) return false;
   if (thread.pendingSubagentRequest != null) return false;
   if (thread.remoteWorking) return true;

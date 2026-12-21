@@ -438,6 +438,7 @@ export const OrchestratorMcpThreadListInput = Schema.Struct({
         "A bot thread's id: only the threads it owns, archived ones included. null: only open threads with no owner, bot threads left out.",
     }),
   ),
+  archived: Schema.optional(Schema.Boolean),
   cursor: Schema.optional(NonNegativeInt),
   limit: Schema.optional(clampedPositiveInt(100)),
 });
@@ -505,7 +506,8 @@ export const OrchestratorMcpThreadListItem = Schema.Struct({
   delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
   // fork: bots
   ownerBotThreadId: Schema.optional(ThreadId),
-  archived: Schema.optional(Schema.Literal(true)),
+  /** Set on archived threads only. */
+  archivedAt: Schema.optional(IsoDateTime),
   itemCount: NonNegativeInt,
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
