@@ -65,6 +65,7 @@ export const pickerAnswerHitsQuery = (
     readonly hitLimit: number;
     readonly projectIds: string | null;
     readonly excludedThreadIds: string;
+    readonly threadId?: string | null | undefined;
   },
 ) => sql`
   WITH answers AS (
@@ -75,6 +76,7 @@ export const pickerAnswerHitsQuery = (
       threads.project_id AS "projectId",
       'picker' AS source,
       'user' AS author,
+      0 AS "hasSearchText",
       (
         SELECT group_concat(
           answer.key || char(10) || CASE answer.type
@@ -98,6 +100,7 @@ export const pickerAnswerHitsQuery = (
       AND projects.deleted_at IS NULL
       AND (${input.projectIds} IS NULL
         OR threads.project_id IN (SELECT value FROM json_each(${input.projectIds})))
+      ${input.threadId == null ? sql`` : sql`AND threads.thread_id = ${input.threadId}`}
       AND threads.thread_id NOT IN (SELECT value FROM json_each(${input.excludedThreadIds}))
       AND json_extract(threads.payload_json, '$.lineage.relationshipToParent') IS NOT 'subagent'
       AND json_extract(threads.payload_json, '$.lineage.sideChat') IS NOT 1
@@ -222,6 +225,7 @@ export const inboxHitsQuery = (
   WITH documents AS (
     SELECT i.thread_id AS "threadId", i.turn_item_id AS "messageId", i.updated_at AS "messageCreatedAt",
       threads.project_id AS "projectId", 'assistant' AS source, 'agent' AS author,
+      0 AS "hasSearchText",
       ${input.match === null ? inboxDocument(sql, "i") : sql`hits.text`} AS text
     FROM orchestration_v2_projection_turn_items i
     ${input.match === null ? sql`` : sql`JOIN fork_inbox_search hits ON hits.item_id=i.turn_item_id AND hits.text MATCH ${input.match}`}
@@ -231,6 +235,7 @@ export const inboxHitsQuery = (
       AND ${searchableThreadCondition(sql, "threads", input.fleet)}
       AND projects.deleted_at IS NULL
       AND (${input.projectIds} IS NULL OR threads.project_id IN (SELECT value FROM json_each(${input.projectIds})))
+      ${input.threadId == null ? sql`` : sql`AND threads.thread_id = ${input.threadId}`}
       AND i.thread_id NOT IN (SELECT value FROM json_each(${input.excludedThreadIds}))
       AND NOT EXISTS (SELECT 1 FROM orchestration_v2_projection_runs r WHERE r.run_id=i.run_id AND r.status='rolled_back')
   )
