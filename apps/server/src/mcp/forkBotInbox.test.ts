@@ -75,7 +75,10 @@ describe("forkBotInboxSend", () => {
       });
       assert.match(reasons[0]!, /Only a bot thread has an inbox/);
       assert.match(reasons[1]!, /at most 8000 characters/);
-      assert.match(reasons[2]!, /already holds 20 messages/);
+      assert.match(
+        reasons[2]!,
+        new RegExp(`already holds ${FORK_BOT_INBOX_MAX_MESSAGES} messages`),
+      );
     }),
   );
 });

@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import {
   EventId,
+  FORK_BOT_INBOX_AUTO_WAKE_THRESHOLD,
   NodeId,
   ProjectId,
   ProviderInstanceId,
@@ -10,6 +11,7 @@ import {
   ThreadId,
   type OrchestrationV2AppThread,
   type OrchestrationV2DomainEvent,
+  type OrchestrationV2Run,
   type OrchestrationV2ServerCommand,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
@@ -87,10 +89,33 @@ const turnRunning = (turnId: string) =>
     },
   }) as OrchestrationV2DomainEvent;
 
-/** Starts a run in `thread` and returns what the reactor steered and dispatched. */
-const deliverTo = (
+const botSetEvent = (thread: OrchestrationV2AppThread, index = 1) =>
+  ({
+    type: "thread.bot-set",
+    id: EventId.make(`event:bot-set:${index}`),
+    threadId: thread.id,
+    occurredAt: NOW,
+    payload: thread,
+  }) as OrchestrationV2DomainEvent;
+
+const inboxBatch = (count: number, prefix = "msg") =>
+  Array.from({ length: count }, (_, index) => ({
+    messageId: `${prefix}:${index}`,
+    text: `From the CFO: item ${index}`,
+    senderThreadId: "cfo",
+    sentAt: "2026-12-01T10:00:00.000Z",
+  }));
+
+/** Starts a run or fires domain events on `thread` and returns what the reactor steered/queued and dispatched. */
+const runReactor = (
   thread: OrchestrationV2AppThread,
-  input: { readonly steerFails?: boolean; readonly failMessageIds?: ReadonlySet<string> } = {},
+  input: {
+    readonly events?: ReadonlyArray<OrchestrationV2DomainEvent>;
+    readonly runs?: ReadonlyArray<Pick<OrchestrationV2Run, "status">>;
+    readonly steerFails?: boolean;
+    readonly failMessageIds?: ReadonlySet<string>;
+    readonly expectedReads?: number;
+  } = {},
 ) =>
   Effect.gen(function* () {
     const commands = yield* Ref.make<ReadonlyArray<OrchestrationV2ServerCommand>>([]);
@@ -111,7 +136,9 @@ const deliverTo = (
           }),
           Layer.mock(ProjectionStore.ProjectionStoreV2)({
             getThreadRecords: () =>
-              Queue.offer(reads, undefined).pipe(Effect.as({ thread } as never)),
+              Queue.offer(reads, undefined).pipe(
+                Effect.as({ thread, runs: input.runs ?? [] } as never),
+              ),
           }),
           Layer.mock(ThreadManagementService.ThreadManagementService)({
             sendToThread: (send) =>
@@ -123,7 +150,7 @@ const deliverTo = (
                     }),
                   )
                 : Ref.update(sends, (recorded) => [...recorded, send]).pipe(
-                    Effect.as({ delivery: "steered" } as never),
+                    Effect.as({ delivery: send.mode === "queue" ? "queued" : "steered" } as never),
                   ),
           }),
         ),
@@ -132,12 +159,23 @@ const deliverTo = (
     return yield* Effect.gen(function* () {
       const reactor = yield* ForkBotInboxReactor.ForkBotInboxReactor;
       yield* reactor.start();
-      yield* Queue.offer(events, turnRunning("turn:1"));
-      yield* Queue.take(reads);
+      const toSend = input.events ?? [turnRunning("turn:1")];
+      for (const event of toSend) {
+        yield* Queue.offer(events, event);
+      }
+      const expectedReads = input.expectedReads ?? 1;
+      for (let i = 0; i < expectedReads; i += 1) {
+        yield* Queue.take(reads);
+      }
       yield* reactor.drain;
       return { commands: yield* Ref.get(commands), sends: yield* Ref.get(sends) };
     }).pipe(Effect.provide(layer));
   }).pipe(Effect.scoped);
+
+const deliverTo = (
+  thread: OrchestrationV2AppThread,
+  input: { readonly steerFails?: boolean; readonly failMessageIds?: ReadonlySet<string> } = {},
+) => runReactor(thread, input);
 
 describe("ForkBotInboxReactor", () => {
   it.effect(
@@ -213,6 +251,34 @@ describe("ForkBotInboxReactor", () => {
       });
       assert.deepStrictEqual(sends, []);
       assert.deepStrictEqual(commands, []);
+    }),
+  );
+
+  it.effect(
+    "auto-wakes an idle bot thread once per batch when its inbox reaches the threshold",
+    () =>
+      Effect.gen(function* () {
+        const full = { ...botThread, botInbox: inboxBatch(FORK_BOT_INBOX_AUTO_WAKE_THRESHOLD) };
+        const { sends } = yield* runReactor(full, {
+          events: [botSetEvent(full, 1), botSetEvent(full, 2)],
+          expectedReads: 2,
+        });
+        assert.deepStrictEqual(
+          sends.map((send) => [send.mode, send.messageId, send.creationSource]),
+          [["queue", `fork-bot-inbox-wake:${THREAD_ID}:msg:0`, "server"]],
+        );
+      }),
+  );
+
+  it.effect("does not auto-wake when the bot thread already has a running or queued run", () =>
+    Effect.gen(function* () {
+      const full = { ...botThread, botInbox: inboxBatch(FORK_BOT_INBOX_AUTO_WAKE_THRESHOLD) };
+      const { sends } = yield* runReactor(full, {
+        events: [botSetEvent(full, 1)],
+        runs: [{ status: "running" }],
+        expectedReads: 1,
+      });
+      assert.deepStrictEqual(sends, []);
     }),
   );
 });
