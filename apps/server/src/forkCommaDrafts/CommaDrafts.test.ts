@@ -499,3 +499,105 @@ it.effect(
     }).pipe(Effect.provide(layer), Effect.provideService(FetchHttpClient.Fetch, comma.fetch));
   },
 );
+
+it.effect(
+  "sending a draft on a running bot thread queues botInbox and never steers mid-turn",
+  () => {
+    const comma = useComma({ send: { status: "queued" } });
+    const runningBot = harness([card], RunId.make("run:1"), { botId: "whoville" });
+    const runningHuman = harness([card], RunId.make("run:1"));
+    return Effect.gen(function* () {
+      const botResult = yield* Effect.provide(
+        CommaDrafts.CommaDrafts.use((drafts) =>
+          drafts.act({
+            threadId,
+            turnItemId: card.id,
+            expected,
+            action: { type: "send", text: "Running late" },
+          }),
+        ),
+        runningBot.layer,
+      );
+      expect(botResult.outcome).toBe("sent");
+      expect(runningBot.steered).toEqual([]);
+      const botInbox = runningBot.dispatched.find((command) => command.type === "thread.bot.inbox");
+      expect(botInbox?.type === "thread.bot.inbox" && botInbox.add?.text).toContain(
+        "sent your Comma draft to Jordan Lee (iMessage)",
+      );
+
+      const humanResult = yield* Effect.provide(
+        CommaDrafts.CommaDrafts.use((drafts) =>
+          drafts.act({
+            threadId,
+            turnItemId: card.id,
+            expected,
+            action: { type: "send", text: "Running late" },
+          }),
+        ),
+        runningHuman.layer,
+      );
+      expect(humanResult.outcome).toBe("sent");
+      expect(runningHuman.steered).toHaveLength(1);
+      expect(runningHuman.dispatched.some((command) => command.type === "thread.bot.inbox")).toBe(
+        false,
+      );
+    }).pipe(Effect.provideService(FetchHttpClient.Fetch, comma.fetch));
+  },
+);
+
+it.effect("snooze sets and clears forkSnoozedUntil locally without calling Comma", () => {
+  const comma = useComma({ discard: { status: "discarded" } });
+  const future = "2099-01-01T12:00:00.000Z";
+  const snoozing = harness([card], null);
+  const waking = harness([{ ...card, forkSnoozedUntil: future } as OrchestrationV2TurnItem], null);
+  const discarding = harness(
+    [{ ...card, forkSnoozedUntil: future } as OrchestrationV2TurnItem],
+    null,
+  );
+  return Effect.gen(function* () {
+    const snoozed = yield* Effect.provide(
+      CommaDrafts.CommaDrafts.use((drafts) =>
+        drafts.act({
+          threadId,
+          turnItemId: card.id,
+          expected,
+          action: { type: "snooze", snoozedUntil: future },
+        }),
+      ),
+      snoozing.layer,
+    );
+    expect(snoozed.outcome).toBe("snoozed");
+    expect(comma.calls).toEqual([]);
+    expect(records(snoozing.dispatched)[0]?.forkSnoozedUntil).toBe(future);
+
+    const woken = yield* Effect.provide(
+      CommaDrafts.CommaDrafts.use((drafts) =>
+        drafts.act({
+          threadId,
+          turnItemId: card.id,
+          expected,
+          action: { type: "snooze", snoozedUntil: null },
+        }),
+      ),
+      waking.layer,
+    );
+    expect(woken.outcome).toBe("snoozed");
+    expect(comma.calls).toEqual([]);
+    expect(records(waking.dispatched)[0]?.forkSnoozedUntil).toBeUndefined();
+
+    const discarded = yield* Effect.provide(
+      CommaDrafts.CommaDrafts.use((drafts) =>
+        drafts.act({
+          threadId,
+          turnItemId: card.id,
+          expected,
+          action: { type: "discard" },
+        }),
+      ),
+      discarding.layer,
+    );
+    expect(discarded.outcome).toBe("discarded");
+    expect(records(discarding.dispatched)[0]?.draftStatus).toBe("discarded");
+    expect(records(discarding.dispatched)[0]?.forkSnoozedUntil).toBeUndefined();
+  }).pipe(Effect.provideService(FetchHttpClient.Fetch, comma.fetch));
+});

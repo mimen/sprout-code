@@ -42,6 +42,7 @@ export const ForkBotDraft = Schema.Struct({
   text: ForkCommaDraftFields.text,
   attachments: ForkCommaDraftFields.attachments,
   url: ForkCommaDraftFields.url,
+  forkSnoozedUntil: ForkCommaDraftFields.forkSnoozedUntil,
 });
 export type ForkBotDraft = typeof ForkBotDraft.Type;
 

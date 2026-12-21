@@ -11,7 +11,7 @@ import { createContext, useState } from "react";
 import { forkCardChoice } from "./forkInboxCredentials";
 
 import type { PendingUserInput } from "../../session-logic";
-import { snoozedQuestionUntil } from "./ForkInboxSnooze.logic";
+import { snoozedDraftUntil, snoozedQuestionUntil } from "./ForkInboxSnooze.logic";
 
 export const ForkInboxNavigation = createContext<((id: RuntimeRequestId) => boolean) | null>(null);
 
@@ -66,7 +66,9 @@ export function useForkInboxCursor(
             cursor.reviewing) ||
           !snoozedQuestionUntil(request.questions[0], time),
       ),
-      ...cards.map(forkCardChoice),
+      ...cards
+        .filter((card) => card.type !== "comma_draft" || !snoozedDraftUntil(card, time))
+        .map(forkCardChoice),
       ...extras,
     ],
     time,
@@ -108,6 +110,10 @@ export function useForkInboxCursor(
   const active = reviewing ? ready[index] : null;
   return {
     sleepingItems: built.snoozed.filter(
+      (entry) =>
+        entry.environmentId === thread?.environmentId && entry.threadId === thread.threadId,
+    ),
+    sleepingDrafts: built.snoozedDrafts.filter(
       (entry) =>
         entry.environmentId === thread?.environmentId && entry.threadId === thread.threadId,
     ),

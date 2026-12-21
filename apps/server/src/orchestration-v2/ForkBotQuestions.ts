@@ -64,6 +64,7 @@ interface DraftRow {
   readonly text: string | null;
   readonly attachments: string | null;
   readonly url: string | null;
+  readonly forkSnoozedUntil: string | null;
 }
 
 /**
@@ -190,7 +191,8 @@ export const makeForkBotQuestions = Effect.gen(function* () {
         json_extract(i.payload_json, '$.subject') AS subject,
         json_extract(i.payload_json, '$.text') AS text,
         json_extract(i.payload_json, '$.attachments') AS attachments,
-        json_extract(i.payload_json, '$.url') AS url
+        json_extract(i.payload_json, '$.url') AS url,
+        json_extract(i.payload_json, '$.forkSnoozedUntil') AS "forkSnoozedUntil"
       FROM orchestration_v2_projection_turn_items i
       JOIN orchestration_v2_projection_threads t ON t.thread_id=i.thread_id
       WHERE i.turn_item_id GLOB 'comma-draft:*' AND i.type = 'comma_draft'
@@ -200,6 +202,7 @@ export const makeForkBotQuestions = Effect.gen(function* () {
         ${cursor ? sql`AND (i.ordinal,i.turn_item_id) > (${cursor.ordinal},${cursor.turnItemId})` : sql``}
       ORDER BY i.ordinal,i.turn_item_id LIMIT ${limit}
     `;
+      const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
       const next = nextPage(rows, ({ ordinal, turnItemId }) => ({ ordinal, turnItemId }));
       const values = rows.slice(0, size).flatMap((row): ForkBotDraft[] => {
         const platform = Option.getOrUndefined(decodePlatform(row.platform));
@@ -230,6 +233,9 @@ export const makeForkBotQuestions = Effect.gen(function* () {
             text: row.text,
             attachments: strings(row.attachments),
             url: row.url,
+            ...(row.forkSnoozedUntil && Date.parse(row.forkSnoozedUntil) > nowMs
+              ? { forkSnoozedUntil: row.forkSnoozedUntil }
+              : {}),
           },
         ];
       });

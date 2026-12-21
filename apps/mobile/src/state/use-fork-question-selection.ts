@@ -1,5 +1,6 @@
 import type { useForkThreadTasks } from "../features/threads/ForkThreadTasks";
 import { useAtomValue } from "@effect/atom-react";
+import { isForkCommaDraftSnoozed } from "@t3tools/client-runtime/state/fork-bots";
 import {
   forkInboxSelection,
   type ThreadPendingUserInput,
@@ -128,9 +129,20 @@ export function useForkQuestionSelection(
     AuthOrchestrationOperateScope,
   );
   const snooze = useAtomCommand(threadEnvironment.snoozeUserInput);
-  const now = useThreadListNow(
-    requests.map((r) => ({ snoozedUntil: r.questions[0]?.forkSnoozedUntil ?? null })),
+  const actOnDraft = useAtomCommand(serverEnvironment.actOnCommaDraft, {
+    label: "snooze comma draft",
+    reportFailure: false,
+  });
+  const canEditDraft = useAtomValue(
+    thread ? serverEnvironment.actOnCommaDraft.permissionAtom(thread.environmentId) : unavailable,
   );
+  const rawCards = useCardChoices(first ? null : thread);
+  const now = useThreadListNow([
+    ...requests.map((r) => ({ snoozedUntil: r.questions[0]?.forkSnoozedUntil ?? null })),
+    ...rawCards.flatMap(({ row: { item } }) =>
+      item.type === "comma_draft" ? [{ snoozedUntil: item.forkSnoozedUntil ?? null }] : [],
+    ),
+  ]);
   const nowMs = Date.parse(now);
   const snoozed: ThreadPendingUserInput[] = [];
   const available: ThreadPendingUserInput[] = [];
@@ -140,7 +152,12 @@ export function useForkQuestionSelection(
       snoozed.push(pending);
     else available.push(pending);
   }
-  const cards = useCardChoices(first ? null : thread);
+  const snoozedDrafts = rawCards.filter(
+    ({ row: { item } }) => item.type === "comma_draft" && isForkCommaDraftSnoozed(item, nowMs),
+  );
+  const cards = rawCards.filter(
+    ({ row: { item } }) => item.type !== "comma_draft" || !isForkCommaDraftSnoozed(item, nowMs),
+  );
   const all = [...available, ...(tasks?.requests ?? []), ...cards.map((entry) => entry.request)];
   const cursor = useForkReviewCursor(scope, all, first);
   const { choices, active } = forkInboxSelection(all, cursor.selected);
@@ -198,6 +215,32 @@ export function useForkQuestionSelection(
           disabled: !canOperate || updatingId !== null,
           wake: () => void change(target, null),
         })),
+        ...snoozedDrafts.flatMap(({ row: { item } }) =>
+          item.type === "comma_draft" && thread
+            ? [
+                {
+                  id: `draft:${item.id}`,
+                  title: item.subject
+                    ? `${item.recipientName} · ${item.subject}`
+                    : item.recipientName,
+                  disabled: !canEditDraft || updatingId !== null,
+                  wake: () =>
+                    void actOnDraft({
+                      environmentId: thread.environmentId,
+                      input: {
+                        threadId: item.threadId,
+                        turnItemId: item.id,
+                        expected: { draftId: item.draftId, draftUpdatedAt: item.draftUpdatedAt },
+                        action: { type: "snooze", snoozedUntil: null },
+                      },
+                    }).then((result) => {
+                      if (result._tag === "Success") refreshForkWaiting(thread.environmentId);
+                      else Dialog.alert(gt`An error occurred.`, gt`Try again.`);
+                    }),
+                },
+              ]
+            : [],
+        ),
         ...(tasks?.wakeActions ?? []),
       ],
       onLater:

@@ -6,6 +6,7 @@ import {
   commaDraftEdits,
   commaDraftFields,
   forkBotDraftClarificationMessage,
+  isForkCommaDraftSnoozed,
 } from "@t3tools/client-runtime/state/fork-bots";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
 import { refreshInbox, sendInboxMessage } from "../../state/forkInbox.ts";
@@ -33,6 +34,8 @@ import { m as mNow, useMessages } from "../../i18n/messages.ts";
 import { openUrl } from "../../platform/native.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { serverEnvironment, useEnvironmentScope } from "../../state/server.ts";
+import { useThreadListNow } from "../../state/threadList.ts";
+import { chooseCustomSnooze } from "../home/threadListActions.ts";
 import { Button } from "../../ui/Button.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
@@ -246,6 +249,8 @@ function OpenDraft(props: {
   const theme = useTheme();
   const m = useMessages();
   const disabled = props.busy || !props.canAct;
+  const now = Date.parse(useThreadListNow([{ snoozedUntil: item.forkSnoozedUntil ?? null }]));
+  const snoozed = isForkCommaDraftSnoozed(item, now);
   const edit = useAtomValue(props.edits);
   const { text, subject } = commaDraftFields(item, props.canAct ? edit : null);
   const bodyInput = useRef<TextInputRef>(null);
@@ -389,6 +394,22 @@ function OpenDraft(props: {
           onPress={() => void clarify()}
         />
       )}
+      <Button
+        label={snoozed ? m(msg("Wake now")) : m(msg({ context: "verb, confirm button" })`Snooze`)}
+        tone="secondary"
+        fullWidth
+        disabled={disabled}
+        onPress={() => {
+          if (saveTimer.current !== null) clearTimeout(saveTimer.current);
+          if (snoozed) {
+            void props.onAction({ type: "snooze", snoozedUntil: null });
+            return;
+          }
+          void chooseCustomSnooze().then((snoozedUntil) => {
+            if (snoozedUntil) void props.onAction({ type: "snooze", snoozedUntil });
+          });
+        }}
+      />
       <Button
         label={m(msg("Discard"))}
         tone="secondary"

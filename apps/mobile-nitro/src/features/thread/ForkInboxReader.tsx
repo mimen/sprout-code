@@ -149,7 +149,10 @@ export function ForkInboxReader({
     >
       {!opened && (
         <Text fontSize={14} color={theme.secondary} layout={{ paddingHorizontal: 16 }}>
-          {review.sleeping.length || review.snoozedTasks.length || review.global?.remoteWake.length
+          {review.sleeping.length ||
+          review.snoozedTasks.length ||
+          review.snoozedDrafts.length ||
+          review.global?.remoteWake.length
             ? m(msg({ context: "thread list section" })`Snoozed`)
             : review.global?.loading
               ? m(msg("Loading…"))

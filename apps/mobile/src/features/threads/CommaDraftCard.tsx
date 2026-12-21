@@ -21,6 +21,7 @@ import {
   commaDraftAfterAction,
   commaDraftFields,
   forkBotDraftClarificationMessage,
+  isForkCommaDraftSnoozed,
 } from "@t3tools/client-runtime/state/fork-bots";
 import * as Dialog from "../../components/ui/Dialog";
 import { refreshForkWaiting, useForkReply } from "../../state/fork-inbox";
@@ -35,6 +36,8 @@ import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 
 import { CommaConversation } from "./CommaConversation";
+import { CustomSnoozeSheet } from "./CustomSnoozeSheet";
+import { useThreadListNow } from "./use-thread-list-now";
 
 type CommaDraftItem = Extract<OrchestrationV2TurnItem, { readonly type: "comma_draft" }>;
 
@@ -266,6 +269,9 @@ function OpenDraft(props: {
     appAtomRegistry.update(props.edits, (edit) => commaDraftEdit(item, change, edit));
   };
   const disabled = props.busy || !props.canAct;
+  const [snoozing, setSnoozing] = useState(false);
+  const now = Date.parse(useThreadListNow([{ snoozedUntil: item.forkSnoozedUntil ?? null }]));
+  const snoozed = isForkCommaDraftSnoozed(item, now);
 
   return (
     <View className="mb-3 gap-3 rounded-[20px] border border-border bg-card-alt p-4">
@@ -352,6 +358,22 @@ function OpenDraft(props: {
               onConfirm: (value) => props.onClarify?.(value),
             })
           }
+        />
+      )}
+      <Button
+        label={snoozed ? gt`Wake now` : gt`Snooze`}
+        tone="secondary"
+        fullWidth
+        disabled={disabled}
+        onPress={() => {
+          if (snoozed) void props.onAction({ type: "snooze", snoozedUntil: null });
+          else setSnoozing(true);
+        }}
+      />
+      {snoozing && !disabled && (
+        <CustomSnoozeSheet
+          onClose={() => setSnoozing(false)}
+          onSnooze={(snoozedUntil) => void props.onAction({ type: "snooze", snoozedUntil })}
         />
       )}
       <Button

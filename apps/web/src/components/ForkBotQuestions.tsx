@@ -46,7 +46,12 @@ import {
   type OrchestrationV2UserInputQuestion,
   ThreadId,
 } from "@t3tools/contracts";
-import { ForkQuestionSnooze, SnoozeMenu, useSnoozeItem } from "./chat/ForkInboxSnooze";
+import {
+  ForkDraftSnooze,
+  ForkQuestionSnooze,
+  SnoozeMenu,
+  useSnoozeItem,
+} from "./chat/ForkInboxSnooze";
 import { Link } from "@tanstack/react-router";
 import { msg, T, useGT, useMessages } from "gt-react";
 import {
@@ -459,10 +464,11 @@ export function ForkBotQuestionsPage() {
     selectedType === "all" || selectedType === "questions"
       ? filterByForkBotDepartment(built.olderAsks, bots, activeDepartment)
       : [];
-  const snoozed = filterByForkBotDepartment<QueueEntry | SnoozedPicker>(
+  const snoozed = filterByForkBotDepartment<SnoozedEntry>(
     [
       ...built.snoozed.filter((e) => filter.task(e.item)),
       ...built.snoozedPickers.filter(filter.question),
+      ...built.snoozedDrafts.filter(filter.draft),
     ],
     bots,
     activeDepartment,
@@ -1045,13 +1051,18 @@ function ForkBotQuestionCard(props: {
         : true);
   const needsClarificationSend = choices.some((choice) => choice.decision === "clarify");
   const answerable = baseAnswerable && (!needsClarificationSend || (canOperate && thread !== null));
-  const showDismiss = card.kind === "item" || (card.kind === "picker" && card.drafts.length === 0);
+  const showDismiss =
+    card.kind === "item" ||
+    card.kind === "draft" ||
+    (card.kind === "picker" && card.drafts.length === 0);
   const dismissable =
     card.kind === "item"
       ? canOperate && thread !== null
-      : card.kind === "picker" && card.drafts.length === 0
-        ? canOperate && card.responseCapability !== "not_resumable"
-        : false;
+      : card.kind === "draft"
+        ? canActOnDrafts && card.drafts.every((draft) => !!draft.version)
+        : card.kind === "picker" && card.drafts.length === 0
+          ? canOperate && card.responseCapability !== "not_resumable"
+          : false;
 
   const setDraft = (questionId: string, next: PendingUserInputDraftAnswer) =>
     usePendingUserInputAnswers.setState((state) => ({
@@ -1371,6 +1382,32 @@ function ForkBotQuestionCard(props: {
     sendItemAnswer(item, forkBotItemAnswer(item.item.id, answer), "answer");
   };
 
+  const dismissDraft = (target: Extract<Card, { readonly kind: "draft" }>) => {
+    const key = cardKey(target);
+    const label = target.recipientName || bot?.name || target.botId;
+    const snappedChoices = [...choices];
+    markForkBotDraftsSubmitted(target.drafts, key);
+    submissionBuffer.enqueueStandalone({
+      kind: "dismiss",
+      label,
+      restore: () => restoreForkBotDrafts(target.drafts, key),
+      dispatch: async () => {
+        for (const [index, draft] of target.drafts.entries()) {
+          const failure = await settleDraft(draft, {
+            ...snappedChoices[index]!,
+            decision: "discard",
+          });
+          if (failure !== null) {
+            returnForkBotDrafts(target.drafts.slice(index), key, failure);
+            refreshForkBotQuestions(target.environmentId);
+            return;
+          }
+        }
+        refreshForkBotQuestions(target.environmentId);
+      },
+    });
+  };
+
   const dismissItem = (item: ItemCard) => {
     sendItemAnswer(item, forkBotItemDismiss(item.item.id), "dismiss", { followUp: false });
   };
@@ -1406,11 +1443,14 @@ function ForkBotQuestionCard(props: {
         threadId={card.threadId}
         request={card}
       />
+    ) : card.kind === "draft" && card.version ? (
+      <ForkDraftSnooze size={actionSize} environmentId={card.environmentId} draft={card} />
     ) : null;
   const dueBadge = card.due === null ? null : <ForkDueBadge due={card.due} short={phone && task} />;
   const dismissQuestion = () => {
     if (card.kind === "item") dismissItem(card);
     else if (card.kind === "picker") dismissPicker(card);
+    else dismissDraft(card);
   };
   const submit = () => {
     if (card.kind === "item") submitItem(card);
@@ -1752,11 +1792,14 @@ function ItemSnoozeMenu(props: {
 
 /** Asks the user put off: out of the cards and the counts until their time, or until woken. */
 type SnoozedPicker = ForkBotQuestion & { readonly environmentId: EnvironmentId };
-function wakeTime(entry: QueueEntry | SnoozedPicker) {
-  return ("item" in entry ? entry.item.snoozedUntil : entry.questions[0]?.forkSnoozedUntil) ?? "";
+type SnoozedEntry = QueueEntry | SnoozedPicker | Draft;
+function wakeTime(entry: SnoozedEntry) {
+  if ("item" in entry) return entry.item.snoozedUntil ?? "";
+  if ("questions" in entry) return entry.questions[0]?.forkSnoozedUntil ?? "";
+  return entry.forkSnoozedUntil ?? "";
 }
 function SnoozedAsks(props: {
-  readonly entries: ReadonlyArray<QueueEntry | SnoozedPicker>;
+  readonly entries: ReadonlyArray<SnoozedEntry>;
   readonly now: string;
 }) {
   const gt = useGT();
@@ -1772,7 +1815,7 @@ function SnoozedAsks(props: {
           {props.entries.map((entry) =>
             "item" in entry ? (
               <SnoozedAsk key={forkBotItemKey(entry)} entry={entry} now={props.now} />
-            ) : (
+            ) : "questions" in entry ? (
               <li key={forkBotRequestKey(entry)} className="flex min-w-0 items-center gap-2">
                 <span className="min-w-0 flex-1 wrap-anywhere">{entry.questions[0]?.question}</span>
                 <ForkQuestionSnooze
@@ -1782,11 +1825,30 @@ function SnoozedAsks(props: {
                   wake={{ now: props.now, until: wakeTime(entry) }}
                 />
               </li>
+            ) : (
+              <SnoozedDraft key={forkBotDraftKey(entry)} entry={entry} now={props.now} />
             ),
           )}
         </ul>
       </CollapsiblePanel>
     </Collapsible>
+  );
+}
+
+function SnoozedDraft(props: { readonly entry: Draft; readonly now: string }) {
+  const { entry } = props;
+  const Icon = COMMA_DRAFT_ICON[entry.platform];
+  const label = entry.subject ? `${entry.recipientName} · ${entry.subject}` : entry.recipientName;
+  return (
+    <li data-testid="fork-bot-snoozed-draft" className="flex min-w-0 items-center gap-2">
+      <Icon className="size-3.5 shrink-0" />
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <ForkDraftSnooze
+        environmentId={entry.environmentId}
+        draft={entry}
+        wake={{ now: props.now, until: wakeTime(entry) }}
+      />
+    </li>
   );
 }
 

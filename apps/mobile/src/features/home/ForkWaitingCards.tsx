@@ -3,7 +3,7 @@ import {
   forkInboxDepartments,
   type ForkInboxType,
 } from "@t3tools/client-runtime/state/thread-requests";
-import { forkInboxRows } from "@t3tools/client-runtime/state/fork-bots";
+import { forkInboxRows, isForkCommaDraftSnoozed } from "@t3tools/client-runtime/state/fork-bots";
 import { forkInbox } from "../../state/fork-inbox";
 import type { AppSymbolName } from "../../components/ui/AppSymbol";
 import { ListFilterMenu } from "../layout/workspace/ListFilterMenu";
@@ -40,6 +40,7 @@ export function useForkWaitingThreads(threads: readonly EnvironmentThreadShell[]
     ...inbox.questions.map(({ questions }) => ({
       snoozedUntil: questions[0]?.forkSnoozedUntil ?? null,
     })),
+    ...inbox.drafts.map((draft) => ({ snoozedUntil: draft.forkSnoozedUntil ?? null })),
   ]);
   return useMemo(() => forkInboxRows(threads, inbox, Date.parse(now)), [threads, inbox, now]);
 }
@@ -218,9 +219,14 @@ function WaitingThread({
   );
   const inputs = pending?.userInputs.filter(queue.show.question) ?? [];
   const now = Date.parse(
-    useThreadListNow(
-      inputs.map((r) => ({ snoozedUntil: r.questions[0]?.forkSnoozedUntil ?? null })),
-    ),
+    useThreadListNow([
+      ...inputs.map((r) => ({ snoozedUntil: r.questions[0]?.forkSnoozedUntil ?? null })),
+      ...items.flatMap(({ item }) =>
+        item.type === "comma_draft" && item.draftStatus === "open"
+          ? [{ snoozedUntil: item.forkSnoozedUntil ?? null }]
+          : [],
+      ),
+    ]),
   );
   const asleep = inputs.filter((r) => {
     const until = r.questions[0]?.forkSnoozedUntil;
@@ -235,7 +241,10 @@ function WaitingThread({
         item.type === "secret_request" &&
         item.status === "waiting" &&
         item.secretStatus === "pending") ||
-        (item.type === "comma_draft" && item.draftStatus === "open" && queue.show.draft(item))),
+        (item.type === "comma_draft" &&
+          item.draftStatus === "open" &&
+          !isForkCommaDraftSnoozed(item, now) &&
+          queue.show.draft(item))),
   );
   const keys = [
     ...inputs.filter((r) => !asleep.includes(r)).map((r) => "request:" + r.requestId),

@@ -12,14 +12,23 @@ import type {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { T, msg, useMessages } from "gt-react";
-import { ArrowUpRightIcon, PaperclipIcon, SendIcon } from "lucide-react";
+import {
+  AlarmClockOffIcon,
+  ArrowUpRightIcon,
+  ClockIcon,
+  PaperclipIcon,
+  SendIcon,
+} from "lucide-react";
 import { useRef, useState, type KeyboardEvent } from "react";
 
+import { useNowMinute } from "../../hooks/useNowMinute";
 import { useClientSettings } from "../../hooks/useSettings";
 import { GmailIcon, type Icon, IMessageIcon, SlackIcon } from "../Icons";
+import { refreshForkBotQuestions } from "../../state/forkBots";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { formatShortTimestamp } from "../../timestampFormat";
+import { snoozeWakeLabel } from "../Sidebar.snooze";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
@@ -30,6 +39,8 @@ import {
   useForkBotQuestionsSession,
 } from "../ForkBotQuestions.logic";
 import { ForkDraftConversation, type ForkConversationDraft } from "./ForkDraftConversation";
+import { SnoozeMenu } from "./ForkInboxSnooze";
+import { snoozedDraftUntil } from "./ForkInboxSnooze.logic";
 import { WorkLogRow } from "./WorkLog";
 
 type CommaDraftItem = Extract<OrchestrationV2TurnItem, { readonly type: "comma_draft" }>;
@@ -107,6 +118,9 @@ export function CommaDraftCard(props: {
         const next = { ...draft, text: action.text, version: result.value.savedVersion };
         if (previous.subject !== undefined && !edits.has(forkBotDraftKey(next)))
           setForkBotDraftChoice(next, { subject: previous.subject });
+      }
+      if (action.type === "snooze" && result.value.outcome === "snoozed") {
+        refreshForkBotQuestions(props.environmentId);
       }
       setEditedInComma(result.value.outcome === "changed");
       return;
@@ -196,6 +210,8 @@ function OpenDraft(props: {
 }) {
   const { item, Icon } = props;
   const m = useMessages();
+  const now = `${useNowMinute()}Z`;
+  const snoozedUntil = snoozedDraftUntil(item, Date.parse(now));
   const draft = props.draft;
   const choice = useForkBotQuestionsSession((state) =>
     state.draftChoices.get(forkBotDraftKey(draft)),
@@ -299,6 +315,28 @@ function OpenDraft(props: {
           <span className="me-auto text-xs text-muted-foreground">
             <T>Edited in Comma</T>
           </span>
+        ) : snoozedUntil ? (
+          <span className="me-auto flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+            <ClockIcon className="size-3" />
+            {snoozeWakeLabel(snoozedUntil, { now }, m)}
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={disabled}
+              onClick={() => void props.onAction({ type: "snooze", snoozedUntil: null })}
+            >
+              <AlarmClockOffIcon />
+              <T>Wake</T>
+            </Button>
+          </span>
+        ) : null}
+        {!snoozedUntil ? (
+          <SnoozeMenu
+            size="sm"
+            environmentId={props.draft.environmentId}
+            disabled={disabled}
+            snooze={(until) => void props.onAction({ type: "snooze", snoozedUntil: until })}
+          />
         ) : null}
         <div className="grid grid-cols-2 gap-2">
           <Button

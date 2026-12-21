@@ -340,6 +340,13 @@ export function forkInboxTasks(
   );
 }
 
+export function isForkCommaDraftSnoozed(
+  draft: { readonly forkSnoozedUntil?: string | null | undefined },
+  nowMs: number,
+): boolean {
+  return typeof draft.forkSnoozedUntil === "string" && Date.parse(draft.forkSnoozedUntil) > nowMs;
+}
+
 // The native Inbox pages each draft separately and needs snoozed threads to offer Wake.
 export function forkInboxRows(
   threads: readonly EnvironmentThreadShell[],
@@ -350,16 +357,19 @@ export function forkInboxRows(
   const key = (environmentId: string, threadId: string) =>
     JSON.stringify([environmentId, threadId]);
   const waiting = new Set<string>();
-  for (const entry of [
-    ...inbox.drafts,
-    ...inbox.secretItems,
-    ...forkInboxTasks(inbox, nowMs),
-    ...inbox.questions,
-  ]) {
+  const record = (
+    entry: { readonly environmentId: string; readonly threadId: string },
+    snoozed: boolean,
+  ) => {
     const id = key(entry.environmentId, entry.threadId);
     waiting.add(id);
-    const until = "questions" in entry && entry.questions[0]?.forkSnoozedUntil;
-    if (!until || Date.parse(until) <= nowMs) counts.set(id, (counts.get(id) ?? 0) + 1);
+    if (!snoozed) counts.set(id, (counts.get(id) ?? 0) + 1);
+  };
+  for (const draft of inbox.drafts) record(draft, isForkCommaDraftSnoozed(draft, nowMs));
+  for (const entry of [...inbox.secretItems, ...forkInboxTasks(inbox, nowMs)]) record(entry, false);
+  for (const question of inbox.questions) {
+    const until = question.questions[0]?.forkSnoozedUntil;
+    record(question, Boolean(until && Date.parse(until) > nowMs));
   }
   for (const { environmentId, threadId, item } of inbox.items) {
     if (isForkBotItemSnoozed(item, nowMs)) waiting.add(key(environmentId, threadId));
@@ -466,6 +476,7 @@ export function commaDraftAfterAction(
 ): DraftEdit | null {
   if (!edit || (edit.version !== item.draftUpdatedAt && edit.savedVersion !== item.draftUpdatedAt))
     return edit;
+  if (result.outcome === "snoozed") return edit;
   if (result.outcome !== "saved") return null;
   const saved = result.savedVersion;
   if (saved?.draftId !== item.draftId || action.type !== "save" || action.text !== edit.text)

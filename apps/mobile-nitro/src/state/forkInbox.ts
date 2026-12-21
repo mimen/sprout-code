@@ -5,6 +5,7 @@ import {
   forkBackgroundActions,
   forkInboxRows,
   forkInboxTasks,
+  isForkCommaDraftSnoozed,
 } from "@t3tools/client-runtime/state/fork-bots";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
@@ -22,7 +23,7 @@ import { connectionAtomRuntime } from "../connection/runtime.ts";
 import { useThreadListNow } from "./threadList.ts";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { randomUUID } from "../platform/native.ts";
-import { readEnvironmentScope } from "./server.ts";
+import { readEnvironmentScope, serverEnvironment } from "./server.ts";
 import { environmentThreadDetails, threadEnvironment, environmentThreadShells } from "./threads.ts";
 import { appAtomRegistry } from "./registry.ts";
 
@@ -49,6 +50,7 @@ export function useForkInbox(enabled = true) {
     ...inbox.questions.map(({ questions }) => ({
       snoozedUntil: questions[0]?.forkSnoozedUntil ?? null,
     })),
+    ...inbox.drafts.map((draft) => ({ snoozedUntil: draft.forkSnoozedUntil ?? null })),
   ]);
   return useMemo(() => {
     const nowMs = Date.parse(now);
@@ -116,12 +118,51 @@ export function useForkGlobalQueue(
   const wakeActions = [];
   for (const entry of [
     ...tasks.filter((entry) => show.task(entry.item)),
-    ...inbox.drafts.filter(show.draft),
     ...(show.auth ? inbox.secretItems : []),
     ...(show.tasks ? filtered.flatMap(forkBackgroundActions) : []),
   ]) {
     const scope = key(entry);
     counts.set(scope, (counts.get(scope) ?? 0) + 1);
+  }
+  for (const draft of inbox.drafts.filter(show.draft)) {
+    const scope = key(draft);
+    if (!isForkCommaDraftSnoozed(draft, nowMs)) {
+      counts.set(scope, (counts.get(scope) ?? 0) + 1);
+      continue;
+    }
+    const thread = scopes.get(scope);
+    if (!thread) continue;
+    snoozed.add(scope);
+    const { environmentId } = thread;
+    const version = draft.version;
+    const canAct = appAtomRegistry.get(
+      serverEnvironment.actOnCommaDraft.permissionAtom(environmentId),
+    );
+    const wake = async () => {
+      if (!version || !canAct) return;
+      const result = await runAtomCommand(
+        appAtomRegistry,
+        serverEnvironment.actOnCommaDraft,
+        {
+          environmentId,
+          input: {
+            threadId: draft.threadId,
+            turnItemId: draft.turnItemId,
+            expected: version,
+            action: { type: "snooze", snoozedUntil: null },
+          },
+        },
+        { reportFailure: false },
+      );
+      if (result._tag === "Success") refreshInbox(environmentId);
+    };
+    wakeActions.push({
+      scope,
+      id: JSON.stringify([scope, "draft", draft.turnItemId]),
+      title: draft.subject ? `${draft.recipientName} · ${draft.subject}` : draft.recipientName,
+      disabled: !version || !canAct,
+      wake,
+    });
   }
   for (const entry of [
     ...inbox.questions.filter(show.question),

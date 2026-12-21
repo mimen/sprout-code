@@ -1,5 +1,5 @@
 import { forkInboxKind } from "@t3tools/client-runtime/state/thread-requests";
-import { snoozedQuestionUntil } from "./chat/ForkInboxSnooze.logic";
+import { snoozedDraftUntil, snoozedQuestionUntil } from "./chat/ForkInboxSnooze.logic";
 import { pickerNamesItem, forkBotItemKey } from "@t3tools/client-runtime/state/fork-bots";
 export { pickerNamesItem, forkBotItemKey };
 import { FORK_BOT_DISMISS_TEXT } from "@t3tools/client-runtime/state/fork-bots";
@@ -50,6 +50,7 @@ interface DraftSource extends CardSource {
   readonly platform?: string | undefined;
   readonly subject?: string | undefined;
   readonly version?: ForkCommaDraftVersion | undefined;
+  readonly forkSnoozedUntil?: string | null | undefined;
   readonly turnItemId: string;
   readonly createdAt: string;
   readonly text: string;
@@ -178,8 +179,15 @@ export function buildForkBotCards<
     );
     return after.toSorted((left, right) => left.createdAt.localeCompare(right.createdAt))[0];
   };
+  const snoozedDrafts = drafts
+    .filter((draft) => snoozedDraftUntil(draft, input.nowMs) !== null)
+    .toSorted(
+      (left, right) =>
+        Date.parse(left.forkSnoozedUntil ?? "") - Date.parse(right.forkSnoozedUntil ?? ""),
+    );
+  const awakeDrafts = drafts.filter((draft) => snoozedDraftUntil(draft, input.nowMs) === null);
   const draftsOf = new Map<P | undefined, D[]>();
-  for (const draft of drafts) {
+  for (const draft of awakeDrafts) {
     const picker = pickerOf(draft);
     draftsOf.set(picker, [...(draftsOf.get(picker) ?? []), draft]);
   }
@@ -256,6 +264,7 @@ export function buildForkBotCards<
     /** Asks the user snoozed past `nowMs`, which have no card: soonest to return first. */
     snoozed,
     snoozedPickers,
+    snoozedDrafts,
   };
 }
 
