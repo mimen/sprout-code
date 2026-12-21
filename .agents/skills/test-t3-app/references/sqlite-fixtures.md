@@ -12,7 +12,7 @@ Start the target runtime once before seeding so all migrations have run. Use an 
 
 <!-- fork: test-harness-provider-safety -->
 
-Before starting an isolated dev server against a copied live `statev2.sqlite`, disable every real provider in `<base-dir>/userdata/settings.json` (and delete copied `secrets/` unless the test explicitly needs them). Otherwise the dev server can auto-resume an in-flight thread from the snapshot, run a live agent turn, and commit or push to the real repo.
+Before starting an isolated dev server against a copied live `statev2.sqlite`, start the server with `--disable-providers` (or `T3CODE_DISABLE_PROVIDERS=1`) so live providers are hard-blocked (keeping only Replay) and restart continuations are disabled (`--no-restart-continuation` / `T3CODE_NO_RESTART_CONTINUATION=1` disables restart continuations alone). Also disable real providers in `<base-dir>/userdata/settings.json` and delete copied `secrets/` unless the test explicitly needs them. Otherwise the dev server can auto-resume an in-flight thread from the snapshot, run a live agent turn, and commit or push to the real repo.
 
 ## Use the helper
 
