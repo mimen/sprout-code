@@ -49,7 +49,13 @@ export const ForkBotStatusTool = Tool.make("t3_bot_status", {
 export const forkBotStatusHandler = McpToolAccess.actsAsCaller(
   (input: { readonly items: typeof ForkBotReportedItems.Type; readonly status: string }) =>
     Effect.gen(function* () {
-      const { threads, projection } = yield* readThread();
+      const { threads, scope, projection } = yield* readThread();
+      if (!scope.thread || scope.thread.threadId !== projection.thread.id) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: "A calling thread is required.",
+        });
+      }
       if (!projection.thread.botId) {
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
@@ -61,6 +67,7 @@ export const forkBotStatusHandler = McpToolAccess.actsAsCaller(
           type: "thread.bot.report",
           commandId: yield* newCommandId(),
           threadId: projection.thread.id,
+          session: scope.thread.providerSessionId,
           // The report reads asks, owed and due from the items.
           asks: 0,
           status: input.status,
