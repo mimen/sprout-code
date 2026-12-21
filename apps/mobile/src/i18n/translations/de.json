@@ -1,100 +1,4 @@
 {
-  "59180f00fa16e272": "Ältere Nachrichten",
-  "837993cecee361ca": "Unterhaltung",
-  "b087b540b53cb430": "Unterhaltung nicht verfügbar",
-  "cc694b0d1e54b3ba": "Noch keine Nachrichten",
-  "60696b1b49634f35": "Nachricht nicht verfügbar",
-  "b988238c186b2d71": "Arbeitsverzeichnis",
-  "23cc5aaa9124554a": "Befehl",
-  "3b599db736884bc5": "Überprüfen",
-  "1cff706282b74cdb": "Abgelaufen. Bitte um eine neue Anfrage.",
-  "dc8c9576f79b223f": "Bitte den Host-Betreiber um Terminalzugriff oder eine Möglichkeit zur manuellen Anmeldung.",
-  "4d861b9bf1aad796": "Überprüfe das Terminal und aktualisiere die Anfrage vor einem erneuten Versuch.",
-  "e544353b2d8a5979": "Wird geöffnet…",
-  "79b0864aa8274031": "Ausführen",
-  "bd0120dfa7e34f57": "Chats",
-  "9cb19a6dea98e38c": "Alle Typen",
-  "cf89c8609f7d9be1": "Fragen",
-  "923f23c203c37117": "Aufgaben",
-  "84173d68900b5a55": "Nachrichten",
-  "39ed1f9c59a067fd": "E-Mails",
-  "53df35ba1dd6f238": "Authentifizierung",
-  "15a3f1cf4597bcd5": "Alle Abteilungen",
-  "9a726dafca1759f6": "Antworten",
-  "8673c2d27f394d4b": "Antworten & abschließen",
-  "c817b6ae791b2e16": ["Fällig am ", ["date"]],
-  "7bdefa5b196eaaf8": "Vorheriger Antwortentwurf",
-  "fa140c4d0cb7d3a3": "Text wiederherstellen",
-  "8e000914860e41a8": "Anhänge wiederherstellen",
-  "8add4081e25298b3": "Beantwortet",
-  "d7fd5405856262ab": "Posteingang",
-  "468b5a742d557f4e": "Anfrage öffnen",
-  "029c1a77d443acf5": "Bots",
-  "e8f788aa0668b804": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " Bot braucht dich"],
-        "other": [["count"], " Bots brauchen dich"]
-      }
-    ]
-  ],
-  "4b4347a583a51a97": "Braucht dich",
-  "a63c43126ee27f04": [["name"], " anzeigen"],
-  "ec02499358fb252c": "Öffnen",
-  "15627c35a8a1cb58": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " Thread zurückstellen"],
-        "other": [["count"], " Threads zurückstellen"]
-      }
-    ]
-  ],
-  "42bbae6f889de96f": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " erledigten abschließen"],
-        "other": [["count"], " erledigte abschließen"]
-      }
-    ]
-  ],
-  "9fe82cc5ff72fe82": "Einklappen",
-  "10c04d5e845e2df3": "Ruhige Bots ausblenden",
-  "c98c6db909133343": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " ruhigen Bot anzeigen"],
-        "other": [["count"], " ruhige Bots anzeigen"]
-      }
-    ]
-  ],
-  "8d3422b76fd73090": "Ruhige ausblenden",
-  "8930a4d4a7bde71a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " ruhig"],
-        "other": [["count"], " ruhig"]
-      }
-    ]
-  ],
-  "5568ba36fcbce01b": "Audio spulen",
-  "bc79072e4112bad1": ["Sitzung mit diesem Bot starten (", ["command"], ")"],
-  "54b6fa64080d90ad": ["Meine Fragen durchgehen (", ["command"], ")"],
-  "2fe3db1249b07654": "Einmalig",
-  "3448f8cd7b4b3172": "Diesen Thread abschließen, wenn der Agent fertig ist. Der Agent erfährt, dass keine Rückfragen folgen.",
-  "487cb8e319034ca3": "Zurückstellen",
-  "a7f25913df74d3ed": "Dem Agenten antworten",
-  "b83812dcaadadf38": "Zurückstellen aufheben",
-  "11bc074ea7888058": "Antworten und Entwurf verwerfen",
   "50b334d6f70f8d11": "Originalaudio",
   "e5b62c3f63ffccc9": "Wenn das Modell Audio unterstützt, wird die Aufnahme angehängt statt transkribiert.",
   "a412efdadf33bfca": "Dieses Modell unterstützt Audio. Du kannst Originalaudio in den Spracheinstellungen aktivieren.",
@@ -7291,7 +7195,6 @@
   "bbb06b41a032f146": "Laufende Subagenten",
   "62d0b7045746d0a3": "Zeit und Status",
   "064952735a6b1186": "Abstand",
-  "d04c91d0ef144f17": "Anheften",
   "671bbeb40c37e051": "Dynamische Workflows zur mobilen App hinzufügen",
   "2e109cbe2e177777": "Kurze Frage zur Seitenleiste",
   "a8c4fb20a2f35c12": "Den unzuverlässigen Deploy-Check reparieren",
@@ -14584,46 +14487,6 @@
   "c868b348e6b2f4b0": "Aus Warteschlange entfernen",
   "a8edc9a3b31cf829": "Aus Warteschlange entfernen?",
   "eaf3beb8101eccd9": "Nichts ausgewählt",
-  "e51b0cbeb3a47ad6": ["Sent to ", ["name"]],
-  "adb06fd5e6c75f56": "later",
-  "c2fca5e6d30fbf08": ["Draft to ", ["name"]],
-  "48c5195077e7d51f": ["Replaced draft to ", ["name"]],
-  "559b9c2584333c37": "View",
-  "4b1bbe50396a2dcc": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " later thread"],
-        "other": [["count"], " later threads"]
-      }
-    ]
-  ],
-  "d95c0ec500affcbd": "Hide",
-  "f5ceecc2a46bd532": "Open in Comma",
-  "92cfbde47f450292": "Status line",
-  "e91b79ab2328e11e": "Edited in Comma",
-  "3ee1ed582df66dd4": "Group",
-  "255abaf936a1715c": ["Discarded draft to ", ["name"]],
-  "38cff4f1fa314e4a": "Restore",
-  "00513a3b28638818": "View",
-  "93225387cffe1014": "Expands the later threads.",
-  "afb67b894e12f1aa": "Next run",
-  "8da2cb2319c96a81": "Discard",
-  "95ac1a1921fd831d": "Bot icon",
-  "7b7b7f4c351e11b0": "Last hub report",
-  "ec4b4abd029af2c2": "Subject",
-  "343426817cbbad70": "Edited in Comma",
-  "82b9304cac21e754": "Saved for later",
-  "963ec2f0b1f1c6db": "Collapses the later threads.",
-  "12b5aa09a7c1d7c9": "Later",
-  "de6737f9e10a87e5": "Later",
-  "999aac5b220405ac": "Could not reach Comma. Try again.",
-  "9ca7bbf581992aac": ["Message to ", ["name"]],
-  "4fc630d6b2bf647f": "Restore",
-  "17e8150a22728a1b": "Open in Comma",
-  "b81daff902d87761": "Previous question",
-  "5df4ae7aee07f400": "Next question",
   "dea49c81fa97b424": "Labs-Funktionen sind nicht stabil",
   "1e238b283c385d38": "Schalte nur ein, was du ausprobieren möchtest. Du kannst alles hier später wieder ausschalten.",
   "2d4a87c5a5983b82": "Verstanden",

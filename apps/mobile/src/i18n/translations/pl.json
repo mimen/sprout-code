@@ -1,110 +1,4 @@
 {
-  "59180f00fa16e272": "Starsze wiadomości",
-  "837993cecee361ca": "Rozmowa",
-  "b087b540b53cb430": "Rozmowa niedostępna",
-  "cc694b0d1e54b3ba": "Brak wiadomości",
-  "60696b1b49634f35": "Wiadomość niedostępna",
-  "b988238c186b2d71": "Katalog roboczy",
-  "23cc5aaa9124554a": "Polecenie",
-  "3b599db736884bc5": "Zweryfikuj",
-  "1cff706282b74cdb": "Prośba wygasła. Poproś o nową.",
-  "dc8c9576f79b223f": "Poproś właściciela hosta o dostęp do terminala lub możliwość ręcznego logowania.",
-  "4d861b9bf1aad796": "Przed ponowną próbą sprawdź terminal i odśwież prośbę.",
-  "e544353b2d8a5979": "Otwieranie…",
-  "79b0864aa8274031": "Uruchom",
-  "bd0120dfa7e34f57": "Czaty",
-  "9cb19a6dea98e38c": "Wszystkie typy",
-  "cf89c8609f7d9be1": "Pytania",
-  "923f23c203c37117": "Zadania",
-  "84173d68900b5a55": "Wiadomości",
-  "39ed1f9c59a067fd": "E-maile",
-  "53df35ba1dd6f238": "Uwierzytelnianie",
-  "15a3f1cf4597bcd5": "Wszystkie działy",
-  "9a726dafca1759f6": "Odpowiedz",
-  "8673c2d27f394d4b": "Odpowiedz i zakończ",
-  "c817b6ae791b2e16": ["Termin ", ["date"]],
-  "7bdefa5b196eaaf8": "Poprzednia wersja robocza odpowiedzi",
-  "fa140c4d0cb7d3a3": "Przywróć tekst",
-  "8e000914860e41a8": "Przywróć załączniki",
-  "8add4081e25298b3": "Odpowiedziano",
-  "d7fd5405856262ab": "Skrzynka odbiorcza",
-  "468b5a742d557f4e": "Otwórz prośbę",
-  "029c1a77d443acf5": "Boty",
-  "e8f788aa0668b804": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " boty cię potrzebują"],
-        "many": [["count"], " botów cię potrzebuje"],
-        "one": [["count"], " bot cię potrzebuje"],
-        "other": [["count"], " bota cię potrzebuje"]
-      }
-    ]
-  ],
-  "4b4347a583a51a97": "Potrzebują cię",
-  "a63c43126ee27f04": ["Pokaż ", ["name"]],
-  "ec02499358fb252c": "Otwórz",
-  "15627c35a8a1cb58": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Odłóż ", ["count"], " wątki"],
-        "many": ["Odłóż ", ["count"], " wątków"],
-        "one": ["Odłóż ", ["count"], " wątek"],
-        "other": ["Odłóż ", ["count"], " wątku"]
-      }
-    ]
-  ],
-  "42bbae6f889de96f": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Zamknij ", ["count"], " gotowe"],
-        "many": ["Zamknij ", ["count"], " gotowych"],
-        "one": ["Zamknij ", ["count"], " gotowy"],
-        "other": ["Zamknij ", ["count"], " gotowego"]
-      }
-    ]
-  ],
-  "9fe82cc5ff72fe82": "Zwiń",
-  "10c04d5e845e2df3": "Ukryj ciche boty",
-  "c98c6db909133343": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Pokaż ", ["count"], " ciche boty"],
-        "many": ["Pokaż ", ["count"], " cichych botów"],
-        "one": ["Pokaż ", ["count"], " cichego bota"],
-        "other": ["Pokaż ", ["count"], " cichego bota"]
-      }
-    ]
-  ],
-  "8d3422b76fd73090": "Ukryj ciche",
-  "8930a4d4a7bde71a": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " ciche"],
-        "many": [["count"], " cichych"],
-        "one": [["count"], " cichy"],
-        "other": [["count"], " cichego"]
-      }
-    ]
-  ],
-  "5568ba36fcbce01b": "Przewiń dźwięk",
-  "bc79072e4112bad1": ["Rozpocznij sesję z tym botem (", ["command"], ")"],
-  "54b6fa64080d90ad": ["Przejdź przez moje pytania (", ["command"], ")"],
-  "2fe3db1249b07654": "Jednorazowo",
-  "3448f8cd7b4b3172": "Zamknij ten wątek, gdy agent skończy. Agent wie, że nie będzie dalszych wiadomości.",
-  "487cb8e319034ca3": "Odłóż",
-  "a7f25913df74d3ed": "Odpowiedz agentowi",
-  "b83812dcaadadf38": "Cofnij odłożenie",
-  "11bc074ea7888058": "Odpowiedz i odrzuć szkic",
   "50b334d6f70f8d11": "Oryginalne audio",
   "e5b62c3f63ffccc9": "Jeśli model obsługuje dźwięk, załącz nagranie zamiast je transkrybować.",
   "a412efdadf33bfca": "Ten model obsługuje dźwięk. W ustawieniach głosu możesz włączyć oryginalne audio.",
@@ -8034,7 +7928,6 @@
   "bbb06b41a032f146": "Działające podagenty",
   "62d0b7045746d0a3": "Czas i status",
   "064952735a6b1186": "Odstęp",
-  "d04c91d0ef144f17": "Przypnij",
   "671bbeb40c37e051": "Dodaj dynamiczne przepływy pracy do aplikacji mobilnej",
   "2e109cbe2e177777": "Krótkie pytanie o pasek boczny",
   "a8c4fb20a2f35c12": "Napraw niestabilny test wdrożenia",
@@ -15651,46 +15544,6 @@
   "c868b348e6b2f4b0": "Usuń z kolejki",
   "a8edc9a3b31cf829": "Usuń z kolejki?",
   "eaf3beb8101eccd9": "Nic nie wybrano",
-  "e51b0cbeb3a47ad6": ["Sent to ", ["name"]],
-  "adb06fd5e6c75f56": "later",
-  "c2fca5e6d30fbf08": ["Draft to ", ["name"]],
-  "48c5195077e7d51f": ["Replaced draft to ", ["name"]],
-  "559b9c2584333c37": "View",
-  "4b1bbe50396a2dcc": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " later thread"],
-        "other": [["count"], " later threads"]
-      }
-    ]
-  ],
-  "d95c0ec500affcbd": "Hide",
-  "f5ceecc2a46bd532": "Open in Comma",
-  "92cfbde47f450292": "Status line",
-  "e91b79ab2328e11e": "Edited in Comma",
-  "3ee1ed582df66dd4": "Group",
-  "255abaf936a1715c": ["Discarded draft to ", ["name"]],
-  "38cff4f1fa314e4a": "Restore",
-  "00513a3b28638818": "View",
-  "93225387cffe1014": "Expands the later threads.",
-  "afb67b894e12f1aa": "Next run",
-  "8da2cb2319c96a81": "Discard",
-  "95ac1a1921fd831d": "Bot icon",
-  "7b7b7f4c351e11b0": "Last hub report",
-  "ec4b4abd029af2c2": "Subject",
-  "343426817cbbad70": "Edited in Comma",
-  "82b9304cac21e754": "Saved for later",
-  "963ec2f0b1f1c6db": "Collapses the later threads.",
-  "12b5aa09a7c1d7c9": "Later",
-  "de6737f9e10a87e5": "Later",
-  "999aac5b220405ac": "Could not reach Comma. Try again.",
-  "9ca7bbf581992aac": ["Message to ", ["name"]],
-  "4fc630d6b2bf647f": "Restore",
-  "17e8150a22728a1b": "Open in Comma",
-  "b81daff902d87761": "Previous question",
-  "5df4ae7aee07f400": "Next question",
   "dea49c81fa97b424": "Funkcje Labs nie są stabilne",
   "1e238b283c385d38": "Włącz tylko to, co chcesz wypróbować. Każdą z nich możesz później wyłączyć tutaj.",
   "2d4a87c5a5983b82": "Rozumiem",

@@ -1,6 +1,6 @@
 # T3 Code
 
-> **This checkout is a fork.** Read [FORK.md](FORK.md) and the `fork` skill before changing anything: fork code goes in fork-owned files, upstream files get only small `fork:` hooks, and every touched upstream file is listed in FORK.md. Do not launch desktop apps or dev servers unless asked.
+> **This checkout is a fork.** Read [FORK.md](FORK.md) and the `fork` skill before changing anything: fork code goes in fork-owned files, upstream files get only small `fork:` hooks, and every touched upstream file is listed in FORK.md. The fork's own copy stays English: mark it for translation as lint requires, but never commit `i18n:generate` output, so the catalogs stay identical to upstream's. Do not launch desktop apps or dev servers unless asked.
 
 T3 Code is a minimal GUI for coding agents. A Node WebSocket server wraps provider CLIs and agents (Codex, Claude Code, Cursor, Grok, OpenCode, Antigravity, Kiro, Pi, Muse Code, fx) and serves web, desktop, and mobile clients.
 

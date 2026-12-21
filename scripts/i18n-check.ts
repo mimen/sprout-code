@@ -8,7 +8,8 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 
-const APPS = ["apps/web", "apps/mobile", "apps/desktop"];
+// fork: upstream-catalogs. Web and mobile keep upstream's catalogs, which lack the fork's own copy.
+const APPS = ["apps/desktop"];
 const root = NodePath.resolve(import.meta.dirname, "..");
 let failed = false;
 let drifted = false;

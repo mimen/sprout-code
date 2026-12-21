@@ -1,100 +1,4 @@
 {
-  "59180f00fa16e272": "Mensagens antigas",
-  "837993cecee361ca": "Conversa",
-  "b087b540b53cb430": "Conversa indisponível",
-  "cc694b0d1e54b3ba": "Ainda não há mensagens",
-  "60696b1b49634f35": "Mensagem indisponível",
-  "b988238c186b2d71": "Diretório de trabalho",
-  "23cc5aaa9124554a": "Comando",
-  "3b599db736884bc5": "Verificar",
-  "1cff706282b74cdb": "A solicitação expirou. Peça uma nova.",
-  "dc8c9576f79b223f": "Peça ao proprietário do host acesso ao terminal ou uma opção de login manual.",
-  "4d861b9bf1aad796": "Confira o terminal e atualize a solicitação antes de tentar novamente.",
-  "e544353b2d8a5979": "Abrindo…",
-  "79b0864aa8274031": "Executar",
-  "bd0120dfa7e34f57": "Conversas",
-  "9cb19a6dea98e38c": "Todos os tipos",
-  "cf89c8609f7d9be1": "Perguntas",
-  "923f23c203c37117": "Tarefas",
-  "84173d68900b5a55": "Mensagens",
-  "39ed1f9c59a067fd": "E-mails",
-  "53df35ba1dd6f238": "Autenticação",
-  "15a3f1cf4597bcd5": "Todos os departamentos",
-  "9a726dafca1759f6": "Responder",
-  "8673c2d27f394d4b": "Responder e concluir",
-  "c817b6ae791b2e16": ["Prazo ", ["date"]],
-  "7bdefa5b196eaaf8": "Rascunho de resposta anterior",
-  "fa140c4d0cb7d3a3": "Restaurar texto",
-  "8e000914860e41a8": "Restaurar anexos",
-  "8add4081e25298b3": "Respondida",
-  "d7fd5405856262ab": "Caixa de entrada",
-  "468b5a742d557f4e": "Abrir solicitação",
-  "029c1a77d443acf5": "Bots",
-  "e8f788aa0668b804": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " bot precisa de você"],
-        "other": [["count"], " bots precisam de você"]
-      }
-    ]
-  ],
-  "4b4347a583a51a97": "Precisam de você",
-  "a63c43126ee27f04": ["Mostrar ", ["name"]],
-  "ec02499358fb252c": "Abrir",
-  "15627c35a8a1cb58": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Adiar ", ["count"], " conversa"],
-        "other": ["Adiar ", ["count"], " conversas"]
-      }
-    ]
-  ],
-  "42bbae6f889de96f": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Concluir ", ["count"], " pronta"],
-        "other": ["Concluir ", ["count"], " prontas"]
-      }
-    ]
-  ],
-  "9fe82cc5ff72fe82": "Recolher",
-  "10c04d5e845e2df3": "Ocultar bots quietos",
-  "c98c6db909133343": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Mostrar ", ["count"], " bot quieto"],
-        "other": ["Mostrar ", ["count"], " bots quietos"]
-      }
-    ]
-  ],
-  "8d3422b76fd73090": "Ocultar quietos",
-  "8930a4d4a7bde71a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " quieto"],
-        "other": [["count"], " quietos"]
-      }
-    ]
-  ],
-  "5568ba36fcbce01b": "Buscar no áudio",
-  "bc79072e4112bad1": ["Iniciar uma sessão com este bot (", ["command"], ")"],
-  "54b6fa64080d90ad": ["Responder às minhas perguntas (", ["command"], ")"],
-  "2fe3db1249b07654": "De uma vez",
-  "3448f8cd7b4b3172": "Encerra esta conversa quando o agente terminar. O agente é avisado de que não haverá mensagens seguintes.",
-  "487cb8e319034ca3": "Adiar",
-  "a7f25913df74d3ed": "Responder ao agente",
-  "b83812dcaadadf38": "Cancelar adiamento",
-  "11bc074ea7888058": "Responder e descartar rascunho",
   "50b334d6f70f8d11": "Áudio original",
   "e5b62c3f63ffccc9": "Anexe a gravação sem transcrevê-la quando o modelo aceitar áudio.",
   "a412efdadf33bfca": "Este modelo aceita áudio. Você pode ativar o áudio original nas configurações de voz.",
@@ -7287,7 +7191,6 @@
   "bbb06b41a032f146": "Subagentes em execução",
   "62d0b7045746d0a3": "Tempo e status",
   "064952735a6b1186": "Espaçador",
-  "d04c91d0ef144f17": "Fixar",
   "671bbeb40c37e051": "Adicionar fluxos de trabalho dinâmicos ao app móvel",
   "2e109cbe2e177777": "Pergunta rápida sobre a barra lateral",
   "a8c4fb20a2f35c12": "Corrigir a verificação de deploy instável",
@@ -14531,46 +14434,6 @@
   "c868b348e6b2f4b0": "Remover da fila",
   "a8edc9a3b31cf829": "Remover da fila?",
   "eaf3beb8101eccd9": "Nenhuma opção selecionada",
-  "e51b0cbeb3a47ad6": ["Sent to ", ["name"]],
-  "adb06fd5e6c75f56": "later",
-  "c2fca5e6d30fbf08": ["Draft to ", ["name"]],
-  "48c5195077e7d51f": ["Replaced draft to ", ["name"]],
-  "559b9c2584333c37": "View",
-  "4b1bbe50396a2dcc": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " later thread"],
-        "other": [["count"], " later threads"]
-      }
-    ]
-  ],
-  "d95c0ec500affcbd": "Hide",
-  "f5ceecc2a46bd532": "Open in Comma",
-  "92cfbde47f450292": "Status line",
-  "e91b79ab2328e11e": "Edited in Comma",
-  "3ee1ed582df66dd4": "Group",
-  "255abaf936a1715c": ["Discarded draft to ", ["name"]],
-  "38cff4f1fa314e4a": "Restore",
-  "00513a3b28638818": "View",
-  "93225387cffe1014": "Expands the later threads.",
-  "afb67b894e12f1aa": "Next run",
-  "8da2cb2319c96a81": "Discard",
-  "95ac1a1921fd831d": "Bot icon",
-  "7b7b7f4c351e11b0": "Last hub report",
-  "ec4b4abd029af2c2": "Subject",
-  "343426817cbbad70": "Edited in Comma",
-  "82b9304cac21e754": "Saved for later",
-  "963ec2f0b1f1c6db": "Collapses the later threads.",
-  "12b5aa09a7c1d7c9": "Later",
-  "de6737f9e10a87e5": "Later",
-  "999aac5b220405ac": "Could not reach Comma. Try again.",
-  "9ca7bbf581992aac": ["Message to ", ["name"]],
-  "4fc630d6b2bf647f": "Restore",
-  "17e8150a22728a1b": "Open in Comma",
-  "b81daff902d87761": "Previous question",
-  "5df4ae7aee07f400": "Next question",
   "dea49c81fa97b424": "Os recursos do Labs não são estáveis",
   "1e238b283c385d38": "Ative apenas o que você quiser testar. Você pode desativar qualquer um deles aqui depois.",
   "2d4a87c5a5983b82": "Entendi",

@@ -1,100 +1,4 @@
 {
-  "59180f00fa16e272": "Äldre meddelanden",
-  "837993cecee361ca": "Konversation",
-  "b087b540b53cb430": "Konversationen är inte tillgänglig",
-  "cc694b0d1e54b3ba": "Inga meddelanden ännu",
-  "60696b1b49634f35": "Meddelandet är inte tillgängligt",
-  "b988238c186b2d71": "Arbetskatalog",
-  "23cc5aaa9124554a": "Kommando",
-  "3b599db736884bc5": "Verifiera",
-  "1cff706282b74cdb": "Begäran har gått ut. Be om en ny.",
-  "dc8c9576f79b223f": "Be värdens ägare om terminalåtkomst eller möjlighet att logga in manuellt.",
-  "4d861b9bf1aad796": "Kontrollera terminalen och uppdatera begäran innan du försöker igen.",
-  "e544353b2d8a5979": "Öppnar…",
-  "79b0864aa8274031": "Kör",
-  "bd0120dfa7e34f57": "Chattar",
-  "9cb19a6dea98e38c": "Alla typer",
-  "cf89c8609f7d9be1": "Frågor",
-  "923f23c203c37117": "Uppgifter",
-  "84173d68900b5a55": "Meddelanden",
-  "39ed1f9c59a067fd": "E-post",
-  "53df35ba1dd6f238": "Autentisering",
-  "15a3f1cf4597bcd5": "Alla avdelningar",
-  "9a726dafca1759f6": "Svara",
-  "8673c2d27f394d4b": "Svara och markera som klar",
-  "c817b6ae791b2e16": ["Förfaller ", ["date"]],
-  "7bdefa5b196eaaf8": "Tidigare svarsutkast",
-  "fa140c4d0cb7d3a3": "Återställ text",
-  "8e000914860e41a8": "Återställ bilagor",
-  "8add4081e25298b3": "Besvarad",
-  "d7fd5405856262ab": "Inkorg",
-  "468b5a742d557f4e": "Öppna förfrågan",
-  "029c1a77d443acf5": "Bottar",
-  "e8f788aa0668b804": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " bot behöver dig"],
-        "other": [["count"], " botar behöver dig"]
-      }
-    ]
-  ],
-  "4b4347a583a51a97": "Behöver dig",
-  "a63c43126ee27f04": ["Visa ", ["name"]],
-  "ec02499358fb252c": "Öppna",
-  "15627c35a8a1cb58": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Skjut upp ", ["count"], " tråd"],
-        "other": ["Skjut upp ", ["count"], " trådar"]
-      }
-    ]
-  ],
-  "42bbae6f889de96f": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Avsluta ", ["count"], " klar"],
-        "other": ["Avsluta ", ["count"], " klara"]
-      }
-    ]
-  ],
-  "9fe82cc5ff72fe82": "Fäll ihop",
-  "10c04d5e845e2df3": "Dölj tysta botar",
-  "c98c6db909133343": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Visa ", ["count"], " tyst bot"],
-        "other": ["Visa ", ["count"], " tysta botar"]
-      }
-    ]
-  ],
-  "8d3422b76fd73090": "Dölj tysta",
-  "8930a4d4a7bde71a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " tyst"],
-        "other": [["count"], " tysta"]
-      }
-    ]
-  ],
-  "5568ba36fcbce01b": "Spola i ljudet",
-  "bc79072e4112bad1": ["Starta en session med den här boten (", ["command"], ")"],
-  "54b6fa64080d90ad": ["Gå igenom mina frågor (", ["command"], ")"],
-  "2fe3db1249b07654": "Engångs",
-  "3448f8cd7b4b3172": "Avsluta tråden när agenten är klar. Agenten får veta att inga följdfrågor kommer.",
-  "487cb8e319034ca3": "Skjut upp",
-  "a7f25913df74d3ed": "Svara agenten",
-  "b83812dcaadadf38": "Ångra uppskjutning",
-  "11bc074ea7888058": "Svara och kasta utkastet",
   "50b334d6f70f8d11": "Originalljud",
   "e5b62c3f63ffccc9": "Bifoga inspelningen utan att transkribera den när modellen stöder ljud.",
   "a412efdadf33bfca": "Den här modellen stöder ljud. Du kan aktivera originalljud i röstinställningarna.",
@@ -7258,7 +7162,6 @@
   "bbb06b41a032f146": "Körande subagenter",
   "62d0b7045746d0a3": "Tid och status",
   "064952735a6b1186": "Mellanrum",
-  "d04c91d0ef144f17": "Fäst",
   "671bbeb40c37e051": "Lägg till dynamiska arbetsflöden i mobilappen",
   "2e109cbe2e177777": "Snabb fråga om sidofältet",
   "a8c4fb20a2f35c12": "Fixa den instabila deploy-kontrollen",
@@ -14398,46 +14301,6 @@
   "c868b348e6b2f4b0": "Ta bort från kön",
   "a8edc9a3b31cf829": "Ta bort från kön?",
   "eaf3beb8101eccd9": "Inget valt",
-  "e51b0cbeb3a47ad6": ["Sent to ", ["name"]],
-  "adb06fd5e6c75f56": "later",
-  "c2fca5e6d30fbf08": ["Draft to ", ["name"]],
-  "48c5195077e7d51f": ["Replaced draft to ", ["name"]],
-  "559b9c2584333c37": "View",
-  "4b1bbe50396a2dcc": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " later thread"],
-        "other": [["count"], " later threads"]
-      }
-    ]
-  ],
-  "d95c0ec500affcbd": "Hide",
-  "f5ceecc2a46bd532": "Open in Comma",
-  "92cfbde47f450292": "Status line",
-  "e91b79ab2328e11e": "Edited in Comma",
-  "3ee1ed582df66dd4": "Group",
-  "255abaf936a1715c": ["Discarded draft to ", ["name"]],
-  "38cff4f1fa314e4a": "Restore",
-  "00513a3b28638818": "View",
-  "93225387cffe1014": "Expands the later threads.",
-  "afb67b894e12f1aa": "Next run",
-  "8da2cb2319c96a81": "Discard",
-  "95ac1a1921fd831d": "Bot icon",
-  "7b7b7f4c351e11b0": "Last hub report",
-  "ec4b4abd029af2c2": "Subject",
-  "343426817cbbad70": "Edited in Comma",
-  "82b9304cac21e754": "Saved for later",
-  "963ec2f0b1f1c6db": "Collapses the later threads.",
-  "12b5aa09a7c1d7c9": "Later",
-  "de6737f9e10a87e5": "Later",
-  "999aac5b220405ac": "Could not reach Comma. Try again.",
-  "9ca7bbf581992aac": ["Message to ", ["name"]],
-  "4fc630d6b2bf647f": "Restore",
-  "17e8150a22728a1b": "Open in Comma",
-  "b81daff902d87761": "Previous question",
-  "5df4ae7aee07f400": "Next question",
   "dea49c81fa97b424": "Labs-funktioner är inte stabila",
   "1e238b283c385d38": "Slå bara på det du vill prova. Du kan stänga av dem här senare.",
   "2d4a87c5a5983b82": "Jag förstår",

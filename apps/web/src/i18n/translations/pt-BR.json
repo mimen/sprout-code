@@ -1,58 +1,4 @@
 {
-  "2a30fc2634766ea1": "Conversa",
-  "080d86230815e6d6": "Não foi possível atualizar a conversa.",
-  "f5d33dd68be821fd": "Mensagens anteriores",
-  "e2f5a3551c85ac34": "Você",
-  "826b9a4e7b9779ba": "Reduzir conversa",
-  "7ff9a4be9317c341": "Ampliar conversa",
-  "1c1bfa9ce5933690": "Iniciar /here com o grupo…",
-  "d9372dc72b1cb1b8": "Iniciar /here",
-  "785c2a25e8d4667e": ["Até ", ["count"], " bots por vez."],
-  "61f893a049c5341b": "Nenhum bot disponível neste grupo",
-  "97948a97ee2c205e": "Solte os arquivos no campo de resposta.",
-  "965232ca69b11d56": ["Sobre ", ["subject"]],
-  "19a92cd12ce1829a": "Perguntar na thread",
-  "b0cdb37cb66fbcb9": "Workspace da thread",
-  "9e168b9fcacde6c7": "Restaurar workspace",
-  "d4122bb6c9bdb3dc": "Expandir workspace",
-  "6bfe245865adc633": "Fechar workspace",
-  "31a015355ca74dc7": "Thread indisponível",
-  "41c28512718a6a72": "Requer macOS ou Linux",
-  "c4955b010c0c6a0a": "Desconectado",
-  "35deec95da214069": "Abrindo terminal…",
-  "c0dc0c6b7596d9b7": "Não foi possível iniciar o comando",
-  "f826b7b4ec2ebaad": "Verificar a saída do terminal",
-  "c7833cf9956f8ca1": "Em execução…",
-  "098b9e2f07fce0ea": "Verificado",
-  "40965ed980963a80": "Falha no comando",
-  "f807b898b509f617": "Verificar em caso de sucesso",
-  "19664df1b3a6ccd9": ["Expira em ", ["time"]],
-  "caae11c190a9da1b": "Ver terminal",
-  "9eccae11c9ff1fc9": "Urgente",
-  "9232ef2da27a2aad": ["Caixa de entrada · ", ["count"]],
-  "28a390814c2c3d43": ["Caixa de entrada · ", ["count"], " · Em atraso"],
-  "15a3f1cf4597bcd5": "Todos os departamentos",
-  "8673c2d27f394d4b": "Responder e concluir",
-  "9a726dafca1759f6": "Responder",
-  "84173d68900b5a55": "Mensagens",
-  "53df35ba1dd6f238": "Autenticação",
-  "9cb19a6dea98e38c": "Todos os tipos",
-  "39ed1f9c59a067fd": "E-mails",
-  "159f02f97c42d143": "Detalhes e histórico",
-  "3fc6b9c6e30c7af2": "Acompanhamento",
-  "4664bc74668eba7f": "Pergunta",
-  "71f28a81fcc1ef7f": "Ver comando",
-  "08ec000050d793d5": "Ver alteração no arquivo",
-  "7bdefa5b196eaaf8": "Rascunho de resposta anterior",
-  "8e000914860e41a8": "Restaurar anexos",
-  "fa140c4d0cb7d3a3": "Restaurar texto",
-  "98194690af665904": "Inserir credenciais na conversa",
-  "d7fd5405856262ab": "Caixa de entrada",
-  "7b0aa21dde485b57": "Pendente",
-  "0626108ab74fb9ea": "Retirada",
-  "58d2f89f470f1f63": "Dispensada",
-  "8add4081e25298b3": "Respondida",
-  "3909edbd29d47b89": "Caixa de entrada",
   "a412efdadf33bfca": "Este modelo aceita áudio. Você pode ativar o áudio original nas configurações de voz.",
   "86e2b95d33827ca8": "Configurações de voz",
   "fb3692e31c480e22": "Gravar áudio",
@@ -2715,7 +2661,6 @@
   "bbb06b41a032f146": "Subagentes em execução",
   "62d0b7045746d0a3": "Tempo e status",
   "064952735a6b1186": "Espaçador",
-  "d04c91d0ef144f17": "Fixar",
   "671bbeb40c37e051": "Adicionar fluxos de trabalho dinâmicos ao app móvel",
   "2e109cbe2e177777": "Pergunta rápida sobre a barra lateral",
   "a8c4fb20a2f35c12": "Corrigir a verificação de deploy instável",
@@ -8491,11 +8436,7 @@
           [
             "term",
             "select",
-            {
-              "cr": "solicitação de alteração",
-              "mr": "merge request",
-              "other": "pull request"
-            }
+            { "cr": "solicitação de alteração", "mr": "merge request", "other": "pull request" }
           ]
         ],
         "other": [
@@ -8504,11 +8445,7 @@
           [
             "term",
             "select",
-            {
-              "cr": "solicitações de alteração",
-              "mr": "merge requests",
-              "other": "pull requests"
-            }
+            { "cr": "solicitações de alteração", "mr": "merge requests", "other": "pull requests" }
           ]
         ]
       }
@@ -13734,17 +13671,7 @@
   "ec4bf0bce12d6b9c": "Vinculando...",
   "3e42814d5a07cf27": "Vincular",
   "2fa87a620c5db1e0": "Vincular pull request",
-  "d623762e04508b76": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " quer mesclar em ",
-    {
-      "i": 2,
-      "v": "v"
-    }
-  ],
+  "d623762e04508b76": [{ "i": 1, "v": "v" }, " quer mesclar em ", { "i": 2, "v": "v" }],
   "0c29d9cc83d6b7a4": "Não foi possível salvar o acesso dos mantenedores",
   "0132728080519974": [
     "Falha ao copiar o link ",
@@ -15404,14 +15331,7 @@
   "90084d8fffa782d8": "Vinculado por você",
   "d7ed527e069220cf": "Criado a partir desta thread",
   "8f6d43742110dd63": "Vinculado pelo agente",
-  "a3d03da7c8b9912e": [
-    "vinculado",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
+  "a3d03da7c8b9912e": ["vinculado", " ", { "i": 1, "v": "v" }],
   "3b86a20ad2f01d95": "Encontrado na pilha",
   "edd5611a96a67013": "Dispensado",
   "3d6039f3e56f6448": "Aguardando o estado do host",
@@ -15444,24 +15364,10 @@
   "5f029a6440de2840": "Itens vinculados indisponíveis",
   "f4c3f09d10b451b3": "O ambiente da thread não está disponível.",
   "d2645d42c8609ac7": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " vinculado"],
-        "other": [["count"], " vinculados"]
-      }
-    ]
+    ["count", "plural", { "one": [["count"], " vinculado"], "other": [["count"], " vinculados"] }]
   ],
   "5b244ccb8a5d771e": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " aberto"],
-        "other": [["count"], " abertos"]
-      }
-    ]
+    ["count", "plural", { "one": [["count"], " aberto"], "other": [["count"], " abertos"] }]
   ],
   "106c1bf3308a8c33": "Acompanhando: o agente é ativado quando as verificações terminam, alguém comenta ou o branch entra em conflito",
   "15a560968264b0ed": "Abrir",
@@ -16154,16 +16060,7 @@
   "e05df18a60c4310e": "Política compartilhada",
   "1a242d5421628927": "Controla se o trabalho em segundo plano pode rodar depois que um intervalo inscrito dispara.",
   "77fdf9a4e5c0285d": "Atualiza o status dos branches remotos em segundo plano.",
-  "f611fca39aa67e8f": [
-    [
-      "count",
-      "plural",
-      {
-        "one": "segundo",
-        "other": "segundos"
-      }
-    ]
-  ],
+  "f611fca39aa67e8f": [["count", "plural", { "one": "segundo", "other": "segundos" }]],
   "ec045fc4902f8611": "Intervalo de saúde dos provedores",
   "bae66b38e31db722": "Atualiza a disponibilidade, as versões e o estado de autenticação dos provedores. As atualizações do catálogo de modelos seguem as verificações de atualização dos provedores.",
   "4105164e21ea3baf": "Monitor de energia do host",
@@ -23673,215 +23570,6 @@
   "4dfea773d58f15a8": ["Entrada: ", ["tokens"]],
   "a9de1f058a7e1f55": ["Saída: ", ["tokens"]],
   "eaf3beb8101eccd9": "Nenhuma opção selecionada",
-  "cc48828d6e9b04f0": "No bot is waiting on you for a decision or an act.",
-  "cc357bbdc4950356": ["No bot Markdown files were found in ", ["directory"], "."],
-  "c83990a7b1a515bd": "Follow-up to your answer",
-  "230dd239e1cefc1a": "Reply to agent queued",
-  "9ac9f0480ac27d5a": "Select a bot or department to inspect its handoffs",
-  "3b2d49a3a49cf767": "Department flows",
-  "cf1217c108d975ed": ["Later (", ["count"], ")"],
-  "e51b0cbeb3a47ad6": ["Sent to ", ["name"]],
-  "62df36d00378e4d1": "Reset bot rows to default",
-  "0690ae20342b381f": "Bots",
-  "bf981d6fff106e6a": "Owned threads nest under their bots. Click to list them in place",
-  "1818f22f865508a2": "Bot rows",
-  "18cbbfcdac8c0c40": "Bot settings",
-  "684ae446fac50755": "One-shot",
-  "c2fca5e6d30fbf08": ["Draft to ", ["name"]],
-  "5b50b750876e23e7": "Folder of bot files, one Markdown file per bot. A thread given a bot keeps that standing job. Leave empty to turn bots off.",
-  "454f7daee14c59de": "Choose what each bot row shows, and where. A bot sets its asks and status line at the end of every run.",
-  "ac50c69ac3ee671b": "Every bot run is posted to this hub's /ingest/run as job t3.bot.<bot>: a start, then a finish with its status and what started it. Leave empty to turn it off.",
-  "bccca28d590cf541": "All bot links",
-  "553aaa5227a32f24": ["Clear ", ["setting"]],
-  "daf680002245c48e": "Picker open: 3 invites to confirm",
-  "801c57188eb20482": "Subject:",
-  "27542aeea3beb87c": "Expense Organizer",
-  "52786a2f71c38f9e": "Escreva sua resposta",
-  "96254b6d11f9ea3f": ["Other answer for ", ["header"]],
-  "d859e005c7a87749": "Threads",
-  "4cb546c7fcd2ea84": [
-    "Last run ",
-    {
-      "t": "RelativeTimeLabel",
-      "i": 1
-    }
-  ],
-  "8bf07c28c32115d9": ["Failed to send ", ["command"]],
-  "b80a1d97e6c917a3": "The token the hub expects, or an op:// reference this machine reads with the 1Password CLI. Prefer the reference: a token here is stored in plain text.",
-  "f2e8b3ca29498445": "All",
-  "68132b6c6e83e415": "All",
-  "ad6362db27724cde": ["Gets work from (", ["count"], ")"],
-  "2fe3db1249b07654": "One-shot",
-  "95ac1a1921fd831d": "Bot icon",
-  "bc79072e4112bad1": ["Start a session with this bot (", ["command"], ")"],
-  "35f202e272a2daa8": [["group"], " lead"],
-  "1132d2b94a0973e9": ["Quiet bots in ", ["group"], " hidden. Click to show all"],
-  "d04c2b947f9f7b0d": ["Clarified draft to ", ["label"]],
-  "fb0fe404ad23c0c5": "Send (⌘↵)",
-  "ec4b4abd029af2c2": "Subject",
-  "7a2f4368ff9b31b8": "No bots directory is configured on the connected machines yet.",
-  "9bfbf438d8f23e87": "Your queue",
-  "5be44c86f5fa8a34": "Failed to change bot",
-  "c36bc1f71178c6a9": "Find a bot",
-  "fa2419cb61a19b24": "Cleared 22 stale pages. Nothing for you",
-  "88641229a8ffcdeb": "Do not send; ask the bot to revise or clarify",
-  "01ba659ea5553c38": "Clear the bots directory",
-  "4083dd33404a77e0": "Answer queued",
-  "a7f25913df74d3ed": "Reply to agent",
-  "54b6fa64080d90ad": ["Work through my questions (", ["command"], ")"],
-  "8e706a5da83d8c91": "Bots",
-  "0f5b427987aa98b9": "Draft",
-  "3448f8cd7b4b3172": "Settle this thread when the agent finishes. The agent is told no follow-ups will come.",
-  "c279805b0f3864a7": ["Seek ", ["name"]],
-  "104f4a85f1b0a6c6": "Decide",
-  "39045be30e342b1e": "Quiet bots hidden. Click to show all",
-  "c2a942018cc33595": ["Couldn't start /here with ", ["count"], " of ", ["total"], " bots"],
-  "3952a22756dcabf9": "Choose what each bot row in the sidebar shows, and where.",
-  "b4058614fde677a7": "Later",
-  "4f0386021ff3892b": "Hub bearer",
-  "de6737f9e10a87e5": "Later",
-  "03371ba3433d3381": "Each bot starts a live session in its own thread.",
-  "e2770a66797b821c": "Docs Gardener",
-  "a5fe158d1e9cb647": "Open the bots map",
-  "528bf7bed95cafe1": ["Answered ", ["label"]],
-  "8982617f6cee091e": "Failed to send the answer.",
-  "999aac5b220405ac": "Could not reach Comma. Try again.",
-  "27ada70b78124eb4": ["Links to ", ["hubs"], " (", ["count"], ")"],
-  "32556d1297471cf7": ["Showing all in ", ["group"], ". Click to hide quiet ones"],
-  "a8aa096ba9a3918d": "Sorting 38 receipts",
-  "4fc630d6b2bf647f": "Restore",
-  "17e8150a22728a1b": "Open in Comma",
-  "0b1304e1b78decc1": "Ungrouped",
-  "146f1acb23559000": [["count"], " queued · ", ["shortcut"], " to undo"],
-  "f9f369d711cf8242": "Lead",
-  "3f600c2ba179d862": "Message the agent instead…",
-  "f394ada3a793c225": "bots bot briefs folder path standing job agent",
-  "6cd22e167d6a168d": "Clear",
-  "9a4a6c1ceffdb168": "Open full map",
-  "c1fe374c641d6b6d": "No runs yet",
-  "f16755d9e2170751": [
-    "The draft to ",
-    ["name"],
-    " was edited in Comma. Check the new text and submit again."
-  ],
-  "adb06fd5e6c75f56": "later",
-  "48c5195077e7d51f": ["Replaced draft to ", ["name"]],
-  "74e257fe8d0bf5e7": "bots asks owed decide do due items waiting on me",
-  "ca8f0d63ebbe1372": "Dismiss",
-  "f359c7613761e0da": "1 older ask needs its bot to reframe it",
-  "4294c176e95b8e3f": "Run stopped: no tool access",
-  "cd312ddbea67f8b6": [
-    [
-      "bots",
-      "plural",
-      {
-        "one": [["bots"], " bot"],
-        "other": [["bots"], " bots"]
-      }
-    ],
-    " · ",
-    [
-      "groups",
-      "plural",
-      {
-        "one": [["groups"], " group"],
-        "other": [["groups"], " groups"]
-      }
-    ],
-    " · ",
-    [
-      "handoffs",
-      "plural",
-      {
-        "one": [["handoffs"], " handoff"],
-        "other": [["handoffs"], " handoffs"]
-      }
-    ]
-  ],
-  "b33c1238325735e6": "Bots directory",
-  "d95c0ec500affcbd": "Hide",
-  "f5ceecc2a46bd532": "Open in Comma",
-  "40e5c4322719e599": "Loading bots map…",
-  "eb84517c95dccad2": "Submit",
-  "92cfbde47f450292": "Status line",
-  "e91b79ab2328e11e": "Edited in Comma",
-  "2bb478d7c98d914b": "fleet graph links groups lead who hands work to",
-  "5503f80795c3e449": "Question dismissed",
-  "3ee1ed582df66dd4": "Group",
-  "255abaf936a1715c": ["Discarded draft to ", ["name"]],
-  "6b94d730384e9d1d": "Loading bots…",
-  "91314194b6ad61f7": "Running",
-  "2606a9da6a0d714f": "Budget Watch",
-  "f60b3ccfb68bb815": "No bot",
-  "00513a3b28638818": "View",
-  "de9ab825b91eebc2": ["The draft to ", ["name"], " is no longer in Comma."],
-  "afb67b894e12f1aa": "Next run",
-  "70c4276eea57cad1": "Bot name",
-  "c817b6ae791b2e16": ["Due ", ["date"]],
-  "b3f80dd479df52a0": ["Owned by ", ["bot"], ". Open its thread"],
-  "0b41d32f270d2126": "None declared",
-  "8ab114757c44a2e1": "hub token bearer 1password op reference",
-  "1b07f73e0dbc2dd9": "Off",
-  "bd17bd4d6125de5b": "Hub endpoint",
-  "7b7b7f4c351e11b0": "Last hub report",
-  "6e7735956f1a931e": "hub ingest run post bot runs health job",
-  "0b74148ac5c5869d": "customize layout sidebar bot row asks status line next run group hide move",
-  "9de30a4b94a3bd2c": [
-    "· ",
-    [
-      "bots",
-      "plural",
-      {
-        "one": [["bots"], " bot"],
-        "other": [["bots"], " bots"]
-      }
-    ],
-    " · ",
-    [
-      "handoffs",
-      "plural",
-      {
-        "one": [["handoffs"], " handoff"],
-        "other": [["handoffs"], " handoffs"]
-      }
-    ]
-  ],
-  "959842ada25ee49d": "Owned threads listed in place. Click to nest them under their bots",
-  "dd35696b82659cbb": "Back to questions",
-  "20e71f56fba6ed4c": "No thread",
-  "68643826c31f9d6f": "Two invoices disagree by $212, due Wednesday",
-  "7389fff39f829a97": ["Dismissed ", ["label"]],
-  "522e5d63ec538c03": [["label"], ". Clear the draft first."],
-  "82b9304cac21e754": "Saved for later",
-  "931fd6b251190295": "Don't send",
-  "678edcf5b9908f17": "Loading the queue…",
-  "9dbbdb223145f303": "Set a bots directory in Settings",
-  "9f448988f3ff81de": ["Hands work to (", ["count"], ")"],
-  "2014dca496c9ca5b": [["count"], " older asks need their bot to reframe them"],
-  "679bf1aa291e0c8e": ["Follow-up to “", ["header"], "”"],
-  "a09f3a8ce4cbd60b": "Start /here with every bot",
-  "dc35383467dc7e2d": "This question can no longer be answered here. Open the thread.",
-  "44e6b31c4e65e2df": "Bots map",
-  "2a1b4e9603191e21": ["Owned by ", ["bot"]],
-  "51aec9c0d8580a12": ["Open bot file: ", ["bot"]],
-  "278ab48642de692d": "Filter by department",
-  "03027d58fe8e299a": "Bots",
-  "ece80470f74b4d85": "Open bot settings",
-  "ee4bd970329aa99d": "Find a bot on the map",
-  "6028e131868151d2": "Release Watch",
-  "907e00cd1f48d60d": "Make this thread a bot…",
-  "2ad6ac7ad3c91d94": "Bot",
-  "e5865de4bba63adf": ["Message the agent about draft to ", ["name"]],
-  "3c1b66a2c683daa3": "Send",
-  "9650172f1e4995ca": ["Start /here with ", ["count"], " bots?"],
-  "395694ea48286428": ["No open questions in ", ["department"], "."],
-  "c2f6af72cd1d8455": "Bot rows",
-  "845bd70fb9a0618e": "Do",
-  "719cc0da6f01ee59": "Chief of staff",
-  "9ca7bbf581992aac": ["Message to ", ["name"]],
-  "89dcafaae296be07": "Showing all bots. Click to hide quiet ones",
-  "a273501ee40134aa": "Or type a different answer",
-  "3d7bbc303ccd2dd1": "Mais ações",
   "6a1d62b29c4562f0": "Os recursos do Labs não são estáveis",
   "d35a2f7b216acf35": "Tudo no Labs ainda está em desenvolvimento. Estes recursos podem mudar, quebrar ou sumir em qualquer atualização, e alguns agem sobre suas threads e máquinas.",
   "66825eec862c9c1c": "Ative apenas o que você quiser testar. Você pode desativar qualquer um deles aqui depois.",
@@ -23900,13 +23588,6 @@
     ["version"],
     " nesta máquina."
   ],
-  "809d9fc88a15e7e0": "Carregando caixa de entrada…",
-  "f36453324ebb3447": "Nenhuma solicitação pendente.",
-  "7158a4426927cf45": "Ler mais",
-  "10a0da48508e461d": "Solicitação anterior",
-  "c3768311c0ec6b77": "Próxima solicitação",
-  "bc54728615a2a7c2": "Todas as caixas de entrada",
-  "fe0c473f5b35ad24": "Tarefas e rascunhos",
   "280f5129804c69ed": [["label"], " (opcional)"],
   "025dcc42eb22e58a": "Abrir conversas na sua última mensagem",
   "3b2d9ef9d4799c03": "Abrir conversas",

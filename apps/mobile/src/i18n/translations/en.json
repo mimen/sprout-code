@@ -1,100 +1,4 @@
 {
-  "59180f00fa16e272": "Older messages",
-  "837993cecee361ca": "Conversation",
-  "b087b540b53cb430": "Conversation unavailable",
-  "cc694b0d1e54b3ba": "No messages yet",
-  "60696b1b49634f35": "Message unavailable",
-  "b988238c186b2d71": "Working directory",
-  "23cc5aaa9124554a": "Command",
-  "3b599db736884bc5": "Verify",
-  "1cff706282b74cdb": "Expired. Ask for a new request.",
-  "dc8c9576f79b223f": "Ask the host owner for terminal access or a manual sign-in option.",
-  "4d861b9bf1aad796": "Check the terminal and refresh the request before retrying.",
-  "e544353b2d8a5979": "Opening…",
-  "79b0864aa8274031": "Run",
-  "bd0120dfa7e34f57": "Chats",
-  "9cb19a6dea98e38c": "All types",
-  "cf89c8609f7d9be1": "Questions",
-  "923f23c203c37117": "Tasks",
-  "84173d68900b5a55": "Messages",
-  "39ed1f9c59a067fd": "Emails",
-  "53df35ba1dd6f238": "Authentication",
-  "15a3f1cf4597bcd5": "All departments",
-  "9a726dafca1759f6": "Reply",
-  "8673c2d27f394d4b": "Reply & mark done",
-  "c817b6ae791b2e16": ["Due ", ["date"]],
-  "7bdefa5b196eaaf8": "Previous answer draft",
-  "fa140c4d0cb7d3a3": "Restore text",
-  "8e000914860e41a8": "Restore attachments",
-  "8add4081e25298b3": "Answered",
-  "d7fd5405856262ab": "Inbox",
-  "468b5a742d557f4e": "Open request",
-  "029c1a77d443acf5": "Bots",
-  "e8f788aa0668b804": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " bot needs you"],
-        "other": [["count"], " bots need you"]
-      }
-    ]
-  ],
-  "4b4347a583a51a97": "Needs you",
-  "a63c43126ee27f04": ["Show ", ["name"]],
-  "ec02499358fb252c": "Open",
-  "15627c35a8a1cb58": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Snooze ", ["count"], " thread"],
-        "other": ["Snooze ", ["count"], " threads"]
-      }
-    ]
-  ],
-  "42bbae6f889de96f": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Settle ", ["count"], " done"],
-        "other": ["Settle ", ["count"], " done"]
-      }
-    ]
-  ],
-  "9fe82cc5ff72fe82": "Collapse",
-  "10c04d5e845e2df3": "Hide quiet bots",
-  "c98c6db909133343": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Show ", ["count"], " quiet bot"],
-        "other": ["Show ", ["count"], " quiet bots"]
-      }
-    ]
-  ],
-  "8d3422b76fd73090": "Hide quiet",
-  "8930a4d4a7bde71a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " quiet"],
-        "other": [["count"], " quiet"]
-      }
-    ]
-  ],
-  "5568ba36fcbce01b": "Seek audio",
-  "bc79072e4112bad1": ["Start a session with this bot (", ["command"], ")"],
-  "54b6fa64080d90ad": ["Work through my questions (", ["command"], ")"],
-  "2fe3db1249b07654": "One-shot",
-  "3448f8cd7b4b3172": "Settle this thread when the agent finishes. The agent is told no follow-ups will come.",
-  "487cb8e319034ca3": "Snooze",
-  "a7f25913df74d3ed": "Reply to agent",
-  "b83812dcaadadf38": "Unsnooze",
-  "11bc074ea7888058": "Reply and discard draft",
   "50b334d6f70f8d11": "Raw audio",
   "e5b62c3f63ffccc9": "Attach a recording instead of transcribing it when the model supports audio.",
   "a412efdadf33bfca": "This model accepts audio. You can turn on raw audio in Voice settings.",
@@ -7193,7 +7097,6 @@
   "bbb06b41a032f146": "Running subagents",
   "62d0b7045746d0a3": "Time and status",
   "064952735a6b1186": "Spacer",
-  "d04c91d0ef144f17": "Pin",
   "671bbeb40c37e051": "Add dynamic workflows to mobile",
   "2e109cbe2e177777": "Quick question about the sidebar",
   "a8c4fb20a2f35c12": "Fix the flaky deploy check",
@@ -14308,46 +14211,6 @@
   "c868b348e6b2f4b0": "Remove from queue",
   "a8edc9a3b31cf829": "Remove from queue?",
   "eaf3beb8101eccd9": "None selected",
-  "e51b0cbeb3a47ad6": ["Sent to ", ["name"]],
-  "adb06fd5e6c75f56": "later",
-  "c2fca5e6d30fbf08": ["Draft to ", ["name"]],
-  "48c5195077e7d51f": ["Replaced draft to ", ["name"]],
-  "559b9c2584333c37": "View",
-  "4b1bbe50396a2dcc": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " later thread"],
-        "other": [["count"], " later threads"]
-      }
-    ]
-  ],
-  "d95c0ec500affcbd": "Hide",
-  "f5ceecc2a46bd532": "Open in Comma",
-  "92cfbde47f450292": "Status line",
-  "e91b79ab2328e11e": "Edited in Comma",
-  "3ee1ed582df66dd4": "Group",
-  "255abaf936a1715c": ["Discarded draft to ", ["name"]],
-  "38cff4f1fa314e4a": "Restore",
-  "00513a3b28638818": "View",
-  "93225387cffe1014": "Expands the later threads.",
-  "afb67b894e12f1aa": "Next run",
-  "8da2cb2319c96a81": "Discard",
-  "95ac1a1921fd831d": "Bot icon",
-  "7b7b7f4c351e11b0": "Last hub report",
-  "ec4b4abd029af2c2": "Subject",
-  "343426817cbbad70": "Edited in Comma",
-  "82b9304cac21e754": "Saved for later",
-  "963ec2f0b1f1c6db": "Collapses the later threads.",
-  "12b5aa09a7c1d7c9": "Later",
-  "de6737f9e10a87e5": "Later",
-  "999aac5b220405ac": "Could not reach Comma. Try again.",
-  "9ca7bbf581992aac": ["Message to ", ["name"]],
-  "4fc630d6b2bf647f": "Restore",
-  "17e8150a22728a1b": "Open in Comma",
-  "b81daff902d87761": "Previous question",
-  "5df4ae7aee07f400": "Next question",
   "dea49c81fa97b424": "Labs features are not stable",
   "1e238b283c385d38": "Turn on only what you want to try. You can turn any of them off here later.",
   "2d4a87c5a5983b82": "I understand",
