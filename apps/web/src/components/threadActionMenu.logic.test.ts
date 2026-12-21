@@ -57,7 +57,6 @@ describe("buildThreadActionMenuItems", () => {
             "pin",
             "settle",
             "snooze",
-            "snooze:indefinite", // fork: later-shelf
             "rename",
             "regenerate-title",
             "auto-settle",

@@ -152,9 +152,6 @@ import { resolveThreadActionProjectRef, startNewThreadFromContext } from "../lib
 import { useClientSettings } from "../hooks/useSettings";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useLocalStorage } from "../hooks/useLocalStorage";
-import { LaterShelfHeader, useLaterShelf } from "./Sidebar.forkLater"; // fork: later-shelf
-import { timedSnoozePresets } from "@t3tools/client-runtime/state/thread-settled"; // fork: later-shelf
-import { laterMenuItem } from "./threadActionMenu.forkLater"; // fork: later-shelf
 import { SidebarInbox } from "./Sidebar.forkInbox"; // fork: inbox
 import { BotGroupHeader, BotsEnd, BotsHeader, useBotsSection } from "./Sidebar.forkBots"; // fork: bots
 import { splitBotThreads } from "./Sidebar.forkBots.logic"; // fork: bots
@@ -389,7 +386,6 @@ function SidebarSortableContext({
   settledVisibleCount,
   routeThreadKey,
   snoozedThreadCount,
-  snoozeShelfCounts, // fork: later-shelf
 }: Required<
   Omit<Parameters<typeof createSidebarSortingStrategy>[0], "cardHeight" | "slimHeight">
 > & {
@@ -405,7 +401,6 @@ function SidebarSortableContext({
         settledVisibleCount,
         routeThreadKey,
         snoozedThreadCount,
-        snoozeShelfCounts, // fork: later-shelf
       })
     : IDLE_SORTING_STRATEGY;
   return (
@@ -634,10 +629,9 @@ function useSidebarThreads(input: {
     expanded: settledShelfExpanded,
     visibleCount: settledVisibleCount,
   });
-  const laterShelf = useLaterShelf(snoozedThreads, shelfRouteThreadKey); // fork: later-shelf
   const shelves = deriveThreadListShelves({
     workingThreads,
-    snoozedThreads: laterShelf.timed, // fork: later-shelf
+    snoozedThreads,
     settledThreads,
     workingShelfExpanded,
     snoozedShelfExpanded,
@@ -694,7 +688,6 @@ function useSidebarThreads(input: {
       : projectFolders.flatMap((folder) => folder.threads)),
     ...visibleWorkingThreads,
     ...visibleSnoozedThreads,
-    ...laterShelf.visible, // fork: later-shelf
     ...renderedSettledThreads,
   ];
   const sectionByThreadKey = new Map<string, SidebarSection>();
@@ -742,7 +735,6 @@ function useSidebarThreads(input: {
     toggleSettledShelf: () => setSettledShelfExpanded((value) => !value),
     snoozedShelfExpanded,
     toggleSnoozedShelf: () => setSnoozedShelfExpanded((value) => !value),
-    laterShelf, // fork: later-shelf
     botsSection, // fork: bots
     workingShelfExpanded,
     toggleWorkingShelf: () => setWorkingShelfExpanded((value) => !value),
@@ -1514,7 +1506,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     toggleSettledShelf,
     snoozedShelfExpanded,
     toggleSnoozedShelf,
-    laterShelf, // fork: later-shelf
     botsSection, // fork: bots
     workingShelfExpanded,
     toggleWorkingShelf,
@@ -2577,15 +2568,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       items.push({ kind: "marker", marker: "working-header" });
       items.push(...rowsOf(visibleWorkingThreads, "working"));
     }
-    if (laterShelf.timed.length > 0) {
-      // fork: later-shelf
+    if (snoozedThreads.length > 0) {
       items.push({ kind: "marker", marker: "snoozed-header" });
       items.push(...rowsOf(visibleSnoozedThreads, "snoozed"));
-    }
-    if (laterShelf.later.length > 0) {
-      // fork: later-shelf
-      items.push({ kind: "marker", marker: "later-header" });
-      items.push(...rowsOf(laterShelf.visible, "snoozed"));
     }
     items.push({ kind: "marker", marker: "settled-header" });
     const settledRows = rowsOf(renderedSettledThreads, "settled");
@@ -3125,8 +3110,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       label: gt`Snooze (${{ count }})`,
                       disabled: !canOperateThreads(selectedThreads, true),
                       children: [
-                        ...timedSnoozePresets(snoozePresets).map((preset) => ({
-                          // fork: later-shelf
+                        ...snoozePresets.map((preset) => ({
                           id: `snooze:${preset.id}`,
                           label: preset.label,
                           detail: preset.whenLabel,
@@ -3140,10 +3124,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         },
                       ],
                     },
-                    laterMenuItem({
-                      label: gt`Later (${{ count }})`,
-                      disabled: !canOperateThreads(selectedThreads),
-                    }), // fork: later-shelf
                   ]
                 : []),
               {
@@ -4113,10 +4093,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 settledVisibleCount={settledVisibleCount}
                 routeThreadKey={routeRowThreadKey}
                 snoozedThreadCount={snoozedThreads.length}
-                snoozeShelfCounts={{
-                  timed: laterShelf.timed.length,
-                  later: laterShelf.later.length,
-                }} // fork: later-shelf
               >
                 <ul
                   ref={attachTreeRef}
@@ -4540,22 +4516,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               marker="snoozed-header"
                               className={cn(workingThreads.length === 0 && "mt-auto")}
                               label={gt({ context: "sidebar section" })`Snoozed`}
-                              count={laterShelf.timed.length} // fork: later-shelf
+                              count={snoozedThreads.length}
                               toggle={{
                                 expanded: snoozedShelfExpanded,
                                 onToggle: toggleSnoozedShelf,
                               }}
-                            />,
-                          );
-                          break;
-                        case "later-header": // fork: later-shelf
-                          items.push(
-                            <LaterShelfHeader
-                              key="later-shelf-header"
-                              shelf={laterShelf}
-                              className={cn(
-                                workingThreads.length + laterShelf.timed.length === 0 && "mt-auto",
-                              )}
                             />,
                           );
                           break;

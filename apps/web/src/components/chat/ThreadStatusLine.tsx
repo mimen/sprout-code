@@ -1,8 +1,4 @@
-import {
-  isIndefiniteSnooze,
-  isSomedaySnooze, // fork: someday-snooze
-  snoozeWakeLabel,
-} from "@t3tools/client-runtime/state/thread-settled";
+import { isIndefiniteSnooze, snoozeWakeLabel } from "@t3tools/client-runtime/state/thread-settled";
 import { useGT, useMessages } from "gt-react";
 import { AlarmClockIcon, CheckCircle2Icon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -56,11 +52,9 @@ export function SnoozedThreadStatusLine(props: {
     <ThreadStatusLine
       icon={<AlarmClockIcon />}
       label={
-        isSomedaySnooze(props.snoozedUntil) // fork: someday-snooze
-          ? gt`Saved for later`
-          : snoozeWake
-            ? gt`Snoozed, ${{ remaining: snoozeWake }} left`
-            : gt({ context: "thread status" })`Snoozed`
+        snoozeWake
+          ? gt`Snoozed, ${{ remaining: snoozeWake }} left`
+          : gt({ context: "thread status" })`Snoozed`
       }
       clockMinute={nowMinute}
       actionLabel={props.isUnsnoozing ? gt`Waking...` : gt`Wake now`}

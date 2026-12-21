@@ -522,20 +522,6 @@ const SHELF_COPY = {
     collapse: msg("Collapses the snoozed threads."),
     expand: msg("Expands the snoozed threads."),
   },
-  // fork: later-shelf
-  later: {
-    label: msg({ context: "thread list section" })`Later`,
-    count: ({ count }: { count: number }) =>
-      msg`${plural(
-        { count },
-        {
-          one: part`${{ count }} later thread`,
-          other: part`${{ count }} later threads`,
-        },
-      )}`,
-    collapse: msg("Collapses the later threads."),
-    expand: msg("Expands the later threads."),
-  },
   settled: {
     label: msg({ context: "thread list section" })`Settled`,
     count: ({ count }: { count: number }) =>
@@ -551,8 +537,7 @@ const SHELF_COPY = {
   },
 } as const;
 
-// fork: later-shelf exports this for the Later shelf header.
-export function ThreadListShelfHeader(
+function ThreadListShelfHeader(
   props: ThreadListShelfHeaderProps & { readonly kind: keyof typeof SHELF_COPY },
 ) {
   const m = useMessages();
@@ -2035,15 +2020,8 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
                   id: "snooze",
                   title: gt({ context: "verb, thread action" })`Snooze`,
                   image: "clock",
-                  subactions: snoozePresetActions.filter(
-                    (action) => action.id !== "snooze:indefinite",
-                  ), // fork: later-shelf
+                  subactions: snoozePresetActions,
                 },
-                {
-                  id: "snooze:indefinite",
-                  title: gt({ context: "snooze a thread with no wake time" })`Later`,
-                  image: "clock",
-                }, // fork: later-shelf
               ]
             : []),
           ...pinMenuItems,

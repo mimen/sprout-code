@@ -94,7 +94,6 @@ import {
   ThreadListSnoozedShelfHeader,
   ThreadListWorkingShelfHeader,
 } from "./thread-list-items";
-import { ThreadListLaterShelfHeader } from "./forkLaterShelfHeader"; // fork: later-shelf
 import { useThreadRowProviderInstanceResolver } from "./thread-provider-instance";
 import type { ThreadPrPresentation } from "../../state/thread-pr-presentation";
 import { ThreadPrDemandProvider } from "../../state/thread-pr-demand";
@@ -746,8 +745,6 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             pane="sidebar"
           />
         );
-      case "list-later-shelf": // fork: later-shelf
-        return <ThreadListLaterShelfHeader item={item} pane="sidebar" />;
       case "list-settled-shelf":
         return (
           <ThreadListSettledShelfHeader

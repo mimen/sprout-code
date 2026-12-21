@@ -6,12 +6,9 @@ import {
   type SnoozePresetSetting,
 } from "@t3tools/contracts/settings";
 
-import { isSomedaySnooze } from "./forkSomedaySnooze.ts"; // fork: someday-snooze
 import type { EnvironmentThreadShell, PendingSubagentRequest } from "./models.ts";
 import { mSource, msg, plural, part } from "gt-i18n";
 import type { M } from "gt-i18n";
-
-export { isSomedaySnooze, splitLaterSnoozes, timedSnoozePresets } from "./forkSomedaySnooze.ts"; // fork: someday-snooze
 
 interface SettlementRunLike {
   readonly turnId?: unknown;
@@ -455,8 +452,6 @@ export function snoozeWakeLabel(
   options: { readonly now: string },
   resolve: M = mSource,
 ): string {
-  if (isSomedaySnooze(snoozedUntil))
-    return resolve(msg({ context: "a thread saved for later" })`later`); // fork: someday-snooze
   if (isIndefiniteSnooze(snoozedUntil)) return "∞";
   const wakeMs = Date.parse(snoozedUntil);
   const nowMs = Date.parse(options.now);

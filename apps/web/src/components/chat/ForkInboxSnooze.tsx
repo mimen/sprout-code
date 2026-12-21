@@ -1,5 +1,4 @@
 import { useAtomValue } from "@effect/atom-react";
-import { timedSnoozePresets } from "@t3tools/client-runtime/state/thread-settled";
 import {
   AuthOrchestrationOperateScope,
   type EnvironmentId,
@@ -231,9 +230,9 @@ export function SnoozeMenu(props: {
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const messages = useMessages();
   const presets = open
-    ? timedSnoozePresets(
-        // oxlint-disable-next-line react/purity -- Presets are resolved only while the menu is open, so each opening reads a fresh time.
-        resolveSnoozePresets(new Date(), timestampFormat, environmentId, messages),
+    ? // oxlint-disable-next-line react/purity -- Presets are resolved only while the menu is open, so each opening reads a fresh time.
+      resolveSnoozePresets(new Date(), timestampFormat, environmentId, messages).filter(
+        (preset) => preset.id !== "indefinite",
       )
     : [];
   const items = (

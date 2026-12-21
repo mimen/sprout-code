@@ -30,7 +30,6 @@ import {
   type ThreadListItem,
 } from "./threadList";
 import { computeThreadMoveAvailability } from "./threadOrder";
-import { splitLaterShelf, useLaterShelfExpanded } from "./forkLaterShelf"; // fork: later-shelf
 
 /**
  * Screens' select handlers read the content-only key set; a fresh one per list rebuild gave
@@ -196,7 +195,6 @@ export function useThreadList(input: {
   const messages = useMessages();
   const { threads, workingShelfEnabled, projectFolders = null } = input;
   const activeReorderDisabled = workingShelfEnabled || projectFolders !== null;
-  const laterShelfExpanded = useLaterShelfExpanded(); // fork: later-shelf
   const layoutTime = useMemo(
     () => threadListLayoutTime({ threads, now: input.now, searchQuery: input.searchQuery }),
     [threads, input.now, input.searchQuery],
@@ -313,7 +311,7 @@ export function useThreadList(input: {
         projectFolders,
         inboxReturnAt: inbox.returnedAt,
         isWorking: inbox.isWorking,
-        snoozedShelfExpanded: true, // fork: later-shelf, which collapses each shelf itself
+        snoozedShelfExpanded: input.snoozedShelfExpanded,
         settledShelfExpanded: input.settledShelfExpanded,
         selectedThreadKey: input.selectedThreadKey,
         toggledGroupKeys: input.toggledGroupKeys,
@@ -347,6 +345,7 @@ export function useThreadList(input: {
       projectFolders,
       inbox.returnedAt,
       inbox.isWorking,
+      input.snoozedShelfExpanded,
       input.settledShelfExpanded,
       input.selectedThreadKey,
       input.toggledGroupKeys,
@@ -428,22 +427,7 @@ export function useThreadList(input: {
     input.shelfPreferencesLoaded,
     messages,
   ]);
-  const laterItems = useMemo(
-    () =>
-      splitLaterShelf(items, {
-        snoozedExpanded: input.snoozedShelfExpanded,
-        laterExpanded: laterShelfExpanded,
-        selectedThreadKey: input.selectedThreadKey,
-      }),
-    [items, input.snoozedShelfExpanded, laterShelfExpanded, input.selectedThreadKey],
-  ); // fork: later-shelf
-  return {
-    layout,
-    items: laterItems,
-    contentOnlyThreadKeys,
-    olderSettledShelf,
-    olderSettledFailed,
-  }; // fork: later-shelf
+  return { layout, items, contentOnlyThreadKeys, olderSettledShelf, olderSettledFailed };
 }
 
 const EMPTY_PROJECT_SCOPES: ReadonlyMap<string, HomeProjectScope> = new Map();

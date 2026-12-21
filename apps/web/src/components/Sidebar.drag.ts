@@ -8,7 +8,6 @@ import {
   type SidebarListMarker,
   type SidebarSection,
 } from "./Sidebar.logic";
-import { projectSnoozeShelves } from "./Sidebar.forkLater"; // fork: later-shelf
 import { botsBlock } from "./Sidebar.forkBots.logic"; // fork: bots
 
 const stationary = { x: 0, y: 0, scaleX: 1, scaleY: 1 };
@@ -30,7 +29,6 @@ const isShelfHeader = (item: SidebarListItem | undefined) =>
   item?.kind === "marker" &&
   (item.marker === "working-header" ||
     item.marker === "snoozed-header" ||
-    item.marker === "later-header" || // fork: later-shelf
     item.marker === "settled-header");
 
 const endsSection = (item: SidebarListItem) =>
@@ -188,7 +186,6 @@ export function createSidebarSortingStrategy(input: {
   settledVisibleCount?: number;
   routeThreadKey?: string | null;
   snoozedThreadCount?: number;
-  snoozeShelfCounts?: { readonly timed: number; readonly later: number }; // fork: later-shelf
   cardHeight?: number;
   slimHeight?: number;
 }): SortingStrategy {
@@ -316,7 +313,6 @@ export function createSidebarSortingStrategy(input: {
     }
     marker("settled-header");
     section("settled");
-    projectSnoozeShelves(projected, items, active.key, input.snoozeShelfCounts); // fork: later-shelf
     const heights = projected.map((item) => {
       const index = indices.get(sidebarListItemId(item));
       const rect = index === undefined ? undefined : rects[index];

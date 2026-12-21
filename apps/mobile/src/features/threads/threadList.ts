@@ -75,7 +75,6 @@ import {
   reconcilePendingThreadOrder,
   type PendingThreadOrder,
 } from "./threadOrder";
-import type { ThreadListLaterShelfListItem } from "./forkLaterShelf"; // fork: later-shelf
 
 export const threadListInboxReturns = createInboxReturnTracker();
 
@@ -418,7 +417,6 @@ export type ThreadListRowItem =
   | ThreadListProjectFolderMoreListItem
   | ThreadListWorkingShelfListItem
   | ThreadListSnoozedShelfListItem
-  | ThreadListLaterShelfListItem // fork: later-shelf
   | ThreadListSettledShelfListItem;
 
 export function isThreadListRowItem(value: { readonly type: string }): value is ThreadListRowItem {
@@ -430,7 +428,6 @@ export function isThreadListRowItem(value: { readonly type: string }): value is 
     value.type === "list-project-folder-more" ||
     value.type === "list-working-shelf" ||
     value.type === "list-snoozed-shelf" ||
-    value.type === "list-later-shelf" || // fork: later-shelf
     value.type === "list-settled-shelf"
   );
 }
@@ -489,13 +486,6 @@ export function threadListRowsAreEqual(
     case "list-snoozed-shelf":
       return (
         previous.type === "list-snoozed-shelf" &&
-        previous.count === item.count &&
-        previous.expanded === item.expanded &&
-        previous.disabled === item.disabled
-      );
-    case "list-later-shelf": // fork: later-shelf
-      return (
-        previous.type === "list-later-shelf" &&
         previous.count === item.count &&
         previous.expanded === item.expanded &&
         previous.disabled === item.disabled

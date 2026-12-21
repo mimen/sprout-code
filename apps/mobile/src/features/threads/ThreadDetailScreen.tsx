@@ -38,7 +38,6 @@ import {
   threadWokeAt,
   isIndefiniteSnooze,
   isThreadWokeUnseen,
-  isSomedaySnooze,
   snoozeWakeLabel,
 } from "@t3tools/client-runtime/state/thread-settled";
 import type { WorktreeSetupCardProps } from "./worktree-setup-card";
@@ -938,11 +937,9 @@ function ThreadDetailBody(
       key: "lifecycle",
       icon: settled && !lifecycleSnoozed ? "checkmark.circle" : "alarm",
       label: lifecycleSnoozed
-        ? snoozedUntil !== null && isSomedaySnooze(snoozedUntil) // fork: someday-snooze
-          ? gt`Saved for later`
-          : wake === null
-            ? gt({ context: "thread state" })`Snoozed`
-            : gt`Snoozed, ${{ time: wake }} left`
+        ? wake === null
+          ? gt({ context: "thread state" })`Snoozed`
+          : gt`Snoozed, ${{ time: wake }} left`
         : settled
           ? gt({ context: "thread state" })`Settled`
           : gt`Woke from snooze`,

@@ -1,10 +1,8 @@
 import type { ContextMenuItem, KeybindingCommand, ThreadGroup } from "@t3tools/contracts";
 import type { SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
-import { timedSnoozePresets } from "@t3tools/client-runtime/state/thread-settled"; // fork: later-shelf
 import { mSource, msg } from "gt-react";
 
 import type { MessageResolver } from "../i18n/messages";
-import { laterMenuItem } from "./threadActionMenu.forkLater"; // fork: later-shelf
 import {
   type ForkBotMenuId,
   type ForkBotMenuState,
@@ -287,8 +285,7 @@ function snoozeChildren(
   resolve: MessageResolver,
 ): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
   return [
-    ...timedSnoozePresets(presets).map((preset) => ({
-      // fork: later-shelf
+    ...presets.map((preset) => ({
       id: `snooze:${preset.id}` as const,
       label: preset.label,
       detail: preset.whenLabel,
@@ -407,15 +404,6 @@ export function buildSidebarThreadMenuItems(
                 disabled: !state.canSnoozeNow,
                 children: snoozeChildren(state.snoozePresets, resolve),
               },
-          ...(state.isSnoozed
-            ? []
-            : [
-                {
-                  id: "snooze:indefinite" as const,
-                  label: resolve(msg({ context: "snooze a thread with no wake time" })`Later`),
-                  disabled: !state.canSnoozeNow,
-                },
-              ]), // fork: later-shelf
         ]
       : []),
     ...(state.supports.settlement
@@ -618,14 +606,6 @@ export function buildThreadActionMenuItems(
                 disabled: !state.canSnoozeNow,
                 children: snoozeChildren(state.snoozePresets, resolve),
               },
-          ...(state.isSnoozed
-            ? []
-            : [
-                laterMenuItem({
-                  label: resolve(msg({ context: "snooze a thread with no wake time" })`Later`),
-                  disabled: !state.canSnoozeNow,
-                }),
-              ]), // fork: later-shelf
         ]
       : []),
     ...(state.grouped !== undefined
