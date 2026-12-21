@@ -417,10 +417,11 @@ export function presentThreadShell(
       thread.pendingRuntimeRequest.kind !== "user_input" &&
       thread.pendingRuntimeRequest.kind !== "auth_refresh",
     // fork: inbox. Keep async questions discoverable without taking a running thread out of Working.
-    hasBlockingUserInput:
-      waitsOnUserAction ||
-      (thread.pendingRuntimeRequest?.kind === "user_input" &&
-        thread.pendingRuntimeRequest.blocking !== false),
+    ...(!waitsOnUserAction &&
+    thread.pendingRuntimeRequest?.kind === "user_input" &&
+    thread.pendingRuntimeRequest.blocking === false
+      ? { hasBlockingUserInput: false }
+      : {}),
     hasPendingUserInput: thread.pendingRuntimeRequest?.kind === "user_input" || waitsOnUserAction,
     pendingUserInputAt,
     pendingSubagentRequest,
