@@ -19,6 +19,7 @@ import {
   forkPriorDrafts,
   forkBackgroundActions,
   forkQuestionsPrompt,
+  isForkCommaDraftSnoozed,
 } from "./forkBots.ts";
 import { applyOrchestrationV2ProjectionEvent } from "./orchestrationV2Projection.ts";
 
@@ -51,6 +52,26 @@ it("keeps the mobile email subject only through the acknowledged body save", () 
   expect(commaDraftFields(saved, ack)).toEqual({ text: "Friday", subject: "Release" });
   expect(commaDraftFields({ ...saved, draftUpdatedAt: 3 }, ack).subject).toBe(item.subject);
   expect(commaDraftFields({ ...saved, subject: "Remote" }, ack).subject).toBe("Remote");
+  expect(
+    commaDraftAfterAction(
+      item,
+      { type: "snooze", snoozedUntil: "2099-01-01T00:00:00.000Z" },
+      { outcome: "snoozed" },
+      edit,
+    ),
+  ).toBe(edit);
+  expect(
+    isForkCommaDraftSnoozed(
+      { forkSnoozedUntil: "2026-12-05T15:00:00Z" },
+      Date.parse("2026-12-05T12:00:00Z"),
+    ),
+  ).toBe(true);
+  expect(
+    isForkCommaDraftSnoozed(
+      { forkSnoozedUntil: "2026-12-05T12:00:00Z" },
+      Date.parse("2026-12-05T12:00:00Z"),
+    ),
+  ).toBe(false);
   const edits = commaDraftEdits(environmentId, item);
   expect(commaDraftEdits(environmentId, saved)).toBe(edits);
   expect(commaDraftEdits(EnvironmentId.make("other"), item)).not.toBe(edits);

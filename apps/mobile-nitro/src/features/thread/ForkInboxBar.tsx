@@ -13,17 +13,23 @@ import {
   type ThreadPendingUserInput,
 } from "@t3tools/client-runtime/state/thread-requests";
 import { msg } from "gt-i18n";
-import { pickerNamesItem } from "@t3tools/client-runtime/state/fork-bots";
+import {
+  forkBackgroundActions,
+  isForkCommaDraftSnoozed,
+  pickerNamesItem,
+} from "@t3tools/client-runtime/state/fork-bots";
+import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { useAtomValue } from "@effect/atom-react";
 import { useState, useCallback, useMemo } from "react";
 import { Text, View } from "nitro-ui-renderer";
 import { useMessages } from "../../i18n/messages.ts";
-import { forkBackgroundActions } from "@t3tools/client-runtime/state/fork-bots";
-import { useForkInbox, type useForkGlobalQueue } from "../../state/forkInbox.ts";
+import { refreshInbox, useForkInbox, type useForkGlobalQueue } from "../../state/forkInbox.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { environmentThreadDetails } from "../../state/threads.ts";
 import { snoozeTask, taskRequest } from "./ForkTaskBar.tsx";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { useEnvironmentScope } from "../../state/server.ts";
+import { serverEnvironment, useEnvironmentScope } from "../../state/server.ts";
+import { useThreadListNow } from "../../state/threadList.ts";
 import { GlassSurface } from "../../ui/GlassSurface.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { MenuOverlay } from "../../ui/MenuButton.tsx";
@@ -68,6 +74,34 @@ export function useForkQuestionReview(
         .map(({ item }) => ({ item, thread }))
     : [];
   const sleeping = useSleepingQuestions(choices);
+  const draftNow = Date.parse(
+    useThreadListNow(
+      items.flatMap(({ item }) =>
+        item.type === "comma_draft" && item.draftStatus === "open"
+          ? [{ snoozedUntil: item.forkSnoozedUntil ?? null }]
+          : [],
+      ),
+    ),
+  );
+  const snoozedDrafts = useMemo(
+    () =>
+      items.flatMap((row) => {
+        if (
+          row.sourceThreadId !== threadRef.threadId ||
+          row.item.threadId !== threadRef.threadId ||
+          row.visibility !== "local"
+        )
+          return [];
+        const { item } = row;
+        return item.type === "comma_draft" &&
+          item.draftStatus === "open" &&
+          isForkCommaDraftSnoozed(item, draftNow) &&
+          show.draft(item)
+          ? [item]
+          : [];
+      }),
+    [items, threadRef.threadId, show, draftNow],
+  );
   const extras = useMemo(
     () =>
       items.flatMap((row) => {
@@ -84,14 +118,17 @@ export function useForkQuestionReview(
           item.secretStatus === "pending" &&
           item.status === "waiting"
             ? item.label
-            : item.type === "comma_draft" && item.draftStatus === "open" && show.draft(item)
+            : item.type === "comma_draft" &&
+                item.draftStatus === "open" &&
+                !isForkCommaDraftSnoozed(item, draftNow) &&
+                show.draft(item)
               ? item.recipientName
               : null;
         return title === null
           ? []
           : [{ requestId: RuntimeRequestId.make("item:" + item.id), title, row }];
       }),
-    [items, threadRef.threadId, show],
+    [items, threadRef.threadId, show, draftNow],
   );
   const waits =
     thread && show.tasks
@@ -160,6 +197,7 @@ export function useForkQuestionReview(
     awake,
     sleeping: choices.filter((q) => sleeping.has(q.requestId) && show.question(q)),
     snoozedTasks,
+    snoozedDrafts,
     task: tasks.find((t) => t.request === request),
     preview,
     index: current.index,
@@ -215,15 +253,19 @@ export function ForkInboxBar({
   const m = useMessages();
   const theme = useTheme();
   const canOperate = useEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope);
+  const canActOnDrafts = useAtomValue(
+    serverEnvironment.actOnCommaDraft.permissionAtom(threadRef.environmentId),
+  );
   const { awake, sleeping, preview, index, open, close, request, opened, step, cross } = review;
   const count = awake.length;
-  const { snoozedTasks } = review;
+  const { snoozedTasks, snoozedDrafts } = review;
   if (
     !close &&
     !preview &&
     !cross &&
     !sleeping.length &&
     !snoozedTasks.length &&
+    !snoozedDrafts.length &&
     !review.global?.remoteWake.length
   )
     return null;
@@ -266,11 +308,40 @@ export function ForkInboxBar({
       systemImage: "clock",
       disabled: !canOperate,
     })),
+    ...snoozedDrafts.map((d) => ({
+      id: "draft:" + d.id,
+      title: d.subject ? `${d.recipientName} · ${d.subject}` : d.recipientName,
+      on: false,
+      group: wake,
+      systemImage: "clock",
+      disabled: !canActOnDrafts,
+    })),
   ];
   const action = (id: string) => {
     if (id === "copy" && copyId) return copyText(copyId);
     const remote = review.global?.remoteWake.find((action) => action.id === id);
     if (remote) return void remote.wake();
+    const draft = snoozedDrafts.find((d) => "draft:" + d.id === id);
+    if (draft) {
+      if (!canActOnDrafts) return;
+      void runAtomCommand(
+        appAtomRegistry,
+        serverEnvironment.actOnCommaDraft,
+        {
+          environmentId: threadRef.environmentId,
+          input: {
+            threadId: draft.threadId,
+            turnItemId: draft.id,
+            expected: { draftId: draft.draftId, draftUpdatedAt: draft.draftUpdatedAt },
+            action: { type: "snooze", snoozedUntil: null },
+          },
+        },
+        { reportFailure: false },
+      ).then((result) => {
+        if (result._tag === "Success") refreshInbox(threadRef.environmentId);
+      });
+      return;
+    }
     if (!canOperate) return;
     if (id.startsWith("wake:")) review.openRequest(id.slice(5));
     const target = snoozedTasks.find((t) => "task:" + t.item.id === id);

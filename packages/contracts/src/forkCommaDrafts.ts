@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 
 import {
   CommandId,
+  IsoDateTime,
   NodeId,
   RunId,
   ThreadId,
@@ -35,6 +36,7 @@ export const ForkCommaDraftFields = {
   /** Opens the conversation in Comma. */
   url: Schema.String,
   draftStatus: ForkCommaDraftStatus,
+  forkSnoozedUntil: Schema.optional(Schema.NullOr(IsoDateTime)),
 } as const;
 
 export const ForkCommaDraftRecordCommand = Schema.Struct({
@@ -56,6 +58,7 @@ export const ForkCommaDraftAction = Schema.Union([
   }),
   Schema.Struct({ type: Schema.Literal("discard") }),
   Schema.Struct({ type: Schema.Literal("restore") }),
+  Schema.Struct({ type: Schema.Literal("snooze"), snoozedUntil: Schema.NullOr(IsoDateTime) }),
 ]);
 export type ForkCommaDraftAction = typeof ForkCommaDraftAction.Type;
 
@@ -101,7 +104,15 @@ export type ForkCommaDraftActInput = typeof ForkCommaDraftActInput.Type;
 /** `changed`: the displayed version is stale or absent. No action was applied. */
 export const ForkCommaDraftActResult = Schema.Struct({
   savedVersion: Schema.optional(ForkCommaDraftVersion),
-  outcome: Schema.Literals(["saved", "sent", "discarded", "restored", "changed", "gone"]),
+  outcome: Schema.Literals([
+    "saved",
+    "sent",
+    "discarded",
+    "restored",
+    "snoozed",
+    "changed",
+    "gone",
+  ]),
 });
 export type ForkCommaDraftActResult = typeof ForkCommaDraftActResult.Type;
 

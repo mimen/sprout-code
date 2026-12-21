@@ -18,6 +18,7 @@ import {
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
@@ -45,6 +46,7 @@ type CardFields = Pick<
   | "attachments"
   | "url"
   | "draftStatus"
+  | "forkSnoozedUntil"
 >;
 
 export interface CommaConfig {
@@ -338,7 +340,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
               earlierTarget !== undefined
             ) {
               yield* record(earlierTarget, earlier.id, {
-                ...cardOf(earlier),
+                ...withoutSnooze(cardOf(earlier)),
                 draftStatus: "superseded",
               });
             }
@@ -418,7 +420,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
     );
   });
 
-  /** Tells the thread's agent what went out: now if it is working, else with its next run. */
+  /** Tells the thread's agent what went out: bot threads always use botInbox, never mid-turn steer. */
   const tellAgent = Effect.fn("CommaDrafts.tellAgent")(function* (
     item: CommaDraftItem,
     text: string,
@@ -429,7 +431,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
       .getThreadShell(item.threadId)
       .pipe(Effect.orElseSucceed(() => null));
     if (shell === null) return;
-    if (shell.activeRunId !== null) {
+    if (shell.botId === null && shell.activeRunId !== null) {
       const steered = yield* threads
         .sendToThread({
           projectId: shell.projectId,
@@ -536,7 +538,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
           case "save": {
             const saved = yield* call("update", { ...ids, text: action.text }, decodeUpdate);
             if (saved.status === "gone") {
-              yield* record(target, item.id, { ...base, draftStatus: "discarded" });
+              yield* record(target, item.id, { ...withoutSnooze(base), draftStatus: "discarded" });
               return { outcome: "gone" as const };
             }
             yield* record(target, item.id, {
@@ -571,11 +573,11 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
               return { outcome: "changed" as const };
             }
             if (sent.status === "gone") {
-              yield* record(target, item.id, { ...base, draftStatus: "discarded" });
+              yield* record(target, item.id, { ...withoutSnooze(base), draftStatus: "discarded" });
               return { outcome: "gone" as const };
             }
             yield* record(target, item.id, {
-              ...base,
+              ...withoutSnooze(base),
               text: action.text,
               ...(action.subject === undefined ? {} : { subject: action.subject }),
               draftStatus: "sent",
@@ -585,8 +587,18 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
           }
           case "discard": {
             const discarded = yield* call("discard", ids, decodeDiscard);
-            yield* record(target, item.id, { ...base, draftStatus: "discarded" });
+            yield* record(target, item.id, { ...withoutSnooze(base), draftStatus: "discarded" });
             return { outcome: discarded.status };
+          }
+          case "snooze": {
+            const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+            const until =
+              action.snoozedUntil && Date.parse(action.snoozedUntil) > nowMs
+                ? action.snoozedUntil
+                : undefined;
+            const awake = withoutSnooze(base);
+            yield* record(target, item.id, until ? { ...awake, forkSnoozedUntil: until } : awake);
+            return { outcome: "snoozed" as const };
           }
         }
       }),
@@ -612,7 +624,13 @@ function cardOf(item: CommaDraftItem): CardFields {
     attachments: item.attachments,
     url: item.url,
     draftStatus: item.draftStatus,
+    ...(item.forkSnoozedUntil ? { forkSnoozedUntil: item.forkSnoozedUntil } : {}),
   };
+}
+
+function withoutSnooze(fields: CardFields): CardFields {
+  const { forkSnoozedUntil: _ignored, ...rest } = fields;
+  return rest;
 }
 
 const OP_ITEM = "op://Sol/Comma T3 Drafts";

@@ -280,6 +280,30 @@ describe("snoozed asks", () => {
     expect(afterBoth.snoozed).toEqual([]);
   });
 
+  it("hides snoozed drafts soonest-first until their wake time", () => {
+    const drafts = [
+      {
+        ...draft("t-ads", "d-late", "2026-12-05T01:00:00Z"),
+        forkSnoozedUntil: "2026-12-06T09:00:00Z",
+      },
+      draft("t-ads", "d-open", "2026-12-05T02:00:00Z"),
+      {
+        ...draft("t-cfo", "d-soon", "2026-12-05T03:00:00Z"),
+        forkSnoozedUntil: "2026-12-05T15:00:00Z",
+      },
+    ];
+    const hidden = buildForkBotCards([], [], drafts, noSession);
+    expect(shape(hidden)).toEqual([["draft+d-open"]]);
+    expect(hidden.snoozedDrafts.map((entry) => entry.turnItemId)).toEqual(["d-soon", "d-late"]);
+
+    const afterFirst = buildForkBotCards([], [], drafts, {
+      ...noSession,
+      nowMs: Date.parse("2026-12-05T15:00:00Z"),
+    });
+    expect(shape(afterFirst)).toEqual([["draft+d-open"], ["draft+d-soon"]]);
+    expect(afterFirst.snoozedDrafts.map((entry) => entry.turnItemId)).toEqual(["d-late"]);
+  });
+
   it("wakes a decision at its deadline without duplicating its named ask or hiding its draft", () => {
     const asleep = {
       ...picker("ads", "t-ads", "2026-12-05T03:00:00Z"),

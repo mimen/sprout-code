@@ -10,13 +10,18 @@ import {
   EllipsisIcon,
   ClockIcon,
 } from "lucide-react";
-import { ForkQuestionSnooze, WakeReportItem, type ReportEntry } from "./ForkInboxSnooze";
+import {
+  ForkDraftSnooze,
+  ForkQuestionSnooze,
+  WakeReportItem,
+  type ReportEntry,
+} from "./ForkInboxSnooze";
 import { snoozedQuestionUntil } from "./ForkInboxSnooze.logic";
 import { lazy, Suspense } from "react";
 import { forkInboxLabel } from "@t3tools/client-runtime/state/thread-requests";
 import { Link } from "@tanstack/react-router";
 import { useGT } from "gt-react";
-import type { RuntimeRequestId, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { RuntimeRequestId, EnvironmentId, ForkBotDraft, ThreadId } from "@t3tools/contracts";
 import type { PendingUserInput } from "../../session-logic";
 
 import {
@@ -41,6 +46,7 @@ type BarProps = {
   now: string;
   requests: readonly PendingUserInput[];
   sleepingItems: readonly ReportEntry[];
+  sleepingDrafts: readonly (ForkBotDraft & { readonly environmentId: EnvironmentId })[];
   selected: RuntimeRequestId | null;
   ready: readonly { readonly requestId: RuntimeRequestId }[];
   index: number;
@@ -68,7 +74,7 @@ function InboxControls(props: BarProps) {
   const total = ready.length;
   const nowMs = Date.parse(props.now);
   const sleeping = props.requests.filter((r) => snoozedQuestionUntil(r.questions[0], nowMs));
-  const sleepingCount = sleeping.length + props.sleepingItems.length;
+  const sleepingCount = sleeping.length + props.sleepingItems.length + props.sleepingDrafts.length;
   const showInbox = !!selected;
   const step = (by: number) => switchTo((index + total + by) % total, true);
   return (
@@ -158,6 +164,20 @@ function InboxControls(props: BarProps) {
                 <MenuSubPopup>
                   {props.sleepingItems.map((entry) => (
                     <WakeReportItem key={entry.item.id} entry={entry} now={props.now} />
+                  ))}
+                  {props.sleepingDrafts.map((draft) => (
+                    <ForkDraftSnooze
+                      key={draft.turnItemId}
+                      environmentId={props.environmentId}
+                      draft={draft}
+                      wake={{
+                        now: props.now,
+                        until: draft.forkSnoozedUntil!,
+                        label: draft.subject
+                          ? `${draft.recipientName} · ${draft.subject}`
+                          : draft.recipientName,
+                      }}
+                    />
                   ))}
                   {sleeping.map((request) => (
                     <ForkQuestionSnooze

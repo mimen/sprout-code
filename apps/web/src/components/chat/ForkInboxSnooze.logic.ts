@@ -7,3 +7,11 @@ export function snoozedQuestionUntil(
   const until = question?.forkSnoozedUntil;
   return question?.forkRevision && until && Date.parse(until) > nowMs ? until : null;
 }
+
+export function snoozedDraftUntil(
+  draft: { readonly forkSnoozedUntil?: string | null | undefined } | undefined,
+  nowMs: number,
+) {
+  const until = draft?.forkSnoozedUntil;
+  return until && Date.parse(until) > nowMs ? until : null;
+}

@@ -1,7 +1,9 @@
+import { useAtomValue } from "@effect/atom-react";
 import { timedSnoozePresets } from "@t3tools/client-runtime/state/thread-settled";
 import {
   AuthOrchestrationOperateScope,
   type EnvironmentId,
+  type ForkBotDraft,
   type ForkBotQuestion,
   type ForkBotQueueEntry,
   ThreadId,
@@ -11,8 +13,10 @@ import { AlarmClockOffIcon, ClockIcon } from "lucide-react";
 import { useState } from "react";
 import { useClientSettings } from "../../hooks/useSettings";
 import { refreshForkBotQuestions, refreshForkBotQueue } from "../../state/forkBots";
+import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
 import { threadEnvironment } from "../../state/threads";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { requestCustomSnooze } from "../customSnoozeDialogStore";
 import { pickSnoozePreset, resolveSnoozePresets, snoozeWakeLabel } from "../Sidebar.snooze";
@@ -128,6 +132,83 @@ export function ForkQuestionSnooze({
         size="xs"
         variant="outline"
         title={question.question + " · " + when}
+        disabled={disabled}
+        onClick={() => void snooze(null)}
+      >
+        <AlarmClockOffIcon />
+        <T>Wake</T>
+      </Button>
+    </>
+  );
+}
+
+export function ForkDraftSnooze({
+  environmentId,
+  draft,
+  wake,
+  compact,
+  size,
+}: {
+  environmentId: EnvironmentId;
+  draft: Pick<ForkBotDraft, "threadId" | "turnItemId" | "version" | "recipientName" | "subject">;
+  compact?: boolean;
+  size?: "xs" | "sm-touch" | "sm" | undefined;
+  wake?: { now: string; until: string; label?: string | undefined };
+}) {
+  const messages = useMessages();
+  const canAct = useAtomValue(serverEnvironment.actOnCommaDraft.permissionAtom(environmentId));
+  const act = useAtomCommand(serverEnvironment.actOnCommaDraft, {
+    label: "snooze comma draft",
+    reportFailure: false,
+  });
+  const [pending, setPending] = useState(false);
+  if (!draft.version) return null;
+  const version = draft.version;
+  const snooze = async (snoozedUntil: string | null) => {
+    setPending(true);
+    const result = await act({
+      environmentId,
+      input: {
+        threadId: draft.threadId,
+        turnItemId: draft.turnItemId,
+        expected: version,
+        action: { type: "snooze", snoozedUntil },
+      },
+    }).finally(() => setPending(false));
+    if (result._tag === "Success") refreshForkBotQuestions(environmentId);
+  };
+  const disabled = pending || !canAct;
+  if (!wake)
+    return (
+      <SnoozeMenu
+        compact={!!compact}
+        size={size}
+        environmentId={environmentId}
+        disabled={disabled}
+        snooze={snooze}
+      />
+    );
+  const when = snoozeWakeLabel(wake.until, { now: wake.now }, messages);
+  if (wake.label)
+    return (
+      <WakeItem
+        disabled={disabled}
+        onWake={() => void snooze(null)}
+        label={wake.label}
+        when={when}
+      />
+    );
+  const title = draft.subject ? `${draft.recipientName} · ${draft.subject}` : draft.recipientName;
+  return (
+    <>
+      <span className="flex shrink-0 items-center gap-1 tabular-nums">
+        <ClockIcon className="size-3" />
+        {when}
+      </span>
+      <Button
+        size="xs"
+        variant="outline"
+        title={title + " · " + when}
         disabled={disabled}
         onClick={() => void snooze(null)}
       >
