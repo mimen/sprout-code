@@ -22,7 +22,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { Chip } from "../../components/ui/Chip";
 import { Menu } from "../../components/ui/Menu";
 import { cn } from "../../lib/cn";
-import { relativeTime } from "../../lib/time";
+import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 import { useForkBotsLookup } from "../../state/forkBots";
 import { useWorkspaceTabsSelector } from "../layout/workspace/WorkspaceTabsContext";
 import { ForkBotIcon } from "../threads/forkBotIcon";
@@ -568,7 +568,7 @@ function ForkBotRow(props: {
             </View>
           ) : (
             <Text className="text-xs text-foreground-muted">
-              {relativeTime(timestamp, props.nowMs, m)}
+              {formatCompactRelativeTime(timestamp, m, props.nowMs)}
             </Text>
           )}
         </Pressable>

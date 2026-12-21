@@ -13,6 +13,7 @@ import { Text, View } from "nitro-ui-renderer";
 import { forkInbox } from "../../state/forkInbox.ts";
 import { useEnvironmentScope } from "../../state/server.ts";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
+import { useBottomInset } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { useTheme } from "../../ui/theme.ts";
 import { ServiceIcon as CommaServiceIcon } from "./CommaDraftCard.tsx";
@@ -61,7 +62,8 @@ export function ForkInboxReader({
   const theme = useTheme();
   const m = useMessages();
   const sides = useThreadContentInsets();
-  const insets = useSafeArea("top", "bottom");
+  const insets = useSafeArea("top");
+  const bottomInset = useBottomInset();
   const canOperate = useEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope);
   const { opened, request, task } = review;
   const due = task?.entry.item.due;
@@ -125,7 +127,7 @@ export function ForkInboxReader({
         bottom: 0,
         paddingLeft: sides.left + 12,
         paddingRight: sides.right + 12,
-        paddingBottom: Math.max(insets.bottom, 8),
+        paddingBottom: Math.max(bottomInset, 8),
         paddingTop: 4,
         gap: 4,
       }}
