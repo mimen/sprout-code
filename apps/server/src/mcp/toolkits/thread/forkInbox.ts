@@ -14,6 +14,7 @@ import {
   type ForkInboxCommand,
 } from "@t3tools/contracts";
 
+import * as DateTime from "effect/DateTime";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -244,6 +245,7 @@ export const inboxHandlers = {
             };
           }
         }
+        const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
         const open = new Set(
           projection.runtimeRequests.filter((r) => r.status === "pending").map((r) => r.id),
         );
@@ -252,8 +254,16 @@ export const inboxHandlers = {
             ? (projection.thread.botReport?.items ?? [])
             : [];
         const reported = items.filter((item) => item.kind !== "decide" || !item.quiet);
-        const backlog = items.flatMap(({ id, quiet, kind, ...item }) =>
-          quiet && kind === "decide" ? [{ ...item, reportItemId: id }] : [],
+        const backlog = items.flatMap(({ id, quiet, kind, snoozedUntil, ...item }) =>
+          quiet && kind === "decide"
+            ? [
+                {
+                  ...item,
+                  reportItemId: id,
+                  ...(snoozedUntil && Date.parse(snoozedUntil) > nowMs ? { snoozedUntil } : {}),
+                },
+              ]
+            : [],
         );
         return {
           ...available,
@@ -279,7 +289,9 @@ export const inboxHandlers = {
                     ...(q.multiSelect ? { multiSelect: true } : {}),
                     ...(q.forkSignInInstanceId ? { signInInstanceId: q.forkSignInInstanceId } : {}),
                     ...(q.forkReportDue ? { due: q.forkReportDue } : {}),
-                    ...(q.forkSnoozedUntil ? { snoozedUntil: q.forkSnoozedUntil } : {}),
+                    ...(q.forkSnoozedUntil && Date.parse(q.forkSnoozedUntil) > nowMs
+                      ? { snoozedUntil: q.forkSnoozedUntil }
+                      : {}),
                     ...(q.forkPreparedAction ? { preparedAction: q.forkPreparedAction } : {}),
                     ...(q.forkManualAuth ? { manualAuth: true } : {}),
                     ...(q.forkTask ? { task: true } : {}),

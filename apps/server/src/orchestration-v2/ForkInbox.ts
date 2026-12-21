@@ -30,6 +30,15 @@ import { taskGate } from "./ForkTaskGate.ts";
 import type { ProviderSessionManagerV2Shape } from "./ProviderSessionManager.ts";
 import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 
+const activeSnooze = (until: string | null | undefined, nowMs: number) =>
+  until && Date.parse(until) > nowMs ? until : undefined;
+
+const stripRecommendedSuffix = (title: string) => title.replace(/\s*\(recommended\)[.!]?$/i, "");
+
+const inheritsTaskTitle = (prior: string, next: string) =>
+  prior === next ||
+  (stripRecommendedSuffix(prior) !== prior && stripRecommendedSuffix(prior) === next);
+
 // Answers are keyed by question id. Changing it on revision rejects stale submissions
 // even on clients that predate the Inbox.
 const question = Effect.fn("ForkInbox.question")(function* (
@@ -66,7 +75,8 @@ const question = Effect.fn("ForkInbox.question")(function* (
       "A task requires empty options, no multi-select and no provider sign-in.",
     );
   }
-  const inherited = previous?.task && !previous.manualAuth && previous.title === input.question;
+  const inherited =
+    previous?.task && !previous.manualAuth && inheritsTaskTitle(previous.title, input.question);
   const claim =
     task && !inherited && (!manualAuth || commitment)
       ? yield* gate.claim(input.question, commitment)
@@ -110,6 +120,8 @@ export const snoozeInbox = Effect.fn("ForkInbox.snooze")(function* (
   )
     return yield* Effect.fail("This question changed or closed. Check the current revision.");
   const now = yield* DateTime.now;
+  const until = activeSnooze(snoozedUntil, DateTime.toEpochMillis(now));
+  const { forkSnoozedUntil: _cleared, ...questionRest } = item.questions[0];
   return {
     type: "turn-item.updated" as const,
     threadId,
@@ -118,7 +130,7 @@ export const snoozeInbox = Effect.fn("ForkInbox.snooze")(function* (
     occurredAt: now,
     payload: {
       ...item,
-      questions: [{ ...item.questions[0], forkSnoozedUntil: snoozedUntil }],
+      questions: [until ? { ...questionRest, forkSnoozedUntil: until } : questionRest],
       updatedAt: now,
     },
   };
@@ -321,14 +333,48 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
     }
     if (change.replacement && !change.withdrawReason) {
       const previous = item.questions[0];
-      const gate = taskGate(store, yield* store.getThread(threadId));
+      const thread = yield* store.getThread(threadId);
+      const gate = taskGate(store, thread);
       if (
         change.replacement.reportItemId &&
+        previous.forkReportItemId &&
         change.replacement.reportItemId !== previous.forkReportItemId
       )
         return yield* Effect.fail(
           "A revision cannot change which report item the question replaces.",
         );
+      const backfilledId =
+        !previous.forkReportItemId && change.replacement.reportItemId
+          ? change.replacement.reportItemId
+          : undefined;
+      let backfilledItem: ForkBotItem | undefined;
+      if (backfilledId) {
+        const pending = yield* store.pendingReportItems(threadId);
+        if (pending.has(backfilledId)) {
+          return yield* Effect.fail("Use each open report item once in its own bot thread.");
+        }
+        backfilledItem = thread.botReport?.items?.find((entry) => entry.id === backfilledId);
+        if (backfilledItem) {
+          const botReport = resolveForkBotItems(
+            thread.botReport,
+            [forkBotResolution(backfilledItem)],
+            now,
+          );
+          if (botReport) {
+            events.push({
+              type: "thread.bot-set",
+              threadId,
+              providerInstanceId: thread.providerInstanceId,
+              occurredAt: now,
+              payload: { ...thread, botReport },
+            });
+          }
+        }
+      }
+      const nowMs = DateTime.toEpochMillis(now);
+      const reportItemId = previous.forkReportItemId ?? backfilledId;
+      const snoozedUntil = activeSnooze(previous.forkSnoozedUntil, nowMs);
+      const reportDue = previous.forkReportDue ?? backfilledItem?.due;
       events.push({
         type: "turn-item.updated",
         threadId,
@@ -347,9 +393,9 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
                 claim: previous.forkTaskClaim,
               })),
               forkAuthor,
-              ...(previous.forkReportItemId ? { forkReportItemId: previous.forkReportItemId } : {}),
-              ...(previous.forkSnoozedUntil ? { forkSnoozedUntil: previous.forkSnoozedUntil } : {}),
-              ...(previous.forkReportDue ? { forkReportDue: previous.forkReportDue } : {}),
+              ...(reportItemId ? { forkReportItemId: reportItemId } : {}),
+              ...(snoozedUntil ? { forkSnoozedUntil: snoozedUntil } : {}),
+              ...(reportDue ? { forkReportDue: reportDue } : {}),
             },
           ],
           updatedAt: now,
@@ -483,7 +529,9 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
       )),
       forkAuthor,
       ...(source?.due ? { forkReportDue: source.due } : {}),
-      ...(source?.snoozedUntil ? { forkSnoozedUntil: source.snoozedUntil } : {}),
+      ...(activeSnooze(source?.snoozedUntil, DateTime.toEpochMillis(now))
+        ? { forkSnoozedUntil: source!.snoozedUntil! }
+        : {}),
     };
     const duplicate = duplicateInboxQuestion(threadId, candidates, current);
     if (duplicate) {

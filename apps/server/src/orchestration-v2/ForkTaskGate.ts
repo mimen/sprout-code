@@ -119,11 +119,13 @@ export const checkedBotReport = Effect.fn("ForkTaskGate.report")(function* (
   for (const item of report.items ?? []) {
     if (item.kind !== "do") continue;
     const prior = previous?.items?.find((x) => x.id === item.id);
+    const strippedPrior = prior?.summary.replace(/\s*\(recommended\)[.!]?$/i, "");
     if (
       prior?.kind === "do" &&
       !prior.manualAuth &&
-      prior.summary === item.summary &&
-      !item.manualAuth
+      !item.manualAuth &&
+      (prior.summary === item.summary ||
+        (strippedPrior !== prior.summary && strippedPrior === item.summary))
     )
       continue;
     const commitment = proofs.get(item.id);

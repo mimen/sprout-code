@@ -8,6 +8,7 @@ import {
   ForkCommaDraftPlatform,
   OrchestrationV2UserInputQuestion,
 } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -137,17 +138,25 @@ export const makeForkBotQuestions = Effect.gen(function* () {
         ${cursor ? sql`AND (r.created_at,r.runtime_request_id) > (${cursor.createdAt},${cursor.requestId})` : sql``}
       ORDER BY r.created_at, r.runtime_request_id LIMIT ${limit}
     `;
+      const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
       const next = nextPage(rows, ({ createdAt, requestId }) => ({ createdAt, requestId }));
       const values = rows.slice(0, size).flatMap((row): ForkBotQuestion[] => {
         const decoded = Option.getOrUndefined(decodeQuestions(row.questions ?? "[]"));
         if (decoded === undefined || decoded.length === 0) return [];
+        const questions = decoded.map((question) => {
+          if (!question.forkSnoozedUntil || Date.parse(question.forkSnoozedUntil) > nowMs) {
+            return question;
+          }
+          const { forkSnoozedUntil: _expired, ...awake } = question;
+          return awake;
+        });
         return [
           {
             threadId: row.threadId,
             botId: row.botId,
             requestId: row.requestId,
             createdAt: row.createdAt,
-            questions: decoded,
+            questions,
             responseCapability:
               row.capability === "live" || row.capability === "message"
                 ? row.capability

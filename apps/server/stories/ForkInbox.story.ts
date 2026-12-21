@@ -1324,3 +1324,145 @@ it.effect("preserves a bot /here check-in across background continuation runs on
     assert.match(String(fromMonitor), /t3_bot_status/i);
   }),
 );
+
+it.effect(
+  "backfills unset reportItemId once, blocks changing a set reportItemId, clears expired snooze on revision, and strips legacy (Recommended) task titles",
+  () =>
+    Effect.gen(function* () {
+      const now = DateTime.makeUnsafe("2026-12-21T12:00:00.000Z");
+      yield* TestClock.setTime(DateTime.toEpochMillis(now));
+      const expired = "2026-12-20T12:00:00.000Z";
+      const tid = ThreadId.make("thread:update-fixes");
+      const runId = RunId.make("run:1");
+      const nodeId = NodeId.make("node:1");
+      const requestId = forkInboxRequestId(CommandId.make("legacy"), 0);
+      const baseItem = (
+        overrides: Partial<
+          Extract<OrchestrationV2TurnItem, { type: "user_input_request" }>["questions"][number]
+        >,
+      ): Extract<OrchestrationV2TurnItem, { type: "user_input_request" }> => ({
+        type: "user_input_request",
+        id: TurnItemId.make("item:" + requestId),
+        threadId: tid,
+        requestId,
+        runId,
+        nodeId,
+        providerThreadId: ProviderThreadId.make("pt:1"),
+        providerTurnId: ProviderTurnId.make("turn:1"),
+        nativeItemRef: null,
+        parentItemId: null,
+        ordinal: 1,
+        status: "waiting",
+        title: null,
+        startedAt: now,
+        completedAt: null,
+        updatedAt: now,
+        questions: [
+          {
+            id: "decision-1",
+            header: "Legacy",
+            question: "Confirm venue slot (Recommended)",
+            options: [],
+            forkRevision: 1,
+            forkContext: "Old context.",
+            ...overrides,
+          },
+        ],
+      });
+
+      const runUpdate = (
+        item: Extract<OrchestrationV2TurnItem, { type: "user_input_request" }>,
+        replacement: Extract<ForkInboxCommand["change"], { type: "update" }>["replacement"],
+        pendingIds: ReadonlyArray<string> = [],
+      ) =>
+        recordInbox(
+          {
+            type: "fork.inbox.record",
+            commandId: CommandId.make("cmd:update"),
+            threadId: tid,
+            session: "sess:1",
+            change: {
+              type: "update",
+              requestId,
+              revision: 1,
+              replacement,
+            },
+          },
+          {
+            getRunningTurnContext: () =>
+              Effect.succeed({
+                run: { id: runId, rootNodeId: nodeId } as never,
+                providerThread: {
+                  driver: "claudeAgent",
+                  providerSessionId: ProviderSessionId.make("ps:1"),
+                } as never,
+                providerTurn: { id: ProviderTurnId.make("turn:1") } as never,
+              }),
+            getThread: () =>
+              Effect.succeed({
+                id: tid,
+                botId: "ads",
+                providerInstanceId: ProviderInstanceId.make("claude"),
+              } as never),
+            getThreadRecords: () => Effect.succeed({ turnItems: [] } as never),
+            pendingReportItems: () => Effect.succeed(new Set(pendingIds)),
+            getTurnItem: () => Effect.succeed(null),
+            getRuntimeResponseContext: () =>
+              Effect.succeed({
+                request: {
+                  id: requestId,
+                  status: "pending",
+                  responseCapability: { type: "message" },
+                },
+                node: { id: nodeId, threadId: tid, runId },
+                item,
+              } as never),
+            getNextTurnItemOrdinal: () => Effect.succeed(2),
+          },
+          { ownsMcpCredential: () => Effect.succeed(true) },
+        );
+
+      // 1) Backfill null -> ADS-24, clear expired forkSnoozedUntil, and strip legacy (Recommended) task title.
+      const updated = yield* runUpdate(baseItem({ forkTask: true, forkSnoozedUntil: expired }), {
+        header: "Legacy",
+        question: "Confirm venue slot",
+        context: "Cleaned context.",
+        options: [],
+        task: true,
+        reportItemId: "ADS-24",
+      });
+      const updatedEvent = updated.find((e) => e.type === "turn-item.updated");
+      const updatedItem =
+        updatedEvent && "payload" in updatedEvent && updatedEvent.type === "turn-item.updated"
+          ? (updatedEvent.payload as OrchestrationV2TurnItem)
+          : undefined;
+      assert.ok(updatedItem && updatedItem.type === "user_input_request");
+      assert.strictEqual(updatedItem.questions[0]?.forkReportItemId, "ADS-24");
+      assert.strictEqual(updatedItem.questions[0]?.question, "Confirm venue slot");
+      assert.strictEqual(updatedItem.questions[0]?.forkSnoozedUntil, undefined);
+
+      // 2) Changing an already-set reportItemId stays blocked.
+      const changedId = yield* Effect.flip(
+        runUpdate(baseItem({ forkReportItemId: "ADS-24" }), {
+          header: "Legacy",
+          question: "Confirm venue slot (Recommended)",
+          context: "Updated.",
+          options: [],
+          reportItemId: "ADS-99",
+        }),
+      );
+      assert.match(String(changedId), /cannot change which report item/i);
+
+      // 3) Arbitrary task title rewrite without a new commitment stays blocked.
+      const rewrittenTask = yield* Effect.flip(
+        runUpdate(baseItem({ forkTask: true }), {
+          header: "Legacy",
+          question: "Book a different venue",
+          context: "Changed.",
+          options: [],
+          task: true,
+        }),
+      );
+      assert.match(String(rewrittenTask), /commitment/i);
+    }),
+);
