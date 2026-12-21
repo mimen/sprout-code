@@ -78,8 +78,9 @@ export const ForkBotReply = Schema.Struct({
 });
 export type ForkBotReply = typeof ForkBotReply.Type;
 
-/** How many inbox messages a bot thread holds, and how long each may be. */
-export const FORK_BOT_INBOX_MAX_MESSAGES = 20;
+/** How many inbox messages a bot thread holds, when it auto-wakes while idle, and how long each may be. */
+export const FORK_BOT_INBOX_MAX_MESSAGES = 50;
+export const FORK_BOT_INBOX_AUTO_WAKE_THRESHOLD = 15;
 export const FORK_BOT_INBOX_MESSAGE_MAX_LENGTH = 8_000;
 
 /** A message left for a bot thread's next run, as sent; the server stamps `sentAt`. */

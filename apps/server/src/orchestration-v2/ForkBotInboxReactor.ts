@@ -1,4 +1,9 @@
-import { CommandId, MessageId, ThreadId } from "@t3tools/contracts";
+import {
+  CommandId,
+  FORK_BOT_INBOX_AUTO_WAKE_THRESHOLD,
+  MessageId,
+  ThreadId,
+} from "@t3tools/contracts";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -12,11 +17,16 @@ import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 
+type InboxTask = {
+  readonly kind: "deliver" | "auto-wake";
+  readonly threadId: ThreadId;
+};
+
+const BUSY_RUN_STATUSES = new Set(["starting", "running", "waiting", "queued"]);
+
 /**
- * Fork: hands a thread's inbox to the run whose provider turn just started there, oldest
- * first, each as a steer from the thread that left it. A message no run can take stays for the
- * next one, and the ones behind it are still offered. A run can take a steer only once its
- * provider turn runs, so that is the trigger.
+ * Fork: steers waiting inbox messages into each newly running turn, and queues one wake turn per
+ * waiting batch when an idle bot's inbox reaches `FORK_BOT_INBOX_AUTO_WAKE_THRESHOLD`.
  */
 export class ForkBotInboxReactor extends Context.Service<
   ForkBotInboxReactor,
@@ -30,6 +40,14 @@ const make = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const threads = yield* ThreadManagementService.ThreadManagementService;
+
+  const wokenAnchors = new Set<string>();
+  const firstWake = (key: string) => {
+    if (wokenAnchors.has(key)) return false;
+    wokenAnchors.add(key);
+    if (wokenAnchors.size > 1_000) wokenAnchors.delete(wokenAnchors.values().next().value!);
+    return true;
+  };
 
   const deliver = Effect.fn("ForkBotInboxReactor.deliver")(
     function* (threadId: ThreadId) {
@@ -78,7 +96,53 @@ const make = Effect.gen(function* () {
       ),
   );
 
-  const worker = yield* makeDrainableWorker(deliver);
+  const autoWake = Effect.fn("ForkBotInboxReactor.autoWake")(
+    function* (threadId: ThreadId) {
+      const { thread, runs } = yield* projections.getThreadRecords(threadId, ["runs"]);
+      if (
+        !thread.botId ||
+        thread.archivedAt !== null ||
+        thread.lineage.relationshipToParent === "subagent"
+      ) {
+        return;
+      }
+      const waiting = thread.botInbox ?? [];
+      if (waiting.length < FORK_BOT_INBOX_AUTO_WAKE_THRESHOLD) return;
+      if (runs.some((run) => BUSY_RUN_STATUSES.has(run.status))) return;
+      const anchor = waiting[0]!.messageId;
+      const wakeKey = `${threadId}:${anchor}`;
+      if (!firstWake(wakeKey)) return;
+      const sent = yield* threads
+        .sendToThread({
+          projectId: thread.projectId,
+          commandId: CommandId.make(`server:fork-bot-inbox-wake:${wakeKey}`),
+          threadId,
+          messageId: MessageId.make(`fork-bot-inbox-wake:${wakeKey}`),
+          text: `[T3 Code: your bot inbox reached ${waiting.length} waiting messages. Process the queued inbox messages that arrive in this run.]`,
+          attachments: [],
+          mode: "queue",
+          createdBy: "agent",
+          creationSource: "server",
+        })
+        .pipe(Effect.option);
+      if (sent._tag === "None") wokenAnchors.delete(wakeKey);
+    },
+    (effect, threadId) =>
+      effect.pipe(
+        Effect.catchCauseIf(
+          (cause) => !Cause.hasInterruptsOnly(cause),
+          (cause) =>
+            Effect.logWarning("bot inbox auto-wake failed", {
+              threadId,
+              cause: Cause.pretty(cause),
+            }),
+        ),
+      ),
+  );
+
+  const worker = yield* makeDrainableWorker((task: InboxTask) =>
+    task.kind === "deliver" ? deliver(task.threadId) : autoWake(task.threadId),
+  );
   // A running turn updates often (token usage); look at its thread once.
   // ponytail: forgets the oldest turns past the cap, so a long-lived turn could look twice.
   const seenTurns = new Set<string>();
@@ -91,14 +155,26 @@ const make = Effect.gen(function* () {
 
   const start: ForkBotInboxReactor["Service"]["start"] = () =>
     forkParked(
-      Stream.runForEach(orchestrator.streamDomainEvents, (event) =>
-        event.type === "provider-turn.updated" &&
-        event.payload.status === "running" &&
-        event.payload.runAttemptId !== null &&
-        firstSeen(event.payload.id)
-          ? worker.enqueue(event.threadId)
-          : Effect.void,
-      ).pipe(
+      Stream.runForEach(orchestrator.streamDomainEvents, (event) => {
+        if (
+          event.type === "provider-turn.updated" &&
+          event.payload.status === "running" &&
+          event.payload.runAttemptId !== null &&
+          firstSeen(event.payload.id)
+        ) {
+          return worker.enqueue({ kind: "deliver", threadId: event.threadId });
+        }
+        if (
+          event.type === "thread.bot-set" &&
+          event.payload.botId != null &&
+          event.payload.archivedAt === null &&
+          event.payload.lineage.relationshipToParent !== "subagent" &&
+          (event.payload.botInbox?.length ?? 0) >= FORK_BOT_INBOX_AUTO_WAKE_THRESHOLD
+        ) {
+          return worker.enqueue({ kind: "auto-wake", threadId: event.threadId });
+        }
+        return Effect.void;
+      }).pipe(
         Effect.catchCause((cause) => Effect.logWarning("bot inbox event stream failed", { cause })),
       ),
     );
