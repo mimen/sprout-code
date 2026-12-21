@@ -116,6 +116,7 @@ const SearchRequest = Schema.Struct({
   excludedThreadIds: TokenList,
   /** fork: fleet-search. An agent's search: archived threads, sent-in messages, and answers too. */
   fleet: Schema.optionalKey(Schema.Boolean),
+  threadId: Schema.optionalKey(Schema.NullOr(ThreadId)), // fork: fleet-search
 });
 const SearchRow = Schema.Struct({
   messageId: MessageId,
@@ -453,6 +454,7 @@ export const messageHitsQuery = (
     projectIds,
     excludedThreadIds,
     fleet = false,
+    threadId = null, // fork: fleet-search
   }: typeof SearchRequest.Encoded,
 ) => {
   const index = sql.literal(
@@ -485,6 +487,7 @@ export const messageHitsQuery = (
     WHERE ${searchableThreadCondition(sql, "threads", fleet)} -- fork: fleet-search
       AND projects.deleted_at IS NULL
       ${projectIds === null ? sql`` : sql`AND threads.project_id IN (SELECT value FROM json_each(${projectIds}))`}
+      ${threadId === null ? sql`` : sql`AND threads.thread_id = ${threadId}`} -- fork: fleet-search
       AND threads.thread_id NOT IN (SELECT value FROM json_each(${excludedThreadIds}))
   `;
   // SQLite checks the join to eligible after every WHERE term, so with a project scope most
@@ -671,7 +674,10 @@ export class ThreadSearch extends Context.Service<
      * palette ranks them, then message matches for the remaining threads.
      */
     readonly searchThreads: (
-      input: OrchestrationSearchThreadsInput & { readonly projectId?: ProjectId | undefined },
+      input: OrchestrationSearchThreadsInput & {
+        readonly projectId?: ProjectId | undefined;
+        readonly threadId?: ThreadId | undefined; // fork: fleet-search
+      },
     ) => Effect.Effect<{ readonly matches: ReadonlyArray<ThreadSearchHit> }, ThreadSearchError>;
     /**
      * The settled threads before `before` that clients omitting older settled threads should
@@ -960,6 +966,7 @@ export const make = Effect.gen(function* () {
       /** Off for an agent's search, which has no use for the user's picks. */
       readonly picks?: boolean;
       readonly fleet?: boolean; // fork: fleet-search
+      readonly threadId?: ThreadId | undefined; // fork: fleet-search
     },
   ) {
     // One message per thread: the best word match, then what the user wrote,
@@ -991,6 +998,7 @@ export const make = Effect.gen(function* () {
           projectIds: input.projectIds,
           excludedThreadIds: [...(input.excludedThreadIds ?? [])],
           fleet: input.fleet ?? false,
+          ...(input.threadId === undefined ? {} : { threadId: input.threadId }), // fork: fleet-search
         };
         const messages = yield* searchRows(request);
         // fork: fleet-search. Picker answers have no index, so every token narrows them.
@@ -1101,7 +1109,11 @@ export const make = Effect.gen(function* () {
   // matches still gives its messages when the titles leave room. A read of its own keeps a busy
   // titled thread from crowding the others out of the hit limit.
   const titledThreadMessages = Effect.fn("ThreadSearch.titledThreadMessages")(function* (
-    input: { readonly query: string; readonly projectId?: ProjectId | undefined },
+    input: {
+      readonly query: string;
+      readonly projectId?: ProjectId | undefined;
+      readonly threadId?: ThreadId | undefined;
+    },
     titled: ReadonlySet<ThreadId>,
     room: boolean,
   ) {
@@ -1110,6 +1122,7 @@ export const make = Effect.gen(function* () {
       query: input.query,
       limit: 50,
       projectIds: input.projectId === undefined ? null : [input.projectId],
+      ...(input.threadId === undefined ? {} : { threadId: input.threadId }),
       picks: false,
       fleet: true,
     });
@@ -1219,13 +1232,18 @@ export const make = Effect.gen(function* () {
     // Agents call this rarely, and a project has hundreds of threads, not
     // millions, so ranking every active thread in memory stays cheap.
     const rows = yield* read(titleCandidates({ projectId: input.projectId ?? null }));
-    const { subjects: candidates, kept } = yield* reuseSubjects(
+    const { subjects: allCandidates, kept } = yield* reuseSubjects(
       rows,
       titleCandidateSubjects,
       () => true,
       titleCandidateSubject,
     );
     titleCandidateSubjects = kept;
+    // fork: fleet-search. Optional single-thread filter.
+    const candidates =
+      input.threadId === undefined
+        ? allCandidates
+        : allCandidates.filter((subject) => subject.base.id === input.threadId);
     const titleById = new Map(
       candidates.map((subject) => [subject.base.id, subject.title] as const),
     );
@@ -1249,6 +1267,7 @@ export const make = Effect.gen(function* () {
       query: input.query,
       limit: 50,
       projectIds: input.projectId === undefined ? null : [input.projectId],
+      ...(input.threadId === undefined ? {} : { threadId: input.threadId }), // fork: fleet-search
       excludedThreadIds: shown,
       picks: false,
       fleet: true, // fork: fleet-search

@@ -240,11 +240,12 @@ const ThreadSearchTool = Tool.make("t3_thread_search", {
   ...commandTool,
   description:
     // fork: fleet-search
-    "Search threads, archived too, by title, branch, PR, project, then messages: the user's turns and picker answers, agent replies, and messages other agents sent in. Message hits carry `author` (user, agent, bot-sent) and `messageCreatedAt`; the user's own words rank first. Skips subagent threads. `projectId`: one project, else yours, else all outside a thread. Not exhaustive.",
+    "Search threads, archived too, by title, branch, PR, project, then messages: the user's turns and picker answers, agent replies, and messages other agents sent in. Message hits carry `author` (user, agent, bot-sent) and `messageCreatedAt`; the user's own words rank first. Skips subagent threads. `threadId`: limit hits to one thread. `projectId`: one project, else yours (unless `threadId` is set), else all outside a thread. Not exhaustive.",
   parameters: Schema.Struct({
     environmentId: OrchestratorMcpEnvironmentTarget,
     ...OrchestrationSearchThreadsInput.fields,
     projectId: Schema.optional(ProjectId),
+    threadId: Schema.optional(ThreadId), // fork: fleet-search
   }),
   success: Schema.Struct({
     currentThreadId: Schema.optional(Schema.NullOr(ThreadId)),

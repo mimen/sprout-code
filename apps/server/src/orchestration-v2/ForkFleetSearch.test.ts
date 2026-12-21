@@ -540,4 +540,30 @@ it.layer(layerTest)("fork fleet search", (it) => {
       yield* sql`UPDATE orchestration_v2_projection_threads SET archived_at=${now} WHERE project_id=${project}`;
     }),
   );
+
+  it.effect("scopes searchThreads to a single threadId across projects", () =>
+    Effect.gen(function* () {
+      const search = yield* ThreadSearch.ThreadSearch;
+      const p1 = ProjectId.make("project:scope-a");
+      const p2 = ProjectId.make("project:scope-b");
+      const t1 = ThreadId.make("thread:scope-a");
+      const t2 = ThreadId.make("thread:scope-b");
+      yield* createProject(p1);
+      yield* createProject(p2);
+      yield* apply([
+        thread(t1, p1, { title: "Ops thread" }),
+        message(t1, "msg-scope-a", "user", "Unique cobalt invoice token"),
+        thread(t2, p2, { title: "Ops thread" }),
+        message(t2, "msg-scope-b", "user", "Unique cobalt invoice token"),
+      ]);
+      const { matches } = yield* search.searchThreads({
+        query: "cobalt invoice",
+        threadId: t2,
+      });
+      assert.deepStrictEqual(
+        matches.map((m) => m.threadId),
+        [t2],
+      );
+    }),
+  );
 });
