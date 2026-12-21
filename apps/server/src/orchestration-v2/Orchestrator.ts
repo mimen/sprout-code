@@ -1763,19 +1763,24 @@ function conversationProviderThread(
     "thread" | "providerThreads" | "runs" | "turnItems"
   >,
 ): OrchestrationV2ProviderThread | undefined {
-  const freshScheduleIds = new Set(
-    projection.runs
-      .filter(
-        (run) =>
-          run.status !== "queued" &&
-          !cancelledBeforeStart(run) &&
-          isScheduledFreshRun(run, projection.turnItems),
-      )
-      .map((run) => scheduledRunTaskId(run, projection.turnItems)),
-  );
+  // fork: bots. On a bot thread, a fresh-session scheduled run is the bot's own conversation, not a side thread.
+  const isBotThread = projection.thread.botId != null;
+  const freshScheduleIds = isBotThread
+    ? undefined
+    : new Set(
+        projection.runs
+          .filter(
+            (run) =>
+              run.status !== "queued" &&
+              !cancelledBeforeStart(run) &&
+              isScheduledFreshRun(run, projection.turnItems),
+          )
+          .map((run) => scheduledRunTaskId(run, projection.turnItems)),
+      );
   // A fresh-session schedule that launched the thread sent its first run without freshContext;
   // once another run continued that session, it is the thread's conversation.
   const startedByScheduledFreshRun = (providerThread: OrchestrationV2ProviderThread) =>
+    freshScheduleIds !== undefined &&
     projection.runs.some(
       (run) =>
         run.ordinal === providerThread.firstRunOrdinal &&
@@ -1804,7 +1809,8 @@ function conversationProviderThread(
           !startedByScheduledFreshRun(candidate),
       )
       .toSorted((left, right) => (right.lastRunOrdinal ?? 0) - (left.lastRunOrdinal ?? 0))[0] ??
-    active
+    // fork: bots. Never resurrect a pre-boundary session on a bot thread.
+    (isBotThread && providerThreadPredatesBoundary(active, boundary) ? undefined : active)
   );
 }
 
@@ -6064,7 +6070,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     // fork: inbox
     const report =
       command.type === "thread.bot.report"
-        ? yield* checkedBotReport(command, thread, projectionStore, now).pipe(
+        ? yield* checkedBotReport(command, thread, projectionStore, providerSessions, now).pipe(
             mapDispatchError(command),
           )
         : undefined;

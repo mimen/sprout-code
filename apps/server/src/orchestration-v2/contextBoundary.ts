@@ -1,4 +1,5 @@
 import type {
+  OrchestrationV2AppThread,
   OrchestrationV2ProviderThread,
   OrchestrationV2Run,
   OrchestrationV2ThreadProjection,
@@ -50,8 +51,12 @@ export function scheduledRunTaskId(
 
 /** Ordinal of the latest started, not rolled back, fresh-context run. Runs before it never reach a provider again. */
 export function contextBoundaryOrdinal(
-  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "turnItems">,
+  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "turnItems"> & {
+    readonly thread?: Pick<OrchestrationV2AppThread, "botId">;
+  },
 ): number {
+  // fork: bots. On a bot thread, a fresh-session scheduled run advances the bot's own context boundary.
+  const ignoreScheduledFresh = projection.thread?.botId == null;
   let boundary = 0;
   for (const run of projection.runs) {
     if (
@@ -60,7 +65,7 @@ export function contextBoundaryOrdinal(
       run.status !== "rolled_back" &&
       !cancelledBeforeStart(run) &&
       run.ordinal > boundary &&
-      !isScheduledFreshRun(run, projection.turnItems)
+      (!ignoreScheduledFresh || !isScheduledFreshRun(run, projection.turnItems))
     ) {
       boundary = run.ordinal;
     }
@@ -70,7 +75,9 @@ export function contextBoundaryOrdinal(
 
 /** Rows of runs from the latest context boundary on; all rows when nothing was cleared. */
 export function turnItemsSinceContextBoundary(
-  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "turnItems">,
+  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "turnItems"> & {
+    readonly thread?: Pick<OrchestrationV2AppThread, "botId">;
+  },
 ): { readonly boundary: number; readonly turnItems: OrchestrationV2ThreadProjection["turnItems"] } {
   const boundary = contextBoundaryOrdinal(projection);
   if (boundary === 0) return { boundary, turnItems: projection.turnItems };
@@ -100,9 +107,12 @@ export function providerThreadsRetiredByCompaction(
   );
   const rootIds = new Set(roots.map((providerThread) => providerThread.id));
   // A fresh-session schedule run compacts its own side conversation, not the thread's.
+  // fork: bots. On a bot thread, scheduled fresh runs are the bot's own conversation.
+  const ignoreScheduledFresh = projection.thread.botId == null;
   const ordinalOf = new Map(
     projection.runs.flatMap((run) =>
-      run.status === "rolled_back" || isScheduledFreshRun(run, projection.turnItems)
+      run.status === "rolled_back" ||
+      (ignoreScheduledFresh && isScheduledFreshRun(run, projection.turnItems))
         ? []
         : [[run.id, run.ordinal] as const],
     ),

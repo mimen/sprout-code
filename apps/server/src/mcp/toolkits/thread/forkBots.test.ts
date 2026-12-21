@@ -293,10 +293,17 @@ it.effect("t3_bot_status reports the queue as items, with [] when nothing is ope
       {
         type: "thread.bot.report",
         threadId,
+        session: scope.thread?.providerSessionId,
         items: [{ ...items[0], quiet: true }, items[1]],
         status: "Two for you",
       },
-      { type: "thread.bot.report", threadId, items: [], status: "Nothing for you" },
+      {
+        type: "thread.bot.report",
+        threadId,
+        session: scope.thread?.providerSessionId,
+        items: [],
+        status: "Nothing for you",
+      },
     ]);
   }).pipe(Effect.provide(withServer(dispatched, "needs-you")));
 });

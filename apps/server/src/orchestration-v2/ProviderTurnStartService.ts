@@ -2260,7 +2260,11 @@ export const layer: Layer.Layer<
         function* () {
           const history = yield* projectionStore.getTurnStartHistory(input.threadId);
           const runs = yield* handoffRuns;
-          const boundary = contextBoundaryOrdinal({ runs, turnItems: history });
+          const boundary = contextBoundaryOrdinal({
+            thread: projection.thread, // fork: bots
+            runs,
+            turnItems: history,
+          });
           const from = Math.max(1, boundary);
           // One kept-run predicate feeds both the stored range and the item filter below, so
           // coverage cannot claim a run the filter excludes. Seeding at `from` preserves

@@ -10,6 +10,7 @@ import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { commitmentAction, taskCommitments } from "./ForkTaskCommitment.ts";
 import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
+import type { ProviderSessionManagerV2Shape } from "./ProviderSessionManager.ts";
 
 type Store = Pick<ProjectionStoreV2Shape, "getThreadRecords">;
 
@@ -76,9 +77,27 @@ type Report = Extract<OrchestrationV2ServerCommand, { type: "thread.bot.report" 
 export const checkedBotReport = Effect.fn("ForkTaskGate.report")(function* (
   command: Report,
   thread: OrchestrationV2AppThread,
-  store: Store & Pick<ProjectionStoreV2Shape, "pendingReportItems">,
+  store: Store & Pick<ProjectionStoreV2Shape, "pendingReportItems" | "getRunningTurnContext">,
+  sessions: Pick<ProviderSessionManagerV2Shape, "ownsMcpCredential">,
   now: DateTime.Utc,
 ) {
+  if (command.session !== undefined) {
+    const { run, providerThread, providerTurn } = yield* store.getRunningTurnContext(
+      command.threadId,
+    );
+    if (
+      !run?.rootNodeId ||
+      !providerTurn ||
+      !providerThread?.providerSessionId ||
+      !(yield* sessions.ownsMcpCredential(
+        providerThread.providerSessionId,
+        command.threadId,
+        command.session,
+      ))
+    ) {
+      return yield* Effect.fail("The requesting session is no longer running.");
+    }
+  }
   const pending = command.items?.length
     ? yield* store.pendingReportItems(command.threadId)
     : undefined;
