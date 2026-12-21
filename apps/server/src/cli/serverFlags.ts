@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 import { Argument, Flag } from "effect/cli";
 
 import type { RuntimeMode } from "../config.ts";
+import { forkLiveTurnGuardFlags } from "../forkLiveTurnGuard.ts"; // fork: live-turn-guard
 
 // Copied rather than imported so `t3 --help` and subcommand dispatch skip contracts and server config.
 const PortFlagSchema = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 65535 }));
@@ -92,4 +93,5 @@ export const sharedServerCommandFlags = {
   tailscaleServeEnabled: tailscaleServeFlag,
   tailscaleServePort: tailscaleServePortFlag,
   lan: lanFlag,
+  ...forkLiveTurnGuardFlags, // fork: live-turn-guard
 } as const;
