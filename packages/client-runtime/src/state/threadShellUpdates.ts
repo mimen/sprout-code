@@ -1,4 +1,5 @@
 import * as DateTime from "effect/DateTime";
+import { endForkBotChat, isForkBotChatting, reopenedForkBotChat } from "@t3tools/contracts"; // fork: bots
 
 import type {
   DeleteThreadInput,
@@ -16,7 +17,7 @@ import type { ThreadShellUpdate } from "./threadCommandQueue.ts";
 /** What each thread command does to the thread's shell row, shown before the server answers. */
 
 // Until accepted, a thread with work or a question in progress stays: the server may refuse it.
-export const settle: ThreadShellUpdate = (thread, now, accepted) =>
+const settleThread: ThreadShellUpdate = (thread, now, accepted) =>
   !accepted &&
   (thread.pendingRuntimeRequest !== null ||
     ["preparing", "queued", "starting", "running", "waiting"].includes(thread.status))
@@ -35,6 +36,10 @@ export const settle: ThreadShellUpdate = (thread, now, accepted) =>
         snoozedUntil: null,
       };
 
+// fork: bots. Settling a chat with a bot ends the chat, whatever the bot is doing.
+export const settle: ThreadShellUpdate = (thread, now, accepted) =>
+  isForkBotChatting(thread) ? endForkBotChat(thread) : settleThread(thread, now, accepted);
+
 export const unsettle =
   (input: Pick<UnsettleThreadInput, "reason" | "restoreUnsettledAt">): ThreadShellUpdate =>
   (thread, now) => ({
@@ -49,6 +54,7 @@ export const unsettle =
           : input.restoreUnsettledAt === null
             ? null
             : DateTime.makeUnsafe(input.restoreUnsettledAt),
+    ...reopenedForkBotChat(thread, now), // fork: bots
   });
 
 export const snooze =

@@ -3,7 +3,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
-import { EnvironmentId, ScheduledTaskId, ThreadId } from "./baseSchemas.ts";
+import { EnvironmentId, MessageId, ScheduledTaskId, ThreadId } from "./baseSchemas.ts";
 import { withMessageSenderNote } from "./orchestrationV2.ts";
 import {
   type ForkBotItem,
@@ -14,6 +14,7 @@ import {
   forkBotOpenAsks,
   forkBotOpenTasks,
   isForkBotAskItem,
+  isForkBotChatMessage,
   isForkBotItemSnoozed,
   forkBotReport,
   forkBotResolution,
@@ -21,6 +22,36 @@ import {
   forkBotShellReport,
   forkBotSnoozeItem,
 } from "./forkBots.ts";
+
+describe("isForkBotChatMessage", () => {
+  const typed = { id: MessageId.make("m1"), createdBy: "user", text: "Any news?" } as const;
+
+  it("counts what the user typed", () => {
+    for (const text of ["Any news?", "", "here you go", "Re: the 3 drafts", "/goal ship it"])
+      expect(isForkBotChatMessage({ ...typed, text }), text).toBe(true);
+  });
+
+  it("counts no schedule, wake, agent, answer or check-in", () => {
+    const others = {
+      agent: { createdBy: "agent" },
+      schedule: { scheduledTaskId: ScheduledTaskId.make("nightly") },
+      bot: { senderThreadId: ThreadId.make("finance") },
+      wake: { notification: {} },
+      "delegated result": { delegatedCompletion: {} },
+      "Inbox answer": { id: MessageId.make("async-answer:fork:inbox:1") },
+      "report answer": { forkBotResolutions: [] },
+      "older report answer": { text: "ADS-3: Ship it" },
+      "older dated answer": { text: "AR-1204-2: Hold" },
+      "draft note": { text: "Draft to Lee (Slack) — do not send yet: ask about Friday" },
+      "check-in": { text: "/here" },
+      "Codex check-in": { text: "$here invoices" },
+      questions: { text: "/q" },
+      compaction: { text: "/compact" },
+    } as const;
+    for (const [name, other] of Object.entries(others))
+      expect(isForkBotChatMessage({ ...typed, ...other }), name).toBe(false);
+  });
+});
 
 it("keeps nonhuman check-ins attributed while preserving human commands", () => {
   const agent = { createdBy: "agent", creationSource: "mcp" } as const;

@@ -685,6 +685,7 @@ export const OrchestrationV2AppThread = Schema.Struct({
   botId: Schema.optional(Schema.NullOr(Schema.String)), // fork: bots
   botReport: Schema.optional(Schema.NullOr(ForkBotReport)), // fork: bots
   botReply: Schema.optional(Schema.NullOr(ForkBotReply)), // fork: bots
+  botChatAt: Schema.optional(Schema.NullOr(IsoDateTime)), // fork: bots
   /** fork: bots. The bot thread that owns this one and keeps following it. */
   ownerBotThreadId: Schema.optional(Schema.NullOr(ThreadId)),
   botInbox: Schema.optional(Schema.Array(ForkBotInboxMessage)), // fork: bots
@@ -2872,6 +2873,7 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   botId: Schema.optional(Schema.NullOr(Schema.String)), // fork: bots
   botReport: Schema.optional(Schema.NullOr(ForkBotReport)), // fork: bots
   botReply: Schema.optional(Schema.NullOr(ForkBotReply)), // fork: bots
+  botChatAt: Schema.optional(Schema.NullOr(IsoDateTime)), // fork: bots
   /** fork: bots. The bot thread that owns this one and keeps following it. */
   ownerBotThreadId: Schema.optional(Schema.NullOr(ThreadId)),
   lastVisitedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
@@ -2968,6 +2970,7 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   botId: OrchestrationV2ThreadShell.fields.botId, // fork: bots
   botReport: OrchestrationV2ThreadShell.fields.botReport, // fork: bots
   botReply: OrchestrationV2ThreadShell.fields.botReply, // fork: bots
+  botChatAt: OrchestrationV2ThreadShell.fields.botChatAt, // fork: bots
   ownerBotThreadId: OrchestrationV2ThreadShell.fields.ownerBotThreadId, // fork: bots
   lastVisitedAt: OrchestrationV2ThreadShell.fields.lastVisitedAt,
   opens: OrchestrationV2ThreadShell.fields.opens,

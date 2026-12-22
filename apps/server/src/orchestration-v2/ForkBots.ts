@@ -18,6 +18,7 @@ import { parse as parseYamlDocument } from "yaml";
 import { expandHomePath } from "../os-jank.ts";
 import { CODEX_ADDITIONAL_CONTEXT_VALUE_MAX_BYTES } from "../provider/CodexDeveloperInstructions.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { loadForkBotTyped } from "./ForkBotTyped.ts";
 
 const FRONTMATTER_PATTERN = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
 const URI_SCHEME_PATTERN = /^[A-Za-z][A-Za-z0-9+.-]*:/;
@@ -794,7 +795,17 @@ const make = Effect.gen(function* () {
         path: file,
       };
     });
-    return { directory: dir, bots };
+    const typed =
+      sql === undefined
+        ? undefined
+        : yield* loadForkBotTyped(sql).pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("bots: typed counts unreadable", { cause }).pipe(
+                Effect.as(undefined),
+              ),
+            ),
+          );
+    return { directory: dir, bots, ...(typed === undefined ? {} : { typed }) };
   });
 
   const readBrief: ForkBotsShape["readBrief"] = Effect.fn("ForkBots.readBrief")(function* (

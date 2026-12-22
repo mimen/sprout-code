@@ -3,7 +3,10 @@ import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 
 import { IsoDateTime, NonNegativeInt, TrimmedNonEmptyString, TurnItemId } from "./baseSchemas.ts";
-import type { OrchestrationV2ConversationMessage } from "./orchestrationV2.ts";
+import type {
+  OrchestrationV2AppThread,
+  OrchestrationV2ConversationMessage,
+} from "./orchestrationV2.ts";
 
 export const isForkHereCommand = (text: string) => /^\s*[/$]here(?:\s|$)/i.test(text);
 
@@ -23,6 +26,101 @@ export function forkHerePrompt(
   )
     return text;
   return `${note ?? "[T3 Code: this automated message is not a user check-in.]"}\n\n${text}`;
+}
+
+/** Check-ins and compaction, however a provider spells a command: they run the bot, not a chat. */
+const FORK_BOT_COMMAND = /^\s*[/$](?:here|q|compact)(?:\s|$)/i;
+/** `ADS-3: Ship it` or `AR-1204-2: Hold`, the line a client sends to answer a reported item. */
+const FORK_BOT_ITEM_ANSWER = /^\s*[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+: /;
+/** What a client sends when the user comments on a draft instead of sending it. */
+const FORK_BOT_DRAFT_NOTE = /^Draft to .* — do not send yet: /;
+
+/**
+ * Whether a person typed this message to a bot, as opposed to a schedule, a wake, another agent,
+ * an answer to a request, or a check-in. Reads a stored message or the command that sends one.
+ */
+export function isForkBotChatMessage(
+  message: Pick<
+    OrchestrationV2ConversationMessage,
+    "id" | "text" | "createdBy" | "scheduledTaskId" | "senderThreadId" | "linkedSender"
+  > &
+    Partial<
+      Record<
+        | "notification"
+        | "delegatedCompletion"
+        | "idleCompaction"
+        | "guestMessageId"
+        | "forkBotResolutions"
+        | "restartContinuationOfRunId"
+        | "usageLimitContinuationOfRunId"
+        | "manualContinuationOfRunId"
+        | "steerFollowUpOfRunId",
+        unknown
+      >
+    >,
+): boolean {
+  return (
+    message.createdBy === "user" &&
+    message.scheduledTaskId === undefined &&
+    message.senderThreadId === undefined &&
+    message.linkedSender === undefined &&
+    message.notification === undefined &&
+    message.delegatedCompletion === undefined &&
+    message.idleCompaction === undefined &&
+    message.guestMessageId === undefined &&
+    message.forkBotResolutions === undefined &&
+    message.restartContinuationOfRunId === undefined &&
+    message.usageLimitContinuationOfRunId === undefined &&
+    message.manualContinuationOfRunId === undefined &&
+    message.steerFollowUpOfRunId === undefined &&
+    // The ids the server gives the reply it records for an answered question or approval.
+    !/^(?:async-answer|approval-feedback):/.test(message.id) &&
+    !FORK_BOT_COMMAND.test(message.text) &&
+    !FORK_BOT_ITEM_ANSWER.test(message.text) &&
+    !FORK_BOT_DRAFT_NOTE.test(message.text)
+  );
+}
+
+type ForkBotChatThread = Pick<OrchestrationV2AppThread, "botId" | "botChatAt" | "settledOverride">;
+
+/**
+ * The one test of whether a bot sits with the user's threads. The server stamps `botChatAt` when
+ * the user types to the bot and clears it when they settle the chat.
+ */
+export function isForkBotChatting(thread: ForkBotChatThread): boolean {
+  return thread.botId != null && thread.botChatAt != null && thread.settledOverride !== "settled";
+}
+
+/** Typing to a bot puts it among the user's threads as one that just arrived, like an un-settle. */
+export function startForkBotChat<Thread extends object>(thread: Thread, now: DateTime.Utc) {
+  return { ...thread, botChatAt: DateTime.formatIso(now), unsettledAt: now };
+}
+
+/**
+ * Settling a bot's chat sends it back to its group and leaves the bot itself unsettled: a settled
+ * thread skips check-ins, hides its requests, and ends its running work.
+ */
+export function endForkBotChat<
+  Thread extends Pick<OrchestrationV2AppThread, "activeOrderKey" | "unsettledAt">,
+>(thread: Thread) {
+  return {
+    ...thread,
+    botChatAt: null,
+    unsettledAt: thread.activeOrderKey == null ? (thread.unsettledAt ?? null) : null,
+    activeOrderKey: null,
+    activeOrderAt: null,
+    pinnedAt: null,
+    pinOrderKey: null,
+    snoozedAt: null,
+    snoozedUntil: null,
+  };
+}
+
+/** What un-settling adds to a bot whose chat was settled. A settled bot thread only un-settles. */
+export function reopenedForkBotChat(thread: ForkBotChatThread, now: DateTime.Utc) {
+  return thread.botId != null && thread.botChatAt == null && thread.settledOverride !== "settled"
+    ? { botChatAt: DateTime.formatIso(now) }
+    : {};
 }
 
 /** A bot file's stem. A plain file name, so `<botsDirectory>/<id>.md` never leaves the directory. */
@@ -66,6 +164,10 @@ export const ForkBotsListResult = Schema.Struct({
   /** Null while the bots directory setting is empty. */
   directory: Schema.NullOr(Schema.String),
   bots: Schema.Array(ForkBot),
+  /** How many messages the user typed to each bot thread lately, most first. */
+  typed: Schema.optional(
+    Schema.Array(Schema.Struct({ threadId: TrimmedNonEmptyString, count: NonNegativeInt })),
+  ),
 });
 export type ForkBotsListResult = typeof ForkBotsListResult.Type;
 

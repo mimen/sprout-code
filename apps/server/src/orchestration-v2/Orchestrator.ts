@@ -22,7 +22,15 @@ import {
   usageLimitRecoveryResetAt,
 } from "@t3tools/shared/orchestrationV2ThreadError";
 import { isListedThreadLineage, sameThreadGroup, threadIssueKeysEqual } from "@t3tools/contracts";
-import { forkBotInbox, forkBotSnoozeItem } from "@t3tools/contracts"; // fork: bots
+import {
+  endForkBotChat,
+  forkBotInbox,
+  forkBotSnoozeItem,
+  isForkBotChatMessage,
+  isForkBotChatting,
+  reopenedForkBotChat,
+  startForkBotChat,
+} from "@t3tools/contracts"; // fork: bots
 import { canonicalizeGitCafePullRequestUrl } from "@t3tools/source-control-definitions/registry";
 import { threadPullRequestsOf } from "../sourceControl/threadPullRequests.ts";
 import {
@@ -5630,6 +5638,21 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           cause: "The thread received another run before settlement.",
         });
       }
+      // fork: bots. Settling a chat with a bot ends the chat; the bot, its session and queue go on.
+      if (isForkBotChatting(thread)) {
+        const now = yield* DateTime.now;
+        yield* emit(
+          events,
+          command,
+        )({
+          type: "thread.settled",
+          threadId: command.threadId,
+          providerInstanceId: thread.providerInstanceId,
+          occurredAt: now,
+          payload: { ...endForkBotChat(thread), updatedAt: now },
+        });
+        return;
+      }
       const queuedMessages = yield* projectionStore
         .getMessagesById(
           command.threadId,
@@ -6135,6 +6158,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 ? now
                 : restoredUnsettledAt,
             updatedAt: alreadyPinnedActive ? thread.updatedAt : now,
+            ...reopenedForkBotChat(thread, now), // fork: bots
           };
         }
         case "thread.snooze": {
@@ -6241,6 +6265,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             ...thread,
             botId: command.botId,
             botReport: command.botId === thread.botId ? thread.botReport : null,
+            botChatAt: command.botId === thread.botId ? thread.botChatAt : null,
             ...(command.botId === null ? {} : { ownerBotThreadId: null }),
           };
         case "thread.bot.report":
@@ -8958,6 +8983,25 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         providerInstanceId: thread.providerInstanceId,
         occurredAt: now,
         payload: thread,
+      });
+      projection = applyToProjection(projection, event);
+    }
+    // fork: bots. Typing to a bot moves it into the user's threads.
+    if (
+      projection.thread.botId != null &&
+      projection.thread.botChatAt == null &&
+      isForkBotChatMessage({ ...command, id: command.messageId })
+    ) {
+      const now = yield* DateTime.now;
+      const event = yield* emit(
+        events,
+        command,
+      )({
+        type: "thread.bot-set",
+        threadId: command.threadId,
+        providerInstanceId: projection.thread.providerInstanceId,
+        occurredAt: now,
+        payload: startForkBotChat(projection.thread, now),
       });
       projection = applyToProjection(projection, event);
     }

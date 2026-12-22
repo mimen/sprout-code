@@ -117,6 +117,7 @@ export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
         // fork: bots — bot state belongs only to the source thread, never its forks.
         botReport: _botReport,
         botReply: _botReply,
+        botChatAt: _botChatAt,
         ownerBotThreadId: _ownerBotThreadId,
         botInbox: _botInbox,
         ...inherited
