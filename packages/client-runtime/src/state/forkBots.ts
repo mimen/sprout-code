@@ -1,6 +1,8 @@
 import { scopeThreadRef } from "../environment/scoped.ts";
 import type { PendingUserInputDraftAnswer } from "./pendingUserInput.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
+import { msg } from "gt-i18n";
+import type { M } from "gt-i18n";
 import {
   RuntimeRequestId,
   type ForkBotQuestion,
@@ -14,6 +16,11 @@ import {
   type ForkBotDraft,
   type ForkCommaDraftAction,
   type ForkCommaDraftActResult,
+  type ForkCommaDraftDelivery,
+  type ForkCommaDraftMoved,
+  type ForkCommaDraftPlatform,
+  type ForkCommaDraftStatus,
+  forkCommaDraftState,
   type OrchestrationV2TurnItem,
   type ForkBotQueueEntry,
   type ScopedThreadRef,
@@ -414,6 +421,71 @@ export function forkBotDraftClarificationMessage(
   const qualifierText = qualifiers.length > 0 ? ` (${qualifiers.join(", ")})` : "";
   // oxlint-disable-next-line t3code/no-untranslated-copy, t3code/no-em-dash-copy -- message sent to the bot thread, not UI copy
   return `Draft to ${recipient}${qualifierText} — do not send yet: ${clarification.trim()}`;
+}
+
+/** The one line a closed draft card shows. */
+export function commaDraftClosedLabel(
+  card: {
+    readonly draftStatus: ForkCommaDraftStatus;
+    readonly draftDelivery?: ForkCommaDraftDelivery | undefined;
+    readonly repliedAt?: number | undefined;
+    readonly platform: ForkCommaDraftPlatform;
+    readonly recipientName: string;
+  },
+  resolve: M,
+): string {
+  const name = card.recipientName;
+  switch (forkCommaDraftState(card)) {
+    case "sending":
+      return resolve(msg`Sending to ${{ name }}`);
+    case "delivered":
+      return resolve(msg`Delivered to ${{ name }}`);
+    case "unknown":
+      return resolve(msg("Couldn't confirm this was sent"));
+    case "replied":
+      return resolve(msg`You replied in ${{ app: COMMA_APP[card.platform] }}`);
+    case "replaced":
+      return resolve(msg("Replaced by a newer draft"));
+    case "discarded":
+      return resolve(msg`Discarded draft to ${{ name }}`);
+    case "open":
+    case "failed":
+    case "sent":
+      return resolve(msg`Sent to ${{ name }}`);
+  }
+}
+
+const COMMA_APP = { imessage: "Messages", slack: "Slack", gmail: "Gmail" } as const;
+
+/** Why the last send failed, in plain words. Comma's own reason can be a platform's raw error. */
+export function commaDraftFailureLine(
+  card: {
+    readonly draftDelivery?: ForkCommaDraftDelivery | undefined;
+    readonly platform: ForkCommaDraftPlatform;
+  },
+  resolve: M,
+): string | null {
+  if (card.draftDelivery?.state !== "failed") return null;
+  switch (card.draftDelivery.reason) {
+    case "Nothing picked it up in time":
+      return resolve(msg("This wasn't sent. Comma couldn't start sending it in time."));
+    case "Messages could not deliver it":
+      return resolve(msg("This wasn't delivered. Messages couldn't reach them."));
+    default:
+      return resolve(msg`This wasn't sent. ${{ app: COMMA_APP[card.platform] }} didn't accept it.`);
+  }
+}
+
+/** The quiet line on an open draft whose conversation moved on. */
+export function commaDraftMovedLine(
+  moved: ForkCommaDraftMoved | undefined,
+  resolve: M,
+): string | null {
+  if (moved === undefined) return null;
+  if (moved.by === "me") return resolve(msg("You replied here after this was written"));
+  return moved.senderName
+    ? resolve(msg`${{ name: moved.senderName }} wrote again after this was written`)
+    : resolve(msg("Someone wrote again after this was written"));
 }
 
 type CommaDraftItem = Pick<
