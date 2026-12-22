@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
+import { cn } from "../../lib/utils";
 import { inboxUpdateEntryId, type useInboxBots } from "../../state/forkInbox";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -84,25 +85,32 @@ export function InboxUpdates(props: {
                           {bots.name(forkInboxBotKey(update))}
                         </p>
                       </div>
-                      <Button
-                        size="xs"
-                        variant="ghost-muted"
-                        onClick={() => {
-                          setReplying(replying === id ? null : id);
-                          setReply("");
-                        }}
+                      <span
+                        className={cn(
+                          "flex items-center gap-3 transition-opacity pointer-coarse:opacity-100 group-hover/update:opacity-100 group-focus-within/update:opacity-100",
+                          replying !== id && "opacity-0",
+                        )}
                       >
-                        <CornerDownRightIcon />
-                        {gt`Reply`}
-                      </Button>
-                      <Button
-                        size="xs"
-                        variant="ghost-muted"
-                        onClick={() => actions.acknowledge([update], update.text)}
-                      >
-                        <CheckIcon />
-                        {gt`Got it`}
-                      </Button>
+                        <Button
+                          size="xs"
+                          variant="ghost-muted"
+                          onClick={() => {
+                            setReplying(replying === id ? null : id);
+                            setReply("");
+                          }}
+                        >
+                          <CornerDownRightIcon />
+                          {gt`Reply`}
+                        </Button>
+                        <Button
+                          size="xs"
+                          variant="ghost-muted"
+                          onClick={() => actions.acknowledge([update], update.text)}
+                        >
+                          <CheckIcon />
+                          {gt`Got it`}
+                        </Button>
+                      </span>
                     </div>
                     {replying === id && (
                       <form
