@@ -1,11 +1,15 @@
 import { ForkInboxCount } from "./ForkInboxCount";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
-import { botReplied, regularBots } from "@t3tools/client-runtime/state/fork-bots-section";
+import {
+  botReplied,
+  forkBotLimitLine,
+  regularBots,
+} from "@t3tools/client-runtime/state/fork-bots-section";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { canSnooze, type SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
 import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
-import type { EnvironmentId } from "@t3tools/contracts";
+import { activeForkBotLimit, type EnvironmentId } from "@t3tools/contracts";
 import { part, plural, useGT, useMessages } from "gt-react-native";
 import { useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
@@ -351,12 +355,16 @@ function ForkBotRow(props: {
   const { entry } = props;
   const { thread } = entry;
   const status = resolveThreadListRowStatus(thread);
-  const label = entry.away
-    ? undefined
-    : threadRowStatusLabel(status, {
-        goalActive: thread.goal?.status === "active",
-        unread: status === "ready" && (threadHasUnseenCompletion(thread) || botReplied(thread)),
-      });
+  const limitLine = forkBotLimitLine(thread, m);
+  const statusLine =
+    limitLine ?? (props.showStatus && !entry.away ? thread.botReport?.status : undefined);
+  const label =
+    entry.away || activeForkBotLimit(thread)?.on === null
+      ? undefined
+      : threadRowStatusLabel(status, {
+          goalActive: thread.goal?.status === "active",
+          unread: status === "ready" && (threadHasUnseenCompletion(thread) || botReplied(thread)),
+        });
   const timestamp = resolveThreadActivityTimestamp(thread) ?? thread.createdAt;
   const snoozable = entry.owned.filter((each) => canSnooze(each, { now: props.now }));
   const finished = entry.owned.filter((each) => resolveThreadListRowStatus(each) === "ready");
@@ -425,7 +433,7 @@ function ForkBotRow(props: {
           accessibilityRole="button"
           accessibilityLabel={[
             props.bot?.name ?? thread.title,
-            thread.botReport?.status,
+            limitLine ?? thread.botReport?.status,
             entry.inboxCount > 0 ? gt`Inbox` + " " + entry.inboxCount : undefined,
             label?.label ? m(label.label) : undefined,
             entry.away ? gt`In your chats` : undefined,
@@ -481,9 +489,9 @@ function ForkBotRow(props: {
             >
               {thread.title}
             </Text>
-            {props.showStatus && !entry.away && thread.botReport?.status ? (
+            {statusLine ? (
               <Text className="text-sm text-foreground-muted" numberOfLines={1}>
-                {thread.botReport.status}
+                {statusLine}
               </Text>
             ) : null}
           </View>

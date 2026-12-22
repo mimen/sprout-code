@@ -1,4 +1,5 @@
 import {
+  activeForkBotLimit,
   ThreadId,
   type EnvironmentId,
   forkBotDueNow,
@@ -7,6 +8,9 @@ import {
   type ForkBotsListResult,
   isForkBotChatting,
 } from "@t3tools/contracts";
+
+import { msg } from "gt-i18n";
+import type { M } from "gt-i18n";
 
 import { scopeThreadRef, scopedThreadKey } from "../environment/index.ts";
 export { forkBotSymbol } from "./forkBotSymbol.ts";
@@ -35,8 +39,22 @@ export type BotThread = Parameters<typeof hasUnseenCompletion>[0] &
     | "botReport"
     | "botReply"
     | "botChatAt"
+    | "botLimit"
+    | "modelSelection"
     | "latestRunAgentSent"
   >;
+
+/** Where a bot is while its own subscription is limited, in the words its row and thread use. */
+export function forkBotLimitLine(
+  thread: Parameters<typeof activeForkBotLimit>[0],
+  resolve: M,
+): string | null {
+  const limit = activeForkBotLimit(thread);
+  if (limit === null) return null;
+  return limit.on === null
+    ? resolve(msg`Waiting for ${{ provider: limit.homeName }}`)
+    : resolve(msg`On ${{ provider: limit.on.name }} until ${{ home: limit.homeName }} is back`);
+}
 
 /** The one signal a bot row's status slot shows, strongest first. */
 export type BotRowState = "asking" | "replied" | "failed" | "working" | "asks" | "quiet";
@@ -126,6 +144,10 @@ export function botRowState(thread: BotThread, nowMs: number): BotRowState {
     return "asking";
   }
   if (botReplied(thread)) return "replied";
+  // Held work has neither failed nor started; its line says what it waits for.
+  if (activeForkBotLimit(thread)?.on === null) {
+    return botAsks(thread, nowMs) + botOwed(thread, nowMs) > 0 ? "asks" : "quiet";
+  }
   // A run another bot started is between the two bots, so it lights nothing here.
   const ownRun = thread.latestRunAgentSent !== true;
   if (ownRun && thread.settledOverride !== "settled" && thread.latestRun?.status === "failed") {

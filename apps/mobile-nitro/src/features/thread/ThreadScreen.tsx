@@ -73,6 +73,7 @@ import { videoMimeType } from "@t3tools/shared/video";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
+import { forkBotLimitLine } from "@t3tools/client-runtime/state/fork-bots-section"; // fork: bots
 import { msg, part, plural } from "gt-i18n";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Platform } from "nitro-ui-core";
@@ -1205,9 +1206,8 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
     gitMenu.busy ??
     (syncingMessages
       ? m(msg("Syncing messages…"))
-      : environmentLabel !== undefined
-        ? `${projectTitle} · ${environmentLabel}`
-        : projectTitle);
+      : ((shell ? forkBotLimitLine(shell, m) : null) ?? // fork: bots
+        (environmentLabel !== undefined ? `${projectTitle} · ${environmentLabel}` : projectTitle)));
   const header =
     titleMenu && Platform.OS === "ios" && !posture.startsWith("duo")
       ? iosThreadMenuTitle(

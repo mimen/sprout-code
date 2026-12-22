@@ -3,6 +3,7 @@ import {
   resolveBotsSection,
   splitBotThreads,
   splitNeedsYou,
+  forkBotLimitLine,
 } from "@t3tools/client-runtime/state/fork-bots-section";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentId, ForkBot, ProjectId } from "@t3tools/contracts";
@@ -244,6 +245,8 @@ export function sameForkBot(
   return (
     x.thread.id === y.thread.id &&
     x.thread.title === y.thread.title &&
+    x.thread.botLimit === y.thread.botLimit &&
+    x.thread.modelSelection === y.thread.modelSelection &&
     x.state === y.state &&
     x.dimmed === y.dimmed &&
     x.away === y.away &&
@@ -311,9 +314,11 @@ const FADED = 0.5;
 
 export function ForkBotListRow(props: ForkBotRow) {
   const theme = useTheme();
+  const m = useMessages();
   const { entry } = props;
   const row = entry.kind === "row" ? entry.row : null;
   const group = row ? row.group : entry.kind === "group-header" ? entry.group : undefined;
+  const limitLine = row ? forkBotLimitLine(row.thread, m) : null;
   const away = row?.away === true;
   const opacity = away ? FADED : 1;
   const notice = group && !group.open ? group.notices[0] : row?.state;
@@ -357,15 +362,21 @@ export function ForkBotListRow(props: ForkBotRow) {
         layout={{ flex: 1, flexDirection: "row", alignItems: "center", minHeight: 44, gap: 10 }}
       >
         <ForkBotIcon bot={props.bot} size={18} opacity={opacity} />
-        <Text
-          fontSize={16}
-          color={row?.dimmed ? muted : foreground}
-          numberOfLines={1}
-          layout={{ flex: 1 }}
-          style={{ opacity }}
-        >
-          {row ? row.thread.title : (group?.label ?? "")}
-        </Text>
+        <View layout={{ flex: 1 }}>
+          <Text
+            fontSize={16}
+            color={row?.dimmed ? muted : foreground}
+            numberOfLines={1}
+            style={{ opacity }}
+          >
+            {row ? row.thread.title : (group?.label ?? "")}
+          </Text>
+          {limitLine === null ? null : (
+            <Text fontSize={13} color={muted} numberOfLines={1}>
+              {limitLine}
+            </Text>
+          )}
+        </View>
         <ForkInboxCount count={props.inboxCount} color={muted} />
         {away ? <Icon name="bubble.left" size={13} color={muted} /> : null}
         {dot ? (

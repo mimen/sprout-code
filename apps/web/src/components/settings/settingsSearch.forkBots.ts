@@ -9,6 +9,13 @@ export const FORK_BOTS_SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("bots bot briefs folder path standing job agent")],
   },
   {
+    id: "fork-bot-fallbacks",
+    title: msg("When a subscription runs out"),
+    to: "/settings/bots",
+    scope: "environment-defaults",
+    searchTerms: [msg("usage limit fallback switch provider model login wait bots")],
+  },
+  {
     id: "fork-bot-hub-url",
     title: msg("Hub endpoint"),
     to: "/settings/bots",

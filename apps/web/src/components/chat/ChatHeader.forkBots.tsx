@@ -1,7 +1,8 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { useGT } from "gt-react";
+import { forkBotLimitLine } from "@t3tools/client-runtime/state/fork-bots-section";
+import { useGT, useMessages } from "gt-react";
 
 import { useRightPanelStore } from "~/rightPanelStore";
 import { buildThreadRouteParams } from "../../threadRoutes";
@@ -16,9 +17,12 @@ import {
 
 export function BotBreadcrumb(props: { readonly threadRef: ScopedThreadRef }) {
   const gt = useGT();
-  const botId = useThreadShell(props.threadRef)?.botId ?? null;
+  const m = useMessages();
+  const shell = useThreadShell(props.threadRef);
+  const botId = shell?.botId ?? null;
   const bot = useForkBot(props.threadRef.environmentId, botId);
-  if (botId === null) return null;
+  if (shell === null || botId === null) return null;
+  const limitLine = forkBotLimitLine(shell, m);
   return (
     <>
       <WorkspaceBreadcrumbItem>
@@ -34,6 +38,9 @@ export function BotBreadcrumb(props: { readonly threadRef: ScopedThreadRef }) {
             <ForkBotIcon bot={bot} />
             <WorkspaceBreadcrumbText>{bot.name}</WorkspaceBreadcrumbText>
           </button>
+        )}
+        {limitLine === null ? null : (
+          <span className="ms-2 min-w-0 truncate text-secondary-label text-xs">{limitLine}</span>
         )}
       </WorkspaceBreadcrumbItem>
       <WorkspaceBreadcrumbSeparator>

@@ -3,6 +3,7 @@ import { useGT } from "gt-react";
 import { useRef } from "react";
 
 import { Input } from "../ui/input";
+import { ForkBotFallbacksRow } from "./ForkBotFallbacks";
 import { ForkBotRowLayoutRow } from "./ForkBotRowLayout";
 import { useForkBotsEnvironmentId } from "~/state/forkBots";
 import { ForkBotsMap } from "./ForkBotsMap";
@@ -90,6 +91,7 @@ function ForkBotsSettingsSection() {
           />
         }
       />
+      <ForkBotFallbacksRow />
       <ForkBotHubRow
         settingKey="forkBotHubUrl"
         searchId="fork-bot-hub-url"
