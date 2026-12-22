@@ -3,6 +3,7 @@ import { translatableMessage } from "../errors/translatable.ts";
 import { remapComposerContextAttachments } from "@t3tools/shared/composerContextReferences";
 import {
   type ForkBotResolution, // fork: inbox
+  type ForkInboxAct, // fork: inbox
   type ThreadLinkedPullRequest,
   CommandId,
   CheckpointId,
@@ -1243,6 +1244,18 @@ export const snoozeThreadUserInput = Effect.fn("EnvironmentCommands.snoozeThread
     });
   },
 );
+
+// fork: inbox
+export const actOnThreadInbox = Effect.fn("EnvironmentCommands.actOnThreadInbox")(function* (
+  input: ThreadCommandInput & { readonly change: ForkInboxAct["change"] },
+) {
+  return yield* dispatch({
+    type: "fork.inbox.act",
+    commandId: yield* allocateCommandId(input),
+    threadId: input.threadId,
+    change: input.change,
+  });
+});
 
 export const dismissThreadUserInput = Effect.fn("EnvironmentCommands.dismissThreadUserInput")(
   function* (input: DismissThreadUserInputInput) {

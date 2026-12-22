@@ -44,6 +44,11 @@ const FORK_BOT_ITEM_ANSWER = /^\s*[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+: /;
 /** What a client sends when the user comments on a draft instead of sending it. */
 const FORK_BOT_DRAFT_NOTE = /^Draft to .* — do not send yet: /;
 
+/** What a client sends when the user replies to an Inbox entry that is not itself a question. */
+const FORK_INBOX_REPLY = /^\[Inbox reply · /;
+export const forkInboxReply = (subject: string, reply: string) =>
+  `[Inbox reply · ${subject.replace(/\s+/g, " ").trim()}]\n${reply.trim()}`;
+
 /**
  * Whether a person typed this message to a bot, as opposed to a schedule, a wake, another agent,
  * an answer to a request, or a check-in. Reads a stored message or the command that sends one.
@@ -86,7 +91,8 @@ export function isForkBotChatMessage(
     !/^(?:async-answer|approval-feedback):/.test(message.id) &&
     !FORK_BOT_COMMAND.test(message.text) &&
     !FORK_BOT_ITEM_ANSWER.test(message.text) &&
-    !FORK_BOT_DRAFT_NOTE.test(message.text)
+    !FORK_BOT_DRAFT_NOTE.test(message.text) &&
+    !FORK_INBOX_REPLY.test(message.text)
   );
 }
 

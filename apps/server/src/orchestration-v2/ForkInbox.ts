@@ -1,6 +1,7 @@
 import {
   forkInboxRequestId,
   forkInboxFacts,
+  withForkFacts,
   type ForkInboxFacts,
   forkBotItemDueMs,
   CommandId,
@@ -116,7 +117,7 @@ const question = Effect.fn("ForkInbox.question")(function* (
     ...(reportItemId ? { forkReportItemId: reportItemId } : {}),
     ...(signInInstanceId ? { forkSignInInstanceId: signInInstanceId } : {}),
     id: `decision-${revision}`,
-    forkContext: context,
+    forkContext: withForkFacts(context, forkFacts.facts),
     forkRevision: revision,
   };
 });

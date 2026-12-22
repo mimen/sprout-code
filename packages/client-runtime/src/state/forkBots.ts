@@ -92,6 +92,32 @@ export function createForkInboxAtoms<R, E>(
     }),
   );
 
+  // Only what bots do changes the Inbox, and a thread the user took a request into finishing.
+  const inboxKeyAtom = Atom.family((environmentId: EnvironmentId) =>
+    Atom.make((get) => {
+      let finished = 0;
+      let latest = "";
+      let count = 0;
+      for (const thread of get(shells)) {
+        if (thread.environmentId !== environmentId) continue;
+        if (thread.archivedAt !== null || thread.settledOverride === "settled") finished++;
+        if (!thread.botId || thread.archivedAt !== null) continue;
+        count++;
+        if (thread.updatedAt > latest) latest = thread.updatedAt;
+      }
+      const updates = get(shells).flatMap((thread) =>
+        thread.environmentId === environmentId && thread.botReport?.updateCount
+          ? [`${thread.id}:${thread.botReport.updateCount}`]
+          : [],
+      );
+      return JSON.stringify([
+        [finished, count, latest],
+        updates,
+        get(botReportsKeyAtom(environmentId)),
+      ]);
+    }),
+  );
+
   const refreshKeyAtom = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get) => {
       const directory = settingsValueAtom
@@ -110,6 +136,21 @@ export function createForkInboxAtoms<R, E>(
       label: "environment-data:fork-bots:queue",
       tag: WS_METHODS.forkBotQueue,
       refreshTrigger: ({ environmentId }) => botReportsKeyAtom(environmentId),
+    }),
+    inboxList: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:fork-inbox:list",
+      tag: WS_METHODS.forkInboxList,
+      refreshTrigger: ({ environmentId }) => inboxKeyAtom(environmentId),
+    }),
+    inboxItem: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:fork-inbox:item",
+      tag: WS_METHODS.forkInboxItem,
+      refreshTrigger: ({ environmentId }) => inboxKeyAtom(environmentId),
+    }),
+    inboxHistory: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:fork-inbox:history",
+      tag: WS_METHODS.forkInboxHistory,
+      refreshTrigger: ({ environmentId }) => inboxKeyAtom(environmentId),
     }),
     questions: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:fork-bots:questions",

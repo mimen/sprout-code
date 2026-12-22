@@ -78,6 +78,7 @@ interface DraftRow {
   readonly recipientName: string | null;
   readonly recipientAddress: string | null;
   readonly subject: string | null;
+  readonly version: number | null;
 }
 
 /**
@@ -101,13 +102,15 @@ export const makeForkInboxIndex = Effect.gen(function* () {
     json_extract(i.payload_json, '$.platform') AS platform,
     json_extract(i.payload_json, '$.recipientName') AS "recipientName",
     json_extract(i.payload_json, '$.recipientAddress') AS "recipientAddress",
-    json_extract(i.payload_json, '$.subject') AS subject`;
+    json_extract(i.payload_json, '$.subject') AS subject,
+    json_extract(i.payload_json, '$.draftUpdatedAt') AS version`;
 
   const describeDraft = (draft: DraftRow) => ({
     key: draft.key,
     threadId: ThreadId.make(draft.threadId),
     botId: draft.botId,
     type: "draft",
+    version: String(draft.version ?? ""),
     title: inboxDraftTitle({
       platform: draft.platform,
       recipientName: draft.recipientName ?? "",
@@ -124,6 +127,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       threadId: ThreadId.make(row.threadId),
       botId: row.botId,
       type: "question",
+      version: String(question.forkRevision ?? ""),
       title,
       category: categoryOf(question, title),
     };
@@ -187,6 +191,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       rows.push({
         ...describeQuestion(row, question),
         createdAt: row.at,
+        ...(question.forkReportItemId ? { itemId: question.forkReportItemId } : {}),
         ...(question.forkReportDue ? { due: question.forkReportDue } : {}),
         ...(question.forkFacts?.waiting ? { waiting: question.forkFacts.waiting } : {}),
         ...(question.forkFacts?.quick ? { quick: true as const } : {}),
@@ -210,6 +215,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           botId,
           type: "question",
           itemId: item.id,
+          reported: true,
           title,
           category: inboxCategory({
             title,
@@ -255,7 +261,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           ),
         )
       : new Set<string>();
-    return {
+    const list: ForkInboxListResult = {
       rows: rows.map(({ startedThreadId, ...row }) =>
         startedThreadId && open.has(startedThreadId) ? { ...row, startedThreadId } : row,
       ),
@@ -264,7 +270,8 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         (sum, source) => sum + Math.max(0, source.length - LIMIT),
         0,
       ),
-    } satisfies ForkInboxListResult;
+    };
+    return list;
   });
 
   // What the bot said before a picker that carries no context: its messages and `send_to_user`

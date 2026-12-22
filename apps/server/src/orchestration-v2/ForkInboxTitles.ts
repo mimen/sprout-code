@@ -95,8 +95,13 @@ function decisionTitle(input: { question: string; summary: string; about: string
   if (STOCK_QUESTION.test(withoutEnd(asked)))
     return input.about ? decideOn(input.about) : fact || asked;
   const todo = action(asked) ?? (input.about ? decideOn(input.about) : asked);
+  if (input.about && / it$/i.test(todo)) return todo.replace(/ it$/i, ` ${input.about}`);
   // A bare number or pronoun needs the summary to say what it is about.
-  if (todo.length > (POINTS_BACK.test(todo) ? 60 : 24)) return todo;
+  const bare = POINTS_BACK.test(todo)
+    ? todo.length <= 60
+    : todo.length <= 24 && (todo.includes("#") || todo.split(" ").length <= 2);
+  // "Decide how to reply" leaves out to whom.
+  if (!bare && !/^Decide \w+ to \S+(?: up)?$/.test(todo)) return todo;
   const reference = /#\d+/.exec(todo)?.[0];
   const what = reference && fact.startsWith(reference) ? fact.slice(reference.length).trim() : fact;
   const detail = input.about || what;

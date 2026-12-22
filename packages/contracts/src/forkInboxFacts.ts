@@ -104,3 +104,30 @@ export const ForkBotUpdate = Schema.Struct({
   at: IsoDateTime,
 });
 export type ForkBotUpdate = typeof ForkBotUpdate.Type;
+
+const factLines = (facts: ForkInboxFacts["facts"]) =>
+  facts?.length
+    ? "\n\n" +
+      facts
+        .map(
+          ({ label, value }) =>
+            `- **${label}:** ${typeof value === "string" ? value : value.join(", ")}`,
+        )
+        .join("\n")
+    : "";
+
+/** A task's facts also end its context, for the readers that show only that: phones, chat, search. */
+export function withForkFacts(
+  context: string,
+  facts: ForkInboxFacts["facts"],
+  maxLength = Infinity,
+): string {
+  const full = withoutForkFacts(context, facts) + factLines(facts);
+  return full.length <= maxLength ? full : context;
+}
+
+/** The context alone, for a client that draws the facts itself. */
+export function withoutForkFacts(context: string, facts: ForkInboxFacts["facts"]): string {
+  const lines = factLines(facts);
+  return lines && context.endsWith(lines) ? context.slice(0, -lines.length) : context;
+}

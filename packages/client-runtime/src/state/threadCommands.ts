@@ -47,6 +47,7 @@ import {
   linkThreadIssue,
   respondToThreadApproval,
   respondToThreadUserInput,
+  actOnThreadInbox, // fork: inbox
   snoozeThreadUserInput, // fork: inbox
   dismissThreadUserInput,
   revertThreadCheckpoint,
@@ -304,6 +305,7 @@ export function createThreadEnvironmentAtoms<R, E>(
     respondToApproval: threadCommand("respond-to-approval", respondToThreadApproval),
     respondToUserInput: threadCommand("respond-to-user-input", respondToThreadUserInput),
     snoozeUserInput: threadCommand("snooze-user-input", snoozeThreadUserInput), // fork: inbox
+    actOnInbox: threadCommand("act-on-inbox", actOnThreadInbox), // fork: inbox
     dismissUserInput: threadCommand("dismiss-user-input", dismissThreadUserInput),
     revertCheckpoint: threadCommand("revert-checkpoint", revertThreadCheckpoint),
     stopSession: threadCommand("stop-session", stopThreadSession),

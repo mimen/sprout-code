@@ -1,6 +1,7 @@
 import {
   ForkBotReportedItems,
   ForkBotUpdateInputs,
+  withForkFacts,
   OrchestrationV2DispatchCommandResult,
   OrchestratorMcpFailure,
 } from "@t3tools/contracts";
@@ -92,7 +93,9 @@ export const forkBotStatusHandler = McpToolAccess.actsAsCaller(
             : {
                 // Phones from before the shared list keep to what they showed. See `ForkBotItem.quiet`.
                 items: input.items.map((item) =>
-                  item.kind === "decide" ? { ...item, quiet: true as const } : item,
+                  item.kind === "decide"
+                    ? { ...item, quiet: true as const }
+                    : { ...item, context: withForkFacts(item.context, item.facts, 2_000) },
                 ),
                 ...(input.clearItems ? { clearItems: true } : {}),
               }),

@@ -1,0 +1,287 @@
+import {
+  type EnvironmentId,
+  forkBotItemDueMs,
+  type ForkInboxHistoryRow,
+  type ForkInboxRow,
+  type ForkInboxUpdateRow,
+} from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
+
+/**
+ * Fork: the rules of the Inbox list. Bots state facts and every client puts them in the same order,
+ * so no bot can place itself.
+ */
+
+export type ForkInboxEntry = ForkInboxRow & { readonly environmentId: EnvironmentId };
+export type ForkInboxUpdateEntry = ForkInboxUpdateRow & { readonly environmentId: EnvironmentId };
+export type ForkInboxHistoryEntry = ForkInboxHistoryRow & { readonly environmentId: EnvironmentId };
+
+/** Unlike a row's key, unique across machines. */
+export const forkInboxEntryId = (entry: {
+  readonly environmentId: string;
+  readonly threadId: string;
+  readonly key: string;
+}) => `${entry.environmentId}\n${entry.threadId}\n${entry.key}`;
+
+/** One version of an entry. What was answered or put aside is this, never what replaces it. */
+export const forkInboxVersionId = (
+  entry: Parameters<typeof forkInboxEntryId>[0] & {
+    readonly version?: string | undefined;
+  },
+) => `${forkInboxEntryId(entry)}\n${entry.version ?? ""}`;
+
+export const FORK_INBOX_SECTIONS = ["today", "week", "whenever"] as const;
+export type ForkInboxSection = (typeof FORK_INBOX_SECTIONS)[number];
+export type ForkInboxGrouping = "priority" | "kind" | "bot";
+export type ForkInboxTone = "late" | "soon" | "far";
+
+const WEEK_DAYS = 7;
+const SHOWN_PER_BOT = 2;
+
+let lastEnds = { nowMs: Number.NaN, today: 0, week: 0 };
+/** Where today and the week end on this device's clock. A list asks this of every row at one time. */
+function endsOf(nowMs: number) {
+  if (lastEnds.nowMs !== nowMs) {
+    const now = DateTime.makeZonedUnsafe(nowMs, { timeZone: DateTime.zoneMakeLocal() });
+    const end = (days: number) =>
+      DateTime.toEpochMillis(DateTime.endOf(DateTime.add(now, { days }), "day"));
+    lastEnds = { nowMs, today: end(0), week: end(WEEK_DAYS) };
+  }
+  return lastEnds;
+}
+
+function sectionOf(atMs: number, nowMs: number): ForkInboxSection {
+  const { today, week } = endsOf(nowMs);
+  if (atMs <= today) return "today";
+  return atMs <= week ? "week" : "whenever";
+}
+
+export function forkInboxTone(due: string, nowMs: number): ForkInboxTone {
+  return ({ today: "late", week: "soon", whenever: "far" } as const)[
+    sectionOf(forkBotItemDueMs(due), nowMs)
+  ];
+}
+
+const dueMs = (entry: ForkInboxEntry) => (entry.due ? forkBotItemDueMs(entry.due) : Infinity);
+/** When the person waiting needs it. Someone who only waits, with no day, sorts after a day. */
+const waitingMs = (entry: ForkInboxEntry) =>
+  entry.waiting?.by ? forkBotItemDueMs(entry.waiting.by) : Infinity;
+
+export function forkInboxSection(entry: ForkInboxEntry, nowMs: number): ForkInboxSection {
+  return sectionOf(Math.min(dueMs(entry), waitingMs(entry)), nowMs);
+}
+
+const isDueToday = (entry: ForkInboxEntry, nowMs: number) => dueMs(entry) <= endsOf(nowMs).today;
+
+/** By section, then a date, then someone waiting, then the oldest. The first is the most urgent. */
+export function orderForkInbox<T extends ForkInboxEntry>(
+  entries: readonly T[],
+  nowMs: number,
+): T[] {
+  const compare = (left: number, right: number) => (left === right ? 0 : left - right);
+  return entries
+    .map((entry) => ({
+      entry,
+      section: FORK_INBOX_SECTIONS.indexOf(forkInboxSection(entry, nowMs)),
+      due: dueMs(entry),
+      waits: entry.waiting ? 0 : 1,
+      by: waitingMs(entry),
+      since: Date.parse(entry.createdAt),
+    }))
+    .sort(
+      (a, b) =>
+        a.section - b.section ||
+        compare(a.due, b.due) ||
+        a.waits - b.waits ||
+        compare(a.by, b.by) ||
+        a.since - b.since ||
+        a.entry.key.localeCompare(b.entry.key),
+    )
+    .map(({ entry }) => entry);
+}
+
+/** What is open now, what is put off, and what the user took into a thread of their own. */
+export function splitForkInbox<T extends ForkInboxEntry>(entries: readonly T[], nowMs: number) {
+  const open: T[] = [];
+  const snoozed: T[] = [];
+  const waiting: T[] = [];
+  for (const entry of entries) {
+    if (entry.snoozedUntil && Date.parse(entry.snoozedUntil) > nowMs) snoozed.push(entry);
+    else if (entry.startedThreadId) waiting.push(entry);
+    else open.push(entry);
+  }
+  return {
+    open: orderForkInbox(open, nowMs),
+    snoozed: snoozed.sort((a, b) => a.snoozedUntil!.localeCompare(b.snoozedUntil!)),
+    waiting: orderForkInbox(waiting, nowMs),
+  };
+}
+
+export function matchesForkInboxSearch(
+  entry: Pick<ForkInboxEntry, "title" | "waiting">,
+  botName: string,
+  search: string,
+) {
+  const text = `${entry.title}\n${botName}\n${entry.waiting?.who ?? ""}`.toLowerCase();
+  return search
+    .toLowerCase()
+    .split(/\s+/)
+    .every((word) => text.includes(word));
+}
+
+export interface ForkInboxGroup<T> {
+  /** A section, a category, a bot's key, or `other` for kinds and bots with a single item. */
+  readonly key: string;
+  readonly entries: readonly T[];
+}
+
+export const forkInboxBotKey = (entry: {
+  readonly environmentId: string;
+  readonly botId: string;
+}) => `${entry.environmentId}\n${entry.botId}`;
+
+/** `entries` come ordered, and stay so inside each group. */
+export function groupForkInbox<T extends ForkInboxEntry>(
+  entries: readonly T[],
+  by: ForkInboxGrouping,
+  nowMs: number,
+): ForkInboxGroup<T>[] {
+  const keyOf = (entry: T) =>
+    by === "priority"
+      ? forkInboxSection(entry, nowMs)
+      : by === "kind"
+        ? entry.category
+        : forkInboxBotKey(entry);
+  const byKey = new Map<string, T[]>();
+  for (const entry of entries) {
+    const key = keyOf(entry);
+    const members = byKey.get(key);
+    if (members) members.push(entry);
+    else byKey.set(key, [entry]);
+  }
+  const groups = Array.from(byKey, ([key, members]) => ({ key, entries: members }));
+  if (by === "priority") return groups;
+  const batches = groups
+    .filter((group) => group.entries.length > 1)
+    .sort((a, b) => b.entries.length - a.entries.length);
+  const singles = groups.flatMap((group) => (group.entries.length === 1 ? group.entries : []));
+  return singles.length
+    ? [...batches, { key: "other", entries: orderForkInbox(singles, nowMs) }]
+    : batches;
+}
+
+export type ForkInboxLine<T> =
+  | { readonly type: "group"; readonly id: string; readonly key: string; readonly count: number }
+  | { readonly type: "entry"; readonly id: string; readonly entry: T; readonly closed?: true }
+  | {
+      readonly type: "fold";
+      readonly id: string;
+      readonly bot: string;
+      readonly entry: T;
+      readonly count: number;
+      readonly open: boolean;
+    };
+
+/**
+ * The list as lines, so it can be drawn a screen at a time. Past two items from one bot the rest of
+ * a group folds under them. What is due today never folds, and leaves the two for the others.
+ */
+export function forkInboxLines<T extends ForkInboxEntry>(
+  groups: readonly ForkInboxGroup<T>[],
+  options: {
+    readonly nowMs: number;
+    /** Ids of the folds the user opened. */
+    readonly unfolded: ReadonlySet<string>;
+    /** False while searching: a match must not hide. */
+    readonly fold: boolean;
+  },
+): ForkInboxLine<T>[] {
+  const lines: ForkInboxLine<T>[] = [];
+  for (const group of groups) {
+    lines.push({
+      type: "group",
+      id: `group:${group.key}`,
+      key: group.key,
+      count: group.entries.length,
+    });
+    const shown = new Map<string, number>();
+    const folded = new Map<string, T[]>();
+    const kept: T[] = [];
+    for (const entry of group.entries) {
+      const bot = forkInboxBotKey(entry);
+      const count = shown.get(bot) ?? 0;
+      const due = isDueToday(entry, options.nowMs);
+      if (options.fold && count >= SHOWN_PER_BOT && !due) {
+        folded.set(bot, [...(folded.get(bot) ?? []), entry]);
+        continue;
+      }
+      if (!due) shown.set(bot, count + 1);
+      kept.push(entry);
+    }
+    const lastOf = new Map(kept.map((entry) => [forkInboxBotKey(entry), entry]));
+    const line = (entry: T) => ({ type: "entry" as const, id: forkInboxEntryId(entry), entry });
+    for (const entry of kept) {
+      lines.push(line(entry));
+      const bot = forkInboxBotKey(entry);
+      const rest = lastOf.get(bot) === entry ? folded.get(bot) : undefined;
+      if (!rest) continue;
+      const id = `fold:${group.key}\n${bot}`;
+      const open = options.unfolded.has(id);
+      if (open) lines.push(...rest.map(line));
+      lines.push({ type: "fold", id, bot, entry: rest[0]!, count: rest.length, open });
+    }
+  }
+  return lines;
+}
+
+/**
+ * The lines to draw while the pointer rests on the list: the ones already there, in their places. An
+ * entry that closed stays as a closed line, and a new one waits, so nothing moves under a click.
+ */
+export function holdForkInboxLines<T extends ForkInboxEntry>(
+  shown: readonly ForkInboxLine<T>[],
+  entries: readonly T[],
+): ForkInboxLine<T>[] {
+  const current = new Map(entries.map((entry) => [forkInboxEntryId(entry), entry]));
+  return shown.map((line) => {
+    if (line.type !== "entry") return line;
+    const entry = current.get(line.id);
+    if (entry) return { type: "entry", id: line.id, entry };
+    return line.closed ? line : { ...line, closed: true };
+  });
+}
+
+/** The entry that took the place of one its bot changed or asked anew. */
+export const forkInboxSuccessor = <T extends ForkInboxEntry>(
+  entries: readonly T[],
+  previous: ForkInboxEntry,
+) =>
+  previous.itemId === undefined
+    ? undefined
+    : entries.find(
+        (entry) =>
+          entry.itemId === previous.itemId &&
+          entry.threadId === previous.threadId &&
+          entry.environmentId === previous.environmentId,
+      );
+
+/** Whether every machine was read, and which were not. Only then may the Inbox call itself clear. */
+export interface ForkInboxReach {
+  readonly pending: boolean;
+  readonly unreached: readonly { readonly environmentId: EnvironmentId; readonly label: string }[];
+}
+
+export function forkInboxReach(
+  machines: readonly {
+    readonly environmentId: EnvironmentId;
+    readonly label: string;
+    readonly answer: "answered" | "pending" | "failed";
+  }[],
+): ForkInboxReach {
+  return {
+    pending: machines.some(({ answer }) => answer === "pending"),
+    unreached: machines
+      .filter(({ answer }) => answer === "failed")
+      .map(({ environmentId, label }) => ({ environmentId, label })),
+  };
+}

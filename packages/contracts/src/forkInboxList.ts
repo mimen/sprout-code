@@ -6,12 +6,14 @@ import { ForkBotItemDue, ForkBotUpdate, ForkInboxFactFields } from "./forkInboxF
 import { OrchestrationV2TurnItem } from "./orchestrationV2.ts";
 
 const RowFields = {
-  /** The request, or the turn item of a draft or secret. Unchanged when a reported item is asked. */
+  /** The request, or the turn item of a draft or secret. Each version of a reported item has its own. */
   key: TrimmedNonEmptyString,
   threadId: ThreadId,
   botId: TrimmedNonEmptyString,
   /** `question`, `draft` or `secret`. Open, so an older client can skip a type it cannot show. */
   type: TrimmedNonEmptyString,
+  /** Changes with what the entry says, so a client that closed one version still shows the next. */
+  version: Schema.optional(Schema.String),
   title: TrimmedNonEmptyString,
   category: TrimmedNonEmptyString,
   /** The app a draft goes out through. */
@@ -21,8 +23,10 @@ const RowFields = {
 /** One line of the Inbox: what a list needs to order, fold and draw it, and nothing to answer it. */
 export const ForkInboxRow = Schema.Struct({
   ...RowFields,
-  /** Set while it is only in the bot's report, where a snooze finds it by this id. */
+  /** The bot's own id for it, the same across versions and once a reported item is asked. */
   itemId: Schema.optional(ForkBotItemId),
+  /** Still only in the bot's report, where it is snoozed by `itemId`. */
+  reported: Schema.optional(Schema.Literal(true)),
   due: Schema.optional(ForkBotItemDue),
   waiting: ForkInboxFactFields.waiting,
   quick: Schema.optional(Schema.Literal(true)),
