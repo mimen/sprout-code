@@ -18,6 +18,7 @@ import {
   ForkQuestionsContext,
   questionJumpAtom as jumpAtom,
 } from "../../state/use-fork-questions";
+import { feedScrollers } from "../../state/fork-card-typing";
 import type { FloatingWorkingStatus } from "./floating-working-status";
 
 type Place = "above" | "below";
@@ -89,6 +90,18 @@ export function useForkQuestionPlaces(input: {
   const measure = useStableCallback(() => {
     if (frame.current === null) frame.current = requestAnimationFrame(publish);
   });
+  const { listRef, threadKey } = input;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- lets a card that is being edited move the native list
+  useEffect(() => {
+    const scroll = (by: number) => {
+      const list = listRef.current;
+      if (list) void list.scrollToOffset({ offset: list.getState().scroll + by, animated: true });
+    };
+    feedScrollers.set(threadKey, scroll);
+    return () => {
+      if (feedScrollers.get(threadKey) === scroll) feedScrollers.delete(threadKey);
+    };
+  }, [listRef, threadKey]);
   const targetsKey = questions?.targets.map(({ id, kind }) => kind + id).join() ?? "";
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a card's place is known only to the native list, and new questions or the keyboard move it without a scroll
   useEffect(() => {

@@ -12,7 +12,7 @@ import type {
   OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
 import { T, msg, useGT, useMessages } from "gt-react-native";
-import { useState } from "react";
+import { type ComponentRef, useRef, useState } from "react";
 import { AuthOrchestrationOperateScope, type ThreadId } from "@t3tools/contracts";
 import {
   commaDraftEdits,
@@ -34,6 +34,8 @@ import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/
 import { Button } from "../../components/ui/Button";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { useCardTyping } from "../../state/fork-card-typing";
+import { scopedThreadKey } from "../../lib/scopedEntities";
 
 import { CommaConversation } from "./CommaConversation";
 import { CustomSnoozeSheet } from "./CustomSnoozeSheet";
@@ -270,6 +272,12 @@ function OpenDraft(props: {
   };
   const disabled = props.busy || !props.canAct;
   const [snoozing, setSnoozing] = useState(false);
+  const sendRef = useRef<ComponentRef<typeof View>>(null);
+  const typing = useCardTyping(
+    scopedThreadKey(props.environmentId, item.threadId),
+    item.id,
+    sendRef,
+  );
   const now = Date.parse(useThreadListNow([{ snoozedUntil: item.forkSnoozedUntil ?? null }]));
   const snoozed = isForkCommaDraftSnoozed(item, now);
 
@@ -300,6 +308,8 @@ function OpenDraft(props: {
           value={subject}
           onChangeText={(subject) => update({ subject })}
           editable={!disabled}
+          onFocus={typing.start}
+          onBlur={typing.stop}
         />
       ) : null}
       <TextInput
@@ -309,7 +319,10 @@ function OpenDraft(props: {
         editable={!disabled}
         multiline
         className="min-h-24"
+        onFocus={typing.start}
+        onContentSizeChange={typing.reveal}
         onBlur={() => {
+          typing.stop();
           if (disabled) return;
           const body = latest().text;
           if (body !== item.text && body.trim().length > 0) {
@@ -331,19 +344,21 @@ function OpenDraft(props: {
           <T>Edited in Comma</T>
         </Text>
       ) : null}
-      <Button
-        label={gt`Send`}
-        tone="primary"
-        fullWidth
-        disabled={disabled || text.trim().length === 0}
-        onPress={() =>
-          void props.onAction({
-            type: "send",
-            text,
-            ...(item.subject !== undefined && subject !== item.subject ? { subject } : {}),
-          })
-        }
-      />
+      <View ref={sendRef} collapsable={false}>
+        <Button
+          label={gt`Send`}
+          tone="primary"
+          fullWidth
+          disabled={disabled || text.trim().length === 0}
+          onPress={() =>
+            void props.onAction({
+              type: "send",
+              text,
+              ...(item.subject !== undefined && subject !== item.subject ? { subject } : {}),
+            })
+          }
+        />
+      </View>
       {props.onClarify && (
         <Button
           label={gt`Reply to agent`}

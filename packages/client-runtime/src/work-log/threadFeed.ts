@@ -1512,7 +1512,12 @@ export function threadFeedEntryMatchesSource(
   const item = entry.activities?.[0]?.projectedItem.item;
   if (entry.activities?.[0]?.forkWorkSourceId === sourceId) return true; // fork: inbox
   if (entry.activities?.[0]?.forkLink?.delivery) return item?.id === sourceId; // fork: inbox
-  if (item && isForkQuestionItem(item)) return item.id === sourceId; // fork: inbox
+  // fork: inbox. Everything the phones' jump pill points to.
+  if (
+    item &&
+    (isForkQuestionItem(item) || item.type === "comma_draft" || item.type === "secret_request")
+  )
+    return item.id === sourceId;
   return item?.type === "proposed_plan" && item.id === sourceId;
 }
 
