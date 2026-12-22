@@ -448,6 +448,7 @@ export const makeLayer = (options?: { readonly delaysMs?: ReadonlyArray<number> 
         const { messages } = yield* projections.getThreadRecords(threadId, ["messages"], {
           messageIds: [origin.userMessageId],
         });
+        const original = messages.find((message) => message.id === origin.userMessageId);
         const attempt = runs.filter(
           (run) => ForkBotLimits.forkBotTakeoverSource(run.userMessageId) === limitedRun.id,
         ).length;
@@ -463,12 +464,8 @@ export const makeLayer = (options?: { readonly delaysMs?: ReadonlyArray<number> 
           commandId: CommandId.make(`server:${id}:${now}`),
           threadId,
           messageId: MessageId.make(id),
-          text: buildTakeoverPrompt({
-            from: from!,
-            to: to!,
-            original: messages.find((message) => message.id === origin.userMessageId),
-          }),
-          attachments: [],
+          text: buildTakeoverPrompt({ from: from!, to: to!, original }),
+          attachments: original?.attachments ?? [],
           mode: "queue",
           createdBy: "agent",
           creationSource: "server",
