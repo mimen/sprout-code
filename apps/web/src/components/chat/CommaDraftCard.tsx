@@ -1,14 +1,21 @@
 // fork: comma-drafts. A draft the agent placed in Comma, edited and sent from the thread.
 import { useAtomValue } from "@effect/atom-react";
 import {
+  commaDraftClosedLabel,
+  commaDraftFailureLine,
+  commaDraftMovedLine,
+} from "@t3tools/client-runtime/state/fork-bots";
+import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type {
-  EnvironmentId,
-  ForkCommaDraftAction,
-  ForkCommaDraftPlatform,
-  OrchestrationV2TurnItem,
+import {
+  forkCommaDraftState,
+  type EnvironmentId,
+  type ForkBotDraft,
+  type ForkCommaDraftAction,
+  type ForkCommaDraftPlatform,
+  type OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { T, msg, useMessages } from "gt-react";
@@ -32,6 +39,7 @@ import { snoozeWakeLabel } from "../Sidebar.snooze";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import {
   forkBotDraftChoice,
   forkBotDraftKey,
@@ -60,6 +68,38 @@ export function commaDraftFailureMessage(failure: unknown): string | null {
     typeof failure.message === "string"
     ? failure.message
     : null;
+}
+
+/** What an open draft's last send or its conversation did since it was written. */
+export function CommaDraftNotes({
+  draft,
+}: {
+  readonly draft: Pick<ForkBotDraft, "draftDelivery" | "moved" | "platform">;
+}) {
+  const m = useMessages();
+  const failure = commaDraftFailureLine(draft, m);
+  const moved = commaDraftMovedLine(draft.moved, m);
+  return (
+    <>
+      {failure !== null ? (
+        <Tooltip>
+          <TooltipTrigger
+            render={<p role="status" className="self-start text-xs text-destructive" />}
+          >
+            {failure}
+          </TooltipTrigger>
+          {draft.draftDelivery?.reason ? (
+            <TooltipPopup>{draft.draftDelivery.reason}</TooltipPopup>
+          ) : null}
+        </Tooltip>
+      ) : null}
+      {moved !== null ? (
+        <p role="status" className="wrap-anywhere text-xs text-muted-foreground">
+          {moved}
+        </p>
+      ) : null}
+    </>
+  );
 }
 
 export function CommaDraftCard(props: {
@@ -92,6 +132,7 @@ export function CommaDraftCard(props: {
     recipientAddress: item.recipientAddress,
     platform: item.platform,
     subject: item.subject,
+    moved: item.moved,
   };
 
   const run = async (action: ForkCommaDraftAction) => {
@@ -122,7 +163,7 @@ export function CommaDraftCard(props: {
       if (action.type === "snooze" && result.value.outcome === "snoozed") {
         refreshForkBotQuestions(props.environmentId);
       }
-      setEditedInComma(result.value.outcome === "changed");
+      setEditedInComma(result.value.outcome === "changed" && result.value.moved === undefined);
       return;
     }
     if (isAtomCommandInterrupted(result)) return;
@@ -134,22 +175,35 @@ export function CommaDraftCard(props: {
 
   if (item.draftStatus !== "open") {
     const sent = item.draftStatus === "sent";
-    const label = sent
-      ? m(msg`Sent to ${{ name: item.recipientName }}`)
-      : item.draftStatus === "superseded"
-        ? m(msg`Replaced draft to ${{ name: item.recipientName }}`)
-        : m(msg`Discarded draft to ${{ name: item.recipientName }}`);
+    const state = forkCommaDraftState(item);
+    const unnamed = state === "unknown" || state === "replied" || state === "replaced";
+    const sentAt =
+      item.draftDelivery?.at ??
+      (item.completedAt === null ? null : DateTime.toEpochMillis(item.completedAt));
     return (
       <div data-v2-item-type={item.type} className="flex min-w-0 flex-col">
         <WorkLogRow
           icon={<Icon className="size-3.5" />}
-          label={label}
+          label={commaDraftClosedLabel(item, m)}
           trailing={
             <span className="flex items-center gap-2">
-              {sent && item.completedAt !== null ? (
+              {unnamed ? (
+                <span className="text-xs text-muted-foreground">{item.recipientName}</span>
+              ) : null}
+              {(state === "sent" || state === "delivered") && sentAt !== null ? (
                 <span className="text-xs text-muted-foreground tabular-nums">
-                  {formatShortTimestamp(DateTime.formatIso(item.completedAt), timestampFormat)}
+                  {formatShortTimestamp(new Date(sentAt).toISOString(), timestampFormat)}
                 </span>
+              ) : null}
+              {state === "unknown" ? (
+                <Button
+                  size="xs"
+                  variant="ghost-muted"
+                  render={<a href={item.url} target="_blank" rel="noopener noreferrer" />}
+                >
+                  <T>Check in Comma</T>
+                  <ArrowUpRightIcon aria-hidden />
+                </Button>
               ) : null}
               {sent ? (
                 <Button size="xs" variant="ghost-muted" onClick={() => setViewing((open) => !open)}>
@@ -162,7 +216,7 @@ export function CommaDraftCard(props: {
                   disabled={busy || !canAct}
                   onClick={() => void run({ type: "restore" })}
                 >
-                  <T>Restore</T>
+                  {state === "replied" ? <T>Reopen draft</T> : <T>Restore</T>}
                 </Button>
               )}
             </span>
@@ -220,6 +274,7 @@ function OpenDraft(props: {
   const text = stored?.text ?? item.text;
   const subject = stored?.subject ?? item.subject ?? "";
   const disabled = props.busy || !props.canAct;
+  const failed = item.draftDelivery?.state === "failed";
   const canSend = !disabled && text.trim().length > 0;
 
   const send = () => {
@@ -227,6 +282,7 @@ function OpenDraft(props: {
     void props.onAction({
       type: "send",
       text,
+      seenMovedAt: item.moved?.at ?? null,
       ...(item.subject !== undefined && subject !== item.subject ? { subject } : {}),
     });
   };
@@ -264,7 +320,8 @@ function OpenDraft(props: {
           <ArrowUpRightIcon aria-hidden />
         </Button>
       </div>
-      <ForkDraftConversation draft={draft} />
+      {/* Comma shows a conversation beside a draft, and sending took this one. */}
+      {failed ? null : <ForkDraftConversation draft={draft} />}
       <div className="flex min-w-0 flex-col gap-2">
         {item.subject !== undefined ? (
           <Input
@@ -305,6 +362,7 @@ function OpenDraft(props: {
           </div>
         ) : null}
       </div>
+      <CommaDraftNotes draft={item} />
       {props.error !== null ? (
         <p role="alert" className="text-xs text-destructive">
           {props.error}
@@ -348,7 +406,7 @@ function OpenDraft(props: {
             <T>Discard</T>
           </Button>
           <Button size="sm" title={m(msg("Send (⌘↵)"))} disabled={!canSend} onClick={send}>
-            <T>Send</T>
+            {failed ? <T>Try again</T> : <T>Send</T>}
             <SendIcon aria-hidden />
           </Button>
         </div>

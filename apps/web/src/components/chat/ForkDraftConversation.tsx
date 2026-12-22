@@ -28,7 +28,7 @@ import { Button } from "../ui/button";
 
 export type ForkConversationDraft = Pick<
   ForkBotDraft,
-  "threadId" | "turnItemId" | "platform" | "version"
+  "threadId" | "turnItemId" | "platform" | "version" | "moved"
 > & {
   readonly environmentId: EnvironmentId;
 };
@@ -124,9 +124,11 @@ function Conversation({
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- only visible conversations subscribe to the Comma feed.
   useEffect(() => {
-    if (!open || !visible) return;
+    if (!visible) return;
     const refresh = () => void load();
+    // A folded email thread loads once too. The read also has the server check the draft with Comma.
     refresh();
+    if (!open) return;
     const timer = view.setInterval(refresh, 30_000);
     view.document.addEventListener("visibilitychange", refresh);
     return () => {
@@ -136,6 +138,12 @@ function Conversation({
       request.current = null;
     };
   }, [load, open, visible, view]);
+
+  const movedAt = draft.moved?.at;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the card just said somebody wrote, so their message has to be here
+  useEffect(() => {
+    if (movedAt !== undefined && open && visible) void load();
+  }, [load, movedAt, open, visible]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- retain the reading position when earlier messages are inserted.
   useLayoutEffect(() => {

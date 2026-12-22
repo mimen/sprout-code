@@ -169,7 +169,7 @@ it.layer(layerTest)("fork fleet search", (it) => {
         (turn_item_id,thread_id,run_id,ordinal,type,status,updated_at,payload_json)
         VALUES ('secret:1',${tid},'run:cred',1,'secret_request','waiting',${now},'{"secretStatus":"pending","reason":"private-example"}'),
         ('secret:2',${tid},'run:cred',3,'secret_request','waiting',${now},'{"secretStatus":"pending"}'),
-        ('comma-draft:1',${tid},'run:cred',2,'comma_draft','completed',${now},${JSON.stringify({ platform: "gmail", startedAt: now, draftStatus: "open", draftId: "mail-1", draftUpdatedAt: 120, forkContext: "Review **timing**", text: "Hello", url: "https://example.invalid", conversationId: "conv" })})`;
+        ('comma-draft:1',${tid},'run:cred',2,'comma_draft','completed',${now},${JSON.stringify({ platform: "gmail", startedAt: now, draftStatus: "open", draftId: "mail-1", draftUpdatedAt: 120, forkContext: "Review **timing**", text: "Hello", url: "https://example.invalid", conversationId: "conv", moved: { by: "me", at: 130 }, draftDelivery: { state: "failed", at: 140 } })})`;
         const result = yield* inbox;
         assert.deepStrictEqual(result.secretThreads, [tid]);
         assert.deepStrictEqual(result.secretItems, [
@@ -178,6 +178,8 @@ it.layer(layerTest)("fork fleet search", (it) => {
         ]);
         assert.isFalse(JSON.stringify(result).includes("private-example"));
         assert.deepStrictEqual(result.drafts[0]?.context, ["Review **timing**"]);
+        assert.deepStrictEqual(result.drafts[0]?.moved, { by: "me", at: 130 });
+        assert.deepStrictEqual(result.drafts[0]?.draftDelivery, { state: "failed", at: 140 });
         assert.deepStrictEqual(
           result.drafts.map((d) => [d.platform, d.version]),
           [["gmail", { draftId: "mail-1", draftUpdatedAt: 120 }]],

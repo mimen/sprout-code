@@ -100,7 +100,7 @@ import {
 } from "./chat/ForkDecisionPrompt";
 import ChatMarkdown from "./ChatMarkdown";
 import { ForkDraftConversation } from "./chat/ForkDraftConversation";
-import { COMMA_DRAFT_ICON, commaDraftFailureMessage } from "./chat/CommaDraftCard";
+import { COMMA_DRAFT_ICON, CommaDraftNotes, commaDraftFailureMessage } from "./chat/CommaDraftCard";
 import { OptionRadio } from "./chat/ComposerPendingUserInputPanel";
 import {
   buildForkBotDepartments,
@@ -1074,7 +1074,10 @@ function ForkBotQuestionCard(props: {
   const failureMessage = (result: Parameters<typeof squashAtomCommandFailure>[0]) =>
     thrownErrorMessage(squashAtomCommandFailure(result), m) ?? gt`Failed to send the answer.`;
 
-  /** Sends or discards one draft, or says why it did not go. */
+  /**
+   * Sends or discards one draft, or says why it did not go. An empty reason is a conversation that
+   * moved on, which the card itself says once it is back.
+   */
   const settleDraft = async (draft: Draft, choice: ForkBotDraftChoice) => {
     const isSend = choice.decision === "send";
     const result = await actOnDraft({
@@ -1087,6 +1090,7 @@ function ForkBotQuestionCard(props: {
           ? {
               type: "send",
               text: choice.text,
+              seenMovedAt: draft.moved?.at ?? null,
               ...(draft.subject === undefined ? {} : { subject: choice.subject ?? draft.subject }),
             }
           : { type: "discard" },
@@ -1099,6 +1103,7 @@ function ForkBotQuestionCard(props: {
         gt`Could not reach Comma. Try again.`
       );
     }
+    if (result.value.moved !== undefined) return "";
     if (result.value.outcome === "changed") {
       return gt`The draft to ${{ name }} was edited in Comma. Check the new text and submit again.`;
     }
@@ -1200,6 +1205,12 @@ function ForkBotQuestionCard(props: {
         }
         for (const [index, draft] of target.drafts.entries()) {
           const failure = await settleDraft(draft, snappedChoices[index]!);
+          if (failure === "") {
+            restoreForkBotDrafts(target.drafts.slice(index), key);
+            if (target.kind === "picker") restoreForkBotQuestion(target);
+            refreshForkBotQuestions(target.environmentId);
+            return;
+          }
           if (failure !== null) {
             returnForkBotDrafts(target.drafts.slice(index), key, failure);
             if (target.kind === "picker") settleForkBotQuestion(target, failure);
@@ -2036,13 +2047,14 @@ function DraftBlock(props: {
   const clarificationRef = useRef<HTMLDivElement>(null);
   const Icon = COMMA_DRAFT_ICON[draft.platform];
   const name = draft.recipientName;
+  const failed = draft.draftDelivery?.state === "failed";
   const options: ReadonlyArray<{
     readonly decision: ForkBotDraftDecision;
     readonly label: string;
     readonly description?: string;
     readonly testId?: string;
   }> = [
-    { decision: "send", label: gt`Send` },
+    { decision: "send", label: failed ? gt`Try again` : gt`Send` },
     { decision: "discard", label: gt`Don't send` },
     {
       decision: "clarify",
@@ -2081,7 +2093,7 @@ function DraftBlock(props: {
         </Button>
         <ForkRequestId id={draft.turnItemId} />
       </div>
-      <ForkDraftConversation draft={draft} />
+      {failed ? null : <ForkDraftConversation draft={draft} />}
       {draft.subject === undefined ? null : (
         <label className="flex flex-col gap-1 text-sm text-muted-foreground md:text-xs">
           {gt`Subject:`}
@@ -2113,6 +2125,7 @@ function DraftBlock(props: {
           ))}
         </div>
       ) : null}
+      <CommaDraftNotes draft={draft} />
       <div className="-mx-1.5 flex flex-col">
         {options.map((option) => {
           const selected = choice.decision === option.decision;

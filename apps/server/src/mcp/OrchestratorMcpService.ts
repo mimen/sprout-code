@@ -172,6 +172,7 @@ import { WITHHELD, withoutWebhookUrlToken } from "../scheduledTasks/webhookUrlTo
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
+import { forkCommaDraftState } from "@t3tools/contracts"; // fork: comma-drafts
 import { forkBotInboxSend } from "./forkBotInbox.ts"; // fork: bots
 import { ForkThreadOwners } from "./forkThreadOwners.ts"; // fork: bots
 
@@ -1376,7 +1377,7 @@ function turnItemText(item: OrchestrationV2TurnItem): string | null {
     case "feedback_request":
       return `Asked the user to approve a ${item.preview.kind} report about ${item.preview.subject} for the T3 team: ${item.feedbackStatus}.`;
     case "comma_draft": // fork: comma-drafts
-      return `Drafted a message to ${item.recipientName} in Comma (${item.draftStatus}): ${item.text}`;
+      return `Drafted a message to ${item.recipientName} in Comma (${forkCommaDraftState(item)}): ${item.text}`;
     case "handoff_request":
       return `Asked the user to move this thread${item.label === undefined ? "" : ` to ${item.label}`}: ${
         item.failure === undefined
