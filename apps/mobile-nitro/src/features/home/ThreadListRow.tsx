@@ -46,6 +46,8 @@ import { canSnooze } from "@t3tools/client-runtime/state/thread-settled";
 import { shouldRecedeThreadListRow } from "@t3tools/client-runtime/state/thread-status";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import {
+  forkNoProjectLayout, // fork: no-project-label
+  forkShownProject, // fork: no-project-label
   isDefaultSidebarRowLayout,
   MOBILE_DEFAULT_STORED_LAYOUT,
   sidebarRowStatusCompact, // fork: compact-status
@@ -840,14 +842,17 @@ export function threadCardLines(props: ThreadCardProps, theme: Theme, m: Message
   const fadeOpacity = card.fade ? FADE_OPACITY : 1;
   const fadeStyle = card.fade ? OPACITY_DIM_STYLE : OPACITY_FULL_STYLE;
   const hostPressure = live?.hostPressure ?? null;
-  const project = context.project;
+  const project = forkShownProject(context.project, props.projectIconReplacement !== undefined); // fork: no-project-label
   const tone = props.tone ?? themeRowStyles(theme).screenTone;
   const statusColor =
     tone.status ?? (card.showsWoke ? theme.working : (card.entry?.color(theme) ?? tone.time));
   const statusCompact = sidebarRowStatusCompact(context.rowLayout); // fork: compact-status
   return (
     <ThreadRowLines
-      layout={outline?.differences.layout ?? context.rowLayout}
+      layout={
+        outline?.differences.layout ??
+        (project === null ? forkNoProjectLayout(context.rowLayout) : context.rowLayout) // fork: no-project-label
+      }
       projectIconReplacement={props.projectIconReplacement}
       content={{
         tone,
@@ -1039,7 +1044,7 @@ function defaultThreadCard(
   const provider = threadCardProvider(thread, context);
   const fadeOpacity = card.fade ? FADE_OPACITY : 1;
   const fadeStyle = card.fade ? OPACITY_DIM_STYLE : OPACITY_FULL_STYLE;
-  const project = context.project;
+  const project = forkShownProject(context.project, props.projectIconReplacement !== undefined); // fork: no-project-label
   const tone = props.tone ?? themeRowStyles(theme).screenTone;
   const error = threadCardError(thread, card.status, theme, tone);
   return (
@@ -1658,9 +1663,9 @@ function ThreadListRowView(props: ThreadRowData) {
     variant !== "card" &&
     firstIssue !== undefined &&
     !context.rowLayout.hidden.some((token) => token.id === "issues");
-  const showsSlimProjectIcon = !context.rowLayout.hidden.some(
-    (token) => token.id === "projectIcon",
-  );
+  const shownProject = forkShownProject(project); // fork: no-project-label
+  const showsSlimProjectIcon =
+    shownProject !== null && !context.rowLayout.hidden.some((token) => token.id === "projectIcon");
   const grouped = outline !== undefined;
   const replacesProjectIcon =
     selectionMode &&

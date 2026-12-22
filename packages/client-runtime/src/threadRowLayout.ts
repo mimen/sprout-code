@@ -17,6 +17,7 @@ export * from "./forkBotRowLayout.ts"; // fork: bots
 export * from "./forkCompactStatus.ts"; // fork: compact-status
 import { forkPinStoredLayout } from "./forkPinChip.ts"; // fork: pin-chip
 export * from "./forkPinChip.ts"; // fork: pin-chip
+export * from "./forkNoProject.ts"; // fork: no-project-label
 
 export type {
   SidebarRowCollapsibleLine,

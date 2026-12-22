@@ -1,4 +1,5 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { forkNoProjectLayout, forkShownProject } from "@t3tools/client-runtime/thread-row-layout"; // fork: no-project-label
 import { type M, msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { useSearchQueryHistoryStore } from "../searchQueryHistoryStore";
 import { attachSidebarTree } from "../lib/sidebarTree";
@@ -968,15 +969,18 @@ function useSidebarLookups(excludedEnvironmentIds: ReadonlySet<EnvironmentId>) {
   );
   const projectDisplayNameByKey = new Map(
     projectGroups.flatMap((group) =>
-      group.memberProjectRefs.map((ref) => {
+      group.memberProjectRefs.flatMap((ref) => {
         const key = `${ref.environmentId}:${ref.projectId}` as const;
         const project = projectByKey.get(key);
+        if (project && !forkShownProject(project)) return []; // fork: no-project-label
         return [
-          key,
-          project && isSubfolderOfRepositoryGroup(group.projectKey, project)
-            ? project.title
-            : group.displayName,
-        ] as const;
+          [
+            key,
+            project && isSubfolderOfRepositoryGroup(group.projectKey, project)
+              ? project.title
+              : group.displayName,
+          ] as const,
+        ];
       }),
     ),
   );
@@ -1367,6 +1371,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     setDepartingThreadKey((current) => (current === threadKey ? null : current));
   const showProjectEnvironments = projectGroupsSpanEnvironments(projectGroups);
   const rowLayout = resolveSidebarRowLayout(storedRowLayout);
+  const noProjectRowLayout = forkNoProjectLayout(rowLayout); // fork: no-project-label
   const scopedProjectGroups = revealWidensScope ? [] : chosenProjectGroups;
   const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
   const scopedProjectKeys = revealWidensScope ? null : chosenScopeProjectKeys;
@@ -4172,7 +4177,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           groupTint={
                             groupTintEnabled ? groupIconColor(outline?.group.icon) : undefined
                           }
-                          layout={section === "bots" ? botsSection.layout : rowLayout} // fork: bots
+                          layout={
+                            section === "bots" // fork: bots, no-project-label
+                              ? botsSection.layout
+                              : forkShownProject(
+                                    projectByKey.get(`${thread.environmentId}:${thread.projectId}`),
+                                  )
+                                ? rowLayout
+                                : noProjectRowLayout
+                          }
                           section={section}
                           navigationParent={
                             outline?.id ??

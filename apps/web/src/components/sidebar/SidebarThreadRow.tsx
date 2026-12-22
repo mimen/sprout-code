@@ -4,6 +4,7 @@ import { formatModelSlugName } from "@t3tools/shared/model";
 import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
+import { forkShownProject } from "@t3tools/client-runtime/thread-row-layout"; // fork: no-project-label
 import { ThreadHoverCard, ThreadHoverCardTrigger } from "../ThreadHoverCard";
 import { ThreadTerminalStatusButton } from "../ThreadStatusIndicators";
 import { discardComposerDraft } from "../../lib/discardComposerDraft";
@@ -1170,6 +1171,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     : formatModelSlugName(thread.modelSelection.model);
 
   const projectIconFallbacks = props.projectIconFallbacks ?? [];
+  const shownProject = forkShownProject(props.project); // fork: no-project-label
   const detailsTooltip = (
     <SidebarThreadTooltip
       thread={checkoutThread}
@@ -1575,9 +1577,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   );
   // Components are created here rather than in itemNode, where the compiler cannot cache them:
   // a fresh element would re-render each one whenever the row does.
-  const projectFavicon = props.project ? (
+  const projectFavicon = shownProject ? (
     <ProjectFavicon
-      project={props.project}
+      project={shownProject}
       fallbackProjects={projectIconFallbacks}
       className={cn(
         "size-4 shrink-0",
@@ -2023,7 +2025,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         >
           {/* `contents` keeps one-line rows a single flex row. */}
           <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
-            {inFolder || !shows("projectIcon") ? null : (
+            {inFolder || !shownProject || !shows("projectIcon") ? null : (
               <span
                 className={cn(
                   "flex shrink-0 items-center transition-opacity",
@@ -2482,6 +2484,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
   );
   const checkoutThread = withoutRemovedCheckout(thread, visibleGitStatus, props.project);
   const projectIconFallbacks = props.projectIconFallbacks ?? [];
+  const shownProject = forkShownProject(props.project); // fork: no-project-label
   const branchMismatch = resolveLocalCheckoutBranchMismatch({
     effectiveEnvMode: thread.worktreePath === null ? "local" : "worktree",
     activeWorktreePath: thread.worktreePath,
@@ -2583,9 +2586,9 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
           />
         }
       >
-        {props.project ? (
+        {shownProject ? (
           <ProjectFavicon
-            project={props.project}
+            project={shownProject}
             fallbackProjects={projectIconFallbacks}
             className={cn(
               "size-4 shrink-0 transition-opacity",

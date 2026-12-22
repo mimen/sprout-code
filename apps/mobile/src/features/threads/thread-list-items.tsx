@@ -169,6 +169,8 @@ import { useScaledTextRole } from "../settings/appearance/useScaledTextRole";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { pullRequestStatus } from "../pull-requests/pullRequestStatus";
 import {
+  forkNoProjectLayout, // fork: no-project-label
+  forkShownProject, // fork: no-project-label
   resolveSidebarRowLines,
   sidebarRowStatusCompact, // fork: compact-status
   type SidebarRowLayout,
@@ -1282,7 +1284,7 @@ export const ThreadListPendingRow = memo(function ThreadListPendingRow(props: {
       "text-base font-t3-medium",
       selected ? selectedThreadRowColors.foregroundClassName : rowAppearance.foregroundClassName,
     ),
-    project: props.project,
+    project: forkShownProject(props.project), // fork: no-project-label
     projectIconFallbacks: props.projectIconFallbacks,
     branch: branch ?? null,
     isWorktree: false,
@@ -2299,7 +2301,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       titleColor,
       isRegeneratingTitle && "opacity-55",
     ),
-    project: props.project,
+    project: forkShownProject(props.project, selectionMode && !grouped), // fork: no-project-label
     projectIconFallbacks,
     branch: thread.branch,
     isWorktree: Boolean(thread.worktreePath?.trim()),
@@ -2421,7 +2423,10 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   const cardContent = (
     <ThreadRowLines
       content={rowItemContent}
-      layout={props.outline?.differences.layout ?? rowLayout}
+      layout={
+        props.outline?.differences.layout ??
+        (rowItemContent.project ? rowLayout : forkNoProjectLayout(rowLayout)) // fork: no-project-label
+      }
       projectIconReplacement={replacesProjectIcon ? selectionCheckbox : undefined}
       error={
         showsError
@@ -2666,6 +2671,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
               {selectionCheckbox}
               {!inFolder &&
               props.project &&
+              forkShownProject(props.project) && // fork: no-project-label
               !rowLayout.hidden.some((token) => token.id === "projectIcon") ? (
                 <View className={selected && snoozedRow ? undefined : "opacity-40"}>
                   <ProjectFavicon
