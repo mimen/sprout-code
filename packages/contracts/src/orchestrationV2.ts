@@ -3794,6 +3794,8 @@ export const OrchestrationV2Command = Schema.Union([
     status: Schema.String,
     due: Schema.Boolean,
     items: Schema.optional(ForkBotReportInputItems),
+    preserveItems: Schema.optional(Schema.Boolean),
+    clearItems: Schema.optional(Schema.Boolean),
     session: Schema.optional(TrimmedNonEmptyString),
   }),
   // fork: bots. Snoozes one logged ask until a time, or wakes it.
