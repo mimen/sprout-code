@@ -101,8 +101,9 @@ export function cardChange(
     const untouched = status.direct && item.kept === undefined && status.edited !== true;
     const answered = mine !== null && (untouched || (!failed && status.draft === "gone"));
     if (answered) return { type: "replied", at: mine.at };
-    if (!failed && status.draft === "gone") return { type: "discarded" };
   }
+  // A card from before baselines closes too, without a word to its bot about a reply it may be too old to date.
+  if (!failed && status.draft === "gone") return { type: "discarded" };
   const moved = movedOf(status);
   return moved?.at === item.moved?.at && moved?.by === item.moved?.by
     ? null

@@ -994,6 +994,19 @@ it.effect("an installed phone app, which cannot show the line, reads it as an er
   );
 });
 
+it.effect("a card from before baselines closes quietly once its draft is gone from Comma", () => {
+  const { comma, dispatched, now, sync, run } = scene(card);
+  return run(
+    Effect.gen(function* () {
+      comma.state.draft = null;
+      comma.state.mine = { at: 250 };
+      yield* sync;
+      expect(now().draftStatus).toBe("discarded");
+      expect(notes(dispatched)).toEqual([]);
+    }),
+  );
+});
+
 it.effect("a newer draft from any bot closes the older card", () => {
   const { comma, now, sync, run } = scene();
   const other = ThreadId.make("thread:other-bot");
