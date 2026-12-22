@@ -319,11 +319,11 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
               if (next === "queue" || next === "history") setView(next);
             }}
           >
-            <ToggleGroupItem value="queue">
+            <ToggleGroupItem value="queue" variant="segmented">
               <InboxIcon />
               {gt({ context: "open inbox items" })`Queue`}
             </ToggleGroupItem>
-            <ToggleGroupItem value="history">
+            <ToggleGroupItem value="history" variant="segmented">
               <HistoryIcon />
               {gt`History`}
             </ToggleGroupItem>
