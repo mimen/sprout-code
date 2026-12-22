@@ -155,7 +155,8 @@ export function ForkQuestionJump({
     let steps = 0;
     const timer = setInterval(() => {
       settled = approach(asked.itemId) ? settled + 1 : 0;
-      if (settled < 3 && ++steps < 25) return;
+      steps += 1;
+      if (settled < 3 && steps < 25) return;
       clearInterval(timer);
       useForkChatPlace.setState((state) => (state.place === asked ? { place: null } : state));
     }, 100);

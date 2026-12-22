@@ -260,8 +260,9 @@ function ShowInChat(props: {
         />
       }
     >
+      {props.children ? null : <ArrowUpRightIcon />}
       {props.children ?? gt`Show in chat`}
-      <ArrowUpRightIcon />
+      {props.children ? <ArrowUpRightIcon /> : null}
     </Button>
   );
 }
