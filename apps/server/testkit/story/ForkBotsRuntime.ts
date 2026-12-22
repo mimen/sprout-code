@@ -1,0 +1,60 @@
+import type * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Layer from "effect/Layer";
+import * as Scope from "effect/Scope";
+import type * as SqlClient from "effect/sql/SqlClient";
+
+import * as ForkBotLimits from "../../src/orchestration-v2/ForkBotLimits.ts";
+import * as ForkBotRetryReactor from "../../src/orchestration-v2/ForkBotRetryReactor.ts";
+import type * as Orchestrator from "../../src/orchestration-v2/Orchestrator.ts";
+import type * as ProjectionStore from "../../src/orchestration-v2/ProjectionStore.ts";
+import type * as ThreadManagementService from "../../src/orchestration-v2/ThreadManagementService.ts";
+import type * as ServerSettings from "../../src/serverSettings.ts";
+
+type Services =
+  | Orchestrator.OrchestratorV2
+  | ProjectionStore.ProjectionStoreV2
+  | ThreadManagementService.ThreadManagementService
+  | ServerSettings.ServerSettingsService
+  | SqlClient.SqlClient;
+
+/** Runs the reactor that keeps bots going, rebuilt from nothing when a story restarts the server. */
+export const make = Effect.fn("Story.ForkBotsRuntime.make")(function* (
+  runtime: Context.Context<Services>,
+) {
+  const storyScope = yield* Effect.scope;
+  let current:
+    | {
+        readonly scope: Scope.Closeable;
+        readonly reactor: ForkBotRetryReactor.ForkBotRetryReactor["Service"];
+      }
+    | undefined;
+  const stop = Effect.suspend(() => {
+    const running = current;
+    current = undefined;
+    return running === undefined ? Effect.void : Scope.close(running.scope, Exit.void);
+  });
+  const start = Effect.gen(function* () {
+    const scope = yield* Scope.fork(storyScope);
+    yield* Effect.gen(function* () {
+      const reactor = yield* ForkBotRetryReactor.ForkBotRetryReactor;
+      yield* reactor.start();
+      current = { scope, reactor };
+    }).pipe(
+      Effect.provide(
+        yield* Layer.buildWithScope(
+          ForkBotRetryReactor.makeLayer().pipe(Layer.provide(ForkBotLimits.layer)),
+          scope,
+        ).pipe(Effect.provide(runtime)),
+      ),
+      Scope.provide(scope),
+    );
+  });
+  yield* start;
+  return {
+    stop,
+    start,
+    drain: Effect.suspend(() => current?.reactor.drain ?? Effect.void),
+  };
+});

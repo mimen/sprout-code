@@ -21,6 +21,8 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
+import * as ServerSettings from "../serverSettings.ts";
+import * as ForkBotLimits from "./ForkBotLimits.ts";
 import * as ForkBotRetryReactor from "./ForkBotRetryReactor.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
@@ -159,6 +161,16 @@ const runCreatedEvent = (run: OrchestrationV2Run): OrchestrationV2DomainEvent =>
     payload: run,
   }) as OrchestrationV2DomainEvent;
 
+// Usage limits are covered end to end in stories/ForkBotLimits.story.ts.
+const layerNoLimits = Layer.merge(
+  ServerSettings.layerTest(),
+  Layer.succeed(ForkBotLimits.ForkBotLimits, {
+    place: () => Effect.succeed(null),
+    names: () => Effect.succeed([]),
+    affectedThreads: Effect.succeed([]),
+  }),
+);
+
 describe("ForkBotRetryReactor", () => {
   it("classifies transient 429 and 503 failures and rejects non-transient or long-reset failures", () => {
     const runId = RunId.make("run:1");
@@ -168,8 +180,8 @@ describe("ForkBotRetryReactor", () => {
       ForkBotRetryReactor.classifyTransientBotFailure(
         [
           errorItem(runId, {
-            class: "usage_limit",
-            message: "Claude API rate limit reached. Try again later.",
+            class: "provider_error",
+            message: "429 Too Many Requests",
             code: "api_error_429",
             retryable: true,
             resetAt: null,
@@ -212,16 +224,16 @@ describe("ForkBotRetryReactor", () => {
       ),
     );
 
-    // Long quota window belongs to UsageLimitRecoveryWorker, not short backoff.
+    // A limited subscription refuses every retry, so its work is handed over, not backed off.
     assert.isNull(
       ForkBotRetryReactor.classifyTransientBotFailure(
         [
           errorItem(runId, {
             class: "usage_limit",
-            message: "Usage limit reached",
+            message: "Claude API rate limit reached. Try again later.",
             code: "api_error_429",
             retryable: true,
-            resetAt: "2026-12-22T09:30:00.000Z",
+            resetAt: null,
           }),
         ],
         runId,
@@ -251,6 +263,7 @@ describe("ForkBotRetryReactor", () => {
         const layer = ForkBotRetryReactor.makeLayer({ delaysMs: [1_000, 2_000] }).pipe(
           Layer.provide(
             Layer.mergeAll(
+              layerNoLimits,
               Layer.succeed(Orchestrator.OrchestratorV2, {
                 streamDomainEvents: Stream.fromQueue(events),
               } as unknown as Orchestrator.OrchestratorV2Shape),
@@ -292,8 +305,8 @@ describe("ForkBotRetryReactor", () => {
             runs.push(run1);
             turnItems.push(
               errorItem(run1.id, {
-                class: "usage_limit",
-                message: "Claude API rate limit reached.",
+                class: "provider_error",
+                message: "429 Too Many Requests",
                 code: "api_error_429",
                 retryable: true,
                 resetAt: null,
@@ -395,6 +408,7 @@ describe("ForkBotRetryReactor", () => {
       const layer = ForkBotRetryReactor.makeLayer({ delaysMs: [5_000] }).pipe(
         Layer.provide(
           Layer.mergeAll(
+            layerNoLimits,
             Layer.succeed(Orchestrator.OrchestratorV2, {
               streamDomainEvents: Stream.fromQueue(events),
             } as unknown as Orchestrator.OrchestratorV2Shape),
@@ -462,6 +476,7 @@ describe("ForkBotRetryReactor", () => {
         const layer = ForkBotRetryReactor.makeLayer({ delaysMs: [1_000, 2_000] }).pipe(
           Layer.provide(
             Layer.mergeAll(
+              layerNoLimits,
               Layer.succeed(Orchestrator.OrchestratorV2, {
                 streamDomainEvents: Stream.fromQueue(events),
               } as unknown as Orchestrator.OrchestratorV2Shape),
@@ -495,8 +510,8 @@ describe("ForkBotRetryReactor", () => {
 
         const rateLimitError = (runId: RunId) =>
           errorItem(runId, {
-            class: "usage_limit",
-            message: "Claude API rate limit reached.",
+            class: "provider_error",
+            message: "429 Too Many Requests",
             code: "api_error_429",
             retryable: true,
             resetAt: null,

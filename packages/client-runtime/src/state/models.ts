@@ -253,6 +253,7 @@ export interface EnvironmentThreadShell {
   readonly botReport?: import("@t3tools/contracts").ForkBotReport | null; // fork: bots
   readonly botReply?: import("@t3tools/contracts").ForkBotReply | null; // fork: bots
   readonly botChatAt?: string | null; // fork: bots
+  readonly botLimit?: import("@t3tools/contracts").ForkBotLimit | null; // fork: bots
   /** fork: bots. The bot thread that owns this one and keeps following it. */
   readonly ownerBotThreadId?: import("@t3tools/contracts").ThreadId | null;
   /** fork: bots. Another thread's agent sent the latest run's message. */
@@ -453,6 +454,7 @@ export function presentThreadShell(
     ...(thread.botReport ? { botReport: thread.botReport } : {}), // fork: bots
     ...(thread.botReply ? { botReply: thread.botReply } : {}), // fork: bots
     ...(thread.botChatAt ? { botChatAt: thread.botChatAt } : {}), // fork: bots
+    ...(thread.botLimit ? { botLimit: thread.botLimit } : {}), // fork: bots
     ...(thread.ownerBotThreadId ? { ownerBotThreadId: thread.ownerBotThreadId } : {}), // fork: bots
     ...(thread.latestRunAgentSent ? { latestRunAgentSent: true } : {}), // fork: bots
     ...(thread.activeOrderAt === undefined

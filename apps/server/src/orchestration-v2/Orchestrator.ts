@@ -1,3 +1,4 @@
+import * as ForkBotLimits from "./ForkBotLimits.ts"; // fork: bots
 import { checkedBotReport } from "./ForkTaskGate.ts"; // fork: inbox
 import { actOnInbox, inboxPromotion } from "./ForkInboxAct.ts"; // fork: inbox
 import { inboxReplyLabel, recordInbox, settleBotReply, snoozeInbox } from "./ForkInbox.ts"; // fork: inbox
@@ -520,6 +521,10 @@ export interface OrchestratorV2DispatchResult {
 
 export interface OrchestratorV2Shape {
   readonly resumeQueuedRuns: Effect.Effect<number, OrchestratorV2Error>;
+  /** fork: bots. Places an idle bot thread for its next run, then starts its queue if it can. */
+  readonly resumeForkBot: (
+    threadId: ThreadId,
+  ) => Effect.Effect<ForkBotLimits.ForkBotResume | null, OrchestratorV2Error>;
   readonly recoverDelegatedTasks: Effect.Effect<void>;
   readonly recoverDelegatedTask: (
     threadId: ThreadId,
@@ -2002,6 +2007,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const backgroundCompactions = yield* BackgroundCompactions;
   const providerSwitchService = yield* ProviderSwitchServiceV2;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
+  const forkBotLimits = Option.getOrUndefined(
+    yield* Effect.serviceOption(ForkBotLimits.ForkBotLimits),
+  ); // fork: bots
   const runtimePolicy = yield* RuntimePolicyV2;
   // Dispatch records the checkpoint root. ProviderTurnStartService discovers the live folders after commit.
   const resolveCheckpointCwd = (thread: OrchestrationV2AppThread, modelSelection: ModelSelection) =>
@@ -2947,6 +2955,43 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   // notifications until the rewind waiter has reacquired the thread lock.
   const rewindStarts = new Map<ThreadId, { runId: RunId; selected: boolean }>();
 
+  // fork: bots. Null when T3's own rules apply unchanged.
+  const placeForkBot = Effect.fnUntraced(function* (
+    projection: Pick<OrchestrationV2ThreadProjection, "thread" | "runs" | "turnItems">,
+    pick: ModelSelection | undefined,
+    options?: { readonly idle: boolean },
+  ) {
+    const placed = yield* (
+      forkBotLimits?.place(projection.thread, { pick, ...options }) ?? Effect.succeed(null)
+    );
+    if (placed === null) return null;
+    const limitedRun = ForkBotLimits.limitedForkBotRun(projection);
+    const owed =
+      limitedRun !== null &&
+      !(yield* projectionStore.hasRunInterruptRequest(projection.thread.id, limitedRun.id))
+        ? limitedRun
+        : null;
+    return {
+      ...placed,
+      owed,
+      held: placed.waiting || owed !== null,
+      events: placed.changed
+        ? [
+            {
+              type:
+                placed.thread.providerInstanceId === projection.thread.providerInstanceId
+                  ? ("thread.bot-set" as const)
+                  : ("thread.provider-switched" as const),
+              threadId: placed.thread.id,
+              providerInstanceId: placed.thread.providerInstanceId,
+              occurredAt: placed.thread.updatedAt,
+              payload: placed.thread,
+            },
+          ]
+        : [],
+    };
+  });
+
   const startNextQueuedRunOnce = Effect.fn("Orchestrator.startNextQueuedRun")(
     function* (
       threadId: ThreadId,
@@ -3032,7 +3077,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const queuedMessage = projection.messages.find(
         (candidate) => candidate.id === storedQueuedRun.userMessageId,
       );
-      const modelSelection = queuedRunModelSelection(projection, storedQueuedRun);
+      // fork: bots. A limited run's own work goes first; the rest starts wherever the bot runs now.
+      const bot = yield* placeForkBot(
+        projection,
+        followsCurrentConversation(queuedMessage) ? undefined : storedQueuedRun.modelSelection,
+      );
+      if (bot !== null) {
+        yield* writeSystemEvents(bot.events);
+        projection = { ...projection, thread: bot.thread };
+        if (bot.held) return;
+      }
+      const modelSelection = bot?.limited
+        ? bot.thread.modelSelection
+        : queuedRunModelSelection(projection, storedQueuedRun);
       const queuedRun = {
         ...storedQueuedRun,
         modelSelection,
@@ -3040,6 +3097,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       };
       // A limited provider would fail and consume every waiting message.
       if (
+        bot === null && // fork: bots
         usageLimitHoldsQueue(
           projection,
           queuedRun.providerInstanceId,
@@ -3188,7 +3246,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             }),
         ),
       );
-      const followsCurrent = followsCurrentConversation(queuedMessage);
+      const followsCurrent = bot?.limited === true || followsCurrentConversation(queuedMessage); // fork: bots
       const freshContext = queuedRun.freshContext === true;
       // A scheduled fresh run is a side conversation, so it must not drop the fork's context.
       const supersededForkTransfer =
@@ -4422,6 +4480,55 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       );
     }
   });
+
+  // fork: bots. Outside a turn nothing else moves a waiting bot, so its reactor calls this.
+  const resumeForkBot: OrchestratorV2Shape["resumeForkBot"] = Effect.fn(
+    "Orchestrator.resumeForkBot",
+  )(
+    function* (threadId) {
+      const projection = yield* readCommandProjection(threadId, {
+        omitOlderCompletedRuns: true,
+        keepRunIds: [],
+      });
+      if (projection.thread.handoff !== undefined && projection.thread.handoff.state !== "failed")
+        return null;
+      if (projection.runs.some(isActiveRun)) return null;
+      const queued = projection.runs.some(
+        (run) => run.status === "queued" && run.queueHeld !== true,
+      );
+      const busy = queued || ForkBotLimits.limitedForkBotRun(projection) !== null;
+      const bot = yield* placeForkBot(projection, undefined, { idle: !busy });
+      if (bot === null) return null;
+      // Nothing is left to wait for once its queue was stopped or cleared.
+      const abandoned = bot.waiting && !queued && bot.owed === null;
+      const thread = abandoned ? { ...bot.thread, botLimit: null } : bot.thread;
+      if (!abandoned) yield* writeSystemEvents(bot.events);
+      else if (projection.thread.botLimit != null)
+        yield* writeSystemEvents([
+          {
+            type:
+              thread.providerInstanceId === projection.thread.providerInstanceId
+                ? "thread.bot-set"
+                : "thread.provider-switched",
+            threadId,
+            providerInstanceId: thread.providerInstanceId,
+            occurredAt: yield* DateTime.now,
+            payload: thread,
+          },
+        ]);
+      if (queued && !bot.held) yield* startNextQueuedRun(threadId);
+      return {
+        owedRun: bot.owed,
+        waiting: bot.waiting && !abandoned,
+        limited: thread.botLimit != null,
+        retryAt: abandoned ? null : bot.retryAt,
+      };
+    },
+    (effect, threadId) =>
+      threadDispatch
+        .withLock(threadId, effect)
+        .pipe(Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause }))),
+  );
 
   const resumeQueuedRuns = Effect.gen(function* () {
     const threadIds = yield* projectionStore.getRecoveryThreadIds("queued-runs");
@@ -8718,6 +8825,40 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       });
       return;
     }
+    // fork: bots. Decide where a bot's work goes before anything reads the thread's model.
+    let botHeld = false;
+    const botTakeover = ForkBotLimits.forkBotTakeoverSource(command.messageId);
+    if (botTakeover !== null) {
+      if (ForkBotLimits.limitedForkBotRun(projection)?.id !== botTakeover) {
+        yield* emit(
+          events,
+          command,
+        )({
+          type: "thread.metadata-updated",
+          threadId: command.threadId,
+          occurredAt: yield* DateTime.now,
+          payload: projection.thread,
+        });
+        return;
+      }
+    } else if (projection.runs.some(isActiveRun)) {
+      const pick = ForkBotLimits.forkBotPick(projection.thread, command.modelSelection);
+      if (pick !== command.modelSelection) command = { ...command, modelSelection: pick };
+    } else if (
+      command.manualContinuationOfRunId === undefined &&
+      command.restartContinuationOfRunId === undefined &&
+      command.usageLimitContinuationOfRunId === undefined &&
+      command.steerFollowUpOfRunId === undefined
+    ) {
+      const bot = yield* placeForkBot(projection, command.modelSelection).pipe(
+        mapDispatchError(command),
+      );
+      for (const placed of bot?.events ?? []) {
+        projection = applyToProjection(projection, yield* emit(events, command)(placed));
+      }
+      if (bot?.limited) command = { ...command, modelSelection: undefined };
+      botHeld = bot?.held === true;
+    }
     const destination = command.modelSelection ?? projection.thread.modelSelection;
     const queuedDestination =
       command.modelSelection === undefined ? queueTailModelSelection(projection) : destination;
@@ -9594,7 +9735,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       deferred === undefined || command.restartContinuationOfRunId !== undefined
         ? undefined
         : projection.runs.find((run) => run.id === deferred.runId && run.status === "queued");
-    const queueBehindRun = activeRun ?? worktreeMissingRun ?? steerFollowUpSource ?? deferredRun;
+    const queueBehindRun =
+      activeRun ??
+      worktreeMissingRun ??
+      steerFollowUpSource ??
+      deferredRun ??
+      (botHeld ? (latestRun ?? undefined) : undefined); // fork: bots
     const pendingMergeBackTransfers = pendingMergeBackTransfersForThread(projection);
     const startsOrQueuesRun =
       dispatchMode.type === "defer_start" ||
@@ -20922,6 +21068,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
 
   return OrchestratorV2.of({
     resumeQueuedRuns,
+    resumeForkBot, // fork: bots
     recoverDelegatedTasks,
     recoverDelegatedTask,
     cancelDelegatedTask,

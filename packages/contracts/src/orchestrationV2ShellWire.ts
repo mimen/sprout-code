@@ -126,6 +126,7 @@ export const THREAD_SHELL_WIRE_POLICY = {
   botReport: "keep", // fork: bots
   botReply: "keep", // fork: bots
   botChatAt: "keep", // fork: bots
+  botLimit: "keep", // fork: bots
   ownerBotThreadId: "keep", // fork: bots
   lastVisitedAt: "null",
   opens: "null",

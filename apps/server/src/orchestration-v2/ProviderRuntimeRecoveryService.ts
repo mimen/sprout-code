@@ -1,5 +1,6 @@
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import {
+  activeForkBotLimit, // fork: bots
   CommandId,
   isProviderNativeSubagentThread,
   type OrchestrationV2DomainEvent,
@@ -617,6 +618,9 @@ export const make = Effect.gen(function* () {
           runs.push(run);
           continue;
         }
+        // fork: bots. These wait for a subscription, which starts them; a hold would strand them.
+        if (activeForkBotLimit(projection.thread)?.on === null && queuedRuns.includes(run))
+          continue;
         if (run.queueHeld === true && retryableRuns.length === 0) continue;
         events.push({
           id: yield* allocateEventId(),

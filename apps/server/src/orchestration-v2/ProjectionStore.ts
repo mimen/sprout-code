@@ -2621,6 +2621,7 @@ export function threadShellFromProjection(
       : {}), // fork: bots
     ...(projection.thread.botReply ? { botReply: projection.thread.botReply } : {}), // fork: bots
     ...(projection.thread.botChatAt ? { botChatAt: projection.thread.botChatAt } : {}), // fork: bots
+    ...(projection.thread.botLimit ? { botLimit: projection.thread.botLimit } : {}), // fork: bots
     lastVisitedAt: projection.thread.lastVisitedAt,
     opens: projection.thread.opens ?? null,
     titleRegeneration: projection.thread.titleRegeneration ?? null,
@@ -2917,6 +2918,7 @@ function shellFromState(input: {
       : {}), // fork: bots
     ...(input.state.thread.botReply ? { botReply: input.state.thread.botReply } : {}), // fork: bots
     ...(input.state.thread.botChatAt ? { botChatAt: input.state.thread.botChatAt } : {}), // fork: bots
+    ...(input.state.thread.botLimit ? { botLimit: input.state.thread.botLimit } : {}), // fork: bots
     lastVisitedAt: input.state.thread.lastVisitedAt,
     opens: input.state.thread.opens ?? null,
     titleRegeneration: input.state.thread.titleRegeneration ?? null,
@@ -7206,6 +7208,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 : sql`(${laterReset} OR (${refusedContinuation} AND c3.run_id IS NULL))
             AND t.archived_at IS NULL
             AND json_extract(t.payload_json, '$.settledOverride') IS NOT 'settled'
+            -- fork: bots. ForkBotRetryReactor owns a limited bot's work.
+            AND json_extract(t.payload_json, '$.botId') IS NULL
             AND (
               (
                 json_extract(t.payload_json, '$.limitRecovery.runId') IS r.run_id

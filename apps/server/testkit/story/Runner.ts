@@ -32,6 +32,7 @@ import * as ProviderAdapterRegistry from "../../src/orchestration-v2/ProviderAda
 import * as ProviderRuntimeRecoveryService from "../../src/orchestration-v2/ProviderRuntimeRecoveryService.ts";
 import * as ProviderReplayHarness from "../ProviderReplayHarness.ts";
 import * as Calls from "./Calls.ts";
+import * as ForkBotsRuntime from "./ForkBotsRuntime.ts"; // fork: bots
 import { isRecord } from "./Match.ts";
 import { makeProviderOps, type ProviderOps } from "./ProviderOps.ts";
 import { describeStep, renderReport, StepFailed, type StepReport, StoryFailure } from "./Report.ts";
@@ -56,7 +57,12 @@ export interface StoryOptions extends Pick<
 > {
   readonly name?: string;
   readonly defaultModel?: ModelSelection;
-  readonly settings?: { readonly backgroundCompactionEnabled?: boolean };
+  readonly settings?: Pick<
+    NonNullable<ProviderReplayHarness.ProviderReplayLayerOptions["settings"]>,
+    "backgroundCompactionEnabled" | "forkBotFallbacks"
+  >;
+  /** fork: bots. Runs the reactor that keeps a bot's work going when its run fails. */
+  readonly forkBots?: true;
 }
 
 export interface StoryRunner<Key extends string> {
@@ -80,6 +86,7 @@ const run = Effect.fn("Story.run")(function* (
     defaultModel,
     providers,
     settings,
+    forkBots: runsForkBots,
     ...harnessOptions
   }: StoryOptions & {
     readonly providers: ReadonlyArray<readonly [string, StubAdapter.StoryProviderConfig]>;
@@ -135,6 +142,7 @@ const run = Effect.fn("Story.run")(function* (
     ProviderRuntimeRecoveryService.ProviderRuntimeRecoveryService,
   );
   const sql = Context.get(runtime, SqlClient.SqlClient);
+  const forkBots = runsForkBots ? yield* ForkBotsRuntime.make(runtime) : undefined; // fork: bots
   const previewActivity = Context.get(runtime, PreviewAgentActivity.PreviewAgentActivity);
 
   const recorded: Array<OrchestrationV2StoredEvent> = [];
@@ -205,6 +213,7 @@ const run = Effect.fn("Story.run")(function* (
       yield* Effect.yieldNow;
       if (!quiescence.isIdle()) return false;
     }
+    if (forkBots !== undefined) yield* forkBots.drain; // fork: bots
     const after = yield* eventSink.latestSequence().pipe(Effect.orDie);
     return before === after && !(yield* claimable);
   });
@@ -430,10 +439,12 @@ const run = Effect.fn("Story.run")(function* (
           }
           yield* FiberSet.clear(workers);
         }
+        if (forkBots !== undefined) yield* forkBots.stop; // fork: bots
         yield* recovery
           .reconcile(step.trigger)
           .pipe(Effect.mapError((cause) => new StepFailed({ message: cause.message })));
         if (step.trigger === "startup") yield* orchestrator.recoverDelegatedTasks;
+        if (forkBots !== undefined && step.trigger === "startup") yield* forkBots.start; // fork: bots
         return yield* settle;
       }
     }

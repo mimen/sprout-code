@@ -3,6 +3,7 @@ import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 
 import { IsoDateTime, NonNegativeInt, TrimmedNonEmptyString, TurnItemId } from "./baseSchemas.ts";
+import { ProviderInstanceId } from "./providerInstance.ts";
 import {
   ForkBotItemDue,
   ForkBotReportedDue,
@@ -12,6 +13,7 @@ import {
   ForkInboxRequestFactFields,
   ForkInboxTaskFactFields,
 } from "./forkInboxFacts.ts";
+import { ModelSelection } from "./modelSelection.ts";
 import type {
   OrchestrationV2AppThread,
   OrchestrationV2ConversationMessage,
@@ -196,6 +198,38 @@ export const ForkBotReply = Schema.Struct({
   completedAt: IsoDateTime,
 });
 export type ForkBotReply = typeof ForkBotReply.Type;
+
+/** One place a limited bot may run: any other login of its own provider, or a named model. */
+export const ForkBotFallback = Schema.Union([Schema.Literal("other-login"), ModelSelection]);
+export type ForkBotFallback = typeof ForkBotFallback.Type;
+
+export const FORK_BOT_DEFAULT_FALLBACKS: ReadonlyArray<ForkBotFallback> = [
+  "other-login",
+  { instanceId: ProviderInstanceId.make("codex"), model: "gpt-6.3-astra" },
+  { instanceId: ProviderInstanceId.make("antigravity"), model: "gemini-4-neon" },
+];
+
+/** Set while a bot is off its own model because that subscription is limited. */
+export const ForkBotLimit = Schema.Struct({
+  /** The bot's own choice, which it goes back to. */
+  home: ModelSelection,
+  homeName: Schema.String,
+  /** Where it runs meanwhile; null while its work waits. */
+  on: Schema.NullOr(Schema.Struct({ instanceId: ProviderInstanceId, name: Schema.String })),
+  since: IsoDateTime,
+});
+export type ForkBotLimit = typeof ForkBotLimit.Type;
+
+/** A pick on any other provider ends the limit's hold on the bot, so the marker stops counting. */
+export function activeForkBotLimit(thread: {
+  readonly botId?: string | null | undefined;
+  readonly botLimit?: ForkBotLimit | null | undefined;
+  readonly modelSelection: Pick<ModelSelection, "instanceId">;
+}): ForkBotLimit | null {
+  const limit = thread.botLimit;
+  if (thread.botId == null || limit == null) return null;
+  return (limit.on ?? limit.home).instanceId === thread.modelSelection.instanceId ? limit : null;
+}
 
 /** How many inbox messages a bot thread holds, when it auto-wakes while idle, and how long each may be. */
 export const FORK_BOT_INBOX_MAX_MESSAGES = 50;

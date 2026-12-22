@@ -118,6 +118,7 @@ export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
         botReport: _botReport,
         botReply: _botReply,
         botChatAt: _botChatAt,
+        botLimit: _botLimit,
         ownerBotThreadId: _ownerBotThreadId,
         botInbox: _botInbox,
         ...inherited

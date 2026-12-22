@@ -68,6 +68,7 @@ export function makeSubagentChildThread(input: {
     botReport: _botReport,
     botReply: _botReply,
     botChatAt: _botChatAt,
+    botLimit: _botLimit,
     ownerBotThreadId: _ownerBotThreadId,
     botInbox: _botInbox,
     ...inherited

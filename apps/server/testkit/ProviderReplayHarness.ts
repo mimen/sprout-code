@@ -418,6 +418,7 @@ export function layerWithRegistry<Error>(
     PreviewAgentActivity.layer,
     ThreadCommandExecutor.layer,
     WorktreeSetupTracker.layer,
+    layerServerSettings, // fork: bots
   ).pipe(
     Layer.provideMerge(layerLeaves),
     Layer.provide(

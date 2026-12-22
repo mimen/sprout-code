@@ -1,0 +1,533 @@
+import {
+  activeForkBotLimit,
+  isProviderAvailable,
+  PROVIDER_DISPLAY_NAMES,
+  resolveProjectProviderInstanceEnabled,
+  RunId,
+  ThreadId,
+  type ForkBotLimit,
+  type ModelSelection,
+  type OrchestrationV2AppThread,
+  type OrchestrationV2Run,
+  type OrchestrationV2TurnItem,
+  type ProviderInstanceId,
+  type ServerProvider,
+  type ServerSettings as ServerSettingsValue,
+} from "@t3tools/contracts";
+import { modelSelectionsEqual } from "@t3tools/shared/model";
+import {
+  latestExecutedRun,
+  latestRootProviderFailure,
+} from "@t3tools/shared/orchestrationV2ThreadError";
+import { exhaustedUsageWindow } from "@t3tools/shared/usageLimits";
+import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as SqlClient from "effect/sql/SqlClient";
+import type { SqlError } from "effect/sql/SqlError";
+
+import * as ServerConfig from "../config.ts";
+import { isRestartContinuationDisabled } from "../forkLiveTurnGuard.ts";
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as ServerSettings from "../serverSettings.ts";
+
+const MINUTE_MS = 60_000;
+/** A limit reported without a reset is tried again after as long as it has lasted, within these. */
+const MIN_COOLDOWN_MS = 3 * MINUTE_MS;
+const MAX_COOLDOWN_MS = 20 * MINUTE_MS;
+/** Failures further apart than this are separate limits. */
+const SAME_LIMIT_GAP_MS = 30 * MINUTE_MS;
+/** An undated limit nobody has run into for this long no longer counts. */
+const FORGET_UNDATED_MS = 60 * MINUTE_MS;
+/** A limit is refused within seconds, so a run that lasts this long was accepted. */
+const ACCEPTED_AFTER_MS = MINUTE_MS;
+/** After a limit clears, bots return this many a minute for this long. */
+const RETURNING_BOTS = 3;
+const RETURNING_FOR_MS = 10 * MINUTE_MS;
+/** Weekly limits are the longest a provider reports. */
+const LOOKBACK_MS = 8 * 24 * 60 * MINUTE_MS;
+/** Startup picks up work a limit stopped within this long, as UsageLimitRecoveryWorker does. */
+const UNMARKED_WORK_MS = 24 * 60 * MINUTE_MS;
+
+const TAKEOVER_MESSAGE_ID = /^fork-bot-takeover:\d+:(.+)$/;
+/** `attempt` counts takeovers of this run that a restart cancelled before they started. */
+export const forkBotTakeoverMessageId = (runId: RunId, attempt: number) =>
+  `fork-bot-takeover:${attempt}:${runId}`;
+/** The limited run a takeover message continues. */
+export function forkBotTakeoverSource(messageId: string): RunId | null {
+  const match = TAKEOVER_MESSAGE_ID.exec(messageId);
+  return match === null ? null : RunId.make(match[1]!);
+}
+
+export interface LimitFailure {
+  readonly at: number;
+  readonly resetAt: number | null;
+  readonly model: string;
+}
+
+/** When a subscription takes bot runs: `blockedUntil` in the future refuses them all. */
+export interface SubscriptionGate {
+  readonly blockedUntil: number | null;
+  /** Bots that may start within a minute of each other; null for no cap. */
+  readonly startsPerMinute: number | null;
+  /** Set while the limit is only due another try; when it counts as over without one. */
+  readonly unprovenUntil: number | null;
+}
+
+const OPEN: SubscriptionGate = { blockedUntil: null, startsPerMinute: null, unprovenUntil: null };
+
+/** Reads a subscription's state from the runs it refused and the first one it took afterwards. */
+export function subscriptionGate(input: {
+  readonly failures: ReadonlyArray<LimitFailure>;
+  /** Start of the first run accepted after the latest failure. */
+  readonly acceptedAt: number | null;
+  readonly provider: ServerProvider | undefined;
+  readonly model: string;
+  readonly now: number;
+}): SubscriptionGate {
+  const { acceptedAt, provider, model, now } = input;
+  // One model's own allowance leaves the subscription's other models usable.
+  const failures = input.failures
+    .filter(
+      (failure) =>
+        failure.model === model ||
+        !exhaustedUsageWindow(provider, now, failure.model) ||
+        exhaustedUsageWindow(provider, now, model) !== undefined,
+    )
+    .toSorted((left, right) => right.at - left.at);
+  const latest = failures[0];
+  if (latest === undefined) return OPEN;
+  const returning = (since: number): SubscriptionGate =>
+    now - since < RETURNING_FOR_MS ? { ...OPEN, startsPerMinute: RETURNING_BOTS } : OPEN;
+  if (acceptedAt !== null) return returning(acceptedAt);
+
+  const reset = Math.max(0, ...failures.map((failure) => failure.resetAt ?? 0));
+  if (reset > latest.at) {
+    // A reset credit or a raised plan refills the allowance before the reported time.
+    const usage = provider?.usageLimits;
+    const checkedAt = Date.parse(usage?.checkedAt ?? "");
+    const refilled =
+      usage !== undefined &&
+      usage.unavailable === undefined &&
+      checkedAt > latest.at &&
+      usage.windows.length > 0 &&
+      usage.windows.every((window) => (window.usedPercent ?? 100) < 90);
+    if (refilled) return returning(checkedAt);
+    return reset > now
+      ? { blockedUntil: reset, startsPerMinute: 0, unprovenUntil: null }
+      : returning(reset);
+  }
+
+  if (now - latest.at >= FORGET_UNDATED_MS) return OPEN;
+  let firstAt = latest.at;
+  for (const failure of failures) {
+    if (firstAt - failure.at > SAME_LIMIT_GAP_MS) break;
+    firstAt = failure.at;
+  }
+  const window = exhaustedUsageWindow(provider, now, model);
+  const blockedUntil = Math.max(
+    latest.at + Math.min(MAX_COOLDOWN_MS, Math.max(MIN_COOLDOWN_MS, latest.at - firstAt)),
+    Date.parse(window?.resetsAt ?? "") || 0,
+  );
+  return blockedUntil > now
+    ? { blockedUntil, startsPerMinute: 0, unprovenUntil: null }
+    : { blockedUntil: null, startsPerMinute: 1, unprovenUntil: latest.at + FORGET_UNDATED_MS };
+}
+
+/** Instances signed in to one account share its limits. */
+function sharesSubscription(left: ServerProvider, right: ServerProvider): boolean {
+  if (left.instanceId === right.instanceId) return true;
+  const account = ({ auth }: ServerProvider) => auth.email ?? auth.profileId ?? auth.workspaceId;
+  return (
+    left.driver === right.driver &&
+    left.auth.type !== "apiKey" &&
+    right.auth.type !== "apiKey" &&
+    account(left) !== undefined &&
+    left.auth.email === right.auth.email &&
+    left.auth.profileId === right.auth.profileId &&
+    left.auth.workspaceId === right.auth.workspaceId &&
+    left.auth.endpoint === right.auth.endpoint
+  );
+}
+
+function instanceName(
+  settings: ServerSettingsValue,
+  provider: ServerProvider | undefined,
+  instanceId: ProviderInstanceId,
+): string {
+  const config = settings.providerInstances[instanceId];
+  const driver = config?.driver ?? provider?.driver;
+  return (
+    config?.displayName ||
+    provider?.displayName ||
+    (driver === undefined ? undefined : PROVIDER_DISPLAY_NAMES[driver]) ||
+    instanceId
+  );
+}
+
+const sameModel = (left: ModelSelection, right: ModelSelection) =>
+  left.instanceId === right.instanceId && left.model === right.model;
+
+type RoutedThread = Pick<
+  OrchestrationV2AppThread,
+  "botId" | "archivedAt" | "deletedAt" | "lineage"
+>;
+
+export const isRoutedForkBot = (thread: RoutedThread): boolean =>
+  thread.botId != null &&
+  thread.archivedAt === null &&
+  thread.deletedAt === null &&
+  thread.lineage.relationshipToParent !== "subagent";
+
+/** The run whose work a limit stopped and nothing has continued yet. */
+export function limitedForkBotRun(projection: {
+  readonly thread: RoutedThread & Pick<OrchestrationV2AppThread, "settledOverride">;
+  readonly runs: ReadonlyArray<OrchestrationV2Run>;
+  readonly turnItems: ReadonlyArray<OrchestrationV2TurnItem>;
+}): OrchestrationV2Run | null {
+  if (!isRoutedForkBot(projection.thread) || projection.thread.settledOverride === "settled")
+    return null;
+  const run = latestExecutedRun(projection.runs);
+  return latestRootProviderFailure(run, projection.turnItems)?.class === "usage_limit" ? run : null;
+}
+
+/** What a client sends back is the borrowed or own model, which is no new choice. */
+export function forkBotPick(
+  thread: OrchestrationV2AppThread,
+  selection: ModelSelection | undefined,
+): ModelSelection | undefined {
+  const limit = activeForkBotLimit(thread);
+  if (selection === undefined || limit === null) return selection;
+  return sameModel(selection, thread.modelSelection) || sameModel(selection, limit.home)
+    ? undefined
+    : selection;
+}
+
+export interface ForkBotPlacement {
+  /** The thread as the next run needs it: its selection, and the marker that explains it. */
+  readonly thread: OrchestrationV2AppThread;
+  readonly changed: boolean;
+  /** The bot is, or was until now, off its own model or waiting for it. */
+  readonly limited: boolean;
+  /** Nothing takes the work yet. */
+  readonly waiting: boolean;
+  /** When to look again, in epoch ms; null when nothing here changes with time. */
+  readonly retryAt: number | null;
+}
+
+/** What `Orchestrator.resumeForkBot` left behind, for the reactor that drives it. */
+export interface ForkBotResume {
+  /** Work a limit stopped that still needs its takeover. */
+  readonly owedRun: OrchestrationV2Run | null;
+  readonly waiting: boolean;
+  readonly limited: boolean;
+  readonly retryAt: number | null;
+}
+
+/**
+ * Fork: decides where a bot's next run goes while subscriptions are limited. It keeps no state of
+ * its own: limits are read from recorded runs, and each thread carries its own marker, so a restart
+ * loses nothing and one bot's refusal informs every other.
+ */
+export class ForkBotLimits extends Context.Service<
+  ForkBotLimits,
+  {
+    /** Null leaves the thread to T3's own rules. */
+    readonly place: (
+      thread: OrchestrationV2AppThread,
+      options?: {
+        readonly pick?: ModelSelection | undefined;
+        /** Nothing is about to run: only a limit known to be over moves the bot home. */
+        readonly idle?: boolean;
+      },
+    ) => Effect.Effect<ForkBotPlacement | null, SqlError>;
+    /** What people call these providers. */
+    readonly names: (
+      instanceIds: ReadonlyArray<ProviderInstanceId>,
+    ) => Effect.Effect<ReadonlyArray<string>>;
+    /** Bot threads that are marked, or whose work a limit stopped lately, longest waiting first. */
+    readonly affectedThreads: Effect.Effect<ReadonlyArray<ThreadId>, SqlError>;
+  }
+>()("t3/orchestration-v2/ForkBotLimits") {}
+
+const make = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const serverSettings = yield* ServerSettings.ServerSettingsService;
+  const registry = Option.getOrUndefined(
+    yield* Effect.serviceOption(ProviderRegistry.ProviderRegistry),
+  );
+  const serverConfig = Option.getOrUndefined(
+    yield* Effect.serviceOption(ServerConfig.ServerConfig),
+  );
+  const iso = (ms: number) => DateTime.formatIso(DateTime.makeUnsafe(ms));
+
+  // Spelled as in 099_BackgroundRecoveryIndexes so its partial index serves these reads.
+  const isLimitFailure = sql`item.type = 'error' AND item.status = 'failed'
+    AND CASE WHEN json_valid(item.payload_json) THEN
+      json_extract(item.payload_json, '$.failure.class') = 'usage_limit'
+      ELSE 0 END`;
+
+  const readGate = Effect.fn("ForkBotLimits.readGate")(function* (
+    selection: ModelSelection,
+    providers: ReadonlyArray<ServerProvider>,
+    now: number,
+  ) {
+    const provider = providers.find(({ instanceId }) => instanceId === selection.instanceId);
+    const instances =
+      provider === undefined
+        ? [selection.instanceId]
+        : providers
+            .filter((other) => sharesSubscription(provider, other))
+            .map(({ instanceId }) => instanceId);
+    const rows = yield* sql<{
+      readonly at: string;
+      readonly resetAt: string | null;
+      readonly model: string;
+    }>`
+      SELECT item.updated_at AS at,
+        json_extract(item.payload_json, '$.failure.resetAt') AS "resetAt",
+        json_extract(run.payload_json, '$.modelSelection.model') AS model
+      FROM orchestration_v2_projection_turn_items item
+      JOIN orchestration_v2_projection_runs run ON run.run_id = item.run_id
+      WHERE ${isLimitFailure}
+        AND item.updated_at > ${iso(now - LOOKBACK_MS)}
+        AND run.status = 'failed'
+        AND run.provider_instance_id IN ${sql.in(instances)}
+    `;
+    if (rows.length === 0) return { gate: OPEN, provider, instances };
+    const failures = rows.map((row) => ({
+      at: Date.parse(row.at),
+      resetAt: row.resetAt === null ? null : Date.parse(row.resetAt) || null,
+      model: row.model,
+    }));
+    const latestAt = iso(Math.max(...failures.map(({ at }) => at)));
+    const [accepted] = yield* sql<{ readonly startedAt: string | null }>`
+      SELECT min(json_extract(payload_json, '$.startedAt')) AS "startedAt"
+      FROM orchestration_v2_projection_runs
+      WHERE provider_instance_id IN ${sql.in(instances)}
+        AND (completed_at IS NULL OR completed_at > ${latestAt})
+        AND json_extract(payload_json, '$.startedAt') > ${latestAt}
+        AND (
+          status = 'completed'
+          OR (status IN ('running', 'waiting')
+            AND json_extract(payload_json, '$.startedAt') <= ${iso(now - ACCEPTED_AFTER_MS)})
+        )
+    `;
+    return {
+      gate: subscriptionGate({
+        failures,
+        acceptedAt: accepted?.startedAt ? Date.parse(accepted.startedAt) : null,
+        provider,
+        model: selection.model,
+        now,
+      }),
+      provider,
+      instances,
+    };
+  });
+
+  /** Bots that started on these instances in the last minute, other than this one. */
+  const recentStarts = Effect.fn("ForkBotLimits.recentStarts")(function* (
+    threadId: ThreadId,
+    instances: ReadonlyArray<ProviderInstanceId>,
+    now: number,
+  ) {
+    const [row] = yield* sql<{ readonly starts: number }>`
+      SELECT count(*) AS starts
+      FROM orchestration_v2_projection_runs run
+      JOIN orchestration_v2_projection_threads thread ON thread.thread_id = run.thread_id
+      WHERE run.status IN ('preparing', 'starting', 'running')
+        AND run.provider_instance_id IN ${sql.in(instances)}
+        AND run.thread_id <> ${threadId}
+        AND json_extract(thread.payload_json, '$.botId') IS NOT NULL
+        AND coalesce(json_extract(run.payload_json, '$.startedAt') > ${iso(now - ACCEPTED_AFTER_MS)}, 1)
+    `;
+    return row?.starts ?? 0;
+  });
+
+  const place: ForkBotLimits["Service"]["place"] = Effect.fn("ForkBotLimits.place")(
+    function* (thread, options) {
+      if (!isRoutedForkBot(thread) || isRestartContinuationDisabled(serverConfig)) return null;
+      const settings = yield* serverSettings.getSettings.pipe(Effect.orDie);
+      const providers = registry === undefined ? [] : yield* registry.getProviders;
+      const at = yield* DateTime.now;
+      const now = DateTime.toEpochMillis(at);
+      const previous = activeForkBotLimit(thread);
+      const home =
+        forkBotPick(thread, options?.pick) ??
+        (previous !== null && options?.pick && sameModel(options.pick, previous.home)
+          ? options.pick
+          : (previous?.home ?? thread.modelSelection));
+      const enabled = (instanceId: ProviderInstanceId) =>
+        resolveProjectProviderInstanceEnabled(settings, thread.projectId, instanceId);
+      const snapshot = (instanceId: ProviderInstanceId) =>
+        providers.find((provider) => provider.instanceId === instanceId);
+
+      const result = (
+        selection: ModelSelection,
+        limit: Omit<ForkBotLimit, "since"> | null,
+        retryAt: number | null,
+      ): ForkBotPlacement => {
+        const botLimit =
+          limit === null ? null : { ...limit, since: previous?.since ?? DateTime.formatIso(at) };
+        const markerChanged =
+          (thread.botLimit ?? null) !== null || botLimit !== null
+            ? thread.botLimit == null ||
+              botLimit === null ||
+              thread.botLimit.on?.instanceId !== botLimit.on?.instanceId ||
+              !modelSelectionsEqual(thread.botLimit.home, botLimit.home)
+            : false;
+        const changed =
+          markerChanged ||
+          (botLimit !== null && !modelSelectionsEqual(thread.modelSelection, selection));
+        return {
+          thread: changed
+            ? {
+                ...thread,
+                providerInstanceId: selection.instanceId,
+                modelSelection: selection,
+                botLimit,
+                updatedAt: at,
+              }
+            : thread,
+          changed,
+          limited: previous !== null || botLimit !== null,
+          waiting: botLimit !== null && botLimit.on === null,
+          retryAt,
+        };
+      };
+
+      // A provider switched off by hand is not a limit; T3 already holds its queue.
+      if (!enabled(home.instanceId)) return result(home, null, null);
+
+      const homeDriver =
+        settings.providerInstances[home.instanceId]?.driver ?? snapshot(home.instanceId)?.driver;
+      const usable = (selection: ModelSelection) => {
+        const provider = snapshot(selection.instanceId);
+        if (selection.instanceId === home.instanceId || !enabled(selection.instanceId))
+          return false;
+        if (provider === undefined) return true;
+        return (
+          provider.installed &&
+          provider.auth.status !== "unauthenticated" &&
+          isProviderAvailable(provider) &&
+          exhaustedUsageWindow(provider, now, selection.model) === undefined
+        );
+      };
+      const offersModel = (instanceId: ProviderInstanceId) => {
+        const models = snapshot(instanceId)?.models ?? [];
+        return (
+          models.length === 0 ||
+          models.some(({ slug, aliases }) => slug === home.model || aliases?.includes(home.model))
+        );
+      };
+      const fallbacks = settings.forkBotFallbacks
+        .flatMap((fallback): ReadonlyArray<ModelSelection> =>
+          fallback !== "other-login"
+            ? [fallback]
+            : (Object.keys(settings.providerInstances) as Array<ProviderInstanceId>)
+                .filter(
+                  (instanceId) =>
+                    settings.providerInstances[instanceId]?.driver === homeDriver &&
+                    offersModel(instanceId),
+                )
+                .map((instanceId) => ({ ...home, instanceId })),
+        )
+        .filter(usable);
+      // Moving between two fallbacks costs a handoff, so a bot stays on the one it has.
+      const staying = fallbacks.filter(
+        (fallback) => fallback.instanceId === previous?.on?.instanceId,
+      );
+
+      let retryAt: number | null = null;
+      const sooner = (time: number) => {
+        retryAt = retryAt === null ? time : Math.min(retryAt, time);
+      };
+      const names = {
+        home,
+        homeName: instanceName(settings, snapshot(home.instanceId), home.instanceId),
+      };
+      for (const candidate of [home, ...staying, ...fallbacks]) {
+        const { gate, instances } = yield* readGate(candidate, providers, now);
+        if (gate.blockedUntil !== null) {
+          sooner(gate.blockedUntil);
+          continue;
+        }
+        const own = candidate === home;
+        const starts =
+          gate.startsPerMinute === null ? 0 : yield* recentStarts(thread.id, instances, now);
+        if (own && options?.idle === true && previous?.on != null && gate.unprovenUntil !== null) {
+          // Another bot's try settles it within a minute.
+          sooner(starts > 0 ? now + ACCEPTED_AFTER_MS : gate.unprovenUntil);
+          continue;
+        }
+        if (
+          gate.startsPerMinute !== null &&
+          options?.idle !== true &&
+          starts >= gate.startsPerMinute
+        ) {
+          sooner(now + ACCEPTED_AFTER_MS);
+          continue;
+        }
+        return own
+          ? result(home, null, null)
+          : result(
+              candidate,
+              {
+                ...names,
+                on: {
+                  instanceId: candidate.instanceId,
+                  name: instanceName(
+                    settings,
+                    snapshot(candidate.instanceId),
+                    candidate.instanceId,
+                  ),
+                },
+              },
+              retryAt,
+            );
+      }
+      return result(home, { ...names, on: null }, retryAt ?? now + ACCEPTED_AFTER_MS);
+    },
+  );
+
+  const affectedThreads = Effect.gen(function* () {
+    const now = DateTime.toEpochMillis(yield* DateTime.now);
+    const rows = yield* sql<{ readonly threadId: string }>`
+      SELECT thread.thread_id AS "threadId",
+        coalesce(json_extract(thread.payload_json, '$.botLimit.since'), limited.at) AS since
+      FROM orchestration_v2_projection_threads thread
+      LEFT JOIN (
+        SELECT item.thread_id, max(item.updated_at) AS at
+        FROM orchestration_v2_projection_turn_items item
+        WHERE ${isLimitFailure} AND item.updated_at > ${iso(now - UNMARKED_WORK_MS)}
+        GROUP BY item.thread_id
+      ) limited ON limited.thread_id = thread.thread_id
+      WHERE thread.archived_at IS NULL AND thread.deleted_at IS NULL
+        AND json_extract(thread.payload_json, '$.botId') IS NOT NULL
+        AND (json_extract(thread.payload_json, '$.botLimit.since') IS NOT NULL OR limited.at IS NOT NULL)
+      ORDER BY since, thread.thread_id
+    `;
+    return rows.map((row) => ThreadId.make(row.threadId));
+  }).pipe(Effect.withSpan("ForkBotLimits.affectedThreads"));
+
+  const names: ForkBotLimits["Service"]["names"] = Effect.fn("ForkBotLimits.names")(
+    function* (instanceIds) {
+      const settings = yield* serverSettings.getSettings.pipe(Effect.orDie);
+      const providers = registry === undefined ? [] : yield* registry.getProviders;
+      return instanceIds.map((instanceId) =>
+        instanceName(
+          settings,
+          providers.find((provider) => provider.instanceId === instanceId),
+          instanceId,
+        ),
+      );
+    },
+  );
+
+  return ForkBotLimits.of({ place, names, affectedThreads });
+});
+
+export const layer = Layer.effect(ForkBotLimits, make);

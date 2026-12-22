@@ -44,6 +44,7 @@ import {
   ProviderOptionSelections,
 } from "./model.ts";
 import { ModelSelection } from "./modelSelection.ts";
+import { FORK_BOT_DEFAULT_FALLBACKS, ForkBotFallback } from "./forkBots.ts"; // fork: bots
 import { ProjectScript, type ProjectMutation } from "./project.ts";
 import { DEFAULT_RUNTIME_MODE, RuntimeMode } from "./providerPolicy.ts";
 import { BrowserProfile, BrowserProfileId, DEFAULT_BROWSER_PROFILE_ID } from "./browserProfile.ts";
@@ -1501,6 +1502,10 @@ export const ServerSettings = Schema.Struct({
   worktreesDirectory: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
   /** fork: bots. Folder of bot briefs, one `<botId>.md` each; empty turns bots off. */
   forkBotsDirectory: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+  /** fork: bots. Where a bot runs while its subscription is limited, in order; empty waits. */
+  forkBotFallbacks: Schema.Array(ForkBotFallback).pipe(
+    Schema.withDecodingDefault(Effect.succeed([...FORK_BOT_DEFAULT_FALLBACKS])),
+  ),
   /** fork: bots. The hub every bot run is posted to; empty turns posting off. */
   forkBotHubUrl: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
   /** fork: bots. The hub bearer, or an `op://` reference the server reads with `op read`. */
@@ -2340,6 +2345,7 @@ export const ServerSettingsPatch = Schema.Struct({
   worktreesDirectory: Schema.optionalKey(TrimmedString),
   // fork: bots. Where bot briefs live, and the hub their runs are posted to.
   forkBotsDirectory: Schema.optionalKey(TrimmedString),
+  forkBotFallbacks: Schema.optionalKey(Schema.Array(ForkBotFallback)),
   forkBotHubUrl: Schema.optionalKey(TrimmedString),
   forkBotHubBearer: Schema.optionalKey(TrimmedString),
   forkNewThreadNotifyThreadId: Schema.optionalKey(TrimmedString), // fork: new-thread-notify
