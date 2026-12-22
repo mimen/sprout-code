@@ -2418,14 +2418,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           {metaLine}
           {botLimitLine === null ? null : (
             // fork: bots
-            <div
-              className={cn(
-                "mt-0.5 h-4 truncate text-secondary-label text-xs",
-                props.bot && "ps-5",
-              )}
-            >
-              {botLimitLine}
-            </div>
+            <div className="mt-0.5 h-4 truncate text-secondary-label text-xs">{botLimitLine}</div>
           )}
         </div>
       </ThreadHoverCardTrigger>
