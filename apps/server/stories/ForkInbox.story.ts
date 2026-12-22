@@ -1222,6 +1222,7 @@ it.effect("answers a reported item once, on the version shown, and never acts on
     }));
   const bot = (check: (thread: OrchestrationV2AppThread) => void) =>
     Story.projection(threadId, (p) => check(p.thread));
+  let beforeHandOff = 0;
   return story(
     Story.runningTurn(threadId, "Mix the album"),
     Story.when(
@@ -1259,6 +1260,26 @@ it.effect("answers a reported item once, on the version shown, and never acts on
         1,
       );
     }),
+    // The page reads the Inbox again when the thread moves, so telling the bot must not hide that.
+    Story.shell(threadId, (shell) => {
+      beforeHandOff = DateTime.toEpochMillis(shell.updatedAt);
+    }),
+    Story.advance("100 millis"),
+    Story.when(
+      send("hand-off", (tid, commandId) => ({
+        type: "fork.inbox.act",
+        commandId,
+        threadId: tid,
+        change: {
+          type: "hand_off",
+          requestId: forkInboxItemRequestId(tid, later),
+          startedThreadId: ThreadId.make("own-thread"),
+        },
+      })),
+    ),
+    Story.shell(threadId, (shell) =>
+      assert.isAbove(DateTime.toEpochMillis(shell.updatedAt), beforeHandOff),
+    ),
     // A late report brings back neither what was answered nor what expired.
     Story.when(report),
     bot((thread) => {

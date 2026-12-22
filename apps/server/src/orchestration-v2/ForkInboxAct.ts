@@ -108,6 +108,7 @@ export function inboxPromotion(command: OrchestrationV2ServerCommand) {
   } satisfies ForkInboxAct;
 }
 
+/** Goes before the request's own events: it carries the thread's old `updatedAt`, which they move on. */
 const botSet = (thread: OrchestrationV2AppThread, now: DateTime.Utc): Event => ({
   type: "thread.bot-set",
   threadId: thread.id,
@@ -247,7 +248,7 @@ const handOff = Effect.fn("ForkInboxAct.handOff")(function* (
   ];
   const thread = yield* store.getThread(threadId);
   if (thread.botId && startedThreadId)
-    events.push(
+    events.unshift(
       botSet(
         tellBot(
           thread,
@@ -303,7 +304,7 @@ const expire = Effect.fn("ForkInboxAct.expire")(function* (
   ];
   const thread = yield* store.getThread(threadId);
   if (thread.botId)
-    events.push(
+    events.unshift(
       botSet(
         tellBot(
           thread,
