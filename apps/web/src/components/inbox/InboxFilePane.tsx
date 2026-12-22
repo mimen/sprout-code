@@ -13,19 +13,19 @@ import { XIcon } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 
 import { isElectron } from "~/env";
-import { writeTextToClipboard } from "../hooks/useCopyToClipboard";
-import { useRightPanelSheetLayout } from "../hooks/useRightPanelSheetLayout";
+import { writeTextToClipboard } from "../../hooks/useCopyToClipboard";
+import { useRightPanelSheetLayout } from "../../hooks/useRightPanelSheetLayout";
 import {
   hostRightPanel,
   selectThreadRightPanelState,
   useRightPanelStore,
-} from "../rightPanelStore";
-import { useProject, useThreadShell } from "../state/entities";
-import { primaryServerKeybindingsAtom, serverEnvironment } from "../state/server";
-import { RightPanelTabs } from "./RightPanelTabs";
-import { Button } from "./ui/button";
+} from "../../rightPanelStore";
+import { useProject, useThreadShell } from "../../state/entities";
+import { primaryServerKeybindingsAtom, serverEnvironment } from "../../state/server";
+import { RightPanelTabs } from "../RightPanelTabs";
+import { Button } from "../ui/button";
 
-const FilePreviewPanel = lazy(() => import("./files/FilePreviewPanel"));
+const FilePreviewPanel = lazy(() => import("../files/FilePreviewPanel"));
 
 const NONE = new Set<string>();
 const NO_SESSIONS = {};
@@ -47,24 +47,18 @@ function getShortcutContext() {
 
 /** The page's own panel for one bot thread, so the thread view's tabs never show here. */
 const pagePanelRef = (thread: ScopedThreadRef) =>
-  scopeThreadRef(thread.environmentId, ThreadId.make(`fork-bot-questions:${thread.threadId}`));
+  scopeThreadRef(thread.environmentId, ThreadId.make(`inbox:${thread.threadId}`));
 
 /**
  * Routes each card's panel actions (a file link, a media "open file") into a page panel of its
  * own while the page is mounted, and returns the bot thread whose panel the user acted on last.
  */
-export function useForkBotQuestionsPanel(
-  threads: ReadonlyArray<ScopedThreadRef>,
-  workspace: ScopedThreadRef | null,
-) {
+export function useInboxFilePanel(threads: ReadonlyArray<ScopedThreadRef>) {
   const [shown, setShown] = useState<ScopedThreadRef | null>(null);
   // The shown thread stays hosted after its last card is answered, while its files are open.
-  const pinned = workspace && scopedThreadKey(workspace);
   const hostedKey = [
     ...new Set([...threads, ...(shown === null ? [] : [shown])].map(scopedThreadKey)),
-  ]
-    .filter((key) => key !== pinned)
-    .join("\n");
+  ].join("\n");
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hosts the cards' panels in the page and follows the store to the one the user last opened
   useEffect(() => {
     const hosted = hostedKey.split("\n").flatMap((key) => parseScopedThreadKey(key) ?? []);
@@ -83,11 +77,11 @@ export function useForkBotQuestionsPanel(
       for (const release of unhost) release();
     };
   }, [hostedKey]);
-  return shown && scopedThreadKey(shown) !== pinned ? shown : null;
+  return shown;
 }
 
 /** The thread view's file viewer beside the questions; full screen where the page is narrow. */
-export function ForkBotQuestionsFilePane(props: { readonly thread: ScopedThreadRef }) {
+export function InboxFilePane(props: { readonly thread: ScopedThreadRef }) {
   const { thread } = props;
   const gt = useGT();
   const panelRef = pagePanelRef(thread);
@@ -113,7 +107,7 @@ export function ForkBotQuestionsFilePane(props: { readonly thread: ScopedThreadR
   if (!attachment && (project === null || !workspaceRoot)) return null;
   return (
     <div
-      data-testid="fork-bot-questions-file-pane"
+      data-testid="inbox-file-pane"
       className={fullScreen ? "absolute inset-0 z-20 flex bg-background" : "contents"}
     >
       <RightPanelTabs

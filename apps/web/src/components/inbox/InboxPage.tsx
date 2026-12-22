@@ -1,0 +1,400 @@
+import {
+  type ForkInboxEntry,
+  forkInboxEntryId,
+  type ForkInboxHistoryEntry,
+  forkInboxSuccessor,
+  type ForkInboxUpdateEntry,
+  forkInboxVersionId,
+} from "@t3tools/client-runtime/state/fork-inbox-list";
+import type { EnvironmentId } from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
+import { useGT } from "gt-react";
+import { HistoryIcon, InboxIcon, SearchIcon, ServerOffIcon, Undo2Icon, XIcon } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
+
+import { environmentCatalog } from "../../connection/catalog";
+import { isElectron } from "../../env";
+import { useLocalStorage } from "../../hooks/useLocalStorage";
+import { useMediaQuery } from "../../hooks/useMediaQuery";
+import { isEditableFocused } from "../../lib/editableFocus";
+import { isMacPlatform } from "../../lib/utils";
+import {
+  inboxThreadRef,
+  inboxUpdateEntryId,
+  useForkInbox,
+  useForkInboxHistory,
+  useForkInboxItem,
+  useInboxBots,
+} from "../../state/forkInbox";
+import { useAtomCommand } from "../../state/use-atom-command";
+import { InboxFilePane, useInboxFilePanel } from "./InboxFilePane";
+import { Badge } from "../ui/badge";
+import { Button } from "../ui/button";
+import { Input } from "../ui/input";
+import { SidebarInset } from "../ui/sidebar";
+import { Spinner } from "../ui/spinner";
+import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
+import { WorkspacePageHeader } from "../WorkspacePageHeader";
+import { ClosedDraft, ClosedItem, InboxItem } from "./InboxItem";
+import { InboxHistoryList } from "./InboxHistoryList";
+import { InboxList } from "./InboxList";
+import { inboxSubmissions, useInboxSession } from "./inboxSession";
+import { InboxUpdates } from "./InboxUpdates";
+import { useInboxActions } from "./useInboxActions";
+
+const groupingSchema = Schema.Literals(["priority", "kind", "bot"]);
+type Selection =
+  | { readonly type: "entry"; readonly entry: ForkInboxEntry }
+  /** Null shows every update but the one already in the list. */
+  | { readonly type: "updates"; readonly only: string | null };
+
+/** ⌘Z takes back the last answer, and leaving the page sends the ones still waiting. */
+function useInboxUndoKeys() {
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window listeners for undo and page exit, tied to the shared submission buffer while mounted
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const modifier = isMacPlatform(navigator.platform) ? event.metaKey : event.ctrlKey;
+      if (!modifier || event.shiftKey || event.altKey || event.key.toLowerCase() !== "z") return;
+      if (event.defaultPrevented || event.repeat || isEditableFocused(event.target)) return;
+      if (inboxSubmissions.undoLatest()) event.preventDefault();
+    };
+    const flush = () => inboxSubmissions.flush();
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("pagehide", flush);
+      flush();
+    };
+  }, []);
+}
+
+function UndoStatus() {
+  const gt = useGT();
+  const latest = useInboxSession((state) => state.pending.at(-1));
+  if (!latest) return null;
+  const text = {
+    answer: gt`Answered`,
+    dismiss: gt`Dismissed`,
+    send: gt`Sending`,
+    reply: gt`Reply sent`,
+    thread: gt`Thread started`,
+  }[latest.kind];
+  return (
+    <div role="status" className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+      <span dir="auto" className="min-w-0 truncate max-md:sr-only">
+        {text} · {latest.label}
+      </span>
+      <Button
+        size="xs"
+        variant="outline"
+        title={isMacPlatform(navigator.platform) ? "⌘Z" : "Ctrl+Z"}
+        onClick={() => inboxSubmissions.undoLatest()}
+      >
+        <Undo2Icon />
+        {gt`Undo`}
+      </Button>
+    </div>
+  );
+}
+
+function RetryMachine({ environmentId }: { environmentId: EnvironmentId }) {
+  const gt = useGT();
+  const retryNow = useAtomCommand(environmentCatalog.retryNow);
+  return (
+    <Button size="sm" onClick={() => void retryNow(environmentId)}>
+      {gt`Try again`}
+    </Button>
+  );
+}
+
+/** Fork: one list of everything bots need the user for. */
+export function InboxPage({ initial }: { initial?: string | undefined }) {
+  const gt = useGT();
+  const inbox = useForkInbox();
+  const bots = useInboxBots();
+  const actions = useInboxActions();
+  const narrow = useMediaQuery("(max-width: 899px)");
+  const [view, setView] = useState<"queue" | "history">("queue");
+  const [grouping, setGrouping] = useLocalStorage(
+    "t3code:inbox:grouping",
+    "priority",
+    groupingSchema,
+  );
+  const [quickOnly, setQuickOnly] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [search, setSearch] = useState("");
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const [past, setPast] = useState<ForkInboxHistoryEntry | null>(null);
+  const [opened, setOpened] = useState(initial);
+  const returned = useInboxSession((state) => state.returned);
+  const [seenReturn, setSeenReturn] = useState(returned);
+  useInboxUndoKeys();
+
+  const all = [...inbox.open, ...inbox.snoozed, ...inbox.waiting];
+  const count = inbox.open.length;
+  const show = (entry: ForkInboxEntry | undefined) =>
+    setSelection(entry ? { type: "entry", entry } : null);
+
+  // A link from a thread names the entry to open, which may still be loading.
+  const linked = opened === undefined ? undefined : all.find((e) => forkInboxEntryId(e) === opened);
+  if (linked) {
+    setOpened(undefined);
+    show(linked);
+  }
+  // What was undone or did not go through is on screen again, with its reason.
+  if (returned !== seenReturn) {
+    setSeenReturn(returned);
+    const entry = returned && all.find((candidate) => forkInboxVersionId(candidate) === returned);
+    if (entry) show(entry);
+  }
+  // The most urgent one is open to begin with, where there is room beside the list.
+  if (!selection && !narrow && opened === undefined && inbox.open[0]) show(inbox.open[0]);
+
+  const chosen = selection?.type === "entry" ? selection.entry : null;
+  const live = chosen && all.find((e) => forkInboxEntryId(e) === forkInboxEntryId(chosen));
+  const successor = chosen && !live ? forkInboxSuccessor(all, chosen) : undefined;
+  const entry = live ?? successor ?? chosen;
+  const detail = useForkInboxItem(view === "queue" ? entry : null);
+  const pastDetail = useForkInboxItem(view === "history" ? past : null);
+
+  const afterClosing = (closed: ForkInboxEntry) => {
+    const next = inbox.open.find((e) => forkInboxEntryId(e) !== forkInboxEntryId(closed));
+    if (narrow) setSelection(null);
+    else show(next);
+  };
+  const updates =
+    selection?.type === "updates"
+      ? selection.only === null
+        ? inbox.updates.slice(inbox.updates.length > 1 ? 1 : 0)
+        : inbox.updates.filter((update) => inboxUpdateEntryId(update) === selection.only)
+      : [];
+  if (selection?.type === "updates" && updates.length === 0)
+    show(narrow ? undefined : inbox.open[0]);
+
+  const paneThread = view === "history" ? past : entry;
+  const panelThread = useInboxFilePanel(paneThread ? [inboxThreadRef(paneThread)] : []);
+
+  const { pending, unreached } = inbox.reach;
+  const empty =
+    all.length === 0 && inbox.updates.length === 0 && selection === null && view === "queue";
+  const onBack = narrow ? () => setSelection(null) : undefined;
+  const unreachedNames = unreached.map(({ label }) => label).join(", ");
+  const notice: ReactNode = (inbox.more > 0 || unreached.length > 0) && (
+    <div className="flex shrink-0 flex-col gap-1 border-t px-4 py-2 text-xs text-muted-foreground">
+      {inbox.more > 0 && <span>{gt`${{ count: inbox.more }} more are not shown.`}</span>}
+      {unreached.length > 0 && (
+        <span className="flex items-center gap-2">
+          <ServerOffIcon aria-hidden className="size-3.5 shrink-0" />
+          <span className="min-w-0 flex-1 truncate">
+            {gt`Could not reach ${{ machines: unreachedNames }}`}
+          </span>
+        </span>
+      )}
+    </div>
+  );
+
+  let pane: ReactNode = null;
+  if (view === "history") {
+    const item = pastDetail.data?.item;
+    if (past && item?.type === "user_input_request")
+      pane = (
+        <ClosedItem
+          entry={past}
+          item={item}
+          bots={bots}
+          nowMs={inbox.nowMs}
+          onBack={narrow ? () => setPast(null) : undefined}
+        />
+      );
+    else if (past && item?.type === "comma_draft")
+      pane = (
+        <ClosedDraft
+          entry={past}
+          item={item}
+          bots={bots}
+          onBack={narrow ? () => setPast(null) : undefined}
+        />
+      );
+  } else if (selection?.type === "updates")
+    pane = <InboxUpdates updates={updates} bots={bots} actions={actions} onBack={onBack} />;
+  else if (entry)
+    pane = (
+      <InboxItem
+        key={forkInboxEntryId(entry)}
+        entry={entry}
+        detail={detail.data}
+        bots={bots}
+        nowMs={inbox.nowMs}
+        actions={actions}
+        onBack={onBack}
+        onClosed={afterClosing}
+        notice={
+          successor && (
+            <p role="status" className="text-sm text-muted-foreground">
+              {gt`${{ bot: bots.name(`${entry.environmentId}\n${entry.botId}`) }} changed this while it was open. This is the current version.`}
+            </p>
+          )
+        }
+      />
+    );
+
+  const state =
+    pending && !unreached.length ? (
+      <p className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Spinner size="xs" />
+        {gt`Loading inbox…`}
+      </p>
+    ) : unreached.length > 0 ? (
+      <>
+        <h2 className="text-xl font-medium tracking-tight">{gt`Could not be reached`}</h2>
+        <ul className="w-full max-w-104 divide-y rounded-2xl border bg-card shadow-xs">
+          {unreached.map(({ environmentId, label }) => (
+            <li key={environmentId} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+              <ServerOffIcon aria-hidden className="size-4 shrink-0" />
+              <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
+              <RetryMachine environmentId={environmentId} />
+            </li>
+          ))}
+        </ul>
+      </>
+    ) : (
+      <h2 className="text-xl font-medium tracking-tight">{gt`Inbox clear`}</h2>
+    );
+  const standing = (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-5 p-6">
+      {state}
+    </div>
+  );
+  // Nothing open is left, and nothing is open to read.
+  if (view === "queue" && pane === null && !narrow && count === 0 && inbox.updates.length === 0)
+    pane = standing;
+
+  const listShown = !narrow || pane === null;
+  return (
+    <SidebarInset className="relative h-dvh min-h-0 flex-row overflow-hidden overscroll-y-none">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
+        <WorkspacePageHeader electron={isElectron} className="border-b">
+          <InboxIcon aria-hidden className="size-4 shrink-0 max-sm:hidden" />
+          <h1 className="text-sm font-medium">{gt`Inbox`}</h1>
+          {count > 0 && (
+            <Badge size="sm" variant="info">
+              {count}
+            </Badge>
+          )}
+          <ToggleGroup
+            aria-label={gt`Inbox view`}
+            value={[view]}
+            onValueChange={([next]) => {
+              if (next === "queue" || next === "history") setView(next);
+            }}
+          >
+            <ToggleGroupItem value="queue">
+              <InboxIcon />
+              {gt({ context: "open inbox items" })`Queue`}
+            </ToggleGroupItem>
+            <ToggleGroupItem value="history">
+              <HistoryIcon />
+              {gt`History`}
+            </ToggleGroupItem>
+          </ToggleGroup>
+          <div className="flex min-w-0 flex-1 items-center justify-end gap-2 [-webkit-app-region:no-drag]">
+            <UndoStatus />
+            {searching ? (
+              <div className="flex w-56 min-w-0 items-center gap-1">
+                <Input
+                  autoFocus
+                  size="sm"
+                  type="search"
+                  aria-label={gt`Search the Inbox`}
+                  placeholder={gt`Search the Inbox`}
+                  value={search}
+                  onChange={(event) => setSearch(event.currentTarget.value)}
+                  onKeyDown={(event) => {
+                    if (event.key !== "Escape") return;
+                    setSearch("");
+                    setSearching(false);
+                  }}
+                />
+                <Button
+                  size="icon-sm"
+                  variant="ghost-muted"
+                  aria-label={gt`Close search`}
+                  onClick={() => {
+                    setSearch("");
+                    setSearching(false);
+                  }}
+                >
+                  <XIcon />
+                </Button>
+              </div>
+            ) : (
+              <Button
+                size="icon-sm"
+                variant="ghost-muted"
+                aria-label={gt`Search the Inbox`}
+                onClick={() => setSearching(true)}
+              >
+                <SearchIcon />
+              </Button>
+            )}
+          </div>
+        </WorkspacePageHeader>
+        {empty ? (
+          standing
+        ) : (
+          <div className="flex min-h-0 flex-1">
+            {listShown && (
+              <aside
+                className={
+                  narrow
+                    ? "flex min-h-0 min-w-0 flex-1 flex-col"
+                    : "flex min-h-0 w-86 shrink-0 flex-col border-e"
+                }
+              >
+                {view === "history" ? (
+                  <InboxPast
+                    selected={past && forkInboxEntryId(past)}
+                    onSelect={setPast}
+                    {...{ bots, search, nowMs: inbox.nowMs }}
+                  />
+                ) : (
+                  <InboxList
+                    inbox={inbox}
+                    bots={bots}
+                    search={search.trim()}
+                    quickOnly={quickOnly}
+                    onQuickOnly={setQuickOnly}
+                    grouping={grouping}
+                    onGrouping={setGrouping}
+                    selected={selection?.type === "entry" && entry ? forkInboxEntryId(entry) : null}
+                    onSelect={show}
+                    updates={inbox.updates}
+                    updatesOpen={selection?.type === "updates"}
+                    onUpdates={(update: ForkInboxUpdateEntry | null) =>
+                      setSelection({
+                        type: "updates",
+                        only: update && inboxUpdateEntryId(update),
+                      })
+                    }
+                    onWake={(sleeping) => void actions.wake(sleeping)}
+                    onTakeBack={(taken) => void actions.takeBack(taken)}
+                    notice={notice}
+                  />
+                )}
+              </aside>
+            )}
+            {pane}
+          </div>
+        )}
+      </div>
+      {panelThread && <InboxFilePane thread={panelThread} />}
+    </SidebarInset>
+  );
+}
+
+/** Mounted only while shown, so the history is read when someone looks at it. */
+function InboxPast(props: Omit<Parameters<typeof InboxHistoryList>[0], "rows" | "pending">) {
+  const { rows, pending } = useForkInboxHistory();
+  return <InboxHistoryList {...props} search={props.search.trim()} rows={rows} pending={pending} />;
+}

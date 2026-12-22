@@ -23,8 +23,7 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { useNavigate } from "@tanstack/react-router";
 import { buildThreadRouteParams } from "../threadRoutes";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { Atom, AtomRegistry, AsyncResult } from "effect/reactivity";
-import * as Effect from "effect/Effect";
+import { Atom, AsyncResult } from "effect/reactivity";
 import { getMessages, msg } from "gt-react";
 import { useEffect, useState } from "react";
 
@@ -43,7 +42,6 @@ import { usePrimaryEnvironmentId } from "./environments";
 import { environmentSummaries } from "./presentation";
 import { primaryEnvironmentIdAtom } from "./primaryEnvironment";
 import { catalogIsComplete, expectsPrimaryEnvironment } from "./shell";
-import { useEnvironmentQuery } from "./query";
 import { serverEnvironment } from "./server";
 import { environmentThreadShells, threadEnvironment } from "./threads";
 import { useOrchestrationCommand } from "./use-orchestration-command";
@@ -54,21 +52,13 @@ import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import {
   forkBotSessionTargets,
   rankTypedBots,
-  resolveBotsSection,
 } from "@t3tools/client-runtime/state/fork-bots-section";
 
-const forkBotsEnvironment = createForkInboxAtoms(
+export const forkBotsEnvironment = createForkInboxAtoms(
   connectionAtomRuntime,
   environmentThreadShells.threadShellsAtom,
   serverEnvironment.settingsValueAtom,
 );
-
-/** Every item the environment's bots report for the user, fetched while the queue is shown. */
-export function useForkBotQueue(environmentId: EnvironmentId | null) {
-  return useEnvironmentQuery(
-    environmentId === null ? null : forkBotsEnvironment.queue({ environmentId, input: {} }),
-  );
-}
 
 const botEnvironmentIdsAtom = Atom.make((get) =>
   [
@@ -81,57 +71,6 @@ const botEnvironmentIdsAtom = Atom.make((get) =>
     .toSorted()
     .join(","),
 );
-
-/** Every bot thread, keyed `environmentId\nthreadId`, in the order the sidebar lists them fully open. */
-const botSidebarOrderAtom = Atom.make((get) => {
-  const bots = get(environmentThreadShells.threadShellsAtom).filter(
-    (thread) => thread.botId && thread.archivedAt === null,
-  );
-  const environmentIds = [...new Set(bots.map((thread) => thread.environmentId))]
-    .toSorted()
-    .join(",");
-  const lookup = get(botsLookupAtom(environmentIds));
-  const grouping = (thread: EnvironmentThreadShell) =>
-    thread.botId ? (lookup.get(forkBotKey(thread.environmentId, thread.botId)) ?? null) : null;
-  const { rows } = resolveBotsSection(bots, {
-    expanded: true,
-    showAll: true,
-    routeThreadKey: null,
-    // Every bot is listed and none is ordered by its count, so no clock is read here.
-    nowMs: 0,
-    grouping,
-    expandedGroups: new Set(bots.flatMap((thread) => grouping(thread)?.group ?? [])),
-  });
-  return rows.map((row) => forkBotKey(row.thread.environmentId, row.thread.id)).join(",");
-});
-
-const forkBotKey = (environmentId: string, id: string) => `${environmentId}\n${id}`;
-
-/** Keep pending submissions hidden until the report reflects the result of the dispatch. */
-export function refreshForkBotQueue(environmentId: EnvironmentId) {
-  const queue = forkBotsEnvironment.queue({ environmentId, input: {} });
-  appAtomRegistry.refresh(queue);
-  return Effect.runPromise(
-    AtomRegistry.getResult(appAtomRegistry, queue, { suspendOnWaiting: true }).pipe(
-      Effect.timeout("10 seconds"),
-      Effect.ignore,
-    ),
-  );
-}
-
-/** Reads the environment's pickers and drafts again, after a draft changed under the page. */
-export function refreshForkBotQuestions(environmentId: EnvironmentId) {
-  appAtomRegistry.refresh(forkBotsEnvironment.questions({ environmentId, input: {} }));
-}
-
-/** Every open picker and draft on the bots' threads, every item their reports log, bot metadata, and sidebar order. */
-export function useForkBotQuestions() {
-  const environmentIds = useAtomValue(forkBotsEnvironment.inboxEnvironmentIdsAtom);
-  const data = useAtomValue(forkBotsEnvironment.inboxAtom);
-  const bots = useAtomValue(botsLookupAtom(environmentIds));
-  const sidebarOrder = useAtomValue(botSidebarOrderAtom);
-  return { ...data, bots, sidebarOrder: sidebarOrder.split(",").filter(Boolean) };
-}
 
 const botsListAtom = (environmentId: EnvironmentId) =>
   forkBotsEnvironment.list({ environmentId, input: {} });
@@ -254,6 +193,11 @@ const botsLookupAtom = Atom.family((environmentIds: string) =>
     return lookup;
   }),
 );
+
+/** Every bot's file, by environment and bot id. */
+export function useForkBotsByKey() {
+  return useAtomValue(botsLookupAtom(useAtomValue(botEnvironmentIdsAtom)));
+}
 
 /** Looks up each thread's bot file across the environments these threads live in. */
 export function useForkBotsLookup(

@@ -14,7 +14,8 @@ import {
   useComposerDraftStore,
   useComposerThreadDraft,
 } from "../../composerDraftStore";
-import { useEnvironmentSettings } from "../../hooks/useSettings";
+import { composerRequiresModifier } from "@t3tools/client-runtime/composer-shortcut-context";
+import { useClientSettings, useEnvironmentSettings } from "../../hooks/useSettings";
 import { useTheme } from "../../hooks/useTheme";
 import { readResizeImageAttachments } from "../../hooks/useResizeImageAttachments";
 import { prepareImageForAttachment } from "../../lib/imageCompression";
@@ -69,6 +70,8 @@ interface InboxComposerProps {
   compact: boolean;
   disabled?: boolean;
   autoFocus?: boolean;
+  /** Sends on the user's send shortcut. Without it, Enter only starts a new line. */
+  onSubmit?: () => void;
 }
 
 export function ForkInboxComposer(props: InboxComposerProps) {
@@ -127,7 +130,7 @@ function InboxComposerSlot(props: InboxComposerProps) {
             composerPromptTypography,
             "block w-full text-start",
             "truncate leading-relaxed text-placeholder",
-            props.compact ? "min-h-7" : "min-h-[2lh]",
+            props.compact || props.onSubmit ? "min-h-7" : "min-h-[2lh]",
           )}
         >
           {props.placeholder}
@@ -150,6 +153,7 @@ function AnswerEditor({
   ariaLabel,
   placeholder,
   autoFocus,
+  onSubmit,
 }: InboxComposerProps) {
   const gt = useGT();
   const editor = useRef<ComposerPromptEditorHandle>(null);
@@ -158,6 +162,7 @@ function AnswerEditor({
   const [preview, setPreview] = useState<ExpandedImagePreview | null>(null);
   const [fileId, setFileId] = useState<string | null>(null);
   const { resolvedTheme } = useTheme();
+  const sendShortcut = useClientSettings((settings) => settings.sendShortcut);
   const richTextEnabled = useEnvironmentSettings(environmentId, (s) => s.composerRichTextEnabled);
   const { images, files } = useComposerThreadDraft(draftId);
   const key = composerTargetKey(draftId);
@@ -358,7 +363,20 @@ function AnswerEditor({
             skills={[]}
             disabled={disabled}
             placeholder={placeholder}
-            className={compact ? "min-h-[calc(1lh+--spacing(2))] max-h-32" : ""}
+            className={
+              compact
+                ? "min-h-[calc(1lh+--spacing(2))] max-h-32"
+                : onSubmit
+                  ? "min-h-[1lh] max-h-60"
+                  : ""
+            }
+            onCommandKeyDown={(key, event) => {
+              if (key !== "Enter" || !onSubmit || event.shiftKey || event.isComposing) return false;
+              if (composerRequiresModifier(sendShortcut, value) && !event.metaKey && !event.ctrlKey)
+                return false;
+              onSubmit();
+              return true;
+            }}
             onChange={(text, position, _, __, ___, changed) => {
               setCursor(position);
               if (changed) onChange(text);

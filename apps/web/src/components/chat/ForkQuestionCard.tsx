@@ -125,14 +125,26 @@ function ForkQuestionCard({
   );
 }
 
-function QuestionBody({
+/** The question and its options, with everything that answers it. */
+export function QuestionBody({
   questions,
   request,
   disabled,
   context,
   attached,
 }: {
-  questions: ForkQuestions;
+  questions: Pick<
+    ForkQuestions,
+    | "threadRef"
+    | "cwd"
+    | "supportsAttachments"
+    | "sending"
+    | "conflict"
+    | "onSelect"
+    | "onDismiss"
+    | "onReply"
+    | "onAnswer"
+  >;
   request: PendingUserInput;
   disabled: boolean;
   context: string | undefined;
@@ -242,7 +254,13 @@ function QuestionBody({
   );
 }
 
-function QuestionContext({ text, questions }: { text: string; questions: ForkQuestions }) {
+function QuestionContext({
+  text,
+  questions,
+}: {
+  text: string;
+  questions: Pick<ForkQuestions, "cwd" | "threadRef">;
+}) {
   const gt = useGT();
   const [open, setOpen] = useState(false);
   return (

@@ -5,7 +5,6 @@ import { useRef } from "react";
 import { Input } from "../ui/input";
 import { ForkBotRowLayoutRow } from "./ForkBotRowLayout";
 import { useForkBotsEnvironmentId } from "~/state/forkBots";
-import { ForkBotQueue } from "./ForkBotQueue";
 import { ForkBotsMap } from "./ForkBotsMap";
 import {
   SettingResetButton,
@@ -21,20 +20,17 @@ import {
   useUpdateScopedSettings,
 } from "./useScopedSettings";
 
-/** fork: bots. Settings → Bots: the bots directory, the sidebar's bot rows, your queue, and the fleet map. */
+/** fork: bots. Settings → Bots: the bots directory, the sidebar's bot rows, and the fleet map. */
 export function ForkBotsSettings() {
   const setting = useSearchableSetting();
   const { scope } = useSettingsScope();
-  // The queue and map draw one machine's fleet: the selected one when it holds bots, else the machine that does.
+  // The map draws one machine's fleet: the selected one when it holds bots, else the machine that does.
   const environmentId = useForkBotsEnvironmentId(
     "environmentId" in scope ? scope.environmentId : null,
   );
   return (
     <SettingsPageContainer>
       <ForkBotsSettingsSection />
-      <SettingsSection {...setting("fork-bot-queue")}>
-        <ForkBotQueue environmentId={environmentId} />
-      </SettingsSection>
       <SettingsSection {...setting("fork-bots-map")}>
         <ForkBotsMap environmentId={environmentId} />
       </SettingsSection>

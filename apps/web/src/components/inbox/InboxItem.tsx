@@ -1,0 +1,917 @@
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import {
+  forkInboxBotKey,
+  type ForkInboxEntry,
+  type ForkInboxHistoryEntry,
+  forkInboxVersionId,
+} from "@t3tools/client-runtime/state/fork-inbox-list";
+import {
+  forkBotDraftClarificationMessage,
+  forkTaskAnswer,
+} from "@t3tools/client-runtime/state/fork-bots";
+import {
+  buildPendingUserInputAnswers,
+  setPendingUserInputCustomAnswer,
+  togglePendingUserInputOptionSelection,
+} from "@t3tools/client-runtime/state/pending-user-input";
+import {
+  seedUserInputDraftAnswers,
+  takesReply,
+  userInputDraftKey,
+} from "@t3tools/client-runtime/state/thread-requests";
+import {
+  AuthOrchestrationOperateScope,
+  type ForkInboxFacts,
+  type ForkInboxItemResult,
+  forkInboxReply,
+  type OrchestrationV2TurnItem,
+  type OrchestrationV2UserInputQuestion,
+  RuntimeRequestId,
+  type ScopedThreadRef,
+  withoutForkFacts,
+} from "@t3tools/contracts";
+import { Link } from "@tanstack/react-router";
+import * as DateTime from "effect/DateTime";
+import { useGT } from "gt-react";
+import {
+  AlarmClockOffIcon,
+  ArrowLeftIcon,
+  ChevronRightIcon,
+  CircleCheckIcon,
+  CircleMinusIcon,
+  MessageSquarePlusIcon,
+  Undo2Icon,
+  XIcon,
+} from "lucide-react";
+import { type ReactNode, useState } from "react";
+import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
+import { recommendedOption } from "@t3tools/client-runtime/work-log/thread-feed";
+
+import { useProject, useThreadShell, useThreadWorkspace } from "../../state/entities";
+import { inboxThreadRef, type useInboxBots } from "../../state/forkInbox";
+import { useEnvironment } from "../../state/environments";
+import { useEnvironmentScope } from "../../state/session";
+import type { PendingUserInput } from "../../session-logic";
+import { usePendingUserInputAnswers } from "../../questionAttachments";
+import { buildThreadRouteParams } from "../../threadRoutes";
+import { useClientSettings } from "../../hooks/useSettings";
+import { formatDayAwareTimestamp } from "../../timestampFormat";
+import ChatMarkdown from "../ChatMarkdown";
+import { CommaDraftCard } from "../chat/CommaDraftCard";
+import { ComposerPendingUserInputPanel } from "../chat/ComposerPendingUserInputPanel";
+import { useForkAnswerFiles } from "../chat/forkAnswerFiles";
+import { ForkCredentialCard } from "../chat/ForkCredentialCard";
+import { ForkCardChromeContext } from "../chat/ForkDecisionPrompt";
+import { ForkInboxComposer } from "../chat/ForkInboxComposer";
+import { SnoozeMenu } from "../chat/ForkInboxSnooze";
+import { ForkPreparedAction } from "../chat/ForkPreparedAction";
+import { ForkPriorDrafts } from "../chat/ForkPriorDrafts";
+import { QuestionBody } from "../chat/ForkQuestionCard";
+import { Button } from "../ui/button";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
+import { ScrollArea } from "../ui/scroll-area";
+import { Skeleton } from "../ui/skeleton";
+import { InboxDue, InboxQuick, InboxWaiting, useInboxKinds } from "./InboxFacts";
+import { InboxReply } from "./InboxReply";
+import { useInboxOutcomes, useInboxSession } from "./inboxSession";
+import { InboxTaskCard } from "./InboxTaskCard";
+import type { InboxActions, InboxDraftItem, InboxQuestionItem } from "./useInboxActions";
+
+type Bots = ReturnType<typeof useInboxBots>;
+const NO_DRAFTS = {};
+const LANE = "mx-auto flex w-full max-w-[46rem] flex-col gap-4 px-4 sm:px-6";
+const MESSAGE_ID = RuntimeRequestId.make("bot-item:reply");
+
+/** The frame every entry shares: whose it is, what can be done with it, what it is about. */
+function Frame(props: {
+  entry: ForkInboxEntry | ForkInboxHistoryEntry;
+  bots: Bots;
+  onBack: (() => void) | undefined;
+  actions?: ReactNode;
+  facts?: ReactNode;
+  children: ReactNode;
+  reply?: ReactNode;
+}) {
+  const { entry } = props;
+  const gt = useGT();
+  return (
+    <section aria-label={entry.title} className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-2 border-b px-3 text-sm sm:px-5">
+        {props.onBack && (
+          <Button size="icon-sm" variant="ghost" aria-label={gt`Back`} onClick={props.onBack}>
+            <ArrowLeftIcon />
+          </Button>
+        )}
+        <Link
+          to="/$environmentId/$threadId"
+          params={buildThreadRouteParams(inboxThreadRef(entry))}
+          title={gt`Open the bot's thread`}
+          className="min-w-0 truncate rounded font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        >
+          {props.bots.name(forkInboxBotKey(entry))}
+        </Link>
+        <ChevronRightIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 truncate text-muted-foreground">
+          {useInboxKinds()(entry.category).one}
+        </span>
+        <span className="flex-1" />
+        <div className="flex shrink-0 items-center gap-0.5">{props.actions}</div>
+      </div>
+      <ScrollArea className="min-h-0 flex-1" observeContent>
+        <div className={`${LANE} py-5`}>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+            <h2 dir="auto" className="text-xl font-medium tracking-tight wrap-anywhere">
+              {entry.title}
+            </h2>
+            {props.facts}
+          </div>
+          {props.children}
+        </div>
+      </ScrollArea>
+      {props.reply && <div className={`${LANE} shrink-0 pb-4 sm:pb-5`}>{props.reply}</div>}
+    </section>
+  );
+}
+
+function Facts(props: {
+  due: string | undefined;
+  facts: Pick<ForkInboxFacts, "afterDue" | "waiting" | "quick"> | undefined;
+  nowMs: number;
+  expired?: boolean;
+}) {
+  const gt = useGT();
+  const { due, facts, nowMs } = props;
+  if (!due && !facts?.waiting && !facts?.quick) return null;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+      {due && (
+        <span className="inline-flex flex-wrap items-center gap-x-2">
+          <InboxDue
+            full
+            due={due}
+            nowMs={nowMs}
+            expired={props.expired === true}
+            className="font-medium"
+          />
+          {facts?.afterDue && <span className="text-muted-foreground">{facts.afterDue}</span>}
+        </span>
+      )}
+      {facts?.waiting && <InboxWaiting full waiting={facts.waiting} />}
+      {facts?.quick && (
+        <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+          <InboxQuick />
+          {gt`Quick`}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function useThreadCwd(threadRef: ScopedThreadRef) {
+  const workspace = useThreadWorkspace(threadRef);
+  const project = useProject(
+    workspace?.projectId ? scopeProjectRef(threadRef.environmentId, workspace.projectId) : null,
+  );
+  return workspace?.worktreePath ?? project?.workspaceRoot;
+}
+
+function Prose(props: { text: string; threadRef: ScopedThreadRef }) {
+  const cwd = useThreadCwd(props.threadRef);
+  return (
+    <ChatMarkdown
+      text={props.text}
+      cwd={cwd}
+      threadRef={props.threadRef}
+      renderInsights
+      previewMarkdownFences
+      lineBreaks={shouldPreserveAssistantLineBreaks(props.text)}
+    />
+  );
+}
+
+/** What a new thread needs to know, with the bot's words marked as the bot's. */
+function threadBrief(title: string, bot: string, item: OrchestrationV2TurnItem) {
+  const said =
+    item.type === "user_input_request"
+      ? item.questions.flatMap((question) => [
+          question.question,
+          question.forkContext ?? "",
+          question.options.map((option) => `- ${option.label}: ${option.description}`).join("\n"),
+        ])
+      : item.type === "comma_draft"
+        ? [`Draft to ${item.recipientName}:`, item.text, item.forkContext ?? ""]
+        : [];
+  return [
+    `I'm taking this over from the ${bot} bot: ${title}`,
+    "Read what it wrote below and anything it links to. Tell me in a few lines where this stands, then wait for me before you do anything.",
+    `From ${bot}:`,
+    ...said,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+const LAST_IMAGE = /\n\s*(!\[[^\]]*\]\([^)\s]+\))\s*$/;
+
+/** Context that ends in one picture shows it beside what is asked about it. */
+function splitPicture(context: string) {
+  const picture = LAST_IMAGE.exec(context);
+  return picture
+    ? { text: context.slice(0, picture.index), picture: picture[1]! }
+    : { text: context, picture: null };
+}
+
+/** Each wording a request went through, oldest first. */
+function Versions(props: { item: InboxQuestionItem; bot: string; children?: ReactNode }) {
+  const gt = useGT();
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  return (
+    <ol className="flex flex-col gap-1.5 text-sm">
+      {[...(props.item.forkPriorQuestions ?? []), ...props.item.questions.slice(0, 1)].map(
+        (version, index) => (
+          <HistoryLine
+            key={version.id}
+            at={
+              version.forkAuthor
+                ? formatDayAwareTimestamp(version.forkAuthor.at, timestampFormat)
+                : ""
+            }
+            by={props.bot}
+          >
+            {index === 0
+              ? gt`Asked: ${{ question: version.question }}`
+              : gt`Revised: ${{ question: version.question }}`}
+          </HistoryLine>
+        ),
+      )}
+      {props.children}
+    </ol>
+  );
+}
+
+function HistoryLine(props: { at: string; by: string; children: ReactNode }) {
+  return (
+    <li className="gap-x-3 sm:grid sm:grid-cols-[11rem_8rem_minmax(0,1fr)]">
+      <span className="text-muted-foreground tabular-nums max-sm:me-2">{props.at}</span>
+      <span className="truncate">{props.by}</span>
+      <span dir="auto" className="block wrap-anywhere">
+        {props.children}
+      </span>
+    </li>
+  );
+}
+
+export interface InboxItemProps {
+  entry: ForkInboxEntry;
+  detail: ForkInboxItemResult | null;
+  bots: Bots;
+  nowMs: number;
+  actions: InboxActions;
+  onBack: (() => void) | undefined;
+  /** The entry left the list by the user's hand. */
+  onClosed: (entry: ForkInboxEntry) => void;
+  notice?: ReactNode;
+}
+
+export function InboxItem(props: InboxItemProps) {
+  const { entry, detail } = props;
+  const item = detail?.item;
+  if (entry.type === "wait") return <OtherItem {...props} item={null} />;
+  if (!detail) return <LoadingItem {...props} />;
+  if (item?.type === "user_input_request")
+    return item.status === "waiting" ? (
+      <QuestionItem key={item.requestId} {...props} detail={detail} item={item} />
+    ) : (
+      <ClosedItem {...props} item={item} />
+    );
+  if (item?.type === "comma_draft" || item?.type === "secret_request")
+    return <OtherItem key={item.id} {...props} item={item} />;
+  return <GoneItem {...props} />;
+}
+
+function LoadingItem({ entry, bots, onBack }: InboxItemProps) {
+  return (
+    <Frame entry={entry} bots={bots} onBack={onBack}>
+      <Skeleton className="h-4 w-3/4" />
+      <Skeleton className="h-28 w-full" />
+    </Frame>
+  );
+}
+
+function GoneItem({ entry, bots, onBack }: InboxItemProps) {
+  const gt = useGT();
+  return (
+    <Frame entry={entry} bots={bots} onBack={onBack}>
+      <p role="status" className="text-sm text-muted-foreground">
+        {gt`This is no longer open. ${{ bot: bots.name(forkInboxBotKey(entry)) }} changed or closed it.`}
+      </p>
+    </Frame>
+  );
+}
+
+/** Snooze, start a thread, dismiss. The same three, in the same place, on every entry. */
+function ItemActions(props: {
+  entry: ForkInboxEntry;
+  disabled: boolean;
+  onSnooze?: ((until: string | null) => void) | undefined;
+  onTakeBack?: (() => void) | undefined;
+  onThread?: (() => Promise<boolean>) | undefined;
+  onDismiss?: (() => void) | undefined;
+}) {
+  const gt = useGT();
+  const [starting, setStarting] = useState(false);
+  return (
+    <>
+      {props.onTakeBack && (
+        <Button size="xs" variant="ghost-muted" onClick={props.onTakeBack}>
+          <Undo2Icon />
+          {gt`Take back`}
+        </Button>
+      )}
+      {props.onSnooze && props.entry.snoozedUntil && (
+        <Button
+          size="xs"
+          variant="ghost-muted"
+          disabled={props.disabled}
+          onClick={() => props.onSnooze!(null)}
+        >
+          <AlarmClockOffIcon />
+          {gt({ context: "verb, end a snooze now" })`Wake`}
+        </Button>
+      )}
+      {props.onSnooze && !props.entry.snoozedUntil && (
+        <SnoozeMenu
+          size="xs"
+          environmentId={props.entry.environmentId}
+          disabled={props.disabled}
+          snooze={props.onSnooze}
+        />
+      )}
+      {props.onThread && (
+        <Button
+          size="xs"
+          variant="ghost-muted"
+          disabled={props.disabled || starting}
+          aria-label={gt`Start thread`}
+          onClick={() => {
+            setStarting(true);
+            void props.onThread!().finally(() => setStarting(false));
+          }}
+        >
+          <MessageSquarePlusIcon />
+          <span className="max-sm:hidden">{gt`Start thread`}</span>
+        </Button>
+      )}
+      {props.onDismiss && (
+        <Button
+          size="xs"
+          variant="ghost-muted"
+          disabled={props.disabled}
+          aria-label={gt`Dismiss`}
+          onClick={props.onDismiss}
+        >
+          <XIcon />
+          <span className="max-sm:hidden">{gt`Dismiss`}</span>
+        </Button>
+      )}
+    </>
+  );
+}
+
+function ItemError({ entry }: { entry: ForkInboxEntry }) {
+  const error = useInboxSession((state) => state.errors.get(forkInboxVersionId(entry)));
+  return error ? (
+    <p role="alert" className="text-sm text-destructive-foreground">
+      {error}
+    </p>
+  ) : null;
+}
+
+/** A decision, a task or a sign-in: everything answered on a request. */
+function QuestionItem(
+  props: InboxItemProps & { detail: ForkInboxItemResult; item: InboxQuestionItem },
+) {
+  const { entry, item, detail, bots, actions, nowMs } = props;
+  const gt = useGT();
+  const threadRef = inboxThreadRef(entry);
+  const { environmentId, threadId } = threadRef;
+  const bot = bots.name(forkInboxBotKey(entry));
+  const single = item.questions.length === 1 ? item.questions[0]! : null;
+  const facts = single?.forkFacts;
+  const { requestId } = item;
+
+  const draftKey = userInputDraftKey(environmentId, threadId, requestId);
+  const stored = usePendingUserInputAnswers((state) => state[draftKey] ?? NO_DRAFTS);
+  const drafts = seedUserInputDraftAnswers(item.questions, stored);
+  const files = useForkAnswerFiles(
+    threadRef,
+    requestId,
+    item.questions.map(({ id }) => id),
+  );
+  const outcome = useInboxOutcomes((state) => state[draftKey] ?? "");
+  const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const supportsAttachments = (useEnvironment(environmentId)?.serverConfig ?? null) !== null;
+  const cwd = useThreadCwd(threadRef);
+  const thread = useThreadShell(threadRef);
+  const request: PendingUserInput = {
+    requestId,
+    createdAt: entry.createdAt,
+    questions: item.questions.map((question) => ({
+      ...question,
+      multiSelect: question.multiSelect ?? false,
+    })),
+    ...(item.responseMode ? { responseMode: item.responseMode } : {}),
+    responseCapability: detail.responseCapability ?? "message",
+    // Dismissing sits with the page's own actions.
+    dismissible: false,
+  };
+  const answerable = canOperate && request.responseCapability !== "not_resumable";
+
+  const setDraft = (
+    id: string,
+    next: Parameters<typeof togglePendingUserInputOptionSelection>[1],
+  ) =>
+    usePendingUserInputAnswers.setState((state) => ({
+      [draftKey]: { ...state[draftKey], [id]: next ?? {} },
+    }));
+  const select = (question: OrchestrationV2UserInputQuestion, value: string) => {
+    setDraft(
+      question.id,
+      togglePendingUserInputOptionSelection(question, drafts[question.id], value),
+    );
+    return true;
+  };
+  const type = (question: OrchestrationV2UserInputQuestion, value: string) =>
+    setDraft(question.id, setPendingUserInputCustomAnswer(question, drafts[question.id], value));
+
+  const answers = buildPendingUserInputAnswers(
+    item.questions,
+    Object.fromEntries(
+      item.questions.map(({ id }) => [
+        id,
+        { ...drafts[id], attachmentCount: files.counts[id] ?? 0 },
+      ]),
+    ),
+  );
+  const ready = answerable && answers !== null && !files.blocked;
+  const send = (values: NonNullable<typeof answers>) => {
+    actions.answer(entry, requestId, () => files.prepare(draftKey, stored, values));
+    props.onClosed(entry);
+  };
+  const typed = single ? (drafts[single.id]?.customAnswer?.trim() ?? "") : "";
+  const typedFiles = single ? (files.counts[single.id] ?? 0) : 0;
+  /** A task takes its outcome with whatever closes it. */
+  const finish = (done: boolean) => {
+    if (!single || !answerable || files.blocked) return;
+    const words = [outcome.trim(), typed].filter(Boolean).join("\n\n");
+    send({
+      [single.id]: forkTaskAnswer(words || (done ? "" : gt`Handing this back to you.`), done),
+    });
+  };
+  const task = single?.forkTask === true && !single.forkSignInInstanceId;
+  const context = single?.forkContext
+    ? task
+      ? withoutForkFacts(single.forkContext, facts?.facts)
+      : single.forkContext
+    : (detail.context ?? []).join("\n\n");
+  const { text, picture } = splitPicture(context);
+
+  return (
+    <Frame
+      entry={entry}
+      bots={bots}
+      onBack={props.onBack}
+      facts={<Facts due={single?.forkReportDue} facts={facts} nowMs={nowMs} />}
+      actions={
+        <ItemActions
+          entry={entry}
+          disabled={!answerable}
+          onSnooze={
+            single?.forkRevision
+              ? (until) => {
+                  void actions.snooze(entry, item, until);
+                  if (until) props.onClosed(entry);
+                }
+              : undefined
+          }
+          onTakeBack={entry.startedThreadId ? () => void actions.takeBack(entry) : undefined}
+          onThread={
+            single?.forkRevision && thread && !entry.startedThreadId
+              ? async () => {
+                  const started = await actions.startThread(
+                    entry,
+                    item,
+                    threadBrief(entry.title, bot, item),
+                  );
+                  if (started) props.onClosed(entry);
+                  return started;
+                }
+              : undefined
+          }
+          onDismiss={() => {
+            actions.dismiss(entry, item);
+            props.onClosed(entry);
+          }}
+        />
+      }
+      reply={
+        single && takesReply(request) ? (
+          <InboxReply
+            threadRef={threadRef}
+            draftId={files.keys[0]!}
+            bot={bot}
+            value={drafts[single.id]?.customAnswer ?? ""}
+            onChange={(value) => type(single, value)}
+            ready={(typed !== "" || typedFiles > 0) && !files.blocked}
+            disabled={!answerable}
+            onSend={() => (task ? finish(false) : answers && send(answers))}
+          />
+        ) : (
+          <MessageReply {...props} bot={bot} about={entry.title} />
+        )
+      }
+    >
+      {props.notice}
+      {text && <Prose text={text} threadRef={threadRef} />}
+      <ItemError entry={entry} />
+      <div
+        className={
+          picture ? "grid items-start gap-4 md:grid-cols-[16rem_minmax(0,1fr)]" : "contents"
+        }
+      >
+        {picture && <Prose text={picture} threadRef={threadRef} />}
+        <ForkCardChromeContext value={false}>
+          {task && single ? (
+            <InboxTaskCard
+              question={single}
+              outcome={outcome}
+              onOutcome={(value) => useInboxOutcomes.setState({ [draftKey]: value })}
+              disabled={!answerable || files.blocked}
+              onDone={() => finish(true)}
+              onHandBack={() => finish(false)}
+            >
+              <ForkPreparedAction
+                threadRef={threadRef}
+                requestId={requestId}
+                question={single}
+                disabled={!answerable}
+              />
+            </InboxTaskCard>
+          ) : single ? (
+            <div className="min-w-0 overflow-hidden rounded-2xl border bg-card shadow-xs">
+              <QuestionBody
+                attached
+                request={request}
+                disabled={!answerable}
+                context={undefined}
+                questions={{
+                  threadRef,
+                  cwd,
+                  supportsAttachments,
+                  sending: new Set(),
+                  conflict: null,
+                  onSelect: (_, id, value) => id === single.id && select(single, value),
+                  onDismiss: () => undefined,
+                  onReply: () => undefined,
+                  onAnswer: () => ready && answers && send(answers),
+                }}
+              />
+            </div>
+          ) : (
+            <div className="flex flex-col gap-3">
+              {item.questions.map((question, index) => (
+                <div
+                  key={question.id}
+                  className="min-w-0 overflow-hidden rounded-2xl border bg-card pb-3 shadow-xs"
+                >
+                  <ComposerPendingUserInputPanel
+                    forkInline
+                    forkReadingContext
+                    pendingUserInputs={[{ ...request, questions: [request.questions[index]!] }]}
+                    cwd={cwd}
+                    threadRef={threadRef}
+                    disabled={!answerable}
+                    respondingRequestIds={[]}
+                    answers={drafts}
+                    questionIndex={0}
+                    onToggleOption={(_, value) => select(question, value)}
+                    onAdvance={() => {}}
+                    onDismiss={() => {}}
+                  />
+                  {question.allowCustomAnswer !== false && (
+                    <div className="px-4 pt-1">
+                      <ForkInboxComposer
+                        compact
+                        draftId={files.keys[index]!}
+                        draftIds={files.keys}
+                        environmentId={environmentId}
+                        threadId={threadId}
+                        disabled={!answerable}
+                        ariaLabel={gt`Other answer for ${{ header: question.header }}`}
+                        placeholder={gt`Write your own answer`}
+                        value={drafts[question.id]?.customAnswer ?? ""}
+                        onChange={(value) => type(question, value)}
+                      />
+                    </div>
+                  )}
+                </div>
+              ))}
+              <Button
+                size="sm"
+                className="self-end"
+                disabled={!ready}
+                onClick={() => answers && send(answers)}
+              >
+                {gt`Submit answers`}
+              </Button>
+            </div>
+          )}
+          {task && single && (
+            <ForkPriorDrafts
+              inThread
+              threadRef={threadRef}
+              requestId={requestId}
+              question={{ ...single, multiSelect: single.multiSelect ?? false }}
+            />
+          )}
+        </ForkCardChromeContext>
+      </div>
+      {item.forkPriorQuestions && item.forkPriorQuestions.length > 0 && (
+        <Collapsible>
+          <CollapsibleTrigger className="group flex items-center gap-1 rounded text-xs text-muted-foreground hover:text-foreground">
+            <ChevronRightIcon className="size-3.5 group-data-panel-open:rotate-90" />
+            {gt`Earlier versions`}
+          </CollapsibleTrigger>
+          <CollapsiblePanel>
+            <div className="pt-2">
+              <Versions item={item} bot={bot} />
+            </div>
+          </CollapsiblePanel>
+        </Collapsible>
+      )}
+      {request.responseCapability === "not_resumable" && (
+        <p className="text-sm text-muted-foreground">
+          {gt`This question can no longer be answered here. Open the thread.`}
+        </p>
+      )}
+    </Frame>
+  );
+}
+
+/** The reply box where the entry is not itself a question: it writes to the bot about it. */
+function MessageReply(
+  props: Pick<InboxItemProps, "entry" | "actions" | "onClosed"> & {
+    bot: string;
+    about: string;
+    /** How the message names what it is about. */
+    write?: (reply: string) => string;
+  },
+) {
+  const { entry, about } = props;
+  const threadRef = inboxThreadRef(entry);
+  const draftKey = `bot-item:${forkInboxVersionId(entry)}`;
+  const files = useForkAnswerFiles(threadRef, MESSAGE_ID, [draftKey]);
+  const stored = usePendingUserInputAnswers((state) => state[draftKey] ?? NO_DRAFTS);
+  const text = (stored as Record<string, { customAnswer?: string }>)[draftKey]?.customAnswer ?? "";
+  const canOperate = useEnvironmentScope(entry.environmentId, AuthOrchestrationOperateScope);
+  return (
+    <InboxReply
+      threadRef={threadRef}
+      draftId={files.keys[0]!}
+      bot={props.bot}
+      value={text}
+      onChange={(customAnswer) =>
+        usePendingUserInputAnswers.setState({ [draftKey]: { [draftKey]: { customAnswer } } })
+      }
+      ready={(text.trim() !== "" || !!files.counts[draftKey]) && !files.blocked}
+      disabled={!canOperate}
+      onSend={() => {
+        const words = props.write ? props.write(text) : forkInboxReply(about, text);
+        props.actions.reply(
+          entry,
+          async () => {
+            const prepared = await files.prepare(draftKey, stored, { [draftKey]: words });
+            if ("error" in prepared) return prepared;
+            const said = prepared.answers[draftKey];
+            return {
+              text: typeof said === "string" ? said : words,
+              attachments: prepared.attachmentsByQuestionId?.[draftKey] ?? [],
+            };
+          },
+          () => {
+            files.clear();
+            usePendingUserInputAnswers.setState(({ [draftKey]: _, ...rest }) => rest, true);
+          },
+        );
+        props.onClosed(entry);
+      }}
+    />
+  );
+}
+
+/** A message to send, a secret to enter, or work only the user can finish in the thread. */
+function OtherItem(
+  props: InboxItemProps & {
+    item: InboxDraftItem | Extract<OrchestrationV2TurnItem, { type: "secret_request" }> | null;
+  },
+) {
+  const { entry, item, bots, actions } = props;
+  const gt = useGT();
+  const threadRef = inboxThreadRef(entry);
+  const canOperate = useEnvironmentScope(entry.environmentId, AuthOrchestrationOperateScope);
+  const bot = bots.name(forkInboxBotKey(entry));
+  const draft = item?.type === "comma_draft" ? item : null;
+  const open = draft === null || draft.draftStatus === "open";
+  return (
+    <Frame
+      entry={entry}
+      bots={bots}
+      onBack={props.onBack}
+      facts={<Facts due={entry.due} facts={entry} nowMs={props.nowMs} />}
+      actions={
+        draft &&
+        open && (
+          <ItemActions
+            entry={entry}
+            disabled={!canOperate}
+            onSnooze={(until) => {
+              void actions.snooze(entry, draft, until);
+              if (until) props.onClosed(entry);
+            }}
+            onThread={() => actions.startThread(entry, draft, threadBrief(entry.title, bot, draft))}
+            onDismiss={() => {
+              actions.dismiss(entry, draft);
+              props.onClosed(entry);
+            }}
+          />
+        )
+      }
+      reply={
+        <MessageReply
+          {...props}
+          bot={bot}
+          about={entry.title}
+          {...(draft
+            ? { write: (reply: string) => forkBotDraftClarificationMessage(draft, reply) }
+            : {})}
+        />
+      }
+    >
+      {props.notice}
+      {draft?.forkContext && <Prose text={draft.forkContext} threadRef={threadRef} />}
+      <ItemError entry={entry} />
+      {draft ? (
+        <CommaDraftCard
+          environmentId={entry.environmentId}
+          item={draft}
+          onSend={(action) => {
+            actions.sendDraft(entry, draft, action);
+            props.onClosed(entry);
+          }}
+        />
+      ) : item?.type === "secret_request" ? (
+        <ForkCredentialCard environmentId={entry.environmentId} item={item} />
+      ) : (
+        <div className="flex items-center gap-3 rounded-2xl border bg-card px-4 py-3 text-sm shadow-xs">
+          <span className="min-w-0 flex-1">{gt`This waits for you in the bot's thread.`}</span>
+          <Button
+            size="sm"
+            render={
+              <Link to="/$environmentId/$threadId" params={buildThreadRouteParams(threadRef)} />
+            }
+          >
+            {gt`Open thread`}
+          </Button>
+        </div>
+      )}
+    </Frame>
+  );
+}
+
+/** A request that is over: how it ended, what was chosen, and every version it went through. */
+export function ClosedItem(props: {
+  entry: ForkInboxEntry | ForkInboxHistoryEntry;
+  item: InboxQuestionItem;
+  bots: Bots;
+  nowMs: number;
+  onBack: (() => void) | undefined;
+}) {
+  const { entry, item, bots } = props;
+  const gt = useGT();
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const threadRef = inboxThreadRef(entry);
+  const bot = bots.name(forkInboxBotKey(entry));
+  const question = item.questions[0];
+  const raw = question && item.questionAnswer?.answers[question.id];
+  const chosen = typeof raw === "string" ? [raw] : Array.isArray(raw) ? raw.map(String) : [];
+  const stamp = (iso: string) => formatDayAwareTimestamp(iso, timestampFormat);
+  const closedAt = item.completedAt && DateTime.formatIso(item.completedAt);
+  const ending = item.forkExpired
+    ? gt`Expired. Nothing was done`
+    : item.status === "cancelled"
+      ? item.forkResolvedBy === "agent"
+        ? gt`Withdrawn: ${{ reason: item.title ?? "" }}`
+        : gt`Dismissed`
+      : gt`Answered: ${{ answer: chosen.join(", ") }}`;
+  return (
+    <Frame
+      entry={entry}
+      bots={bots}
+      onBack={props.onBack}
+      facts={
+        item.forkExpired ? (
+          <Facts
+            due={question?.forkReportDue}
+            facts={question?.forkFacts}
+            nowMs={props.nowMs}
+            expired
+          />
+        ) : null
+      }
+    >
+      {question?.forkContext && <Prose text={question.forkContext} threadRef={threadRef} />}
+      <div className="min-w-0 rounded-2xl border bg-card px-4 py-3 text-sm shadow-xs">
+        <h3 className="flex items-start gap-2 font-medium">
+          {item.status === "completed" ? (
+            <CircleCheckIcon className="mt-0.5 size-4 shrink-0 text-success-foreground" />
+          ) : (
+            <CircleMinusIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+          )}
+          <span dir="auto" className="wrap-anywhere">
+            {question?.question}
+          </span>
+        </h3>
+        <ul className="mt-2 flex flex-col">
+          {(question?.options ?? []).map((option) => {
+            const picked = chosen.includes(option.value ?? option.label);
+            return (
+              <li
+                key={option.label}
+                className={
+                  picked
+                    ? "-mx-1.5 rounded-lg bg-success/10 px-1.5 py-1.5 ps-7.5 font-medium"
+                    : "py-1.5 ps-6 text-muted-foreground"
+                }
+              >
+                {recommendedOption(option).label}
+              </li>
+            );
+          })}
+          {chosen
+            .filter(
+              (answer) =>
+                !question?.options.some((option) => (option.value ?? option.label) === answer),
+            )
+            .map((answer) => (
+              <li
+                key={answer}
+                className="py-1.5 ps-6 font-medium whitespace-pre-wrap wrap-anywhere"
+              >
+                {answer}
+              </li>
+            ))}
+        </ul>
+        <div className="mt-2 border-t pt-2.5">
+          <h4 className="pb-1 text-xs font-medium text-muted-foreground">{gt`History`}</h4>
+          <Versions item={item} bot={bot}>
+            {closedAt && (
+              <HistoryLine
+                at={stamp(closedAt)}
+                by={
+                  item.forkResolvedBy === "user"
+                    ? gt`You`
+                    : item.forkResolvedBy === "agent"
+                      ? bot
+                      : "T3 Code"
+                }
+              >
+                {ending}
+              </HistoryLine>
+            )}
+            {item.forkWork && (
+              <HistoryLine at={stamp(item.forkWork.at)} by={bot}>
+                {item.forkWork.summary}
+              </HistoryLine>
+            )}
+          </Versions>
+        </div>
+      </div>
+    </Frame>
+  );
+}
+
+/** A closed draft from the history: the shipped card, which says how it went and can bring it back. */
+export function ClosedDraft(props: {
+  entry: ForkInboxHistoryEntry;
+  item: InboxDraftItem;
+  bots: Bots;
+  onBack: (() => void) | undefined;
+}) {
+  const { entry, item } = props;
+  return (
+    <Frame entry={entry} bots={props.bots} onBack={props.onBack}>
+      {item.forkContext && <Prose text={item.forkContext} threadRef={inboxThreadRef(entry)} />}
+      <CommaDraftCard environmentId={entry.environmentId} item={item} />
+    </Frame>
+  );
+}

@@ -31,7 +31,7 @@ import { useRef, useState, type KeyboardEvent } from "react";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useClientSettings } from "../../hooks/useSettings";
 import { GmailIcon, type Icon, IMessageIcon, SlackIcon } from "../Icons";
-import { refreshForkBotQuestions } from "../../state/forkBots";
+import { refreshForkInbox } from "../../state/forkInbox";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { formatShortTimestamp } from "../../timestampFormat";
@@ -41,11 +41,12 @@ import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import {
-  forkBotDraftChoice,
-  forkBotDraftKey,
-  setForkBotDraftChoice,
-  useForkBotQuestionsSession,
-} from "../ForkBotQuestions.logic";
+  type CommaDraftSource,
+  commaDraftEdit,
+  commaDraftKey,
+  editCommaDraft,
+  useCommaDraftEdits,
+} from "./commaDraftEdits";
 import { ForkDraftConversation, type ForkConversationDraft } from "./ForkDraftConversation";
 import { SnoozeMenu } from "./ForkInboxSnooze";
 import { snoozedDraftUntil } from "./ForkInboxSnooze.logic";
@@ -105,8 +106,10 @@ export function CommaDraftNotes({
 export function CommaDraftCard(props: {
   readonly environmentId: EnvironmentId;
   readonly item: CommaDraftItem;
+  /** Takes the send, for a page that lets the user undo it and has its own snooze and dismiss. */
+  readonly onSend?: ((action: ForkCommaDraftAction) => void) | undefined;
 }) {
-  const { item } = props;
+  const { item, onSend } = props;
   const m = useMessages();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const act = useAtomCommand(serverEnvironment.actOnCommaDraft, {
@@ -154,14 +157,14 @@ export function CommaDraftCard(props: {
     });
     if (result._tag === "Success") {
       if (action.type === "save" && result.value.outcome === "saved" && result.value.savedVersion) {
-        const edits = useForkBotQuestionsSession.getState().draftChoices;
-        const previous = forkBotDraftChoice(edits, draft);
+        const { edits } = useCommaDraftEdits.getState();
+        const previous = commaDraftEdit(edits, draft);
         const next = { ...draft, text: action.text, version: result.value.savedVersion };
-        if (previous.subject !== undefined && !edits.has(forkBotDraftKey(next)))
-          setForkBotDraftChoice(next, { subject: previous.subject });
+        if (previous.subject !== undefined && !edits.has(commaDraftKey(next)))
+          editCommaDraft(next, { subject: previous.subject });
       }
       if (action.type === "snooze" && result.value.outcome === "snoozed") {
-        refreshForkBotQuestions(props.environmentId);
+        void refreshForkInbox(props.environmentId);
       }
       setEditedInComma(result.value.outcome === "changed" && result.value.moved === undefined);
       return;
@@ -248,43 +251,47 @@ export function CommaDraftCard(props: {
       error={error}
       editedInComma={editedInComma}
       onAction={run}
+      onSend={onSend}
     />
   );
 }
 
 function OpenDraft(props: {
   readonly item: CommaDraftItem;
-  readonly draft: Parameters<typeof forkBotDraftKey>[0] & ForkConversationDraft;
+  readonly draft: CommaDraftSource & ForkConversationDraft;
   readonly Icon: Icon;
   readonly busy: boolean;
   readonly canAct: boolean;
   readonly error: string | null;
   readonly editedInComma: boolean;
   readonly onAction: (action: ForkCommaDraftAction) => Promise<void>;
+  readonly onSend: ((action: ForkCommaDraftAction) => void) | undefined;
 }) {
   const { item, Icon } = props;
   const m = useMessages();
   const now = `${useNowMinute()}Z`;
   const snoozedUntil = snoozedDraftUntil(item, Date.parse(now));
   const draft = props.draft;
-  const choice = useForkBotQuestionsSession((state) =>
-    state.draftChoices.get(forkBotDraftKey(draft)),
+  const edit = commaDraftEdit(
+    useCommaDraftEdits((state) => state.edits),
+    draft,
   );
-  const stored = choice?.base === draft.text ? choice : undefined;
-  const text = stored?.text ?? item.text;
-  const subject = stored?.subject ?? item.subject ?? "";
+  const { text } = edit;
+  const subject = edit.subject ?? item.subject ?? "";
   const disabled = props.busy || !props.canAct;
   const failed = item.draftDelivery?.state === "failed";
   const canSend = !disabled && text.trim().length > 0;
 
   const send = () => {
     if (!canSend) return;
-    void props.onAction({
-      type: "send",
+    const action = {
+      type: "send" as const,
       text,
       seenMovedAt: item.moved?.at ?? null,
       ...(item.subject !== undefined && subject !== item.subject ? { subject } : {}),
-    });
+    };
+    if (props.onSend) props.onSend(action);
+    else void props.onAction(action);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
@@ -328,18 +335,14 @@ function OpenDraft(props: {
             aria-label={m(msg("Subject"))}
             value={subject}
             disabled={disabled}
-            onChange={(event) =>
-              setForkBotDraftChoice(draft, { subject: event.currentTarget.value, decision: null })
-            }
+            onChange={(event) => editCommaDraft(draft, { subject: event.currentTarget.value })}
           />
         ) : null}
         <Textarea
           aria-label={m(msg`Message to ${{ name: item.recipientName }}`)}
           value={text}
           disabled={disabled}
-          onChange={(event) =>
-            setForkBotDraftChoice(draft, { text: event.currentTarget.value, decision: null })
-          }
+          onChange={(event) => editCommaDraft(draft, { text: event.currentTarget.value })}
           onBlur={(event) => {
             if (event.currentTarget.closest("section")?.contains(event.relatedTarget)) return;
             if (text !== item.text && text.trim().length > 0) {
@@ -388,7 +391,7 @@ function OpenDraft(props: {
             </Button>
           </span>
         ) : null}
-        {!snoozedUntil ? (
+        {!snoozedUntil && !props.onSend ? (
           <SnoozeMenu
             size="sm"
             environmentId={props.draft.environmentId}
@@ -396,15 +399,17 @@ function OpenDraft(props: {
             snooze={(until) => void props.onAction({ type: "snooze", snoozedUntil: until })}
           />
         ) : null}
-        <div className="grid grid-cols-2 gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={disabled}
-            onClick={() => void props.onAction({ type: "discard" })}
-          >
-            <T>Discard</T>
-          </Button>
+        <div className={props.onSend ? "contents" : "grid grid-cols-2 gap-2"}>
+          {props.onSend ? null : (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={disabled}
+              onClick={() => void props.onAction({ type: "discard" })}
+            >
+              <T>Discard</T>
+            </Button>
+          )}
           <Button size="sm" title={m(msg("Send (⌘↵)"))} disabled={!canSend} onClick={send}>
             {failed ? <T>Try again</T> : <T>Send</T>}
             <SendIcon aria-hidden />

@@ -1,14 +1,12 @@
 import { recommendedOption } from "@t3tools/client-runtime/work-log/thread-feed";
 import { ForkPreparedAction } from "./ForkPreparedAction";
 import { forkInboxKind } from "@t3tools/client-runtime/state/thread-requests";
-import { inboxDayEnd } from "../ForkBotQuestions.logic";
-import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
+import { forkInboxTone } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { useNowMinute } from "../../hooks/useNowMinute";
-import { ForkRequestIcon, ForkRequestId, type RequestKind } from "./ForkRequestIdentity";
+import { ForkRequestIcon, ForkRequestId } from "./ForkRequestIdentity";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { MenuItem } from "../ui/menu";
 import { cn } from "../../lib/utils";
-import { ScrollArea } from "../ui/scroll-area";
 import { forkBotItemDueMs } from "@t3tools/contracts";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -25,64 +23,12 @@ import type { PendingUserInput } from "../../session-logic";
 import type { RuntimeRequestId } from "@t3tools/contracts";
 import { StarIcon, BanIcon, ExpandIcon } from "lucide-react";
 import { useGT } from "gt-react";
+import { createContext, use } from "react";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import ChatMarkdown from "../ChatMarkdown";
 
-export const inboxMarkdown =
-  "md:[&_table]:text-xs! md:[&_:is(th,td)]:py-1! md:[&_h2]:text-sm! md:[&_h3]:text-sm!";
-
-export function ForkDecisionPrompt({
-  question,
-  due,
-  context,
-  requestId,
-  kind,
-  threadRef,
-  cwd,
-}: {
-  question: string;
-  due?: React.ReactNode;
-  requestId: string;
-  kind: RequestKind;
-  context?: string | undefined;
-  threadRef: ScopedThreadRef;
-  cwd?: string | undefined;
-}) {
-  return (
-    <div className="flex min-w-0 flex-col gap-2 wrap-anywhere md:gap-1.5">
-      <div className="flex items-start gap-2">
-        <ForkRequestIcon kind={kind} />
-        <div
-          className="min-w-0 flex flex-wrap items-center gap-x-2 gap-y-1"
-          role="heading"
-          aria-level={3}
-        >
-          <ChatMarkdown
-            text={question}
-            cwd={cwd}
-            threadRef={threadRef}
-            lineBreaks
-            className="w-auto text-lg leading-snug font-semibold tracking-tight text-foreground md:text-sm md:tracking-normal"
-          />
-          {due}
-        </div>
-        <ForkRequestId id={requestId} />
-      </div>
-      {context && (
-        <ChatMarkdown
-          lineBreaks
-          text={context}
-          cwd={cwd}
-          threadRef={threadRef}
-          className={cn(
-            inboxMarkdown,
-            "text-sm leading-relaxed text-foreground/75 md:text-xs md:leading-5",
-          )}
-        />
-      )}
-    </div>
-  );
-}
+/** False where the page around a card already shows its date, snooze and dismiss. */
+export const ForkCardChromeContext = createContext(true);
 
 export function ForkDecisionOption({
   option,
@@ -125,10 +71,13 @@ export function ForkDecisionOption({
   );
 }
 
-export function ForkDueBadge({ due, short }: { due: number; short: boolean }) {
+function ForkDueBadge({ due, short }: { due: string; short: boolean }) {
   const gt = useGT();
-  const date = new Date(due).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-  const urgent = due <= inboxDayEnd(Date.parse(useNowMinute() + "Z"));
+  const date = new Date(forkBotItemDueMs(due)).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+  });
+  const urgent = forkInboxTone(due, Date.parse(useNowMinute() + "Z")) === "late";
   const label = gt`Due ${{ date }}`;
   return (
     <Badge variant={urgent ? "error" : "warning"} size="sm">
@@ -157,10 +106,10 @@ export function ForkRequestHeader({
 }) {
   const gt = useGT();
   const phone = useMediaQuery("(max-width: 767px)");
+  const chrome = use(ForkCardChromeContext);
   const loggedTask = prompt.requestId.startsWith("bot-task:");
   const reportDue = prompt.questions[0]?.forkReportDue;
-  const badge =
-    due ?? (reportDue ? <ForkDueBadge due={forkBotItemDueMs(reportDue)} short={phone} /> : null);
+  const badge = due ?? (reportDue ? <ForkDueBadge due={reportDue} short={phone} /> : null);
   const logged = loggedTask || prompt.requestId.startsWith("bot-item:");
   const header = (
     <div className="flex items-start gap-1 ps-3 pe-1 pt-1.5 pb-1">
@@ -175,10 +124,10 @@ export function ForkRequestHeader({
         dir="auto"
       >
         {question}
-        {badge && <span className="ms-2 inline-block align-middle">{badge}</span>}
+        {chrome && badge && <span className="ms-2 inline-block align-middle">{badge}</span>}
       </div>
-      <div className="flex shrink-0 text-muted-foreground">
-        {!logged && (
+      <div className={cn("flex shrink-0 text-muted-foreground", !chrome && "hidden")}>
+        {chrome && !logged && (
           <ForkQuestionSnooze
             compact
             environmentId={threadRef.environmentId}
@@ -262,42 +211,5 @@ export function ForkRequestContext({
         </DialogPopup>
       </Dialog>
     </>
-  );
-}
-
-export function ForkDecisionReading({
-  children,
-  title,
-  text,
-  threadRef,
-  cwd,
-}: {
-  children?: React.ReactNode;
-  title: string;
-  text: string;
-  threadRef: ScopedThreadRef;
-  cwd?: string | undefined;
-}) {
-  return (
-    <ScrollArea className="min-h-0 flex-1 [container-type:size]" scrollFade observeContent>
-      <div className="chat-composer-lane flex min-h-[100cqh] flex-col justify-end pt-5 pb-4 sm:pt-8">
-        <div className="chat-content-lane px-1 wrap-anywhere">
-          {title && title !== "Question" && (
-            <h2 dir="auto" className="mb-3 text-sm font-semibold leading-snug">
-              {title}
-            </h2>
-          )}
-          <ChatMarkdown
-            text={text}
-            cwd={cwd}
-            threadRef={threadRef}
-            renderInsights
-            previewMarkdownFences
-            lineBreaks={shouldPreserveAssistantLineBreaks(text)}
-          />
-          {children}
-        </div>
-      </div>
-    </ScrollArea>
   );
 }
