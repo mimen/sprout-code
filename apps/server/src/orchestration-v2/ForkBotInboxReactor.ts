@@ -3,10 +3,12 @@ import {
   FORK_BOT_INBOX_AUTO_WAKE_THRESHOLD,
   MessageId,
   ThreadId,
+  type OrchestrationV2Run,
 } from "@t3tools/contracts";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as Scope from "effect/Scope";
@@ -17,16 +19,25 @@ import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 
-type InboxTask = {
-  readonly kind: "deliver" | "auto-wake";
-  readonly threadId: ThreadId;
-};
+type InboxTask =
+  | {
+      readonly kind: "deliver" | "auto-wake";
+      readonly threadId: ThreadId;
+    }
+  | {
+      readonly kind: "requeue";
+      readonly threadId: ThreadId;
+      readonly run: OrchestrationV2Run;
+    };
 
 const BUSY_RUN_STATUSES = new Set(["preparing", "starting", "running", "waiting", "queued"]);
+const ENDED_UNREAD_RUN_STATUSES = new Set(["failed", "cancelled", "interrupted"]);
+const AUTO_WAKE_FAILURE_COOLDOWN_MS = 5 * 60_000;
 
 /**
- * Fork: steers waiting inbox messages into each newly running turn, and queues one wake turn per
- * waiting batch when an idle bot's inbox reaches `FORK_BOT_INBOX_AUTO_WAKE_THRESHOLD`.
+ * Fork: steers waiting inbox messages into each newly running non-retry turn, re-queues any
+ * cancelled inbox steers when a run fails or stops unread, and queues one wake turn per waiting
+ * batch when an idle bot's inbox reaches `FORK_BOT_INBOX_AUTO_WAKE_THRESHOLD`.
  */
 export class ForkBotInboxReactor extends Context.Service<
   ForkBotInboxReactor,
@@ -51,9 +62,17 @@ const make = Effect.gen(function* () {
 
   const deliver = Effect.fn("ForkBotInboxReactor.deliver")(
     function* (threadId: ThreadId) {
-      const { thread } = yield* projections.getThreadRecords(threadId, []);
+      const { thread, runs } = yield* projections.getThreadRecords(threadId, ["runs"]);
       // Any thread's inbox: bots get messages here, and sent Comma drafts leave a note (fork: comma-drafts).
       if (thread.archivedAt !== null || thread.lineage.relationshipToParent === "subagent") return;
+      const activeRun =
+        runs.find((run) => run.status === "running" || run.status === "starting") ??
+        runs.reduce<OrchestrationV2Run | undefined>(
+          (latest, run) => (!latest || (run.ordinal ?? 0) > (latest.ordinal ?? 0) ? run : latest),
+          undefined,
+        );
+      // Defer inbox flush during transient retry probes so a failing retry cannot churn inbox items.
+      if (activeRun?.userMessageId?.startsWith("fork-bot-retry:")) return;
       for (const message of thread.botInbox ?? []) {
         // Scope deterministic ids by threadId so a child thread can never collide with its parent.
         const steered = yield* threads
@@ -96,6 +115,53 @@ const make = Effect.gen(function* () {
       ),
   );
 
+  const requeueCancelled = Effect.fn("ForkBotInboxReactor.requeueCancelled")(
+    function* (threadId: ThreadId, run: OrchestrationV2Run) {
+      const { thread, turnItems } = yield* projections.getThreadRecords(threadId, ["turnItems"], {
+        turnItemRunIds: [run.id],
+        turnItemTypes: ["user_message"],
+        turnItemStatuses: ["cancelled"],
+      });
+      if (thread.archivedAt !== null || thread.lineage.relationshipToParent === "subagent") return;
+      const prefix = `fork-bot-inbox:${threadId}:`;
+      const cancelled = turnItems
+        .filter(
+          (item): item is Extract<typeof item, { type: "user_message" }> =>
+            item.type === "user_message" &&
+            item.status === "cancelled" &&
+            item.messageId.startsWith(prefix),
+        )
+        .toSorted((left, right) => left.ordinal - right.ordinal);
+      for (const item of cancelled) {
+        const origId = item.messageId.slice(prefix.length);
+        const baseId = origId.replace(/:retry:\d+$/, "");
+        const requeuedId = `${baseId}:retry:${run.ordinal}`;
+        yield* orchestrator.dispatch({
+          type: "thread.bot.inbox",
+          commandId: CommandId.make(`server:fork-bot-inbox-requeue:${run.id}:${baseId}`),
+          threadId,
+          add: {
+            messageId: requeuedId,
+            text: item.text,
+            ...(item.senderThreadId === undefined ? {} : { senderThreadId: item.senderThreadId }),
+          },
+        });
+      }
+    },
+    (effect, threadId, run) =>
+      effect.pipe(
+        Effect.catchCauseIf(
+          (cause) => !Cause.hasInterruptsOnly(cause),
+          (cause) =>
+            Effect.logWarning("bot inbox requeue failed", {
+              threadId,
+              runId: run.id,
+              cause: Cause.pretty(cause),
+            }),
+        ),
+      ),
+  );
+
   const autoWake = Effect.fn("ForkBotInboxReactor.autoWake")(
     function* (threadId: ThreadId) {
       const { thread, runs } = yield* projections.getThreadRecords(threadId, ["runs"]);
@@ -109,6 +175,17 @@ const make = Effect.gen(function* () {
       const waiting = thread.botInbox ?? [];
       if (waiting.length < FORK_BOT_INBOX_AUTO_WAKE_THRESHOLD) return;
       if (runs.some((run) => BUSY_RUN_STATUSES.has(run.status))) return;
+      const latestRun = runs.reduce<OrchestrationV2Run | undefined>(
+        (latest, run) => (!latest || (run.ordinal ?? 0) > (latest.ordinal ?? 0) ? run : latest),
+        undefined,
+      );
+      if (latestRun?.status === "failed") {
+        const failedAt = latestRun.completedAt ?? latestRun.requestedAt;
+        if (failedAt) {
+          const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+          if (nowMs - DateTime.toEpochMillis(failedAt) < AUTO_WAKE_FAILURE_COOLDOWN_MS) return;
+        }
+      }
       const anchor = waiting[0]!.messageId;
       const wakeKey = `${threadId}:${anchor}`;
       if (!firstWake(wakeKey)) return;
@@ -141,7 +218,11 @@ const make = Effect.gen(function* () {
   );
 
   const worker = yield* makeDrainableWorker((task: InboxTask) =>
-    task.kind === "deliver" ? deliver(task.threadId) : autoWake(task.threadId),
+    task.kind === "deliver"
+      ? deliver(task.threadId)
+      : task.kind === "requeue"
+        ? requeueCancelled(task.threadId, task.run)
+        : autoWake(task.threadId),
   );
   // A running turn updates often (token usage); look at its thread once.
   // ponytail: forgets the oldest turns past the cap, so a long-lived turn could look twice.
@@ -150,6 +231,13 @@ const make = Effect.gen(function* () {
     if (seenTurns.has(turnId)) return false;
     seenTurns.add(turnId);
     if (seenTurns.size > 1_000) seenTurns.delete(seenTurns.values().next().value!);
+    return true;
+  };
+  const seenEndedRuns = new Set<string>();
+  const firstEndedRun = (runId: string) => {
+    if (seenEndedRuns.has(runId)) return false;
+    seenEndedRuns.add(runId);
+    if (seenEndedRuns.size > 1_000) seenEndedRuns.delete(seenEndedRuns.values().next().value!);
     return true;
   };
 
@@ -163,6 +251,17 @@ const make = Effect.gen(function* () {
           firstSeen(event.payload.id)
         ) {
           return worker.enqueue({ kind: "deliver", threadId: event.threadId });
+        }
+        if (
+          event.type === "run.updated" &&
+          ENDED_UNREAD_RUN_STATUSES.has(event.payload.status) &&
+          firstEndedRun(event.payload.id)
+        ) {
+          return worker.enqueue({
+            kind: "requeue",
+            threadId: event.threadId,
+            run: event.payload,
+          });
         }
         if (
           event.type === "thread.bot-set" &&

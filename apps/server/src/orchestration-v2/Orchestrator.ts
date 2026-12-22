@@ -20269,7 +20269,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     });
     const dropped = turnItems.flatMap((item) =>
       item.type === "user_message" &&
-      (item.inputIntent === "steer" || item.inputIntent === "promoted_queued_to_steer")
+      (item.inputIntent === "steer" || item.inputIntent === "promoted_queued_to_steer") &&
+      !item.messageId.startsWith("fork-bot-inbox:") // fork: bots
         ? [item.messageId]
         : [],
     );
