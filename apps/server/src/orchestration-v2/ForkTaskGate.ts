@@ -6,7 +6,7 @@ import {
   type OrchestrationV2ServerCommand,
   type OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
-import type * as DateTime from "effect/DateTime";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { commitmentAction, taskCommitments } from "./ForkTaskCommitment.ts";
 import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
@@ -45,6 +45,7 @@ const missing =
 export function taskGate(store: Store, thread: OrchestrationV2AppThread) {
   const claimed = new Set<string>();
   let available: ReturnType<typeof availableTaskCommitments> | undefined;
+  const saidAt = new Map<string, string>();
   const claim = Effect.fn("ForkTaskGate.claim")(function* (
     title: string,
     commitment: ForkTaskCommitment | undefined,
@@ -56,6 +57,10 @@ export function taskGate(store: Store, thread: OrchestrationV2AppThread) {
         turnItemTypes: ["user_message", "user_input_request"],
       });
       available = availableTaskCommitments({ thread, turnItems });
+      for (const item of turnItems) {
+        const at = item.completedAt ?? item.startedAt;
+        if (at) saidAt.set(item.id, DateTime.formatIso(at));
+      }
     }
     const key = claimKey(commitment);
     const match = available.find(
@@ -67,7 +72,7 @@ export function taskGate(store: Store, thread: OrchestrationV2AppThread) {
     if (title.replace(/[.!]$/, "").toLowerCase() !== expected.toLowerCase())
       return yield* Effect.fail("Use the matching commitment title: " + expected);
     claimed.add(key);
-    return key;
+    return { key, agreedAt: saidAt.get(commitment.itemId) };
   });
   return { claim, claimed };
 }

@@ -1,6 +1,8 @@
 import {
   forkInboxRequestId,
-  isForkHereCommand,
+  forkInboxFacts,
+  type ForkInboxFacts,
+  forkBotItemDueMs,
   CommandId,
   canonicalJsonDigest,
   type ThreadId,
@@ -8,10 +10,8 @@ import {
   type ForkBotItem,
   resolveForkBotItems,
   type OrchestrationV2Command,
-  type OrchestrationV2ConversationMessage,
   type OrchestrationV2ThreadProjection,
   NodeId,
-  type RunId,
   TurnItemId,
   type ForkInboxSnooze,
   type ForkInboxCommand,
@@ -24,7 +24,6 @@ import {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import { CHIEF_OF_STAFF_THREAD_ID, isForkAgentSentMessage } from "./ForkBotsShell.ts";
 import { duplicateInboxQuestion } from "./ForkInboxDecisions.ts";
 import { taskGate } from "./ForkTaskGate.ts";
 import type { ProviderSessionManagerV2Shape } from "./ProviderSessionManager.ts";
@@ -50,6 +49,8 @@ const question = Effect.fn("ForkInbox.question")(function* (
     readonly task?: boolean | undefined;
     readonly manualAuth?: boolean | undefined;
     readonly claim?: string | undefined;
+    readonly facts?: ForkInboxFacts | undefined;
+    readonly due?: string | undefined;
   },
 ) {
   const {
@@ -60,31 +61,52 @@ const question = Effect.fn("ForkInbox.question")(function* (
     manualAuth = task && previous?.manualAuth,
     commitment,
     preparedAction,
-    ...fields
+    due,
+    header,
+    question: text,
+    options,
+    multiSelect,
+    ...facts
   } = input;
+  const now = DateTime.toEpochMillis(yield* DateTime.now);
+  if (facts.afterDue && !(due ?? previous?.due))
+    return yield* Effect.fail("afterDue says what happens after a date. Pass due with it.");
+  if (due && forkBotItemDueMs(due) <= now)
+    return yield* Effect.fail(
+      "That due date has passed. Ask what should happen now, or leave the date out.",
+    );
   if (preparedAction && !manualAuth)
     return yield* Effect.fail("A prepared command requires manualAuth:true and task:true.");
-  if (
-    preparedAction?.expiresAt &&
-    Date.parse(preparedAction.expiresAt) <= DateTime.toEpochMillis(yield* DateTime.now)
-  )
+  if (preparedAction?.expiresAt && Date.parse(preparedAction.expiresAt) <= now)
     return yield* Effect.fail("Prepare a fresh action. This one has expired.");
   if (manualAuth && !task) return yield* Effect.fail("Manual authentication requires a task.");
-  if (task && (input.options.length || input.multiSelect || signInInstanceId)) {
+  if (task && (options.length || multiSelect || signInInstanceId)) {
     return yield* Effect.fail(
       "A task requires empty options, no multi-select and no provider sign-in.",
     );
   }
   const inherited =
-    previous?.task && !previous.manualAuth && inheritsTaskTitle(previous.title, input.question);
+    previous?.task && !previous.manualAuth && inheritsTaskTitle(previous.title, text);
   const claim =
     task && !inherited && (!manualAuth || commitment)
-      ? yield* gate.claim(input.question, commitment)
+      ? yield* gate.claim(text, commitment)
       : undefined;
+  // A revision keeps what its bot did not restate. A title names the old wording, so it goes with it.
+  const { title: _title, ...kept } = previous?.facts ?? {};
+  const forkFacts = {
+    ...(previous?.title === text ? previous.facts : kept),
+    ...forkInboxFacts(facts),
+    ...(claim?.agreedAt ? { agreedAt: claim.agreedAt } : {}),
+  };
   return {
-    ...fields,
+    header,
+    question: text,
+    options,
+    ...(multiSelect === undefined ? {} : { multiSelect }),
+    ...(due ? { forkReportDue: due } : {}),
+    ...(Object.keys(forkFacts).length ? { forkFacts } : {}),
     ...(claim
-      ? { forkTaskClaim: claim }
+      ? { forkTaskClaim: claim.key }
       : inherited && task && !manualAuth && previous.claim
         ? { forkTaskClaim: previous.claim }
         : {}),
@@ -184,48 +206,6 @@ export function inboxEvidence(
   )
     return undefined;
   return { itemId: work.id, kind: work.type, at: DateTime.formatIso(work.completedAt) };
-}
-
-const CONTINUATION_NOTIFICATION_KINDS = new Set([
-  "background_task",
-  "subagent",
-  "delegated_task",
-  "command",
-]);
-
-function isHumanCheckInMessage(message: OrchestrationV2ConversationMessage): boolean {
-  return (
-    message.createdBy === "user" &&
-    !message.scheduledTaskId &&
-    !isForkAgentSentMessage(message) &&
-    !message.notification &&
-    !message.idleCompaction &&
-    !message.id.startsWith("async-answer:") &&
-    !message.id.startsWith("approval-feedback:")
-  );
-}
-
-function continuationWakeSource(messages: ReadonlyArray<OrchestrationV2ConversationMessage>): {
-  readonly isContinuation: boolean;
-  readonly sourceRunId?: RunId | undefined;
-} {
-  if (!messages.length) return { isContinuation: false };
-  const sorted = messages.toSorted(
-    (left, right) =>
-      DateTime.toEpochMillis(left.createdAt) - DateTime.toEpochMillis(right.createdAt),
-  );
-  const trigger = sorted[0];
-  if (
-    !trigger?.notification ||
-    trigger.scheduledTaskId ||
-    trigger.idleCompaction ||
-    trigger.id.startsWith("async-answer:") ||
-    trigger.id.startsWith("approval-feedback:") ||
-    !CONTINUATION_NOTIFICATION_KINDS.has(trigger.notification.source.kind)
-  ) {
-    return { isContinuation: false };
-  }
-  return { isContinuation: true, sourceRunId: trigger.notification.sourceRunId };
 }
 
 export const recordInbox = Effect.fn("ForkInbox.record")(function* (
@@ -390,15 +370,26 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
           forkPriorQuestions: [...(item.forkPriorQuestions ?? []), item.questions[0]],
           questions: [
             {
-              ...(yield* question(replacementFields, change.revision + 1, gate, {
-                title: previous.question,
-                task: previous.forkTask,
-                manualAuth: previous.forkManualAuth,
-                claim: previous.forkTaskClaim,
-              })),
+              ...(yield* question(
+                { ...replacementFields, ...(replacementDue ? { due: replacementDue } : {}) },
+                change.revision + 1,
+                gate,
+                {
+                  title: previous.question,
+                  task: previous.forkTask,
+                  manualAuth: previous.forkManualAuth,
+                  claim: previous.forkTaskClaim,
+                  due: reportDue,
+                  // Without its date there is nothing left to happen after it.
+                  facts: reportDue
+                    ? previous.forkFacts
+                    : { ...previous.forkFacts, afterDue: undefined },
+                },
+              )),
               forkAuthor,
               ...(reportItemId ? { forkReportItemId: reportItemId } : {}),
               ...(snoozedUntil ? { forkSnoozedUntil: snoozedUntil } : {}),
+              ...(previous.forkThreadId ? { forkThreadId: previous.forkThreadId } : {}),
               ...(reportDue ? { forkReportDue: reportDue } : {}),
             },
           ],
@@ -438,65 +429,12 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
   const keys = fresh.flatMap(({ input: q }) => (q.reportItemId ? [q.reportItemId] : []));
   const thread = yield* store.getThread(threadId);
   const gate = taskGate(store, thread);
-  let checkingIn = false;
-  if (thread.botId) {
-    const loadUserMessages = (runId: RunId) =>
-      store
-        .getThreadRecords(threadId, ["messages"], {
-          messageRunIds: [runId],
-          messageRoles: ["user"],
-        })
-        .pipe(Effect.map((records) => records.messages));
-
-    let messages = yield* loadUserMessages(run.id);
-    let human = messages.filter(isHumanCheckInMessage);
-    if (!human.length) {
-      let continuation = continuationWakeSource(messages);
-      if (continuation.isContinuation) {
-        const { runs } = yield* store.getThreadRecords(threadId, ["runs"]);
-        const prior = runs
-          .filter(
-            (candidate) => candidate.status !== "rolled_back" && candidate.ordinal < run.ordinal,
-          )
-          .toSorted((left, right) => right.ordinal - left.ordinal);
-        const byId = new Map(prior.map((candidate) => [candidate.id, candidate]));
-        const visited = new Set<RunId>([run.id]);
-        let currentOrdinal = run.ordinal;
-        while (continuation.isContinuation) {
-          const next =
-            continuation.sourceRunId !== undefined
-              ? byId.get(continuation.sourceRunId)
-              : prior.find((candidate) => candidate.ordinal < currentOrdinal);
-          if (!next || visited.has(next.id)) break;
-          visited.add(next.id);
-          currentOrdinal = next.ordinal;
-          messages = yield* loadUserMessages(next.id);
-          human = messages.filter(isHumanCheckInMessage);
-          if (human.length) break;
-          continuation = continuationWakeSource(messages);
-        }
-      }
-    }
-    checkingIn = human.some((m) => isForkHereCommand(m.text));
-    if (
-      !human.length &&
-      threadId !== CHIEF_OF_STAFF_THREAD_ID &&
-      !fresh.every(
-        ({ input }) => input.task && !input.manualAuth && input.commitment && !input.reportItemId,
-      )
-    )
-      return yield* Effect.fail(
-        "Keep routine bot decisions in t3_bot_status until a human check-in.",
-      );
-  }
   if (keys.length) {
     const pending = yield* store.pendingReportItems(threadId);
     for (const id of keys) {
       const item = thread.botReport?.items?.find((entry) => entry.id === id);
       if (!thread.botId || !item || promoted.has(id) || pending.has(id))
         return yield* Effect.fail("Use each open report item once in its own bot thread.");
-      if (item.quiet && !checkingIn)
-        return yield* Effect.fail("Refresh quiet decisions during /here before presenting them.");
       promoted.set(id, item);
     }
     const botReport = resolveForkBotItems(
@@ -529,10 +467,12 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
           title: source.summary,
           task: source.kind === "do",
           manualAuth: source.manualAuth,
+          facts: forkInboxFacts(source),
+          due: source.due,
         },
       )),
       forkAuthor,
-      ...(source?.due ? { forkReportDue: source.due } : {}),
+      ...(!input.due && source?.due ? { forkReportDue: source.due } : {}),
       ...(activeSnooze(source?.snoozedUntil, DateTime.toEpochMillis(now))
         ? { forkSnoozedUntil: source!.snoozedUntil! }
         : {}),

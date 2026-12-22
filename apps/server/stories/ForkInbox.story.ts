@@ -2,7 +2,6 @@ import { assert, it } from "@effect/vitest";
 import {
   CommandId,
   EnvironmentId,
-  MessageId,
   NodeId,
   ProviderInstanceId,
   ProviderSessionId,
@@ -11,15 +10,17 @@ import {
   RunId,
   ThreadId,
   TurnItemId,
+  canonicalJsonDigest,
+  type ForkBotItem,
   forkBotResolution,
+  forkInboxItemRequestId,
   forkInboxRequestId,
   ForkPreparedAction,
   ForkInboxUpdate,
   forkPreparedActionData,
   type TerminalWriteInput,
   type ForkInboxCommand,
-  type OrchestrationV2ConversationMessage,
-  type OrchestrationV2Run,
+  type OrchestrationV2AppThread,
   type OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
@@ -981,19 +982,11 @@ it.effect(
       pending(["mix", "proof"]),
       Story.when(snooze(decide.id)),
       Story.when(snooze(proof.id)),
-      Story.when(promote()),
-      Story.rejected("OrchestratorDispatchError", /during \/here/),
-      pending(["mix", "proof"]),
-      Story.emit(Provider.turnCompleted(threadId)),
-      Story.when(Thread.send(threadId, "/here", { createdBy: "agent", creationSource: "mcp" })),
-      Story.turnStarts(threadId),
-      Story.when(promote()),
-      Story.rejected("OrchestratorDispatchError", /routine bot decisions/),
-      pending(["mix", "proof"]),
       Story.emit(Provider.turnCompleted(threadId)),
       Story.when(promote()),
       Story.rejected("OrchestratorDispatchError", /no longer running/),
-      Story.when(Thread.send(threadId, "/here")),
+      // Nobody checked in: another agent started this run.
+      Story.when(Thread.send(threadId, "Sweep", { createdBy: "agent", creationSource: "mcp" })),
       Story.turnStarts(threadId),
       Story.when(promote("revoked-credential")),
       Story.rejected("OrchestratorDispatchError", /no longer running/),
@@ -1178,154 +1171,116 @@ it.effect("only launches a reviewed, current sign-in in its own fresh terminal",
   }).pipe(Effect.provideService(HostProcess.Platform, "darwin")),
 );
 
-it.effect("preserves a bot /here check-in across background continuation runs only", () =>
-  Effect.gen(function* () {
-    const tid = ThreadId.make("thread:bot-checkin");
-    const run1 = RunId.make("run:1");
-    const run2 = RunId.make("run:2");
-    const now = DateTime.makeUnsafe("2026-12-16T12:00:00.000Z");
-    const makeRun = (id: RunId, ordinal: number) =>
-      ({
-        id,
-        threadId: tid,
-        ordinal,
-        status: ordinal === 2 ? "running" : "completed",
-        rootNodeId: NodeId.make(`node:${id}`),
-      }) as unknown as OrchestrationV2Run;
-    const makeMsg = (
-      id: string,
-      runId: RunId,
-      overrides: Partial<OrchestrationV2ConversationMessage>,
-    ) =>
-      ({
-        id: MessageId.make(id),
-        threadId: tid,
-        runId,
-        nodeId: NodeId.make(`node:${runId}`),
-        role: "user",
-        createdBy: "user",
-        creationSource: "web",
-        text: "",
-        attachments: [],
-        streaming: false,
-        createdAt: now,
-        updatedAt: now,
-        ...overrides,
-      }) as unknown as OrchestrationV2ConversationMessage;
-    const quietItem = {
-      id: "EO-43",
-      kind: "decide" as const,
-      quiet: true as const,
-      summary: "Review expense rule",
-    };
-    const askCmd: ForkInboxCommand = {
-      type: "fork.inbox.record",
-      commandId: CommandId.make("cmd:ask"),
+it.effect("answers a reported item once, on the version shown, and never acts on silence", () => {
+  const threadId = Thread.ref("reported");
+  const mix = {
+    kind: "decide" as const,
+    id: "mix",
+    quiet: true as const,
+    summary: "Pick the mix",
+    question: "Which mix?",
+    context: "One is shorter.",
+    options: ["A", "B"].map((label) => ({ label, description: `Mix ${label}` })),
+  };
+  // The test clock starts in 1970.
+  const hold = { ...mix, id: "hold", due: "1969-12-30", afterDue: "The studio lets it go" };
+  const later = { ...hold, id: "later", due: "2038-01-01" };
+  type Built = Effect.Success<ReturnType<CommandBuilder["build"]>>;
+  const send = (
+    label: string,
+    build: (tid: ThreadId, commandId: CommandId) => Built,
+  ): CommandBuilder => ({
+    _tag: "CommandBuilder",
+    threadId,
+    label,
+    build: (ctx, tid) => Effect.succeed(build(tid, ctx.nextCommandId(label))),
+  });
+  const report = send("report", (tid, commandId) => ({
+    type: "thread.bot.report",
+    commandId,
+    threadId: tid,
+    asks: 0,
+    due: false,
+    status: "Mixing",
+    items: [mix, hold, later],
+    updates: [{ text: "The studio confirmed Friday" }],
+  }));
+  const answer = (item: ForkBotItem) =>
+    send("answer", (tid, commandId) => ({
+      type: "runtime-request.respond",
+      commandId,
       threadId: tid,
-      session: "mcp-test:session",
-      change: {
-        type: "ask",
-        questions: [
-          {
-            reportItemId: quietItem.id,
-            header: "Rule",
-            question: "Apply the new rule?",
-            context: "Scanned in background during /here.",
-            options: [],
-          },
-        ],
-      },
-    };
-    const runCase = (
-      run1Messages: ReadonlyArray<OrchestrationV2ConversationMessage>,
-      run2Messages: ReadonlyArray<OrchestrationV2ConversationMessage>,
-    ) =>
-      recordInbox(
-        askCmd,
-        {
-          getRunningTurnContext: () =>
-            Effect.succeed({
-              run: makeRun(run2, 2),
-              providerThread: {
-                id: ProviderThreadId.make("pt:1"),
-                driver: "claudeAgent",
-                providerSessionId: ProviderSessionId.make("ps:1"),
-              },
-              providerTurn: { id: ProviderTurnId.make("turn:1") },
-            } as never),
-          getThread: () =>
-            Effect.succeed({
-              id: tid,
-              providerInstanceId: ProviderInstanceId.make("claudeAgent"),
-              botId: "expense-organizer",
-              botReport: {
-                asks: 1,
-                owed: 0,
-                due: false,
-                status: "Checking",
-                reportedAt: DateTime.formatIso(now),
-                items: [quietItem],
-              },
-            } as never),
-          getThreadRecords: (_threadId, fields, filter) => {
-            const requested: ReadonlyArray<string> = fields;
-            if (requested.includes("runs")) {
-              return Effect.succeed({ runs: [makeRun(run1, 1), makeRun(run2, 2)] } as never);
-            }
-            if (requested.includes("turnItems")) {
-              return Effect.succeed({ turnItems: [] } as never);
-            }
-            const targetRunId = filter?.messageRunIds?.[0];
-            return Effect.succeed({
-              messages: targetRunId === run1 ? run1Messages : run2Messages,
-            } as never);
-          },
-          pendingReportItems: () => Effect.succeed(new Set()),
-          getTurnItem: () => Effect.succeed(null),
-          getRuntimeResponseContext: () =>
-            Effect.succeed({ request: null, node: null, item: null } as never),
-          getNextTurnItemOrdinal: () => Effect.succeed(1),
-        },
-        { ownsMcpCredential: () => Effect.succeed(true) },
+      requestId: forkInboxItemRequestId(tid, item),
+      answers: { "decision-1": "A" },
+    }));
+  const expire = (item: ForkBotItem) =>
+    send("expire", (tid, commandId) => ({
+      type: "fork.inbox.act",
+      commandId,
+      threadId: tid,
+      change: { type: "expire", requestId: forkInboxItemRequestId(tid, item) },
+    }));
+  const bot = (check: (thread: OrchestrationV2AppThread) => void) =>
+    Story.projection(threadId, (p) => check(p.thread));
+  return story(
+    Story.runningTurn(threadId, "Mix the album"),
+    Story.when(
+      send("bot", (tid, commandId) => ({
+        type: "thread.bot.set",
+        commandId,
+        threadId: tid,
+        botId: "artist",
+      })),
+    ),
+    Story.when(report),
+    Story.emit(Provider.turnCompleted(threadId)),
+    Story.when(answer({ ...mix, question: "Which master?" })),
+    Story.rejected("OrchestratorDispatchError", /changed or closed/),
+    Story.when(answer(mix)),
+    Story.turnStarts(threadId),
+    Story.when(answer(mix)),
+    Story.rejected("OrchestratorDispatchError", /is resolved/),
+    Story.projection(threadId, (p) => {
+      const answers = p.messages.filter((m) => m.id.startsWith("async-answer:"));
+      assert.lengthOf(answers, 1);
+      assert.match(answers[0]!.text, /^\[Inbox answer · mix · v1 · .+\]\nWhich mix\?\nA$/);
+    }),
+    Story.when(expire(later)),
+    Story.rejected("OrchestratorDispatchError", /no hard date that has passed/),
+    Story.when(expire(hold)),
+    Story.when(answer(hold)),
+    Story.rejected("OrchestratorDispatchError", /is cancelled/),
+    Story.projection(threadId, (p) => {
+      const expired = p.turnItems.find((i) => i.type === "user_input_request" && i.forkExpired);
+      assert.equal(expired?.status, "cancelled");
+      assert.match(p.thread.botInbox?.[0]?.text ?? "", /nothing was done/);
+      assert.lengthOf(
+        p.messages.filter((m) => m.id.startsWith("async-answer:")),
+        1,
       );
-
-    const backgroundWake = makeMsg("msg:bg", run2, {
-      createdBy: "agent",
-      text: "Background task completed.",
-      notification: {
-        source: { kind: "background_task" },
-        outcome: "updated",
-        summary: "Background activity updated",
-      },
-    });
-    const hereMsg = makeMsg("msg:here", run1, { text: "/here" });
-    const scheduledMsg = makeMsg("msg:sched", run1, {
-      text: "Run scheduled sweep",
-      scheduledTaskId: "task:1" as never,
-    });
-    const monitorWake = makeMsg("msg:mon", run2, {
-      createdBy: "agent",
-      text: "PR checks updated.",
-      notification: {
-        source: { kind: "monitor" },
-        outcome: "updated",
-        summary: "Monitor updated",
-      },
-    });
-
-    // /here followed by background_task continuation allows promoting a quiet decision.
-    const allowed = yield* runCase([hereMsg], [backgroundWake]);
-    assert.isTrue(allowed.some((event) => event.type === "runtime-request.updated"));
-
-    // Scheduled run followed by background_task continuation stays blocked.
-    const fromScheduled = yield* Effect.flip(runCase([scheduledMsg], [backgroundWake]));
-    assert.match(String(fromScheduled), /t3_bot_status/i);
-
-    // External monitor wake after /here does not inherit /here.
-    const fromMonitor = yield* Effect.flip(runCase([hereMsg], [monitorWake]));
-    assert.match(String(fromMonitor), /t3_bot_status/i);
-  }),
-);
+    }),
+    // A late report brings back neither what was answered nor what expired.
+    Story.when(report),
+    bot((thread) => {
+      // The refused `later` stays asked rather than going back to the report.
+      assert.deepEqual(thread.botReport?.items, []);
+      assert.lengthOf(thread.botReport?.updates ?? [], 1);
+    }),
+    Story.when(
+      send("read", (tid, commandId) => ({
+        type: "fork.inbox.act",
+        commandId,
+        threadId: tid,
+        change: {
+          type: "acknowledge",
+          updateIds: [canonicalJsonDigest(["the studio confirmed friday", null])],
+        },
+      })),
+    ),
+    Story.when(report),
+    bot((thread) => assert.isUndefined(thread.botReport?.updates)),
+  );
+});
 
 it.effect(
   "backfills unset reportItemId once, blocks changing a set reportItemId, clears expired snooze on revision, and strips legacy (Recommended) task titles",

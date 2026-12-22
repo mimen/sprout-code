@@ -1,0 +1,341 @@
+import {
+  acknowledgeForkBotUpdates,
+  CommandId,
+  type ForkBotItem,
+  forkBotInbox,
+  forkBotItemDueMs,
+  forkBotResolution,
+  type ForkInboxAct,
+  forkInboxFacts,
+  forkInboxItemRequestId,
+  isForkInboxItemRequest,
+  NodeId,
+  type OrchestrationV2AppThread,
+  type OrchestrationV2DomainEvent,
+  type OrchestrationV2ServerCommand,
+  type OrchestrationV2TurnItem,
+  type OrchestrationV2UserInputQuestion,
+  resolveForkBotItems,
+  type RuntimeRequestId,
+  type ThreadId,
+  TurnItemId,
+} from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+
+import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
+
+type Event = Omit<OrchestrationV2DomainEvent, "id">;
+type QuestionItem = Extract<OrchestrationV2TurnItem, { type: "user_input_request" }>;
+type Store = Pick<
+  ProjectionStoreV2Shape,
+  "getThread" | "getThreadRecords" | "getRuntimeResponseContext" | "getNextTurnItemOrdinal"
+>;
+
+/** A reported item asked as the question it stands for. Its bot finds it again by the item's id. */
+function reportItemQuestion(item: ForkBotItem): OrchestrationV2UserInputQuestion {
+  const facts = forkInboxFacts(item);
+  return {
+    id: "decision-1",
+    forkRevision: 1,
+    header: item.id,
+    question: item.question ?? item.summary,
+    options: item.options ?? [],
+    ...(item.multiSelect ? { multiSelect: true } : {}),
+    ...(item.context ? { forkContext: item.context } : {}),
+    ...(Object.keys(facts).length ? { forkFacts: facts } : {}),
+    ...(item.kind === "do" ? { forkTask: true, allowCustomAnswer: true } : {}),
+    ...(item.manualAuth ? { forkManualAuth: true } : {}),
+    ...(item.due ? { forkReportDue: item.due } : {}),
+    ...(item.snoozedUntil ? { forkSnoozedUntil: item.snoozedUntil } : {}),
+    forkReportItemId: item.id,
+  };
+}
+
+/** The request a reported item becomes, as it reads both before and after it is asked. */
+export function reportItemRequest(
+  thread: Pick<OrchestrationV2AppThread, "id" | "botReport">,
+  requestId: string,
+): { readonly entry: ForkBotItem; readonly item: QuestionItem } | undefined {
+  const entry = thread.botReport?.items?.find(
+    (item) => forkInboxItemRequestId(thread.id, item) === requestId,
+  );
+  if (!entry) return undefined;
+  const id = forkInboxItemRequestId(thread.id, entry);
+  const at = DateTime.makeUnsafe(entry.since ?? thread.botReport!.reportedAt);
+  return {
+    entry,
+    item: {
+      id: TurnItemId.make(`item:${id}`),
+      threadId: thread.id,
+      runId: null,
+      nodeId: NodeId.make(`node:${id}`),
+      providerThreadId: null,
+      providerTurnId: null,
+      nativeItemRef: null,
+      parentItemId: null,
+      ordinal: 0,
+      status: "waiting",
+      title: null,
+      startedAt: at,
+      completedAt: null,
+      updatedAt: at,
+      type: "user_input_request",
+      requestId: id,
+      questions: [reportItemQuestion(entry)],
+      responseMode: "message",
+    },
+  };
+}
+
+/** Acting on a reported item asks it first, so an answer takes the one path every question takes. */
+export function inboxPromotion(command: OrchestrationV2ServerCommand) {
+  if (
+    command.type !== "runtime-request.respond" &&
+    command.type !== "thread.user-input.dismiss" &&
+    command.type !== "fork.inbox.act"
+  )
+    return undefined;
+  const target = command.type === "fork.inbox.act" ? command.change : command;
+  if (target.type === "acknowledge" || target.type === "promote") return undefined;
+  const { requestId } = target;
+  if (!isForkInboxItemRequest(requestId)) return undefined;
+  return {
+    type: "fork.inbox.act",
+    threadId: command.threadId,
+    commandId: CommandId.make(`${command.commandId}:promote`),
+    change: { type: "promote", requestId },
+  } satisfies ForkInboxAct;
+}
+
+const botSet = (thread: OrchestrationV2AppThread, now: DateTime.Utc): Event => ({
+  type: "thread.bot-set",
+  threadId: thread.id,
+  providerInstanceId: thread.providerInstanceId,
+  occurredAt: now,
+  payload: thread,
+});
+
+const tellBot = (
+  thread: OrchestrationV2AppThread,
+  messageId: string,
+  text: string,
+  now: DateTime.Utc,
+): OrchestrationV2AppThread => ({
+  ...thread,
+  botInbox: forkBotInbox(thread.botInbox, { add: { messageId, text } }, now),
+});
+
+const promote = Effect.fn("ForkInboxAct.promote")(function* (
+  threadId: ThreadId,
+  requestId: RuntimeRequestId,
+  store: Store,
+  now: DateTime.Utc,
+) {
+  // Asked already, by an earlier try or another device. Whether it is still open is not decided here.
+  if ((yield* store.getRuntimeResponseContext(threadId, requestId)).request) return [];
+  const { thread, runs } = yield* store.getThreadRecords(threadId, ["runs"], {
+    latestRunLimit: 1,
+  });
+  const found = thread.botId ? reportItemRequest(thread, requestId) : undefined;
+  const botReport =
+    found && resolveForkBotItems(thread.botReport, [forkBotResolution(found.entry)], now);
+  if (!found || !botReport)
+    return yield* Effect.fail("This request changed or closed. Open the current version.");
+  const run = runs[0];
+  const item: QuestionItem = {
+    ...found.item,
+    runId: run?.id ?? null,
+    providerThreadId: run?.providerThreadId ?? null,
+    ordinal: yield* store.getNextTurnItemOrdinal(threadId),
+    updatedAt: now,
+  };
+  const nodeId = item.nodeId!;
+  const base = {
+    threadId,
+    nodeId,
+    ...(item.runId ? { runId: item.runId } : {}),
+    occurredAt: now,
+  };
+  return [
+    botSet({ ...thread, botReport }, now),
+    {
+      ...base,
+      type: "node.updated",
+      payload: {
+        id: nodeId,
+        threadId,
+        runId: item.runId,
+        parentNodeId: run?.rootNodeId ?? null,
+        rootNodeId: run?.rootNodeId ?? nodeId,
+        kind: "user_input_request",
+        status: "waiting",
+        countsForRun: false,
+        providerThreadId: item.providerThreadId,
+        providerTurnId: null,
+        nativeItemRef: null,
+        runtimeRequestId: requestId,
+        checkpointScopeId: null,
+        startedAt: item.startedAt,
+        completedAt: null,
+      },
+    },
+    { ...base, type: "turn-item.updated", payload: item },
+    {
+      ...base,
+      type: "runtime-request.updated",
+      payload: {
+        id: requestId,
+        nodeId,
+        providerTurnId: null,
+        nativeRequestRef: null,
+        kind: "user_input",
+        status: "pending",
+        responseCapability: { type: "message" },
+        createdAt: item.startedAt!,
+        resolvedAt: null,
+      },
+    },
+  ] satisfies Event[];
+});
+
+const openRequest = Effect.fn("ForkInboxAct.openRequest")(function* (
+  threadId: ThreadId,
+  requestId: RuntimeRequestId,
+  store: Store,
+) {
+  const { node, item, request } = yield* store.getRuntimeResponseContext(threadId, requestId);
+  const question = item?.type === "user_input_request" ? item.questions[0] : undefined;
+  if (
+    !node ||
+    item?.type !== "user_input_request" ||
+    request?.status !== "pending" ||
+    request.responseCapability.type !== "message" ||
+    !question?.forkRevision
+  )
+    return yield* Effect.fail("This request changed or closed. Open the current version.");
+  const base = {
+    threadId,
+    nodeId: node.id,
+    ...(node.runId ? { runId: node.runId } : {}),
+  };
+  return { node, item, request, question, base };
+});
+
+/** The user takes the request into a thread of their own. It stays open for them to answer. */
+const handOff = Effect.fn("ForkInboxAct.handOff")(function* (
+  threadId: ThreadId,
+  change: Extract<ForkInboxAct["change"], { type: "hand_off" }>,
+  commandId: CommandId,
+  store: Store,
+  now: DateTime.Utc,
+) {
+  const { item, question, base } = yield* openRequest(threadId, change.requestId, store);
+  const { forkThreadId: _previous, ...rest } = question;
+  const { startedThreadId } = change;
+  const events: Event[] = [
+    {
+      ...base,
+      type: "turn-item.updated",
+      occurredAt: now,
+      payload: {
+        ...item,
+        questions: [startedThreadId ? { ...rest, forkThreadId: startedThreadId } : rest],
+        updatedAt: now,
+      },
+    },
+  ];
+  const thread = yield* store.getThread(threadId);
+  if (thread.botId && startedThreadId)
+    events.push(
+      botSet(
+        tellBot(
+          thread,
+          commandId,
+          `[T3 Code: the user took "${question.question}" (${change.requestId}) into their own thread ${startedThreadId}. They own that work. Follow that thread, help it where you can, and do not ask about this again while it is open.]`,
+          now,
+        ),
+        now,
+      ),
+    );
+  return events;
+});
+
+/** Closes a request whose hard date passed. Nothing is done, and its bot hears so. */
+const expire = Effect.fn("ForkInboxAct.expire")(function* (
+  threadId: ThreadId,
+  requestId: RuntimeRequestId,
+  store: Store,
+  now: DateTime.Utc,
+) {
+  const { node, item, request, question, base } = yield* openRequest(threadId, requestId, store);
+  const { forkReportDue: due, forkFacts } = question;
+  if (!due || !forkFacts?.afterDue || forkBotItemDueMs(due) > DateTime.toEpochMillis(now))
+    return yield* Effect.fail("This request has no hard date that has passed.");
+  const events: Event[] = [
+    {
+      ...base,
+      occurredAt: now,
+      type: "node.updated",
+      payload: { ...node, status: "cancelled", completedAt: now },
+    },
+    {
+      ...base,
+      occurredAt: now,
+      type: "turn-item.updated",
+      payload: {
+        ...item,
+        status: "cancelled",
+        // Phones from before `forkExpired` show this as the reason it closed.
+        title: `Expired. ${forkFacts.afterDue}`,
+        forkResolvedBy: "system",
+        forkExpired: true,
+        updatedAt: now,
+        completedAt: now,
+      },
+    },
+    {
+      ...base,
+      occurredAt: now,
+      type: "runtime-request.updated",
+      payload: { ...request, status: "cancelled", resolvedAt: now },
+    },
+  ];
+  const thread = yield* store.getThread(threadId);
+  if (thread.botId)
+    events.push(
+      botSet(
+        tellBot(
+          thread,
+          `expired:${requestId}`,
+          `[T3 Code: "${question.question}" (${requestId}) passed its date, ${due}, with no answer. It is closed and nothing was done. No answer is not a yes. Handle what follows from the missed date, and ask again only if a new decision is needed.]`,
+          now,
+        ),
+        now,
+      ),
+    );
+  return events;
+});
+
+export const actOnInbox = Effect.fn("ForkInboxAct.act")(function* (
+  command: ForkInboxAct,
+  store: Store,
+) {
+  const { threadId, change } = command;
+  const now = yield* DateTime.now;
+  switch (change.type) {
+    case "promote":
+      return yield* promote(threadId, change.requestId, store, now);
+    case "hand_off":
+      return yield* handOff(threadId, change, command.commandId, store, now);
+    case "expire":
+      return yield* expire(threadId, change.requestId, store, now);
+    case "acknowledge": {
+      const thread = yield* store.getThread(threadId);
+      if (!thread.botReport) return [];
+      const botReport = acknowledgeForkBotUpdates(thread.botReport, change.updateIds);
+      // Another device got there first.
+      return botReport === thread.botReport ? [] : [botSet({ ...thread, botReport }, now)];
+    }
+  }
+});

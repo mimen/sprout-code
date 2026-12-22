@@ -106,6 +106,10 @@ const RPC_AGGREGATES = {
   [WS_METHODS.forkBotsList]: "server", // fork: bots
   [WS_METHODS.forkBotQueue]: "server", // fork: bots
   [WS_METHODS.forkBotQuestions]: "server", // fork: bots
+  // fork: inbox
+  [WS_METHODS.forkInboxList]: "server",
+  [WS_METHODS.forkInboxItem]: "server",
+  [WS_METHODS.forkInboxHistory]: "server",
   [WS_METHODS.forkCommaDraftHistory]: "server", // fork: comma-drafts
   [WS_METHODS.forkCommaDraftAct]: "server", // fork: comma-drafts
   [WS_METHODS.serverCheckSecretSource]: "server",

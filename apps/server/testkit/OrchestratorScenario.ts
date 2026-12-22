@@ -194,6 +194,7 @@ function commandThreadIds(command: OrchestrationV2Command): ReadonlyArray<Thread
     case "queued-run.edit":
     case "runtime-request.respond":
     case "thread.user-input.snooze": // fork: inbox
+    case "fork.inbox.act": // fork: inbox
     case "thread.user-input.dismiss":
     case "checkpoint.rollback":
     case "provider.switch":

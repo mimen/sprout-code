@@ -136,6 +136,10 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.forkBotsList]: AuthOrchestrationReadScope, // fork: bots
   [WS_METHODS.forkBotQueue]: AuthOrchestrationReadScope, // fork: bots
   [WS_METHODS.forkBotQuestions]: AuthOrchestrationReadScope, // fork: bots
+  // fork: inbox
+  [WS_METHODS.forkInboxList]: AuthOrchestrationReadScope,
+  [WS_METHODS.forkInboxItem]: AuthOrchestrationReadScope,
+  [WS_METHODS.forkInboxHistory]: AuthOrchestrationReadScope,
   [WS_METHODS.forkCommaDraftHistory]: AuthOrchestrationOperateScope, // fork: comma-drafts
   [WS_METHODS.forkCommaDraftAct]: AuthOrchestrationOperateScope, // fork: comma-drafts
   [WS_METHODS.serverGetTraceDiagnostics]: AuthDiagnosticsReadScope,

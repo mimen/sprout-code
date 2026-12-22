@@ -1,4 +1,5 @@
 import { checkedBotReport } from "./ForkTaskGate.ts"; // fork: inbox
+import { actOnInbox, inboxPromotion } from "./ForkInboxAct.ts"; // fork: inbox
 import { inboxReplyLabel, recordInbox, settleBotReply, snoozeInbox } from "./ForkInbox.ts"; // fork: inbox
 import { graphemeSegmenter } from "@t3tools/shared/graphemes";
 
@@ -858,6 +859,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "runtime-request.respond":
     case "runtime-request.delivery.fail":
     case "thread.user-input.snooze": // fork: inbox
+    case "fork.inbox.act": // fork: inbox
     case "thread.user-input.dismiss":
     case "checkpoint.rollback":
     case "checkpoint.rollback.fail":
@@ -19292,6 +19294,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           command,
         )(yield* snoozeInbox(command, projectionStore).pipe(mapDispatchError(command)));
         break;
+      case "fork.inbox.act": // fork: inbox
+        for (const event of yield* actOnInbox(command, projectionStore).pipe(
+          mapDispatchError(command),
+        )) {
+          yield* emit(events, command)(event);
+        }
+        break;
       case "thread.user-input.dismiss":
         yield* dispatchThreadUserInputDismiss(command, events, effects);
         break;
@@ -19752,6 +19761,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           (command.type === "fork.inbox.record" &&
             command.change.type === "ask" &&
             !!command.change.clientRequestId) ||
+          // fork: inbox. Another device already asked the item or read the update.
+          command.type === "fork.inbox.act" ||
           // A stale visit changes no read state.
           command.type === "thread.visit" ||
           // A read can answer a watch again before a push's reopen lands; nothing is left to clear.
@@ -20088,6 +20099,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     ) {
       yield* ensureLaunchWorktree(command);
     }
+    // fork: inbox. A reported item is asked before it is answered.
+    const promotion = inboxPromotion(command);
+    if (promotion)
+      yield* threadDispatch.withLock(promotion.threadId, dispatchWithReceiptEffect(promotion));
     const dispatch = threadDispatch.withLock(
       commandThreadId(command),
       dispatchWithReceiptEffect(command),

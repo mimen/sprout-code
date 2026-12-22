@@ -333,6 +333,7 @@ import * as SourceControlDiscovery from "./sourceControl/SourceControlDiscovery.
 import * as ForkBots from "./orchestration-v2/ForkBots.ts"; // fork: bots
 import * as ForkBotQueue from "./orchestration-v2/ForkBotQueue.ts"; // fork: bots
 import * as ForkBotQuestions from "./orchestration-v2/ForkBotQuestions.ts"; // fork: bots
+import * as ForkInboxIndex from "./orchestration-v2/ForkInboxIndex.ts"; // fork: inbox
 import * as OtlpEndpointCheck from "./observability/OtlpEndpointCheck.ts";
 import * as TextGenerators from "./textGeneration/TextGenerators.ts";
 import * as SourceControlRepositoryService from "./sourceControl/SourceControlRepositoryService.ts";
@@ -3488,6 +3489,7 @@ const layerWsRpc = (
         const forkBots = yield* ForkBots.ForkBots;
         const forkBotQueue = yield* ForkBotQueue.makeForkBotQueue;
         const forkBotQuestions = yield* ForkBotQuestions.makeForkBotQuestions;
+        const forkInboxIndex = yield* ForkInboxIndex.makeForkInboxIndex; // fork: inbox
         const forkSessions = yield* SessionStore.SessionStore; // fork: inbox
         const secretCheck = yield* SecretCheck.SecretCheck;
         const otlpEndpointCheck = yield* OtlpEndpointCheck.OtlpEndpointCheck;
@@ -4413,6 +4415,10 @@ const layerWsRpc = (
           [WS_METHODS.forkBotsList]: (_input) => forkBots.list, // fork: bots
           [WS_METHODS.forkBotQueue]: (_input) => forkBotQueue, // fork: bots
           [WS_METHODS.forkBotQuestions]: forkBotQuestions, // fork: bots
+          // fork: inbox
+          [WS_METHODS.forkInboxList]: forkInboxIndex.list,
+          [WS_METHODS.forkInboxItem]: forkInboxIndex.item,
+          [WS_METHODS.forkInboxHistory]: forkInboxIndex.history,
           [WS_METHODS.serverCheckSecretSource]: (input) => secretCheck.check(input.source),
           [WS_METHODS.serverGetTraceDiagnostics]: (_input) =>
             TraceDiagnostics.readTraceDiagnostics({
