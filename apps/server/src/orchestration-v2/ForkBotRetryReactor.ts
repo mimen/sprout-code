@@ -157,6 +157,8 @@ function buildRetryPrompt(input: {
 function buildTakeoverPrompt(input: {
   readonly from: string;
   readonly to: string;
+  /** False when `from` could not even open. */
+  readonly started: boolean;
   readonly original:
     | Pick<
         OrchestrationV2ConversationMessage,
@@ -165,8 +167,9 @@ function buildTakeoverPrompt(input: {
     | undefined;
 }): string {
   const text = input.original?.text.trim() ?? "";
-  const cause =
-    input.from === input.to
+  const cause = !input.started
+    ? `${input.from} could not start the previous run. You are ${input.to}, taking on its work in the same thread.`
+    : input.from === input.to
       ? `The previous run stopped when ${input.from} reached its usage limit. ${input.to} is available again, and you are continuing that run's work.`
       : `The previous run stopped when ${input.from} reached its usage limit. You are ${input.to}, continuing that run's work in the same thread.`;
   const header = `[T3 Code: ${cause} It may already have done part of it. Before you send, post, buy, change or delete anything, check whether it already took effect. Anything the user approved happens once: if you cannot tell whether it went through, ask instead of repeating it. Handle messages that reached the previous run too. Newer messages follow after this one.]`;
@@ -464,7 +467,12 @@ export const makeLayer = (options?: { readonly delaysMs?: ReadonlyArray<number> 
           commandId: CommandId.make(`server:${id}:${now}`),
           threadId,
           messageId: MessageId.make(id),
-          text: buildTakeoverPrompt({ from: from!, to: to!, original }),
+          text: buildTakeoverPrompt({
+            from: from!,
+            to: to!,
+            started: limitedRun.startedAt !== null,
+            original,
+          }),
           attachments: original?.attachments ?? [],
           mode: "queue",
           createdBy: "agent",

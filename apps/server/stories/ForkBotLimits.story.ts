@@ -6,6 +6,7 @@ import {
   type OrchestrationV2ThreadProjection,
   type ThreadId,
 } from "@t3tools/contracts";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 
 import { Provider, Story, Thread } from "../testkit/story/Story.ts";
@@ -334,6 +335,52 @@ describe("Spec: bots keep working when a subscription runs out", () => {
       Story.turnStarts(bot, /Check/, {
         provider: neonStory.providers.claudeAgent,
         model: "claude-opus-5-6",
+      }),
+    );
+  });
+
+  it.effect("holds work the borrowed subscription cannot open, and runs it back home", () => {
+    const bot = Thread.ref("limit-no-open");
+    const shut = Story.make({
+      name: "fork-bot-limits-shut",
+      forkBots: true,
+      defaultModel: claudeModel,
+      settings: { forkBotFallbacks: [codexModel] },
+      providers: {
+        claude: { driver: "claudeAgent" },
+        codex: { driver: "codex", scriptOpenSession: true },
+      },
+    });
+    const refuses = [
+      Story.call(shut.providers.codex.openSession, { threadId: bot }),
+      Story.fail(
+        shut.providers.codex.openSession,
+        Provider.openSessionError(new Error("Sign in first.")),
+      ),
+    ];
+    return shut(
+      ...idleBot(bot),
+      Story.when(Thread.send(bot, "ADS-1: Approved")),
+      Story.turnStarts(bot, "ADS-1: Approved", { provider: claude }),
+      limited(bot, 10 * 60_000),
+      ...leaves(claude, bot),
+      ...refuses,
+      ...[100, 200, 400, 800].flatMap((delay) => [
+        Story.advance(Duration.millis(delay)),
+        ...refuses,
+      ]),
+      Story.runs(bot, ["completed", "failed", "failed"]),
+      at(bot, "waiting"),
+      Story.when(Thread.send(bot, "ADS-2: Hold")),
+
+      Story.advance("11 minutes"),
+      Story.turnStarts(bot, /could not start the previous run[\s\S]*ADS-1: Approved$/),
+      Story.emit(Provider.turnCompleted(bot)),
+      Story.turnStarts(bot, "ADS-2: Hold"),
+      Story.emit(Provider.turnCompleted(bot)),
+      Story.projection(bot, (p) => {
+        assert.strictEqual(p.runs.filter((run) => run.status === "completed").length, 3);
+        assert.isFalse(p.runs.some((run) => run.status === "queued"));
       }),
     );
   });

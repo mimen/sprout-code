@@ -210,16 +210,41 @@ const isRoutedForkBot = (thread: RoutedThread): boolean =>
   thread.deletedAt === null &&
   thread.lineage.relationshipToParent !== "subagent";
 
-/** The run whose work a limit stopped and nothing has continued yet. */
+/** A borrowed subscription can refuse to open at all, such as when its sign-in lapsed. */
+const neverStarted = (run: OrchestrationV2Run) => run.status === "failed" && run.startedAt === null;
+
+/** The run whose work a limit stopped, or its cover never started, and nothing has continued yet. */
 export function limitedForkBotRun(projection: {
-  readonly thread: RoutedThread & Pick<OrchestrationV2AppThread, "settledOverride">;
+  readonly thread: RoutedThread &
+    Pick<OrchestrationV2AppThread, "settledOverride" | "botLimit" | "modelSelection">;
   readonly runs: ReadonlyArray<OrchestrationV2Run>;
   readonly turnItems: ReadonlyArray<OrchestrationV2TurnItem>;
 }): OrchestrationV2Run | null {
   if (!isRoutedForkBot(projection.thread) || projection.thread.settledOverride === "settled")
     return null;
   const run = latestExecutedRun(projection.runs);
+  if (run !== null && neverStarted(run)) {
+    const limit = activeForkBotLimit(projection.thread);
+    const home = limit?.home ?? projection.thread.modelSelection;
+    const borrowed = limit !== null || forkBotTakeoverSource(run.userMessageId) !== null;
+    if (borrowed && run.providerInstanceId !== home.instanceId) return run;
+  }
   return latestRootProviderFailure(run, projection.turnItems)?.class === "usage_limit" ? run : null;
+}
+
+/** Whether a takeover still continues the bot's latest work. Its marker may be gone by then. */
+export function forkBotTakeoverStands(
+  projection: Parameters<typeof limitedForkBotRun>[0],
+  source: RunId,
+): boolean {
+  const run = latestExecutedRun(projection.runs);
+  if (run?.id !== source) return false;
+  return (
+    limitedForkBotRun(projection) !== null ||
+    (neverStarted(run) &&
+      isRoutedForkBot(projection.thread) &&
+      projection.thread.settledOverride !== "settled")
+  );
 }
 
 /** What a client sends back is the borrowed or own model, which is no new choice. */
@@ -349,6 +374,24 @@ const make = Effect.gen(function* () {
     };
   });
 
+  /** When a borrowed subscription that could not start a bot's run is worth another try. */
+  const refusedToStartUntil = Effect.fn("ForkBotLimits.refusedToStartUntil")(function* (
+    instances: ReadonlyArray<ProviderInstanceId>,
+    now: number,
+  ) {
+    const [row] = yield* sql<{ readonly at: string | null }>`
+      SELECT max(run.completed_at) AS at
+      FROM orchestration_v2_projection_runs run
+      JOIN orchestration_v2_projection_threads thread ON thread.thread_id = run.thread_id
+      WHERE run.status = 'failed'
+        AND run.completed_at > ${iso(now - MAX_COOLDOWN_MS)}
+        AND run.provider_instance_id IN ${sql.in(instances)}
+        AND json_extract(run.payload_json, '$.startedAt') IS NULL
+        AND json_extract(thread.payload_json, '$.botId') IS NOT NULL
+    `;
+    return row?.at == null ? null : Date.parse(row.at) + MAX_COOLDOWN_MS;
+  });
+
   /** Bots that started on these instances in the last minute, other than this one. */
   const recentStarts = Effect.fn("ForkBotLimits.recentStarts")(function* (
     threadId: ThreadId,
@@ -469,6 +512,11 @@ const make = Effect.gen(function* () {
           continue;
         }
         const own = candidate === home;
+        const refusedUntil = own ? null : yield* refusedToStartUntil(instances, now);
+        if (refusedUntil !== null) {
+          sooner(refusedUntil);
+          continue;
+        }
         const starts =
           gate.startsPerMinute === null ? 0 : yield* recentStarts(thread.id, instances, now);
         if (own && options?.idle === true && previous?.on != null && gate.unprovenUntil !== null) {

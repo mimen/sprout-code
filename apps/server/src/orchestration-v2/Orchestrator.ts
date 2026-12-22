@@ -8794,7 +8794,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     let botHeld = false;
     const botTakeover = ForkBotLimits.forkBotTakeoverSource(command.messageId);
     if (botTakeover !== null) {
-      if (ForkBotLimits.limitedForkBotRun(projection)?.id !== botTakeover) {
+      if (!ForkBotLimits.forkBotTakeoverStands(projection, botTakeover)) {
         yield* emit(
           events,
           command,

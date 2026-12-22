@@ -73,6 +73,7 @@ export function ForkBotFallbacksRow() {
       <ol className="flex flex-col gap-1.5 pt-3 pb-3">
         {fallbacks.map((fallback, index) => (
           <li
+            // oxlint-disable-next-line react/no-array-index-key -- The same model can be listed twice, and rows hold no state.
             key={`${index}:${fallback.instanceId}:${fallback.model}`}
             className="flex items-center gap-1.5 text-sm"
           >
