@@ -34,7 +34,7 @@ interface Dated {
 }
 
 /** Requests with a hard date: one whose bot said what happens once it passes. */
-export const readDatedInboxRequests = Effect.fn("ForkInboxExpiryReactor.read")(function* (
+const readDatedInboxRequests = Effect.fn("ForkInboxExpiryReactor.read")(function* (
   sql: SqlClient.SqlClient,
 ) {
   const [asked, reports] = yield* Effect.all([

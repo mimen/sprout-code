@@ -2727,9 +2727,12 @@ const matches = (expected: unknown, actual: unknown): boolean => {
   }
   if (!isRecord(expected)) return expected === actual;
   const at = (path: string) =>
-    path
-      .split(".")
-      .reduce<unknown>((value, key) => (isRecord(value) ? value[key] : undefined), actual);
+    path.split(".").reduce<unknown>(
+      // fork: inbox. A question's own fields sit in a list, as in `questions.0.task`.
+      (value, key) =>
+        Array.isArray(value) ? value[Number(key)] : isRecord(value) ? value[key] : undefined,
+      actual,
+    );
   return Object.entries(expected).every(([path, value]) =>
     // Each expected field needs its own field, so one field cannot hold every value.
     path === "fields" && Array.isArray(value)
