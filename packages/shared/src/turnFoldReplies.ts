@@ -24,6 +24,7 @@ export type TurnFoldReplyEntry =
   /** A settled subagent wake run folded into this turn starts here. */
   | { readonly kind: "wake" }
   | { readonly kind: "question-answer" }
+  | { readonly kind: "open-question" } // fork: inbox
   | { readonly kind: "interactive-pause" }
   | { readonly kind: "reasoning" }
   | {
@@ -45,7 +46,7 @@ type AssistantReply = Extract<TurnFoldReplyEntry, { readonly kind: "assistant" }
 const RICH_STRUCTURE_RE = /(?:^#{1,6}\s+\S|^```|^\|.+\|\s*$)/m;
 const LIST_ITEM_RE = /^\s*(?:[-*+]|\d+\.)\s+\S/gm;
 
-const QUESTION_TOOL_RE = /(?:^|[\s._:/-])(?:askuserquestion|ask_question)$/i;
+const QUESTION_TOOL_RE = /(?:^|[\s._:/-])(?:askuserquestion|ask_question|t3_ask_user)$/i; // fork: inbox
 const INTERACTIVE_PAUSE_TOOL_RE =
   /(?:^|[\s._:/-])(?:askuserquestion|ask_question|request_secret)$/i;
 // Tools an agent calls to wait or tidy up after it has already answered.
@@ -92,10 +93,16 @@ const INTERACTIVE_REQUEST_TYPES: ReadonlySet<OrchestrationV2TurnItem["type"]> = 
 /** How a non-reply turn item counts between two replies. Anything unlisted is work. */
 export function turnItemFoldReplyEntry(
   item:
-    | (Pick<OrchestrationV2TurnItem, "type"> & { readonly toolName?: string | null | undefined })
+    | (Pick<OrchestrationV2TurnItem, "type"> & {
+        readonly toolName?: string | null | undefined;
+        readonly status?: OrchestrationV2TurnItem["status"] | undefined; // fork: inbox
+      })
     | undefined,
 ): TurnFoldReplyEntry {
   if (item?.type === "reasoning") return { kind: "reasoning" };
+  // fork: inbox
+  if (item?.type === "user_input_request" && item.status === "waiting")
+    return { kind: "open-question" };
   if (item !== undefined && INTERACTIVE_REQUEST_TYPES.has(item.type)) {
     return { kind: "interactive-pause" };
   }
@@ -180,6 +187,29 @@ function replyBefore(
   return null;
 }
 
+/** fork: inbox. The message an open question follows, which may be commentary. */
+export function selectOpenQuestionReplyIds(
+  entries: ReadonlyArray<TurnFoldReplyEntry>,
+  onUnread?: TurnFoldUnreadHandler,
+): ReadonlySet<string> {
+  const ids = new Set<string>();
+  for (const [index, entry] of entries.entries()) {
+    if (entry.kind !== "open-question") continue;
+    const reply = replyBefore(
+      entries,
+      index,
+      (skipped) =>
+        skipped.kind === "open-question" ||
+        skipped.kind === "question-answer" ||
+        skipped.kind === "interactive-pause" ||
+        isAsyncAssistantReply(skipped) ||
+        toolMatches(skipped, QUESTION_TOOL_RE, onUnread),
+    );
+    if (reply !== null) ids.add(reply.id);
+  }
+  return ids;
+}
+
 /** A reply long enough to be an answer rather than narration between tool calls. */
 export function isSubstantiveReply(reply: { readonly text: string }): boolean {
   const text = reply.text.trim();
@@ -196,7 +226,7 @@ export function selectRetainedTurnFoldAssistantIds(
   entries: ReadonlyArray<TurnFoldReplyEntry>,
   onUnread?: TurnFoldUnreadHandler,
 ): ReadonlySet<string> {
-  const retained = new Set<string>();
+  const retained = new Set(selectOpenQuestionReplyIds(entries, onUnread)); // fork: inbox
   for (const [index, entry] of entries.entries()) {
     if (isAsyncAssistantReply(entry)) {
       retained.add(entry.id);
@@ -217,6 +247,7 @@ export function selectRetainedTurnFoldAssistantIds(
         if (isAsyncAssistantReply(skipped)) return true;
         const pause =
           skipped.kind === "interactive-pause" ||
+          skipped.kind === "open-question" || // fork: inbox
           skipped.kind === "question-answer" ||
           toolMatches(skipped, INTERACTIVE_PAUSE_TOOL_RE, onUnread);
         crossedPause ||= pause;
