@@ -11,6 +11,7 @@ import {
 } from "@t3tools/client-runtime/state/fork-inbox-list";
 import type { EnvironmentId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import { Atom, AsyncResult, AtomRegistry } from "effect/reactivity";
 
 import { useInboxSession } from "../components/inbox/inboxSession";
@@ -36,6 +37,8 @@ const inboxAtom = Atom.make((get) => {
     for (const row of value?.rows ?? []) entries.push({ ...row, environmentId });
     for (const update of value?.updates ?? []) updates.push({ ...update, environmentId });
     more += value?.more ?? 0;
+    const answered =
+      result._tag === "Failure" ? Option.getOrUndefined(result.previousSuccess) : result;
     const failed =
       result._tag === "Failure" ||
       !(machine.connectionState === "connected" || machine.connectionState === "connecting");
@@ -43,6 +46,7 @@ const inboxAtom = Atom.make((get) => {
       {
         environmentId,
         label: machine.environmentLabel,
+        reachedAt: answered?._tag === "Success" ? answered.timestamp : undefined,
         answer: failed
           ? ("failed" as const)
           : value !== null && machine.connectionState === "connected"

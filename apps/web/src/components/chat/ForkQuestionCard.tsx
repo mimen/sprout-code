@@ -132,6 +132,7 @@ export function QuestionBody({
   disabled,
   context,
   attached,
+  footer,
 }: {
   questions: Pick<
     ForkQuestions,
@@ -149,6 +150,8 @@ export function QuestionBody({
   disabled: boolean;
   context: string | undefined;
   attached: boolean;
+  /** What a page around the card adds beside its answer button. */
+  footer?: ReactNode;
 }) {
   const gt = useGT();
   const threadRef = questions.threadRef!;
@@ -202,6 +205,7 @@ export function QuestionBody({
       </div>
       {!question.forkSignInInstanceId && (
         <div className="flex min-h-11 items-center gap-2 border-t px-3 py-1.5">
+          {footer}
           {replyable && !attached && (
             <Button
               size="xs"

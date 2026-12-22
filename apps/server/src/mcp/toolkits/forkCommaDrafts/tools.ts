@@ -21,6 +21,12 @@ export const CommaDraftInput = Schema.Struct({
     description:
       "Private Inbox Markdown. Explain this recipient's request and why this reply fits. Never sent.",
   }),
+  title: Schema.optional(
+    TrimmedNonEmptyString.check(Schema.isMaxLength(80)).annotate({
+      description:
+        'How the Inbox lists it: the act and what it is about, like "Tell Maya who to find Friday". Never sent.',
+    }),
+  ),
   note: Schema.optional(
     Schema.String.annotate({
       description: "Private context shown above the draft in Comma's own composer. Never sent.",
@@ -74,6 +80,7 @@ export const CommaDraftToolkit = Toolkit.make(
       updatedAt: Schema.Int.check(Schema.isGreaterThan(0)),
       recipientAddress: TrimmedNonEmptyString,
       context: CommaDraftInput.fields.context,
+      title: CommaDraftInput.fields.title,
     }),
     success: CommaDraftResult,
   })

@@ -36,6 +36,7 @@ import { useGT } from "gt-react";
 import {
   AlarmClockOffIcon,
   ArrowLeftIcon,
+  ArrowUpRightIcon,
   ChevronRightIcon,
   CircleCheckIcon,
   CircleMinusIcon,
@@ -57,6 +58,7 @@ import { buildThreadRouteParams } from "../../threadRoutes";
 import { useClientSettings } from "../../hooks/useSettings";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import ChatMarkdown from "../ChatMarkdown";
+import { showInChat } from "../chat/forkChatPlace";
 import { CommaDraftCard } from "../chat/CommaDraftCard";
 import { ComposerPendingUserInputPanel } from "../chat/ComposerPendingUserInputPanel";
 import { useForkAnswerFiles } from "../chat/forkAnswerFiles";
@@ -82,6 +84,7 @@ import type {
   InboxSubject,
 } from "./useInboxActions";
 
+type InboxSecretItem = Extract<OrchestrationV2TurnItem, { type: "secret_request" }>;
 type Bots = ReturnType<typeof useInboxBots>;
 const NO_DRAFTS = {};
 const LANE = "mx-auto flex w-full max-w-[46rem] flex-col gap-4 px-4 sm:px-6";
@@ -205,7 +208,13 @@ function threadBrief(title: string, bot: string, item: OrchestrationV2TurnItem) 
         ])
       : item.type === "comma_draft"
         ? [`Draft to ${item.recipientName}:`, item.text, item.forkContext ?? ""]
-        : [];
+        : item.type === "secret_request"
+          ? [
+              `It asks for a secret: ${item.label}`,
+              item.reason,
+              "Never ask for the value in chat. I enter it on the bot's own card.",
+            ]
+          : [];
   return [
     `I'm taking this over from the ${bot} bot: ${title}`,
     "Read what it wrote below and anything it links to. Tell me in a few lines where this stands, then wait for me before you do anything.",
@@ -224,6 +233,36 @@ function splitPicture(context: string) {
   return picture
     ? { text: context.slice(0, picture.index), picture: picture[1]! }
     : { text: context, picture: null };
+}
+
+/** Opens the bot's thread where this was asked, or at `itemId`, what the bot did about it. */
+function ShowInChat(props: {
+  entry: ForkInboxEntry | ForkInboxHistoryEntry;
+  itemId: string;
+  children?: ReactNode;
+}) {
+  const gt = useGT();
+  const threadRef = inboxThreadRef(props.entry);
+  // A reported item was never a message. Its thread opens where the bot last spoke.
+  const placed = !("reported" in props.entry && props.entry.reported);
+  return (
+    <Button
+      size="xs"
+      variant="ghost-muted"
+      render={
+        <Link
+          to="/$environmentId/$threadId"
+          params={buildThreadRouteParams(threadRef)}
+          onClick={() => {
+            if (placed) showInChat(threadRef, props.itemId);
+          }}
+        />
+      }
+    >
+      {props.children ?? gt`Show in chat`}
+      <ArrowUpRightIcon />
+    </Button>
+  );
 }
 
 /** Each wording a request went through, oldest first. */
@@ -258,13 +297,16 @@ function Versions(props: { item: InboxQuestionItem; bot: string; children?: Reac
   );
 }
 
-function HistoryLine(props: { at: string; by: string; children: ReactNode }) {
+function HistoryLine(props: { at: string; by: string; end?: ReactNode; children: ReactNode }) {
   return (
     <li className="gap-x-3 sm:grid sm:grid-cols-[11rem_8rem_minmax(0,1fr)]">
       <span className="text-muted-foreground tabular-nums max-sm:me-2">{props.at}</span>
       <span className="truncate">{props.by}</span>
-      <span dir="auto" className="block wrap-anywhere">
-        {props.children}
+      <span className="flex flex-wrap items-center justify-between gap-x-2">
+        <span dir="auto" className="min-w-0 wrap-anywhere">
+          {props.children}
+        </span>
+        {props.end}
       </span>
     </li>
   );
@@ -484,6 +526,7 @@ function QuestionItem(
       : single.forkContext
     : (detail.context ?? []).join("\n\n");
   const { text, picture } = splitPicture(context);
+  const chat = <ShowInChat entry={entry} itemId={item.id} />;
 
   return (
     <Frame
@@ -553,9 +596,21 @@ function QuestionItem(
           picture ? "grid items-start gap-4 md:grid-cols-[16rem_minmax(0,1fr)]" : "contents"
         }
       >
-        {picture && <Prose text={picture} threadRef={threadRef} />}
+        {picture && (
+          <div className="[&_img]:rounded-xl [&_img]:outline [&_img]:-outline-offset-1 [&_img]:outline-border">
+            <Prose text={picture} threadRef={threadRef} />
+          </div>
+        )}
         <ForkCardChromeContext value={false}>
-          {task && single ? (
+          {task && single?.forkPreparedAction ? (
+            <ForkPreparedAction
+              threadRef={threadRef}
+              requestId={requestId}
+              question={single}
+              disabled={!answerable}
+              page={{ onDone: () => finish(true), footer: chat }}
+            />
+          ) : task && single ? (
             <InboxTaskCard
               question={single}
               outcome={outcome}
@@ -563,14 +618,8 @@ function QuestionItem(
               disabled={!answerable || files.blocked}
               onDone={() => finish(true)}
               onHandBack={() => finish(false)}
-            >
-              <ForkPreparedAction
-                threadRef={threadRef}
-                requestId={requestId}
-                question={single}
-                disabled={!answerable}
-              />
-            </InboxTaskCard>
+              footer={chat}
+            />
           ) : single ? (
             <div className="min-w-0 overflow-hidden rounded-2xl border bg-card shadow-xs">
               <QuestionBody
@@ -578,6 +627,7 @@ function QuestionItem(
                 request={request}
                 disabled={!answerable}
                 context={undefined}
+                footer={chat}
                 questions={{
                   threadRef,
                   cwd,
@@ -730,7 +780,7 @@ function MessageReply(props: {
 /** A message to send, a secret to enter, or work only the user can finish in the thread. */
 function OtherItem(
   props: InboxItemProps & {
-    item: InboxDraftItem | Extract<OrchestrationV2TurnItem, { type: "secret_request" }> | null;
+    item: InboxDraftItem | InboxSecretItem | null;
   },
 ) {
   const { entry, item, bots, actions } = props;
@@ -740,6 +790,8 @@ function OtherItem(
   const bot = bots.name(forkInboxBotKey(entry));
   const draft = item?.type === "comma_draft" ? item : null;
   const open = draft === null || draft.draftStatus === "open";
+  const secret = item?.type === "secret_request" && item.secretStatus === "pending" ? item : null;
+  const subject = open ? (draft ?? secret) : null;
   return (
     <Frame
       entry={entry}
@@ -747,18 +799,19 @@ function OtherItem(
       onBack={props.onBack}
       facts={<Facts due={entry.due} facts={entry} nowMs={props.nowMs} />}
       actions={
-        draft &&
-        open && (
+        subject && (
           <ItemActions
             entry={entry}
             disabled={!canOperate}
             onSnooze={(until) => {
-              void actions.snooze(entry, draft, until);
+              void actions.snooze(entry, subject, until);
               if (until) props.onClosed(entry);
             }}
-            onThread={() => actions.startThread(entry, draft, threadBrief(entry.title, bot, draft))}
+            onThread={() =>
+              actions.startThread(entry, subject, threadBrief(entry.title, bot, subject))
+            }
             onDismiss={() => {
-              actions.dismiss(entry, draft);
+              actions.dismiss(entry, subject);
               props.onClosed(entry);
             }}
           />
@@ -820,12 +873,22 @@ export function ClosedItem(props: {
   const gt = useGT();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const threadRef = inboxThreadRef(entry);
+  const [undoing, setUndoing] = useState(false);
+  const canOperate = useEnvironmentScope(entry.environmentId, AuthOrchestrationOperateScope);
   const bot = bots.name(forkInboxBotKey(entry));
   const question = item.questions[0];
   const raw = question && item.questionAnswer?.answers[question.id];
   const chosen = typeof raw === "string" ? [raw] : Array.isArray(raw) ? raw.map(String) : [];
   const stamp = (iso: string) => formatDayAwareTimestamp(iso, timestampFormat);
   const closedAt = item.completedAt && DateTime.formatIso(item.completedAt);
+  const canTakeBack =
+    "outcome" in entry &&
+    question?.forkRevision !== undefined &&
+    !question.forkSignInInstanceId &&
+    !item.forkExpired &&
+    !item.forkReopenedAs &&
+    item.forkResolvedBy !== "agent" &&
+    item.forkResolvedBy !== "system";
   const ending = item.forkExpired
     ? gt`Expired. Nothing was done`
     : item.status === "cancelled"
@@ -838,6 +901,22 @@ export function ClosedItem(props: {
       entry={entry}
       bots={bots}
       onBack={props.onBack}
+      actions={
+        canTakeBack && (
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={!canOperate || undoing}
+            onClick={() => {
+              setUndoing(true);
+              void props.actions.takeBackAnswer(entry, item).finally(() => setUndoing(false));
+            }}
+          >
+            <Undo2Icon />
+            {gt`Undo`}
+          </Button>
+        )
+      }
       reply={<MessageReply entry={entry} actions={props.actions} bot={bot} />}
       facts={
         item.forkExpired ? (
@@ -910,11 +989,27 @@ export function ClosedItem(props: {
               </HistoryLine>
             )}
             {item.forkWork && (
-              <HistoryLine at={stamp(item.forkWork.at)} by={bot}>
+              <HistoryLine
+                at={stamp(item.forkWork.at)}
+                by={bot}
+                end={
+                  <ShowInChat entry={entry} itemId={item.forkWork.itemId}>
+                    {gt`Open work`}
+                  </ShowInChat>
+                }
+              >
                 {item.forkWork.summary}
               </HistoryLine>
             )}
+            {item.forkReopenedAs && (
+              <HistoryLine at={stamp(DateTime.formatIso(item.updatedAt))} by={gt`You`}>
+                {gt`Took it back. It was asked again.`}
+              </HistoryLine>
+            )}
           </Versions>
+        </div>
+        <div className="-mx-4 mt-3 -mb-3 border-t bg-muted/40 px-3 py-1.5">
+          <ShowInChat entry={entry} itemId={item.id} />
         </div>
       </div>
     </Frame>

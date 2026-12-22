@@ -9,6 +9,7 @@ import { observeResize } from "../../lib/observeResize";
 import { Button } from "../ui/button";
 import type { useForkInboxTargets } from "./ForkInboxJump";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
+import { useForkChatPlace } from "./forkChatPlace";
 import { ForkQuestionsContext } from "./useForkQuestions";
 
 type Place = "above" | "below" | "visible";
@@ -121,6 +122,24 @@ export function ForkQuestionJump({
   useEffect(() => {
     if (reveal) revealTarget(reveal.id);
   }, [reveal, revealTarget]);
+
+  const asked = useForkChatPlace((state) => state.place);
+  const here =
+    asked !== null &&
+    asked.threadRef.threadId === questions?.threadRef?.threadId &&
+    asked.threadRef.environmentId === questions.threadRef.environmentId &&
+    viewport !== null &&
+    rows.length > 0;
+  const goToPlace = useStableCallback((itemId: string) => {
+    useForkChatPlace.setState({ place: null });
+    const target = jumps.targets.get("work:" + itemId) ?? jumps.targets.get(itemId);
+    if (target) jumps.jump(target.index);
+    else jumps.load?.({ itemId: itemId as TurnItemId });
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- another page named a place that only this list, once drawn, can scroll to
+  useEffect(() => {
+    if (here && asked) goToPlace(asked.itemId);
+  }, [here, asked, goToPlace]);
 
   const shown = places.split(",");
   const attachedIndex = open.findIndex(({ attached }) => attached);

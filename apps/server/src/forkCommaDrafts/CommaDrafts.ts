@@ -59,6 +59,7 @@ type CardFields = Pick<
   | "recipientName"
   | "recipientAddress"
   | "forkContext"
+  | "forkTitle"
   | "subject"
   | "text"
   | "attachments"
@@ -88,6 +89,7 @@ export interface PrepareDraftInput {
   readonly to: string;
   readonly text: string;
   readonly context?: string | undefined;
+  readonly title?: string | undefined;
   readonly note?: string | undefined;
   readonly attachments?: ReadonlyArray<string> | undefined;
   readonly force?: boolean | undefined;
@@ -99,6 +101,7 @@ export interface RegisterDraftInput {
   readonly updatedAt: number;
   readonly recipientAddress: string;
   readonly context?: string | undefined;
+  readonly title?: string | undefined;
 }
 
 export interface PrepareDraftResult {
@@ -479,6 +482,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
           yield* record(target, TurnItemId.make(`comma-draft:${yield* random.uuidV7()}`), {
             ...cardFields(prepared, input.text, appOrigin, "open"),
             ...(input.context ? { forkContext: input.context } : {}),
+            ...(input.title ? { forkTitle: input.title } : {}),
           });
         }
         return {
@@ -532,6 +536,8 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
             )
               return yield* failed("The matching card changed or closed.");
             registered = true;
+            if (input.title && input.title !== item.forkTitle)
+              yield* record(target, item.id, { ...cardOf(item), forkTitle: input.title });
           } else if (item.draftStatus === "open") {
             return yield* failed("A different version is already open in this thread.");
           }
@@ -541,6 +547,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
           yield* record(target, TurnItemId.make(`comma-draft:${yield* random.uuidV7()}`), {
             ...fields,
             ...(input.context ? { forkContext: input.context } : {}),
+            ...(input.title ? { forkTitle: input.title } : {}),
           });
         }
         return {
@@ -1057,6 +1064,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
             ...cardFields(prepared, item.text, appOrigin, "open"),
             kept: reopened.kept,
             ...(item.forkContext ? { forkContext: item.forkContext } : {}),
+            ...(item.forkTitle ? { forkTitle: item.forkTitle } : {}),
             ...(item.subject === undefined ? {} : { subject: item.subject }),
           });
           return { outcome: "restored" as const };
@@ -1154,6 +1162,7 @@ function cardOf(item: CommaDraftItem): CardFields {
   return {
     type: item.type,
     ...(item.forkContext ? { forkContext: item.forkContext } : {}),
+    ...(item.forkTitle ? { forkTitle: item.forkTitle } : {}),
     conversationId: item.conversationId,
     draftId: item.draftId,
     draftUpdatedAt: item.draftUpdatedAt,

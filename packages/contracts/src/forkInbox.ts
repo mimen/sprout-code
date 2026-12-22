@@ -54,6 +54,8 @@ export const ForkInboxAct = Schema.Struct({
     }),
     /** Turns a reported item into the request that `forkInboxItemRequestId` names. */
     Schema.Struct({ type: Schema.Literal("promote"), requestId: RuntimeRequestId }),
+    /** The user takes back what they answered or dismissed. The same question is asked anew. */
+    Schema.Struct({ type: Schema.Literal("reopen"), requestId: RuntimeRequestId }),
     /** Closes a request whose hard date has passed. */
     Schema.Struct({ type: Schema.Literal("expire"), requestId: RuntimeRequestId }),
   ]),

@@ -139,18 +139,34 @@ export function inboxItemTitle(item: ForkBotItem): string {
   );
 }
 
+const GREETING =
+  /^(?:hey|hi|hiya|hello|yo|good (?:morning|afternoon|evening))\b[^,.!?\n]{0,30}[,.!]+\s*/i;
+
+/** A draft without a title is told apart by how it starts, past the greeting. */
+function withOpening(act: string, text: string | null | undefined) {
+  const said = plain((text ?? "").trim());
+  const opening = said.replace(GREETING, "") || said;
+  return fit(opening ? `${act}: ${opening}` : act);
+}
+
 export function inboxDraftTitle(draft: {
   readonly platform: string;
   readonly recipientName: string;
   readonly recipientAddress: string;
   readonly subject: string | null;
+  readonly title?: string | null | undefined;
+  readonly text?: string | null | undefined;
 }): string {
+  if (draft.title?.trim()) return draft.title.trim();
   const name = draft.recipientName.trim() || draft.recipientAddress.trim() || "them";
   if (draft.platform === "gmail")
     return fit(draft.subject?.trim() ? `Email ${name}: ${draft.subject.trim()}` : `Email ${name}`);
   if (draft.platform === "slack")
-    return fit(name.startsWith("#") ? `Post in ${name}` : `Message ${name} on Slack`);
-  return fit(`Text ${name}`);
+    return withOpening(
+      name.startsWith("#") ? `Post in ${name}` : `Message ${name} on Slack`,
+      draft.text,
+    );
+  return withOpening(`Text ${name}`, draft.text);
 }
 
 /**

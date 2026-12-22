@@ -9,13 +9,22 @@ import {
 import type { EnvironmentId } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { useGT } from "gt-react";
-import { HistoryIcon, InboxIcon, SearchIcon, ServerOffIcon, Undo2Icon, XIcon } from "lucide-react";
+import {
+  CheckIcon,
+  HistoryIcon,
+  InboxIcon,
+  SearchIcon,
+  ServerOffIcon,
+  Undo2Icon,
+  XIcon,
+} from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 
 import { environmentCatalog } from "../../connection/catalog";
 import { isElectron } from "../../env";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
+import { useClientSettings } from "../../hooks/useSettings";
 import { isEditableFocused } from "../../lib/editableFocus";
 import { isMacPlatform } from "../../lib/utils";
 import {
@@ -27,6 +36,7 @@ import {
   useInboxBots,
 } from "../../state/forkInbox";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { InboxFilePane, useInboxFilePanel } from "./InboxFilePane";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -114,6 +124,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
   const inbox = useForkInbox();
   const bots = useInboxBots();
   const actions = useInboxActions();
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const narrow = useMediaQuery("(max-width: 899px)");
   const [view, setView] = useState<"queue" | "history">("queue");
   const [grouping, setGrouping] = useLocalStorage(
@@ -251,17 +262,32 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
       <>
         <h2 className="text-xl font-medium tracking-tight">{gt`Could not be reached`}</h2>
         <ul className="w-full max-w-104 divide-y rounded-2xl border bg-card shadow-xs">
-          {unreached.map(({ environmentId, label }) => (
+          {unreached.map(({ environmentId, label, reachedAt }) => (
             <li key={environmentId} className="flex items-center gap-3 px-4 py-2.5 text-sm">
               <ServerOffIcon aria-hidden className="size-4 shrink-0" />
-              <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
+              <span className="flex min-w-0 flex-1 items-baseline gap-2">
+                <span className="truncate font-medium">{label}</span>
+                {reachedAt !== undefined && (
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    {gt`Last reached ${{
+                      time: formatDayAwareTimestamp(
+                        new Date(reachedAt).toISOString(),
+                        timestampFormat,
+                      ),
+                    }}`}
+                  </span>
+                )}
+              </span>
               <RetryMachine environmentId={environmentId} />
             </li>
           ))}
         </ul>
       </>
     ) : (
-      <h2 className="text-xl font-medium tracking-tight">{gt`Inbox clear`}</h2>
+      <>
+        <CheckIcon aria-hidden className="size-6 text-success-foreground" />
+        <h2 className="text-xl font-medium tracking-tight">{gt`Inbox cleared`}</h2>
+      </>
     );
   const standing = (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-5 p-6">
@@ -280,12 +306,14 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
           <InboxIcon aria-hidden className="size-4 shrink-0 max-sm:hidden" />
           <h1 className="text-sm font-medium">{gt`Inbox`}</h1>
           {count > 0 && (
-            <Badge size="sm" variant="info">
+            <Badge size="sm" variant="input">
               {count}
             </Badge>
           )}
           <ToggleGroup
             aria-label={gt`Inbox view`}
+            variant="default"
+            size="segmented"
             value={[view]}
             onValueChange={([next]) => {
               if (next === "queue" || next === "history") setView(next);

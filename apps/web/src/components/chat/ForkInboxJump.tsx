@@ -30,6 +30,8 @@ export function useForkInboxTargets(
         const item = entry.projectedItem?.item;
         if (entry.forkLinkedWork && item)
           targets.set("work:" + item.id, { index, time: row.createdAt ?? "" });
+        if (item?.type === "comma_draft" || item?.type === "user_input_request")
+          targets.set(item.id, { index, time: row.createdAt ?? "" });
       }
     if (row.createdAt && row.id.startsWith("item:fork:inbox:"))
       targets.set(row.id, { index, time: row.createdAt });

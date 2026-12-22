@@ -2329,6 +2329,7 @@ function turnItemSchema<T extends Schema.DateTimeUtc | Schema.DateTimeUtcFromStr
       forkWork: Schema.optional(ForkInboxWork), // fork: inbox
       forkResolvedBy: Schema.optional(OrchestrationV2Actor), // fork: inbox
       forkExpired: Schema.optional(Schema.Literal(true)), // fork: inbox
+      forkReopenedAs: Schema.optional(RuntimeRequestId), // fork: inbox
       forkPriorQuestions: Schema.optional(Schema.Array(OrchestrationV2UserInputQuestion)), // fork: inbox
       questions: Schema.Array(OrchestrationV2UserInputQuestion),
       questionAnswer: Schema.optional(UserInputAttachmentAnswerPayload),
