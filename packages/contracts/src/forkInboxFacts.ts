@@ -1,0 +1,106 @@
+import * as Schema from "effect/Schema";
+
+import { IsoDateTime, TrimmedNonEmptyString } from "./baseSchemas.ts";
+
+/** An ISO date (`2026-12-05`) or date-time. */
+export const ForkBotItemDue = Schema.String.check(
+  Schema.isPattern(/^\d{4}-\d{2}-\d{2}(?:T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?$/),
+  Schema.makeFilter((value) => !Number.isNaN(Date.parse(value)) || "Not a real date"),
+);
+
+/** A due a bot reports now: Date.parse rolls 2026-02-31 to March 3, so the day must exist. */
+export const ForkBotReportedDue = ForkBotItemDue.check(
+  Schema.makeFilter((value) => {
+    const [year, month, day] = value.slice(0, 10).split("-").map(Number) as [
+      number,
+      number,
+      number,
+    ];
+    const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+    const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+    return (days !== undefined && day >= 1 && day <= days) || "Not a real date";
+  }),
+);
+
+const text = (max: number) => TrimmedNonEmptyString.check(Schema.isMaxLength(max));
+
+/** What a request is about, when its own shape does not say. */
+export const FORK_INBOX_CATEGORIES = [
+  "decision",
+  "message",
+  "date",
+  "money",
+  "code",
+  "review",
+  "cleanup",
+  "access",
+] as const;
+
+/** Facts a bot supplies about a request. T3 works out the order from them; none is a priority. */
+const requestFacts = {
+  title: Schema.optional(text(80)),
+  /** What happens once `due` has passed. With it the date is a hard one and the request expires. */
+  afterDue: Schema.optional(text(160)),
+  waiting: Schema.optional(
+    Schema.Struct({ who: text(60), by: Schema.optional(ForkBotReportedDue) }),
+  ),
+  quick: Schema.optional(Schema.Boolean),
+  category: Schema.optional(Schema.Literals(FORK_INBOX_CATEGORIES)),
+};
+
+/** What the person needs to do a task, and what to ask for once it is done. */
+const taskFacts = {
+  facts: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        label: text(40),
+        value: Schema.Union([text(400), Schema.Array(text(200)).check(Schema.isMaxLength(10))]),
+      }),
+    ).check(Schema.isMaxLength(10)),
+  ),
+  outcome: Schema.optional(text(120)),
+};
+
+export const ForkInboxRequestFactFields = requestFacts;
+export const ForkInboxTaskFactFields = taskFacts;
+
+/** The same facts as stored and sent. The category stays open so an older client reads a new one. */
+export const ForkInboxFactFields = {
+  ...requestFacts,
+  ...taskFacts,
+  category: Schema.optional(TrimmedNonEmptyString),
+};
+
+export const ForkInboxFacts = Schema.Struct({
+  ...ForkInboxFactFields,
+  /** When the person agreed to a task. */
+  agreedAt: Schema.optional(IsoDateTime),
+});
+export type ForkInboxFacts = typeof ForkInboxFacts.Type;
+
+type FactInput = { readonly [K in keyof typeof ForkInboxFactFields]?: unknown };
+
+/** The facts in a tool input or stored item, without the rest of it. */
+export function forkInboxFacts(input: FactInput): ForkInboxFacts {
+  const { title, afterDue, waiting, quick, category, facts, outcome } = input;
+  return Object.fromEntries(
+    Object.entries({ title, afterDue, waiting, quick, category, facts, outcome }).filter(
+      ([, value]) => value !== undefined && value !== false,
+    ),
+  );
+}
+
+/** One line a bot tells the user, with nothing to decide. */
+export const ForkBotUpdateInput = Schema.Struct({
+  text: text(160),
+  url: Schema.optional(text(2000).check(Schema.isPattern(/^https?:\/\/\S+$/i))),
+});
+export const ForkBotUpdateInputs = Schema.Array(ForkBotUpdateInput).check(Schema.isMaxLength(3));
+
+export const ForkBotUpdate = Schema.Struct({
+  id: TrimmedNonEmptyString,
+  text: Schema.String,
+  url: Schema.optional(Schema.String),
+  at: IsoDateTime,
+});
+export type ForkBotUpdate = typeof ForkBotUpdate.Type;

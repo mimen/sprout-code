@@ -1,6 +1,14 @@
 import { ForkPreparedAction } from "./forkPreparedAction.ts";
 export * from "./forkPreparedAction.ts";
-import { ForkBotItemId, ForkBotReportedDue, ForkTaskCommitment } from "./forkBots.ts";
+import {
+  type ForkBotItem,
+  ForkBotItemId,
+  ForkBotReportedDue,
+  forkBotResolution,
+  ForkTaskCommitment,
+} from "./forkBots.ts";
+import { canonicalJsonDigest } from "./canonicalDigest.ts";
+import { ForkInboxRequestFactFields, ForkInboxTaskFactFields } from "./forkInboxFacts.ts";
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 import * as Schema from "effect/Schema";
 import {
@@ -24,6 +32,34 @@ export const ForkInboxSnooze = Schema.Struct({
 });
 export type ForkInboxSnooze = typeof ForkInboxSnooze.Type;
 
+/** What else happens to an Inbox entry besides an answer. The server checks each against its state. */
+export const ForkInboxAct = Schema.Struct({
+  type: Schema.Literal("fork.inbox.act"),
+  threadId: ThreadId,
+  commandId: CommandId,
+  change: Schema.Union([
+    /** The user read these updates. */
+    Schema.Struct({
+      type: Schema.Literal("acknowledge"),
+      updateIds: Schema.Array(TrimmedNonEmptyString).check(
+        Schema.isMinLength(1),
+        Schema.isMaxLength(100),
+      ),
+    }),
+    /** The user took the request into a thread of their own, or back out of it with null. */
+    Schema.Struct({
+      type: Schema.Literal("hand_off"),
+      requestId: RuntimeRequestId,
+      startedThreadId: Schema.NullOr(ThreadId),
+    }),
+    /** Turns a reported item into the request that `forkInboxItemRequestId` names. */
+    Schema.Struct({ type: Schema.Literal("promote"), requestId: RuntimeRequestId }),
+    /** Closes a request whose hard date has passed. */
+    Schema.Struct({ type: Schema.Literal("expire"), requestId: RuntimeRequestId }),
+  ]),
+});
+export type ForkInboxAct = typeof ForkInboxAct.Type;
+
 const label = TrimmedNonEmptyString.check(Schema.isMaxLength(240));
 export const ForkInboxQuestion = Schema.Struct({
   task: Schema.optional(Schema.Boolean),
@@ -42,6 +78,9 @@ export const ForkInboxQuestion = Schema.Struct({
     }),
   ).check(Schema.isMaxLength(12)),
   multiSelect: Schema.optional(Schema.Boolean),
+  due: Schema.optional(ForkBotReportedDue),
+  ...ForkInboxRequestFactFields,
+  ...ForkInboxTaskFactFields,
 });
 
 export const ForkInboxEvidence = Schema.Struct({
@@ -92,6 +131,19 @@ export type ForkInboxCommand = typeof ForkInboxCommand.Type;
 
 export const forkInboxRequestId = (commandId: CommandId, index: number) =>
   RuntimeRequestId.make(`fork:inbox:${commandId}:${index}`);
+
+const ITEM_REQUEST = "fork:inbox:item:";
+
+/**
+ * The request a reported item becomes when the user acts on it. It names the exact version, so an
+ * answer to one the bot has since changed finds nothing, and a second answer finds it closed.
+ */
+export const forkInboxItemRequestId = (threadId: string, item: ForkBotItem) =>
+  RuntimeRequestId.make(
+    `${ITEM_REQUEST}${canonicalJsonDigest([threadId, item.id, forkBotResolution(item).revision])}`,
+  );
+
+export const isForkInboxItemRequest = (requestId: string) => requestId.startsWith(ITEM_REQUEST);
 
 export function forkInboxHistory(item: import("./orchestrationV2.ts").OrchestrationV2TurnItem) {
   if (item.type !== "user_input_request") return undefined;

@@ -1,0 +1,78 @@
+import * as Schema from "effect/Schema";
+
+import { IsoDateTime, NonNegativeInt, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { ForkBotItemId } from "./forkBots.ts";
+import { ForkBotItemDue, ForkBotUpdate, ForkInboxFactFields } from "./forkInboxFacts.ts";
+import { OrchestrationV2TurnItem } from "./orchestrationV2.ts";
+
+const RowFields = {
+  /** The request, or the turn item of a draft or secret. Unchanged when a reported item is asked. */
+  key: TrimmedNonEmptyString,
+  threadId: ThreadId,
+  botId: TrimmedNonEmptyString,
+  /** `question`, `draft` or `secret`. Open, so an older client can skip a type it cannot show. */
+  type: TrimmedNonEmptyString,
+  title: TrimmedNonEmptyString,
+  category: TrimmedNonEmptyString,
+  /** The app a draft goes out through. */
+  via: Schema.optional(TrimmedNonEmptyString),
+};
+
+/** One line of the Inbox: what a list needs to order, fold and draw it, and nothing to answer it. */
+export const ForkInboxRow = Schema.Struct({
+  ...RowFields,
+  /** Set while it is only in the bot's report, where a snooze finds it by this id. */
+  itemId: Schema.optional(ForkBotItemId),
+  due: Schema.optional(ForkBotItemDue),
+  waiting: ForkInboxFactFields.waiting,
+  quick: Schema.optional(Schema.Literal(true)),
+  createdAt: IsoDateTime,
+  snoozedUntil: Schema.optional(IsoDateTime),
+  /** The thread the user took it into, while that thread is open. */
+  startedThreadId: Schema.optional(ThreadId),
+});
+export type ForkInboxRow = typeof ForkInboxRow.Type;
+
+export const ForkInboxUpdateRow = Schema.Struct({
+  ...ForkBotUpdate.fields,
+  threadId: ThreadId,
+  botId: TrimmedNonEmptyString,
+});
+export type ForkInboxUpdateRow = typeof ForkInboxUpdateRow.Type;
+
+export const ForkInboxListResult = Schema.Struct({
+  rows: Schema.Array(ForkInboxRow),
+  updates: Schema.Array(ForkInboxUpdateRow),
+  /** Open entries past the size limit, which the list has to admit to. */
+  more: NonNegativeInt,
+});
+export type ForkInboxListResult = typeof ForkInboxListResult.Type;
+
+/** How a closed entry ended. Open, for the same reason as `type`. */
+export const ForkInboxHistoryRow = Schema.Struct({
+  ...RowFields,
+  outcome: TrimmedNonEmptyString,
+  answer: Schema.optional(Schema.String),
+  closedAt: IsoDateTime,
+});
+export type ForkInboxHistoryRow = typeof ForkInboxHistoryRow.Type;
+
+export const ForkInboxHistoryResult = Schema.Struct({ rows: Schema.Array(ForkInboxHistoryRow) });
+export type ForkInboxHistoryResult = typeof ForkInboxHistoryResult.Type;
+
+export const ForkInboxItemInput = Schema.Struct({ threadId: ThreadId, key: TrimmedNonEmptyString });
+
+/** Everything one entry shows once opened, or null when no such version exists any more. */
+export const ForkInboxItemResult = Schema.Struct({
+  item: Schema.NullOr(OrchestrationV2TurnItem),
+  /** `live`, `message` or `not_resumable`; absent on a draft or secret. */
+  responseCapability: Schema.optional(Schema.Literals(["live", "message", "not_resumable"])),
+  /** What the bot said before a question that carries no context of its own. */
+  context: Schema.optional(Schema.Array(Schema.String)),
+});
+export type ForkInboxItemResult = typeof ForkInboxItemResult.Type;
+
+export class ForkInboxReadError extends Schema.TaggedError<ForkInboxReadError>()(
+  "ForkInboxReadError",
+  { message: Schema.String },
+) {}

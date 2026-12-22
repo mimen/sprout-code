@@ -207,6 +207,13 @@ import {
   ForkBotQuestionsResult,
 } from "./forkBotQuestions.ts"; // fork: bots
 import {
+  ForkInboxHistoryResult,
+  ForkInboxItemInput,
+  ForkInboxItemResult,
+  ForkInboxListResult,
+  ForkInboxReadError,
+} from "./forkInboxList.ts"; // fork: inbox
+import {
   ForkCommaDraftHistoryInput,
   ForkCommaDraftHistoryResult,
   ForkCommaDraftActInput,
@@ -694,6 +701,9 @@ export const WS_METHODS = {
   forkBotsList: "fork.bots.list",
   forkBotQueue: "fork.bots.queue",
   forkBotQuestions: "fork.bots.questions",
+  forkInboxList: "fork.inbox.list",
+  forkInboxItem: "fork.inbox.item",
+  forkInboxHistory: "fork.inbox.history",
   forkCommaDraftHistory: "fork.commaDrafts.history",
   forkCommaDraftAct: "fork.commaDrafts.act", // fork: comma-drafts
   serverCheckSecretSource: "server.checkSecretSource",
@@ -1246,6 +1256,23 @@ const WsForkBotQuestionsRpc = Rpc.make(WS_METHODS.forkBotQuestions, {
   payload: ForkBotQuestionsInput,
   success: ForkBotQuestionsResult,
   error: Schema.Union([ForkBotQuestionsError, EnvironmentAuthorizationError]),
+});
+
+const WsForkInboxListRpc = Rpc.make(WS_METHODS.forkInboxList, {
+  // fork: inbox
+  payload: Schema.Struct({}),
+  success: ForkInboxListResult,
+  error: Schema.Union([ForkInboxReadError, EnvironmentAuthorizationError]),
+});
+const WsForkInboxItemRpc = Rpc.make(WS_METHODS.forkInboxItem, {
+  payload: ForkInboxItemInput,
+  success: ForkInboxItemResult,
+  error: Schema.Union([ForkInboxReadError, EnvironmentAuthorizationError]),
+});
+const WsForkInboxHistoryRpc = Rpc.make(WS_METHODS.forkInboxHistory, {
+  payload: Schema.Struct({}),
+  success: ForkInboxHistoryResult,
+  error: Schema.Union([ForkInboxReadError, EnvironmentAuthorizationError]),
 });
 
 const WsForkCommaDraftHistoryRpc = Rpc.make(WS_METHODS.forkCommaDraftHistory, {
@@ -2898,6 +2925,10 @@ export const WsRpcGroup = RpcGroup.make(
   WsForkBotsListRpc, // fork: bots
   WsForkBotQueueRpc, // fork: bots
   WsForkBotQuestionsRpc, // fork: bots
+  // fork: inbox
+  WsForkInboxListRpc,
+  WsForkInboxItemRpc,
+  WsForkInboxHistoryRpc,
   WsForkCommaDraftHistoryRpc, // fork: comma-drafts
   WsForkCommaDraftActRpc, // fork: comma-drafts
   WsServerCheckSecretSourceRpc,

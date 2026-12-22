@@ -3,6 +3,15 @@ import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 
 import { IsoDateTime, NonNegativeInt, TrimmedNonEmptyString, TurnItemId } from "./baseSchemas.ts";
+import {
+  ForkBotItemDue,
+  ForkBotReportedDue,
+  ForkBotUpdate,
+  type ForkBotUpdateInput,
+  ForkInboxFactFields,
+  ForkInboxRequestFactFields,
+  ForkInboxTaskFactFields,
+} from "./forkInboxFacts.ts";
 import type {
   OrchestrationV2AppThread,
   OrchestrationV2ConversationMessage,
@@ -206,27 +215,10 @@ const FORK_BOT_STATUS_MAX_LENGTH = 80;
 /** How many queue items one report keeps, and how long each summary may be. */
 const FORK_BOT_MAX_ITEMS = 30;
 const FORK_BOT_ITEM_SUMMARY_MAX_LENGTH = 120;
+/** Unread updates one bot keeps, newest kept, and how many read ones it remembers. */
+const FORK_BOT_MAX_UPDATES = 20;
+const FORK_BOT_MAX_SEEN_UPDATES = 100;
 const DUE_SOON_MS = 48 * 60 * 60 * 1_000;
-
-/** An ISO date (`2026-12-05`) or date-time. */
-export const ForkBotItemDue = Schema.String.check(
-  Schema.isPattern(/^\d{4}-\d{2}-\d{2}(?:T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?$/),
-  Schema.makeFilter((value) => !Number.isNaN(Date.parse(value)) || "Not a real date"),
-);
-
-/** A due a bot reports now: Date.parse rolls 2026-02-31 to March 3, so the day must exist. */
-export const ForkBotReportedDue = ForkBotItemDue.check(
-  Schema.makeFilter((value) => {
-    const [year, month, day] = value.slice(0, 10).split("-").map(Number) as [
-      number,
-      number,
-      number,
-    ];
-    const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
-    const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
-    return (days !== undefined && day >= 1 && day <= days) || "Not a real date";
-  }),
-);
 
 /** When an item falls due: a bare date runs to the end of that local day. */
 export function forkBotItemDueMs(due: string): number {
@@ -252,6 +244,8 @@ export const ForkBotItemId = TrimmedNonEmptyString.check(Schema.isMaxLength(64))
 const ForkBotSnoozedUntil = IsoDateTime.check(
   Schema.makeFilter((value) => !Number.isNaN(Date.parse(value)) || "Not a real date"),
 );
+
+export { ForkBotItemDue, ForkBotReportedDue };
 
 /** What `thread.bot.item.snooze` carries: the item, and its wake time or null to wake it now. */
 export const ForkBotItemSnoozeFields = {
@@ -285,6 +279,7 @@ const ForkBotDecideItem = Schema.Struct({
   kind: Schema.Literal("decide"),
   summary: ForkBotItemSummary,
   due: Schema.optional(ForkBotReportedDue),
+  ...ForkInboxRequestFactFields,
   ...ForkBotDecideFields,
   question: ForkBotDecideFields.question.annotateKey({
     messageMissingKey: "A `decide` needs `question`: the full question the user answers.",
@@ -306,6 +301,8 @@ const ForkBotDoItem = Schema.Struct({
   commitment: Schema.optional(ForkTaskCommitment),
   manualAuth: Schema.optional(Schema.Boolean),
   summary: ForkBotItemSummary,
+  ...ForkInboxRequestFactFields,
+  ...ForkInboxTaskFactFields,
   context: ForkBotDecideFields.context.annotateKey({
     messageMissingKey:
       "A `do` needs `context`: explain the human step, why it is needed and what counts as done.",
@@ -332,7 +329,10 @@ export const ForkBotItem = Schema.Struct({
   context: Schema.optional(ForkBotDecideFields.context),
   options: Schema.optional(ForkBotDecideFields.options),
   multiSelect: ForkBotDecideFields.multiSelect,
-  /** Held for a check-in. Older reports stay visible until resolved. */
+  ...ForkInboxFactFields,
+  /** When the bot first reported it, stamped by the server. */
+  since: Schema.optional(IsoDateTime),
+  /** Left out of `fork.bots.queue`, which phones from before the shared Inbox list read. */
   quiet: Schema.optional(Schema.Literal(true)),
   /** Set by the user, never by the bot: the ask stays out of their questions until then. */
   snoozedUntil: Schema.optional(ForkBotSnoozedUntil),
@@ -349,12 +349,19 @@ export const ForkBotResolutions = Schema.Array(ForkBotResolution).check(
   Schema.isMaxLength(FORK_BOT_MAX_ITEMS),
 );
 
-export function forkBotResolution({
-  quiet: _quiet,
-  snoozedUntil: _until,
-  ...item
-}: ForkBotItem): ForkBotResolution {
-  return { itemId: item.id, revision: canonicalJsonDigest(item) };
+/**
+ * The version of the decision a reply answers. Only the fields older phones know count: they work
+ * this out themselves, and a bot adding a title must not reopen what the user already answered.
+ */
+export function forkBotResolution(item: ForkBotItem): ForkBotResolution {
+  const { id, kind, manualAuth, summary, due, question, context, options, multiSelect } = item;
+  const decision = { id, kind, manualAuth, summary, due, question, context, options, multiSelect };
+  return {
+    itemId: id,
+    revision: canonicalJsonDigest(
+      Object.fromEntries(Object.entries(decision).filter(([, value]) => value !== undefined)),
+    ),
+  };
 }
 
 // A rewritten queue summary alone does not change the decision. Keep exact
@@ -405,6 +412,12 @@ export const ForkBotReport = Schema.Struct({
   items: Schema.optional(ForkBotItems),
   resolvedItems: Schema.optional(ForkBotResolutions),
   usedCommitments: Schema.optional(Schema.Array(Schema.String)),
+  /** What the bot told the user and they have not acknowledged, oldest first. */
+  updates: Schema.optional(Schema.Array(ForkBotUpdate)),
+  /** Ids of acknowledged updates, so reporting one again changes nothing. */
+  seenUpdates: Schema.optional(Schema.Array(Schema.String)),
+  /** How many updates are unread, which is all a shell carries of them. */
+  updateCount: Schema.optional(NonNegativeInt),
   /**
    * One entry per snoozed item. `asks` and `owed` still count them and `due` leaves them out, so a client
    * reads what is open now from its own clock: see `forkBotOpenAsks` and `forkBotDueNow`.
@@ -475,7 +488,9 @@ function forkBotItemCounts(items: ReadonlyArray<ForkBotItem>, nowMs: number) {
  * `previous` report, whatever else the bot changed about it, and ends when the bot drops the item.
  */
 export function forkBotReport(
-  input: Pick<ForkBotReport, "asks" | "owed" | "status" | "due" | "items">,
+  input: Pick<ForkBotReport, "asks" | "owed" | "status" | "due" | "items"> & {
+    readonly updates?: ReadonlyArray<typeof ForkBotUpdateInput.Type> | undefined;
+  },
   now: DateTime.Utc,
   previous?: ForkBotReport | null,
 ): ForkBotReport {
@@ -493,11 +508,18 @@ export function forkBotReport(
         revision !== forkBotResolution(item).revision && revision !== closedDecision(item).revision
       );
     })
-    .map(({ snoozedUntil: _sent, quiet, ...entry }) => {
+    .map(({ snoozedUntil: _sent, since: _since, quiet, ...entry }) => {
       const previousItem = previousById.get(entry.id);
-      const item = (previousItem?.kind === entry.kind ? previousItem.quiet : quiet)
-        ? { ...entry, quiet: true as const }
-        : entry;
+      const since = previousItem
+        ? (previousItem.since ?? previous!.reportedAt)
+        : DateTime.formatIso(now);
+      const item = {
+        ...entry,
+        since,
+        ...((previousItem?.kind === entry.kind ? previousItem.quiet : quiet)
+          ? { quiet: true as const }
+          : {}),
+      };
       const until =
         previousItem && isForkBotItemSnoozed(previousItem, nowMs)
           ? previousItem.snoozedUntil
@@ -519,7 +541,45 @@ export function forkBotReport(
             .trimEnd()}…`
         : line.join(""),
     ...(items === undefined ? {} : { items }),
+    ...forkBotUpdates(input.updates ?? [], now, previous),
     reportedAt: DateTime.formatIso(now),
+  };
+}
+
+function forkBotUpdates(
+  sent: ReadonlyArray<typeof ForkBotUpdateInput.Type>,
+  now: DateTime.Utc,
+  previous: ForkBotReport | null | undefined,
+): Pick<ForkBotReport, "updates" | "seenUpdates"> {
+  const updates = [...(previous?.updates ?? [])];
+  const known = new Set([...(previous?.seenUpdates ?? []), ...updates.map(({ id }) => id)]);
+  for (const { text, url } of sent) {
+    const line = text.replace(/\s+/g, " ").trim();
+    const id = canonicalJsonDigest([line.toLowerCase(), url ?? null]);
+    if (known.has(id)) continue;
+    known.add(id);
+    updates.push({ id, text: line, ...(url ? { url } : {}), at: DateTime.formatIso(now) });
+  }
+  return {
+    ...(updates.length ? { updates: updates.slice(-FORK_BOT_MAX_UPDATES) } : {}),
+    ...(previous?.seenUpdates ? { seenUpdates: previous.seenUpdates } : {}),
+  };
+}
+
+/** Only the user acknowledges an update. */
+export function acknowledgeForkBotUpdates(
+  report: ForkBotReport,
+  ids: ReadonlyArray<string>,
+): ForkBotReport {
+  const read = new Set(ids);
+  const seen = (report.updates ?? []).flatMap(({ id }) => (read.has(id) ? [id] : []));
+  if (!seen.length) return report;
+  const updates = report.updates!.filter(({ id }) => !read.has(id));
+  const { updates: _updates, ...rest } = report;
+  return {
+    ...rest,
+    ...(updates.length ? { updates } : {}),
+    seenUpdates: [...(report.seenUpdates ?? []), ...seen].slice(-FORK_BOT_MAX_SEEN_UPDATES),
   };
 }
 
@@ -580,9 +640,15 @@ export function forkBotSnoozeItem(
 
 /** A report as every client's thread list carries it: the counts, never the queue's items. */
 export function forkBotShellReport(report: ForkBotReport): ForkBotReport {
-  if (report.items === undefined && !report.resolvedItems && !report.usedCommitments) return report;
-  const { items: _items, resolvedItems: _resolved, usedCommitments: _used, ...counts } = report;
-  return counts;
+  const {
+    items: _items,
+    resolvedItems: _resolved,
+    usedCommitments: _used,
+    updates,
+    seenUpdates: _seen,
+    ...counts
+  } = report;
+  return updates?.length ? { ...counts, updateCount: updates.length } : counts;
 }
 
 /** One queue item and the bot thread that reported it. */

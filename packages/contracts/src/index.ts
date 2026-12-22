@@ -88,3 +88,5 @@ export * from "./clientRpcPermissions.ts";
 
 export * from "./readAloud.ts";
 export * from "./forkInbox.ts"; // fork: inbox
+export * from "./forkInboxFacts.ts"; // fork: inbox
+export * from "./forkInboxList.ts"; // fork: inbox

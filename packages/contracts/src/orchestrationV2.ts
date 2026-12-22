@@ -1,5 +1,6 @@
 import {
   ForkPreparedAction,
+  ForkInboxAct,
   ForkInboxCommand,
   ForkInboxSnooze,
   ForkInboxWork,
@@ -76,6 +77,7 @@ import {
   forkHerePrompt,
   isForkHereCommand,
 } from "./forkBots.ts"; // fork: bots
+import { ForkBotUpdateInputs, ForkInboxFacts } from "./forkInboxFacts.ts"; // fork: inbox
 import { ThreadTitleRegenerationOutcome } from "./threadTitle.ts";
 import { ThreadToolOverrides } from "./agentTools.ts";
 import {
@@ -1825,6 +1827,8 @@ export const OrchestrationV2UserInputQuestion = Schema.Struct({
   forkReportItemId: Schema.optional(ForkBotItemId), // fork: inbox
   forkReportDue: Schema.optional(ForkBotItemDue), // fork: inbox
   forkContext: Schema.optional(Schema.String), // fork: inbox
+  forkFacts: Schema.optional(ForkInboxFacts), // fork: inbox
+  forkThreadId: Schema.optional(ThreadId), // fork: inbox
   forkAuthor: Schema.optional(Schema.Struct({ driver: ProviderDriverKind, at: IsoDateTime })), // fork: inbox
   forkRevision: Schema.optional(PositiveInt), // fork: inbox
   id: TrimmedNonEmptyString,
@@ -2324,6 +2328,7 @@ function turnItemSchema<T extends Schema.DateTimeUtc | Schema.DateTimeUtcFromStr
       requestId: RuntimeRequestId,
       forkWork: Schema.optional(ForkInboxWork), // fork: inbox
       forkResolvedBy: Schema.optional(OrchestrationV2Actor), // fork: inbox
+      forkExpired: Schema.optional(Schema.Literal(true)), // fork: inbox
       forkPriorQuestions: Schema.optional(Schema.Array(OrchestrationV2UserInputQuestion)), // fork: inbox
       questions: Schema.Array(OrchestrationV2UserInputQuestion),
       questionAnswer: Schema.optional(UserInputAttachmentAnswerPayload),
@@ -3794,6 +3799,7 @@ export const OrchestrationV2Command = Schema.Union([
     status: Schema.String,
     due: Schema.Boolean,
     items: Schema.optional(ForkBotReportInputItems),
+    updates: Schema.optional(ForkBotUpdateInputs),
     preserveItems: Schema.optional(Schema.Boolean),
     clearItems: Schema.optional(Schema.Boolean),
     session: Schema.optional(TrimmedNonEmptyString),
@@ -4165,6 +4171,7 @@ export const OrchestrationV2Command = Schema.Union([
     creationSource: Schema.optional(OrchestrationV2CreationSource),
   }),
   ForkInboxSnooze, // fork: inbox
+  ForkInboxAct, // fork: inbox
   Schema.Struct({
     type: Schema.Literal("thread.user-input.dismiss"),
     forkRevision: Schema.optional(PositiveInt), // fork: inbox
