@@ -60,6 +60,11 @@ it("keeps the mobile email subject only through the acknowledged body save", () 
       edit,
     ),
   ).toBe(edit);
+  const send = { type: "send", text: "Friday", seenMovedAt: null } as const;
+  expect(
+    commaDraftAfterAction(item, send, { outcome: "changed", moved: { by: "them", at: 5 } }, edit),
+  ).toBe(edit);
+  expect(commaDraftAfterAction(item, send, { outcome: "changed" }, edit)).toBeNull();
   expect(
     isForkCommaDraftSnoozed(
       { forkSnoozedUntil: "2026-12-05T15:00:00Z" },

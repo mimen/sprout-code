@@ -548,7 +548,8 @@ export function commaDraftAfterAction(
 ): DraftEdit | null {
   if (!edit || (edit.version !== item.draftUpdatedAt && edit.savedVersion !== item.draftUpdatedAt))
     return edit;
-  if (result.outcome === "snoozed") return edit;
+  // With `moved`, nothing was sent and the card is still open on the same draft.
+  if (result.outcome === "snoozed" || result.moved !== undefined) return edit;
   if (result.outcome !== "saved") return null;
   const saved = result.savedVersion;
   if (saved?.draftId !== item.draftId || action.type !== "save" || action.text !== edit.text)
