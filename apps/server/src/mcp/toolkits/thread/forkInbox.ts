@@ -6,6 +6,7 @@ import {
   ForkTaskCommitment,
   ForkBotItem,
   ForkInboxEvidence,
+  ForkInboxFacts,
   ForkInboxWork,
   ForkInboxUpdate,
   forkInboxRequestId,
@@ -42,12 +43,14 @@ const ask = Schema.Struct({
     Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(120)),
   ),
 });
+const { quiet: _quiet, since: _since, ...reportedFields } = ForkBotItem.fields;
+const ReportedItem = Schema.Struct(reportedFields);
 export const inboxTools = [
   Tool.make("t3_ask_user", {
     ...common,
     parameters: ask,
     description:
-      "Ask async in this thread and Inbox. Give each decision its own Markdown context and recommendation. Use empty options for free text or sign-in (exact signInInstanceId). For task:true pass commitment {itemId,quote} from t3_list_requests, its title as question, steps and success criteria in context, and empty options. For other sign-ins use task:true and manualAuth:true. When possible include preparedAction {command,cwd,verify?,expiresAt?}: visible single-line POSIX login and optional check, absolute directory on this host, optional UTC expiry. User starts it in Terminal. No secrets or URLs. A reply returns work to you. Done confirms the task only. Never bundle approval for later actions. Never include login URLs, codes or tokens, or ask for credentials or permission approvals. Promote bot items by exact reportItemId to keep deadlines and snoozes. Reuse clientRequestId only for retries.",
+      "Ask async any time, here and in a bot's Inbox. Give each decision its own Markdown context and recommendation. title names the act. True facts only: due with afterDue (what happens then; closes unanswered), waiting {who,by?} if a person is blocked, quick for a glance and a tap. Empty options: free text or sign-in (exact signInInstanceId). For task:true pass commitment {itemId,quote} from t3_list_requests, title as question, steps in context, facts (phone, address, hours), outcome to ask for. For other sign-ins use task:true, manualAuth:true and preparedAction {command,cwd,verify?,expiresAt?}: single-line POSIX login and check, absolute directory here, UTC expiry. A reply returns work to you. Done confirms the task only. Never bundle later approvals, include login URLs or secrets, or ask for credentials or permissions. reportItemId asks a reported item. Reuse clientRequestId only for retries.",
     success: Schema.Struct({ requestIds: Schema.Array(RuntimeRequestId), note: Schema.String }),
   })
     .annotate(Tool.Destructive, false)
@@ -59,7 +62,7 @@ export const inboxTools = [
     ...common,
     parameters: Schema.Struct({ requestId: Schema.optional(RuntimeRequestId) }),
     description:
-      "List open requests, bot report and unused human commitments in this thread. Revise or withdraw requests by ID and revision. For bot reports, t3_bot_status replaces the queue when items is passed (omit items to keep it). Keep the same IDs for remaining reported items and quiet backlog. After an answer, pass requestId for linked or eligible work.",
+      "List open requests, reported items and unused human commitments in this thread. Revise or withdraw requests by ID and revision. For reported items, t3_bot_status replaces them all when items is passed (omit items to keep them). Keep the same IDs for those that remain. After an answer, pass requestId for linked or eligible work.",
     success: Schema.Struct({
       commitments: Schema.optional(
         Schema.Array(
@@ -90,21 +93,7 @@ export const inboxTools = [
           eligible: Schema.Array(ForkInboxEvidence),
         }),
       ),
-      reported: Schema.optional(Schema.Array(ForkBotItem)),
-      backlog: Schema.optional(
-        Schema.Array(
-          Schema.Struct({
-            reportItemId: Schema.String,
-            summary: Schema.String,
-            question: Schema.optional(Schema.String),
-            context: ForkBotItem.fields.context,
-            options: ForkBotItem.fields.options,
-            multiSelect: ForkBotItem.fields.multiSelect,
-            due: Schema.optional(Schema.String),
-            snoozedUntil: Schema.optional(Schema.String),
-          }),
-        ),
-      ),
+      reported: Schema.optional(Schema.Array(ReportedItem)),
       requests: Schema.Array(
         Schema.Struct({
           requestId: RuntimeRequestId,
@@ -121,6 +110,7 @@ export const inboxTools = [
           due: Schema.optional(Schema.String),
           snoozedUntil: Schema.optional(Schema.String),
           reportItemId: Schema.optional(Schema.String),
+          facts: Schema.optional(ForkInboxFacts),
         }),
       ),
     }),
@@ -133,7 +123,7 @@ export const inboxTools = [
     ...common,
     parameters: ForkInboxUpdate,
     description:
-      "Use replacement (inherits task; optional due ISO date or null to clear) or withdrawReason while open. After an answer, link work once via work {itemId from t3_list_requests, summary}. Public summaries only, no logs or secrets.",
+      "Use replacement (keeps task, due and facts you omit; due null clears it) or withdrawReason while open. After an answer, link work once via work {itemId from t3_list_requests, summary}. Public summaries only, no logs or secrets.",
     success: Schema.Struct({ requestId: RuntimeRequestId, open: Schema.Boolean }),
   })
     .annotate(Tool.Destructive, false)
@@ -249,26 +239,18 @@ export const inboxHandlers = {
         const open = new Set(
           projection.runtimeRequests.filter((r) => r.status === "pending").map((r) => r.id),
         );
-        const items =
+        const reported =
           !input.requestId && projection.thread.botId
-            ? (projection.thread.botReport?.items ?? [])
-            : [];
-        const reported = items.filter((item) => item.kind !== "decide" || !item.quiet);
-        const backlog = items.flatMap(({ id, quiet, kind, snoozedUntil, ...item }) =>
-          quiet && kind === "decide"
-            ? [
-                {
+            ? (projection.thread.botReport?.items ?? []).map(
+                ({ quiet: _quiet, since: _since, snoozedUntil, ...item }) => ({
                   ...item,
-                  reportItemId: id,
                   ...(snoozedUntil && Date.parse(snoozedUntil) > nowMs ? { snoozedUntil } : {}),
-                },
-              ]
-            : [],
-        );
+                }),
+              )
+            : [];
         return {
           ...available,
           ...(reported.length ? { reported } : {}),
-          ...(backlog.length ? { backlog } : {}),
           requests: projection.turnItems.flatMap((item) => {
             if (
               item.type !== "user_input_request" ||
@@ -296,6 +278,7 @@ export const inboxHandlers = {
                     ...(q.forkManualAuth ? { manualAuth: true } : {}),
                     ...(q.forkTask ? { task: true } : {}),
                     ...(q.forkReportItemId ? { reportItemId: q.forkReportItemId } : {}),
+                    ...(q.forkFacts ? { facts: q.forkFacts } : {}),
                   },
                 ]
               : [];

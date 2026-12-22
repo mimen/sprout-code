@@ -1,5 +1,6 @@
 import {
   ForkBotReportedItems,
+  ForkBotUpdateInputs,
   OrchestrationV2DispatchCommandResult,
   OrchestratorMcpFailure,
 } from "@t3tools/contracts";
@@ -16,20 +17,22 @@ import { dispatchFailure, newCommandId, readThread } from "../../threadAccess.ts
 export const ForkBotStatusTool = Tool.make("t3_bot_status", {
   description: [
     "End every bot run with this, on your own bot thread.",
-    "`items`: omit for a status-only update that keeps existing open items (preferred on narrow/reactive wakes). Otherwise pass your whole queue for the user, or `[]` (with `clearItems: true` when clearing existing open items). Each entry has your `id`, a `summary` (<=120 chars), and an optional ISO `due` date.",
-    "A `decide` is a quiet backlog item for the next /here review. Include question, Markdown context (up to 2000 characters) and 2 to 4 options with label and description. At check-in, refresh the facts, drop stale items and use t3_ask_user with reportItemId to present remaining decisions. Omit promoted items from the report.",
-    "Use `do` only for personal commitments. For new tasks pass commitment {itemId,quote} from t3_list_requests and copy its title as summary (first 120 characters). Keep id and summary for updates. If access blocks your work, ask only for the minimum unlock. Use t3_ask_user with signInInstanceId for provider sign-in or request_secret for credentials. For sign-in outside T3 mark the do item manualAuth:true. Resume the work yourself after access is restored.",
-    "Keep a task's id until answered. Any task reply closes that item and hands work back to you. Check what the user actually did or authorized and handle the rest within your permissions. Offer a decision for further steps. Give each task current Markdown context (up to 2000 characters), steps and what counts as done. Omit credentials, codes and private sign-in links.",
-    "The counts and whether something is due are derived from `items`. `status`: one line, under 80 characters, on where your area stands. The sidebar shows it on your row.",
+    "`items`: omit to keep the open ones (preferred on narrow wakes). Otherwise pass everything open for the user, or `[]` with `clearItems: true`. Each has your `id`, a `summary` (<=120 chars) and a `title` naming the act. Add only true facts: ISO `due` with `afterDue` (what happens then; closes unanswered), `waiting` {who,by?} if a person is blocked, `quick` for a glance and a tap.",
+    "A `decide` is in the user's Inbox at once, like a t3_ask_user question, so never raise one both ways. Include question, Markdown context (up to 2000 characters) and 2 to 4 options with label and description. Refresh facts under the same id and drop stale items.",
+    "Use `do` only for personal commitments: pass commitment {itemId,quote} from t3_list_requests and copy its title as summary (first 120 characters). Give context with steps and what counts as done, `facts` (phone, address, hours) and the `outcome` to ask for. Omit credentials and private links. Any reply closes it and hands work back. Check what the user actually did or authorized and handle the rest within your permissions.",
+    "If access blocks you, ask only for the minimum unlock: t3_ask_user with signInInstanceId, request_secret, or a do item with manualAuth:true for sign-in outside T3.",
+    '`updates`: news to acknowledge, one line each: something they waited for happened, their calendar or money changed, someone answered them, or you acted in their name. Never progress or "nothing changed".',
+    "`status`: one line, under 80 characters, on where your area stands, shown on your sidebar row.",
   ].join(" "),
   parameters: Schema.Struct({
     items: Schema.optional(ForkBotReportedItems).annotate({
       description:
-        "Optional. Omit to update status only and keep existing open items. Otherwise pass every open ask (`decide`, with question, context and options) or commitment (`do`), or `[]` (add `clearItems: true` when clearing open items).",
+        "Omit to keep existing open items. Otherwise every open ask (`decide`) or commitment (`do`).",
     }),
     clearItems: Schema.optional(Schema.Boolean).annotate({
       description: "Set `true` with `items: []` to explicitly clear existing open items.",
     }),
+    updates: Schema.optional(ForkBotUpdateInputs),
     status: Schema.String.check(Schema.isMaxLength(2000)),
   }),
   success: OrchestrationV2DispatchCommandResult,
@@ -50,6 +53,7 @@ export const forkBotStatusHandler = McpToolAccess.actsAsCaller(
   (input: {
     readonly items?: typeof ForkBotReportedItems.Type | undefined;
     readonly clearItems?: boolean | undefined;
+    readonly updates?: typeof ForkBotUpdateInputs.Type | undefined;
     readonly status: string;
   }) =>
     Effect.gen(function* () {
@@ -82,9 +86,11 @@ export const forkBotStatusHandler = McpToolAccess.actsAsCaller(
           asks: 0,
           status: input.status,
           due: false,
+          ...(input.updates?.length ? { updates: input.updates } : {}),
           ...(input.items === undefined
             ? { preserveItems: true }
             : {
+                // Phones from before the shared list keep to what they showed. See `ForkBotItem.quiet`.
                 items: input.items.map((item) =>
                   item.kind === "decide" ? { ...item, quiet: true as const } : item,
                 ),

@@ -292,10 +292,10 @@ it.effect("t3_bot_status reports the queue as items, with [] when nothing is ope
       Effect.provideService(McpSchema.McpServerClient, client),
       Effect.provide(bots(listing)),
     );
+    expect(JSON.stringify(listed.structuredContent)).not.toContain("quiet");
     expect(listed.structuredContent).toMatchObject({
       requests: [],
-      reported: [items[1]],
-      backlog: [{ reportItemId: "ARC-1", summary: "Approve the queue view", due: "2026-12-05" }],
+      reported: items,
     });
     yield* reportStatus({ status: "Status-only wake" });
     const afterStatusOnly = yield* McpServer.McpServer.use((server) =>
@@ -306,8 +306,7 @@ it.effect("t3_bot_status reports the queue as items, with [] when nothing is ope
       Effect.provide(bots(listing)),
     );
     expect(afterStatusOnly.structuredContent).toMatchObject({
-      reported: [items[1]],
-      backlog: [{ reportItemId: "ARC-1", summary: "Approve the queue view", due: "2026-12-05" }],
+      reported: items,
     });
     yield* reportStatus({ items: [], clearItems: true, status: "Nothing for you" });
     expect(dispatched).toMatchObject([
