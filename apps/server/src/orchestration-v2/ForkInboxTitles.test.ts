@@ -1,7 +1,12 @@
 import { expect, it } from "@effect/vitest";
 import type { ForkBotItem } from "@t3tools/contracts";
 
-import { inboxCategory, inboxItemTitle, inboxQuestionTitle } from "./ForkInboxTitles.ts";
+import {
+  inboxCategory,
+  inboxDraftTitle,
+  inboxItemTitle,
+  inboxQuestionTitle,
+} from "./ForkInboxTitles.ts";
 
 const asked = (header: string, question: string, forkTask = false) =>
   inboxQuestionTitle({ header, question, forkTask });
@@ -46,4 +51,20 @@ it("never cuts a title inside a bracket, and lets the request's own shape decide
   expect(inboxCategory({ title: long })).toBe("decision");
   expect(inboxCategory({ title: "Pick a gift under $30" })).toBe("decision");
   expect(inboxCategory({ title: "Land #2368", task: true, category: "date" })).toBe("task");
+});
+
+it("tells two drafts to one person apart by their title, or by how they start", () => {
+  const draft = {
+    platform: "sms",
+    recipientName: "Ana Rivera",
+    recipientAddress: "",
+    subject: null,
+  };
+  expect(inboxDraftTitle({ ...draft, title: "Tell Ana who to find Friday", text: "Hi" })).toBe(
+    "Tell Ana who to find Friday",
+  );
+  expect(
+    inboxDraftTitle({ ...draft, text: "Hey Ana! The van can load at 3.\nAsk for Jonah." }),
+  ).toBe("Text Ana Rivera: The van can load at 3. Ask for Jonah.");
+  expect(inboxDraftTitle({ ...draft, text: null })).toBe("Text Ana Rivera");
 });

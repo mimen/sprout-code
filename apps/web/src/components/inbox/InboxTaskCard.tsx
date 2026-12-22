@@ -62,6 +62,7 @@ export function InboxTaskCard(props: {
   onDone: () => void;
   onHandBack: () => void;
   children?: ReactNode;
+  footer?: ReactNode;
 }) {
   const gt = useGT();
   const locale = useLocale();
@@ -69,7 +70,7 @@ export function InboxTaskCard(props: {
   return (
     <section className="flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-xs">
       <header className="flex min-h-11 items-center gap-2 px-4 pt-1">
-        <InboxKindIcon category="task" className="text-primary" />
+        <InboxKindIcon category="task" />
         <h3 dir="auto" className="min-w-0 flex-1 text-sm font-medium wrap-anywhere">
           {props.question.question}
         </h3>
@@ -121,6 +122,7 @@ export function InboxTaskCard(props: {
           <Undo2Icon />
           {gt`Hand back`}
         </Button>
+        {props.footer}
         <span className="flex-1" />
         <Button size="sm" disabled={props.disabled} onClick={props.onDone}>
           <CheckIcon />

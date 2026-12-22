@@ -55,6 +55,8 @@ export const ForkCommaDraftFields = {
   /** Display-ready: a formatted phone number, an email address, or a Slack handle. */
   recipientAddress: Schema.String,
   forkContext: Schema.optional(Schema.String),
+  /** What the message is for, as the Inbox lists it. Never sent. */
+  forkTitle: Schema.optional(Schema.String),
   subject: Schema.optional(Schema.String),
   text: Schema.String,
   attachments: Schema.Array(Schema.String),
@@ -195,6 +197,7 @@ const FORK_COMMA_DRAFT_FAILURE_MESSAGES = {
   not_open: "This draft was already sent or discarded.",
   not_configured: "Comma is not set up on this machine.",
   user_draft: "This conversation has a draft you wrote in Comma.",
+  agent_draft: "Another bot already has a pending draft on this conversation in Comma.",
   comma_failed: "Comma did not accept the change.",
 } as const;
 

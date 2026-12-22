@@ -265,7 +265,12 @@ export const forkInboxSuccessor = <T extends ForkInboxEntry>(
 /** Whether every machine was read, and which were not. Only then may the Inbox call itself clear. */
 export interface ForkInboxReach {
   readonly pending: boolean;
-  readonly unreached: readonly { readonly environmentId: EnvironmentId; readonly label: string }[];
+  readonly unreached: readonly {
+    readonly environmentId: EnvironmentId;
+    readonly label: string;
+    /** When it last answered this app, when it has. */
+    readonly reachedAt?: number | undefined;
+  }[];
 }
 
 export function forkInboxReach(
@@ -273,12 +278,17 @@ export function forkInboxReach(
     readonly environmentId: EnvironmentId;
     readonly label: string;
     readonly answer: "answered" | "pending" | "failed";
+    readonly reachedAt?: number | undefined;
   }[],
 ): ForkInboxReach {
   return {
     pending: machines.some(({ answer }) => answer === "pending"),
     unreached: machines
       .filter(({ answer }) => answer === "failed")
-      .map(({ environmentId, label }) => ({ environmentId, label })),
+      .map(({ environmentId, label, reachedAt }) => ({
+        environmentId,
+        label,
+        ...(reachedAt === undefined ? {} : { reachedAt }),
+      })),
   };
 }

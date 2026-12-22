@@ -1220,6 +1220,13 @@ it.effect("answers a reported item once, on the version shown, and never acts on
       threadId: tid,
       change: { type: "expire", requestId: forkInboxItemRequestId(tid, item) },
     }));
+  const reopen = (label: string) =>
+    send(label, (tid, commandId) => ({
+      type: "fork.inbox.act",
+      commandId,
+      threadId: tid,
+      change: { type: "reopen", requestId: forkInboxItemRequestId(tid, mix) },
+    }));
   const bot = (check: (thread: OrchestrationV2AppThread) => void) =>
     Story.projection(threadId, (p) => check(p.thread));
   let beforeHandOff = 0;
@@ -1260,6 +1267,28 @@ it.effect("answers a reported item once, on the version shown, and never acts on
         1,
       );
     }),
+    Story.when(reopen("reopen")),
+    Story.projection(threadId, (p) => {
+      const old = p.turnItems.find((i) => i.type === "user_input_request" && i.forkReopenedAs);
+      assert.equal(old?.status, "completed");
+      const again = p.turnItems.find(
+        (i) =>
+          i.type === "user_input_request" &&
+          old?.type === "user_input_request" &&
+          i.requestId === old.forkReopenedAs,
+      );
+      assert.equal(again?.status, "waiting");
+      assert.equal(
+        again?.type === "user_input_request" && again.questions[0]?.question,
+        "Which mix?",
+      );
+      assert.lengthOf(
+        p.runtimeRequests.filter((r) => again?.nodeId === r.nodeId && r.status === "pending"),
+        1,
+      );
+    }),
+    Story.when(reopen("reopen-again")),
+    Story.rejected("OrchestratorDispatchError", /no longer be taken back/),
     // The page reads the Inbox again when the thread moves, so telling the bot must not hide that.
     Story.shell(threadId, (shell) => {
       beforeHandOff = DateTime.toEpochMillis(shell.updatedAt);

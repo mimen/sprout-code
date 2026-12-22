@@ -9,6 +9,7 @@ import { observeResize } from "../../lib/observeResize";
 import { Button } from "../ui/button";
 import type { useForkInboxTargets } from "./ForkInboxJump";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
+import { useForkChatPlace } from "./forkChatPlace";
 import { ForkQuestionsContext } from "./useForkQuestions";
 
 type Place = "above" | "below" | "visible";
@@ -121,6 +122,46 @@ export function ForkQuestionJump({
   useEffect(() => {
     if (reveal) revealTarget(reveal.id);
   }, [reveal, revealTarget]);
+
+  const asked = useForkChatPlace((state) => state.place);
+  const here =
+    asked !== null &&
+    asked.threadRef.threadId === questions?.threadRef?.threadId &&
+    asked.threadRef.environmentId === questions.threadRef.environmentId &&
+    viewport !== null &&
+    rows.length > 0;
+  /** One step toward the place. True once it is on screen, or cannot be reached from here. */
+  const approach = useStableCallback((itemId: string) => {
+    const target = jumps.targets.get("work:" + itemId) ?? jumps.targets.get(itemId);
+    if (!target) {
+      jumps.load?.({ itemId: itemId as TurnItemId });
+      return true;
+    }
+    const id = rows[target.index]?.id;
+    const row = id && viewport?.querySelector(`[data-timeline-row-id="${CSS.escape(id)}"]`);
+    if (row && viewport) {
+      const top = row.getBoundingClientRect().top;
+      const bounds = viewport.getBoundingClientRect();
+      if (top >= bounds.top - 8 && top < bounds.top + bounds.height / 2) return true;
+    }
+    jumps.jump(target.index);
+    return false;
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- another page named a place that only this list, once drawn, can scroll to
+  useEffect(() => {
+    if (!here || !asked) return;
+    // A thread that just opened still scrolls to its end or its last position, so once is not enough.
+    let settled = 0;
+    let steps = 0;
+    const timer = setInterval(() => {
+      settled = approach(asked.itemId) ? settled + 1 : 0;
+      steps += 1;
+      if (settled < 3 && steps < 25) return;
+      clearInterval(timer);
+      useForkChatPlace.setState((state) => (state.place === asked ? { place: null } : state));
+    }, 100);
+    return () => clearInterval(timer);
+  }, [here, asked, approach]);
 
   const shown = places.split(",");
   const attachedIndex = open.findIndex(({ attached }) => attached);

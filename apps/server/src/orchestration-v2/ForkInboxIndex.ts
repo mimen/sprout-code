@@ -78,6 +78,8 @@ interface DraftRow {
   readonly recipientName: string | null;
   readonly recipientAddress: string | null;
   readonly subject: string | null;
+  readonly title: string | null;
+  readonly text: string | null;
   readonly version: number | null;
 }
 
@@ -103,6 +105,8 @@ export const makeForkInboxIndex = Effect.gen(function* () {
     json_extract(i.payload_json, '$.recipientName') AS "recipientName",
     json_extract(i.payload_json, '$.recipientAddress') AS "recipientAddress",
     json_extract(i.payload_json, '$.subject') AS subject,
+    json_extract(i.payload_json, '$.forkTitle') AS title,
+    substr(json_extract(i.payload_json, '$.text'), 1, 200) AS text,
     json_extract(i.payload_json, '$.draftUpdatedAt') AS version`;
 
   const describeDraft = (draft: DraftRow) => ({
@@ -116,6 +120,8 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       recipientName: draft.recipientName ?? "",
       recipientAddress: draft.recipientAddress ?? "",
       subject: draft.subject,
+      title: draft.title,
+      text: draft.text,
     }),
     category: "message",
     via: draft.platform,

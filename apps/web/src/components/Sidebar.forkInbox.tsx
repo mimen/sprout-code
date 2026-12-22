@@ -42,7 +42,7 @@ export function SidebarInbox({ count }: { count: number }) {
           context: "sidebar bots section",
         })`Inbox`}</span>
         {count > 0 && (
-          <Badge size="sm" variant="info">
+          <Badge size="sm" variant="input">
             {count}
           </Badge>
         )}

@@ -17,6 +17,7 @@ import {
   type ForkCommaDraftAction,
   type OrchestrationV2TurnItem,
   type ProviderUserInputAnswers,
+  forkInboxReply,
   type RuntimeRequestId,
   type ThreadId,
   type UserInputAttachments,
@@ -44,6 +45,8 @@ import { type InboxSubmissionKind, inboxSubmissions } from "./inboxSession";
 
 export type InboxQuestionItem = Extract<OrchestrationV2TurnItem, { type: "user_input_request" }>;
 export type InboxDraftItem = Extract<OrchestrationV2TurnItem, { type: "comma_draft" }>;
+
+export type InboxSecretItem = Extract<OrchestrationV2TurnItem, { type: "secret_request" }>;
 
 export interface PreparedAnswer {
   readonly answers: ProviderUserInputAnswers;
@@ -75,6 +78,15 @@ export function useInboxActions() {
   const actOnInbox = useOrchestrationCommand(threadEnvironment.actOnInbox, QUIET);
   const actOnDraft = useAtomCommand(serverEnvironment.actOnCommaDraft, {
     label: "act on comma draft",
+    reportFailure: false,
+  });
+
+  const answerSecret = useAtomCommand(serverEnvironment.answerSecretRequest, {
+    label: "answer secret request",
+    reportFailure: false,
+  });
+  const scheduleTask = useAtomCommand(serverEnvironment.upsertScheduledTask, {
+    label: "schedule a bot wake",
     reportFailure: false,
   });
 
@@ -129,6 +141,57 @@ export function useInboxActions() {
         },
       }),
     );
+  };
+
+  const declineSecret = async (
+    environmentId: ForkInboxEntry["environmentId"],
+    item: InboxSecretItem,
+  ) =>
+    failure(
+      await answerSecret({
+        environmentId,
+        input: { threadId: item.threadId, turnItemId: item.id, answer: { type: "decline" } },
+      }),
+    );
+
+  /**
+   * A bot waits only so long for a secret, so putting it off closes this card and wakes the bot at
+   * that time to ask again. The wake is set first: without it, nothing would.
+   */
+  const putOffSecret = async (entry: ForkInboxEntry, item: InboxSecretItem, until: string) => {
+    const thread = readThreadShell(inboxThreadRef(entry));
+    if (!thread) return gt`Thread unavailable`;
+    const label = item.label.replace(/\s+/g, " ");
+    const scheduled = failure(
+      await scheduleTask({
+        environmentId: entry.environmentId,
+        input: {
+          title: gt`Ask again: ${{ label }}`,
+          prompt: `[T3 Code: the user put off entering "${label}" until now. If you still need it, ask again with request_secret, the same way as before, and continue what was waiting on it. Reason you gave: ${item.reason}]`,
+          enabled: true,
+          schedule: { type: "once", runAt: until },
+          projectId: thread.projectId,
+          threadId: entry.threadId,
+          threadMode: "continue",
+          workspaceStrategy: { type: "root" },
+          modelSelection: thread.modelSelection,
+          runtimeMode: thread.runtimeMode,
+          interactionMode: thread.interactionMode,
+        },
+      }),
+    );
+    if (scheduled !== null) return scheduled;
+    const told = await message(
+      entry,
+      forkInboxReply(
+        item.label,
+        `Not now. T3 wakes you at ${until} to ask me again. Leave this until then, and do anything else that does not need it.`,
+      ),
+    );
+    if (told !== null) return told;
+    // The message can end the run that was waiting, which closes the card before this does.
+    await declineSecret(entry.environmentId, item);
+    return null;
   };
 
   const draftAction = async (
@@ -196,8 +259,9 @@ export function useInboxActions() {
       );
     },
 
-    dismiss(entry: ForkInboxEntry, item: InboxQuestionItem | InboxDraftItem) {
+    dismiss(entry: ForkInboxEntry, item: InboxQuestionItem | InboxDraftItem | InboxSecretItem) {
       submit(entry, "dismiss", async () => {
+        if (item.type === "secret_request") return declineSecret(entry.environmentId, item);
         if (item.type === "comma_draft") return draftAction(entry, item, { type: "discard" });
         const input = { threadId: item.threadId, requestId: item.requestId };
         return failure(
@@ -236,6 +300,14 @@ export function useInboxActions() {
       } else if (item?.type === "comma_draft") {
         const error = await draftAction(entry, item, { type: "snooze", snoozedUntil });
         if (error) toastManager.add({ type: "error", title: error });
+      } else if (item?.type === "secret_request") {
+        if (!snoozedUntil) return;
+        const error = await putOffSecret(entry, item, snoozedUntil);
+        toastManager.add(
+          error
+            ? { type: "error", title: gt`Could not snooze it`, description: error }
+            : { type: "success", title: gt`The bot will ask again then`, description: entry.title },
+        );
       } else if (item?.type === "user_input_request") {
         const revision = item.questions[0]?.forkRevision;
         if (!revision) return;
@@ -248,7 +320,7 @@ export function useInboxActions() {
     /** Opens a thread of the user's own on the request, which waits for them once it has read up. */
     async startThread(
       entry: ForkInboxEntry,
-      item: InboxQuestionItem | InboxDraftItem,
+      item: InboxQuestionItem | InboxDraftItem | InboxSecretItem,
       brief: string,
     ) {
       const bot = readThreadShell(inboxThreadRef(entry));
@@ -291,9 +363,9 @@ export function useInboxActions() {
         report(started);
         return false;
       }
-      // A draft stays in the list: it can still go out while the thread works on it.
+      // A draft or secret stays in the list: only its own card can finish it.
       const handed =
-        item.type === "comma_draft"
+        item.type !== "user_input_request"
           ? null
           : failure(
               await actOnInbox({
@@ -324,6 +396,31 @@ export function useInboxActions() {
         },
       });
       return handed === null;
+    },
+
+    /** From the history: asks the question anew, and tells the bot to stop acting on the answer. */
+    async takeBackAnswer(entry: InboxSubject, item: InboxQuestionItem) {
+      const { environmentId, threadId } = entry;
+      const error =
+        failure(
+          await actOnInbox({
+            environmentId,
+            input: { threadId, change: { type: "reopen", requestId: item.requestId } },
+          }),
+        ) ??
+        (await message(
+          entry,
+          forkInboxReply(
+            item.questions[0]?.question ?? entry.title,
+            "I take back what I chose here. Stop acting on it and undo what you can. Tell me about anything you can't undo. The question is open again in my Inbox, so don't ask it a second time.",
+          ),
+        ));
+      await refreshForkInbox(environmentId);
+      toastManager.add(
+        error === null
+          ? { type: "success", title: gt`Back in your Inbox`, description: entry.title }
+          : { type: "error", title: gt`Could not take it back`, description: error },
+      );
     },
 
     async takeBack(entry: ForkInboxEntry) {

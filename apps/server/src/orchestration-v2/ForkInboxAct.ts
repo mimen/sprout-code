@@ -8,6 +8,7 @@ import {
   type ForkInboxAct,
   forkInboxFacts,
   forkInboxItemRequestId,
+  forkInboxRequestId,
   isForkInboxItemRequest,
   NodeId,
   type OrchestrationV2AppThread,
@@ -97,7 +98,8 @@ export function inboxPromotion(command: OrchestrationV2ServerCommand) {
   )
     return undefined;
   const target = command.type === "fork.inbox.act" ? command.change : command;
-  if (target.type === "acknowledge" || target.type === "promote") return undefined;
+  if (target.type === "acknowledge" || target.type === "promote" || target.type === "reopen")
+    return undefined;
   const { requestId } = target;
   if (!isForkInboxItemRequest(requestId)) return undefined;
   return {
@@ -318,6 +320,129 @@ const expire = Effect.fn("ForkInboxAct.expire")(function* (
   return events;
 });
 
+/**
+ * An answer already went to the bot, so its request stays closed as the record of it. The question
+ * is asked again under a new id, and the two point at each other.
+ */
+const reopen = Effect.fn("ForkInboxAct.reopen")(function* (
+  threadId: ThreadId,
+  requestId: RuntimeRequestId,
+  commandId: CommandId,
+  store: Store,
+  now: DateTime.Utc,
+) {
+  const { item, request } = yield* store.getRuntimeResponseContext(threadId, requestId);
+  const question = item?.type === "user_input_request" ? item.questions[0] : undefined;
+  if (
+    item?.type !== "user_input_request" ||
+    !question?.forkRevision ||
+    question.forkSignInInstanceId ||
+    request?.status === "pending" ||
+    item.forkExpired ||
+    item.forkReopenedAs ||
+    item.forkResolvedBy === "agent" ||
+    item.forkResolvedBy === "system"
+  )
+    return yield* Effect.fail("This can no longer be taken back.");
+  const {
+    forkSnoozedUntil: _snoozed,
+    forkThreadId: _taken,
+    forkReportDue: due,
+    forkFacts,
+    ...rest
+  } = question;
+  // A date that has passed would close the question again at once.
+  const ahead = due && forkBotItemDueMs(due) > DateTime.toEpochMillis(now);
+  const { afterDue: _afterDue, ...facts } = forkFacts ?? {};
+  const askedId = forkInboxRequestId(commandId, 0);
+  const nodeId = NodeId.make(`node:${askedId}`);
+  const base = {
+    threadId,
+    nodeId,
+    ...(item.runId ? { runId: item.runId } : {}),
+    occurredAt: now,
+  };
+  const asked: QuestionItem = {
+    id: TurnItemId.make(`item:${askedId}`),
+    threadId,
+    runId: item.runId,
+    nodeId,
+    providerThreadId: item.providerThreadId,
+    providerTurnId: null,
+    nativeItemRef: null,
+    parentItemId: null,
+    ordinal: yield* store.getNextTurnItemOrdinal(threadId),
+    status: "waiting",
+    title: null,
+    startedAt: now,
+    completedAt: null,
+    updatedAt: now,
+    type: "user_input_request",
+    requestId: askedId,
+    questions: [
+      {
+        ...rest,
+        id: "decision-1",
+        forkRevision: 1,
+        ...(ahead ? { forkReportDue: due } : {}),
+        ...(ahead && forkFacts
+          ? { forkFacts }
+          : Object.keys(facts).length
+            ? { forkFacts: facts }
+            : {}),
+      },
+    ],
+    responseMode: "message",
+  };
+  return [
+    {
+      ...base,
+      type: "node.updated",
+      payload: {
+        id: nodeId,
+        threadId,
+        runId: item.runId,
+        parentNodeId: null,
+        rootNodeId: nodeId,
+        kind: "user_input_request",
+        status: "waiting",
+        countsForRun: false,
+        providerThreadId: item.providerThreadId,
+        providerTurnId: null,
+        nativeItemRef: null,
+        runtimeRequestId: askedId,
+        checkpointScopeId: null,
+        startedAt: now,
+        completedAt: null,
+      },
+    },
+    { ...base, type: "turn-item.updated", payload: asked },
+    {
+      ...base,
+      type: "runtime-request.updated",
+      payload: {
+        id: askedId,
+        nodeId,
+        providerTurnId: null,
+        nativeRequestRef: null,
+        kind: "user_input",
+        status: "pending",
+        responseCapability: { type: "message" },
+        createdAt: now,
+        resolvedAt: null,
+      },
+    },
+    {
+      threadId,
+      ...(item.nodeId ? { nodeId: item.nodeId } : {}),
+      ...(item.runId ? { runId: item.runId } : {}),
+      occurredAt: now,
+      type: "turn-item.updated",
+      payload: { ...item, forkReopenedAs: askedId, updatedAt: now },
+    },
+  ] satisfies Event[];
+});
+
 export const actOnInbox = Effect.fn("ForkInboxAct.act")(function* (
   command: ForkInboxAct,
   store: Store,
@@ -329,6 +454,8 @@ export const actOnInbox = Effect.fn("ForkInboxAct.act")(function* (
       return yield* promote(threadId, change.requestId, store, now);
     case "hand_off":
       return yield* handOff(threadId, change, command.commandId, store, now);
+    case "reopen":
+      return yield* reopen(threadId, change.requestId, command.commandId, store, now);
     case "expire":
       return yield* expire(threadId, change.requestId, store, now);
     case "acknowledge": {

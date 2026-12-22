@@ -256,6 +256,14 @@ export function CommaDraftCard(props: {
   );
 }
 
+/** A person by first name, or a channel. A group, number or address stays out of the button. */
+function shortRecipient(name: string) {
+  if (/^#[\w-]{1,24}$/.test(name)) return name;
+  if (name.includes(",")) return null;
+  const first = name.trim().split(/\s+/)[0] ?? "";
+  return /^\p{L}[\p{L}'’.-]{0,19}$/u.test(first) ? first : null;
+}
+
 function OpenDraft(props: {
   readonly item: CommaDraftItem;
   readonly draft: CommaDraftSource & ForkConversationDraft;
@@ -281,6 +289,7 @@ function OpenDraft(props: {
   const disabled = props.busy || !props.canAct;
   const failed = item.draftDelivery?.state === "failed";
   const canSend = !disabled && text.trim().length > 0;
+  const recipient = shortRecipient(item.recipientName);
 
   const send = () => {
     if (!canSend) return;
@@ -411,7 +420,13 @@ function OpenDraft(props: {
             </Button>
           )}
           <Button size="sm" title={m(msg("Send (⌘↵)"))} disabled={!canSend} onClick={send}>
-            {failed ? <T>Try again</T> : <T>Send</T>}
+            {failed ? (
+              <T>Try again</T>
+            ) : recipient ? (
+              m(msg`Send to ${{ name: recipient }}`)
+            ) : (
+              <T>Send</T>
+            )}
             <SendIcon aria-hidden />
           </Button>
         </div>

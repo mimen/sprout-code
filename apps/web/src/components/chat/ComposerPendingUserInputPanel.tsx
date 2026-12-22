@@ -408,7 +408,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                       {activeQuestion.multiSelect ? (
                         <CheckboxMark checked={isSelected} variant="contrast" />
                       ) : (
-                        <OptionRadio checked={isSelected} />
+                        <OptionRadio checked={isSelected} soft={forkInline} />
                       )}
                     </span>
                     {/* fork: inbox */}
@@ -431,7 +431,14 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                     )}
                     {!backgroundThread /* fork: inbox */ && index < 9 ? (
                       <span className="flex h-5 min-w-7 shrink-0 items-center justify-end sm:min-w-6">
-                        <Kbd>{`${shortcutBadgePrefix}${index + 1}`}</Kbd>
+                        {/* fork: inbox */}
+                        {forkInline ? (
+                          <span className="min-w-5 text-center text-xs text-muted-foreground tabular-nums">
+                            {`${shortcutBadgePrefix}${index + 1}`}
+                          </span>
+                        ) : (
+                          <Kbd>{`${shortcutBadgePrefix}${index + 1}`}</Kbd>
+                        )}
                       </span>
                     ) : null}
                   </>
@@ -473,12 +480,13 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
 // Drawn with ui/radio-group's look instead of using its Radio: Radio only checks inside a
 // RadioGroup, whose arrow keys select options and would trip the single-select auto-advance.
 // fork: bots. Exported for the bot questions view.
-function OptionRadio({ checked }: { checked: boolean }) {
+function OptionRadio({ checked, soft }: { checked: boolean; soft: boolean }) {
   return (
     <span
       aria-hidden
       className={cn(
-        "relative inline-flex size-4.5 shrink-0 items-center justify-center rounded-full border border-foreground/55 bg-background not-dark:bg-clip-padding sm:size-4 dark:bg-input/32",
+        "relative inline-flex size-4.5 shrink-0 items-center justify-center rounded-full border bg-background not-dark:bg-clip-padding sm:size-4 dark:bg-input/32",
+        soft ? "border-input" : "border-foreground/55", // fork: inbox
         checked ? "shadow-none" : "shadow-xs/5",
       )}
     >

@@ -10,10 +10,11 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { TerminalIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, ServerIcon, SquareTerminalIcon, TerminalIcon } from "lucide-react";
 import { Atom } from "effect/reactivity";
 import { isAtomCommandOutcomeUnknown } from "@t3tools/client-runtime/state/runtime";
-import { useContext, useState } from "react";
+import { type ReactNode, useContext, useState } from "react";
+import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { useDeadlinePassed } from "../../hooks/useDeadline";
 import { randomUUID } from "../../lib/utils";
 import { useQuietThreadShell } from "../../state/entities";
@@ -29,10 +30,17 @@ import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../
 
 type Target = { threadRef: ScopedThreadRef; requestId: RuntimeRequestId; disabled: boolean };
 
+/** Makes the command the whole card, for a page that shows nothing else about the task. */
+type Page = {
+  readonly onDone: () => void;
+  readonly footer?: ReactNode;
+};
+
 export function ForkPreparedAction({
   question,
+  page,
   ...target
-}: Target & { question: OrchestrationV2UserInputQuestion }) {
+}: Target & { question: OrchestrationV2UserInputQuestion; page?: Page }) {
   const { forkPreparedAction: action, forkRevision: revision } = question;
   if (
     !action ||
@@ -49,7 +57,17 @@ export function ForkPreparedAction({
     revision,
     forkPreparedActionData(action),
   ]);
-  return <ActionCard key={key} launchKey={key} {...target} action={action} revision={revision} />;
+  return (
+    <ActionCard
+      key={key}
+      launchKey={key}
+      {...target}
+      action={action}
+      revision={revision}
+      title={question.question}
+      page={page}
+    />
+  );
 }
 
 type Launch = {
@@ -69,7 +87,15 @@ function ActionCard({
   disabled,
   action,
   revision,
-}: Target & { launchKey: string; action: Action; revision: number }) {
+  title,
+  page,
+}: Target & {
+  launchKey: string;
+  action: Action;
+  revision: number;
+  title: string;
+  page: Page | undefined;
+}) {
   const gt = useGT();
   const { environmentId, threadId } = threadRef;
   const environment = useEnvironment(environmentId);
@@ -194,6 +220,124 @@ function ActionCard({
       onClick={cancel}
     >{gt`Cancel`}</Button>
   );
+  const note = (
+    <>
+      <span role="status" className={success ? "text-success" : "text-muted-foreground"}>
+        {status}
+      </span>
+      {expires !== null && !running && !success && (
+        <span className="text-muted-foreground">
+          {expired ? gt`Expired` : gt`Expires ${{ time: new Date(expires).toLocaleString() }}`}
+        </span>
+      )}
+    </>
+  );
+  const controls = (
+    <>
+      {terminalId && (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => setShow(true)}
+        >{gt`View terminal`}</Button>
+      )}
+      {running || busy
+        ? stop
+        : !success && (
+            <Button
+              type="button"
+              size="sm"
+              disabled={disabled || !permitted || expired}
+              onClick={run}
+            >
+              {page && <SquareTerminalIcon />}
+              {phase === "idle" ? gt`Run in terminal` : gt`Retry`}
+            </Button>
+          )}
+    </>
+  );
+  const dialog = terminalId && (
+    <Dialog open={show} onOpenChange={setShow}>
+      <DialogPopup className="max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>
+            {environment?.label || environmentId} / {thread?.title || threadId}
+          </DialogTitle>
+        </DialogHeader>
+        <DialogPanel>
+          <div className="h-[50dvh]">
+            <TerminalViewport
+              threadRef={threadRef}
+              threadId={threadId}
+              terminalId={terminalId}
+              cwd={action.cwd}
+              terminalLabel={gt`Terminal`}
+              advancedTypography={false}
+              onSessionExited={() => {}}
+              autoFocus
+              visible={show}
+              keybindings={keybindings}
+            />
+          </div>
+          <div className="mt-2 flex items-center justify-between text-sm">
+            {status}
+            {(busy || running) && stop}
+          </div>
+        </DialogPanel>
+      </DialogPopup>
+    </Dialog>
+  );
+  if (page)
+    return (
+      <section className="flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-xs">
+        <header className="flex min-h-11 items-center gap-2 px-4 pt-1">
+          <SquareTerminalIcon aria-hidden className="size-4 shrink-0" />
+          <h3 dir="auto" className="min-w-0 flex-1 text-sm font-medium wrap-anywhere">
+            {title}
+          </h3>
+        </header>
+        <dl className="flex flex-col gap-2.5 px-4 pt-1.5 pb-3.5 text-sm">
+          <Line label={gt({ context: "terminal command" })`Command`}>
+            <CommandLine command={action.command} />
+          </Line>
+          {action.verify && (
+            <Line label={gt`Verify with`}>
+              <CommandLine command={action.verify} />
+            </Line>
+          )}
+          <Line label={gt`Machine`}>
+            <span className="flex min-h-7 flex-wrap items-center gap-x-2">
+              <ServerIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+              {environment?.label || environmentId}
+              <code dir="ltr" className="text-xs text-muted-foreground wrap-anywhere">
+                {action.cwd}
+              </code>
+            </span>
+          </Line>
+        </dl>
+        <footer className="flex flex-wrap items-center gap-2 border-t bg-muted/40 px-3 py-2">
+          {!success && (
+            <Button size="xs" variant="ghost-muted" disabled={disabled} onClick={page.onDone}>
+              <CheckIcon />
+              {gt`Mark done`}
+            </Button>
+          )}
+          {page.footer}
+          <span className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2 text-xs">
+            {note}
+            {controls}
+            {success && (
+              <Button size="sm" disabled={disabled} onClick={page.onDone}>
+                <CheckIcon />
+                {gt`Mark done`}
+              </Button>
+            )}
+          </span>
+        </footer>
+        {dialog}
+      </section>
+    );
   return (
     <div
       dir="ltr"
@@ -214,68 +358,39 @@ function ActionCard({
         </div>
       )}
       <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-        <span role="status" className={success ? "text-success" : "text-muted-foreground"}>
-          {status}
-        </span>
-        {expires !== null && !running && !success && (
-          <span className="text-muted-foreground">
-            {expired ? gt`Expired` : gt`Expires ${{ time: new Date(expires).toLocaleString() }}`}
-          </span>
-        )}
-        <div className="ms-auto flex gap-2">
-          {terminalId && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => setShow(true)}
-            >{gt`View terminal`}</Button>
-          )}
-          {running || busy
-            ? stop
-            : !success && (
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={disabled || !permitted || expired}
-                  onClick={run}
-                >
-                  {phase === "idle" ? gt`Run in terminal` : gt`Retry`}
-                </Button>
-              )}
-        </div>
+        {note}
+        <div className="ms-auto flex gap-2">{controls}</div>
       </div>
-      {terminalId && (
-        <Dialog open={show} onOpenChange={setShow}>
-          <DialogPopup className="max-w-3xl">
-            <DialogHeader>
-              <DialogTitle>
-                {environment?.label || environmentId} / {thread?.title || threadId}
-              </DialogTitle>
-            </DialogHeader>
-            <DialogPanel>
-              <div className="h-[50dvh]">
-                <TerminalViewport
-                  threadRef={threadRef}
-                  threadId={threadId}
-                  terminalId={terminalId}
-                  cwd={action.cwd}
-                  terminalLabel={gt`Terminal`}
-                  advancedTypography={false}
-                  onSessionExited={() => {}}
-                  autoFocus
-                  visible={show}
-                  keybindings={keybindings}
-                />
-              </div>
-              <div className="mt-2 flex items-center justify-between text-sm">
-                {status}
-                {(busy || running) && stop}
-              </div>
-            </DialogPanel>
-          </DialogPopup>
-        </Dialog>
-      )}
+      {dialog}
+    </div>
+  );
+}
+
+function Line({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-x-4 gap-y-0.5 sm:grid-cols-[8.25rem_minmax(0,1fr)]">
+      <dt className="py-1 text-muted-foreground">{label}</dt>
+      <dd className="min-w-0">{children}</dd>
+    </div>
+  );
+}
+
+function CommandLine({ command }: { command: string }) {
+  const gt = useGT();
+  const { copyToClipboard, isCopied } = useCopyToClipboard();
+  return (
+    <div className="flex items-start gap-2 rounded-md bg-muted px-2 py-1">
+      <code dir="ltr" className="min-w-0 flex-1 py-0.5 text-xs whitespace-pre-wrap wrap-anywhere">
+        {command}
+      </code>
+      <Button
+        size="icon-xs"
+        variant="ghost-muted"
+        aria-label={isCopied ? gt`Copied` : gt`Copy command`}
+        onClick={() => copyToClipboard(command, undefined)}
+      >
+        {isCopied ? <CheckIcon /> : <CopyIcon />}
+      </Button>
     </div>
   );
 }
