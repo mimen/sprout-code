@@ -372,9 +372,13 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
         }
       }
       const nowMs = DateTime.toEpochMillis(now);
+      const { due: replacementDue, ...replacementFields } = change.replacement;
       const reportItemId = previous.forkReportItemId ?? backfilledId;
       const snoozedUntil = activeSnooze(previous.forkSnoozedUntil, nowMs);
-      const reportDue = previous.forkReportDue ?? backfilledItem?.due;
+      const reportDue =
+        replacementDue !== undefined
+          ? (replacementDue ?? undefined)
+          : (previous.forkReportDue ?? backfilledItem?.due);
       events.push({
         type: "turn-item.updated",
         threadId,
@@ -386,7 +390,7 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
           forkPriorQuestions: [...(item.forkPriorQuestions ?? []), item.questions[0]],
           questions: [
             {
-              ...(yield* question(change.replacement, change.revision + 1, gate, {
+              ...(yield* question(replacementFields, change.revision + 1, gate, {
                 title: previous.question,
                 task: previous.forkTask,
                 manualAuth: previous.forkManualAuth,

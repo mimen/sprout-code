@@ -215,7 +215,7 @@ export const ForkBotItemDue = Schema.String.check(
 );
 
 /** A due a bot reports now: Date.parse rolls 2026-02-31 to March 3, so the day must exist. */
-const ForkBotReportedDue = ForkBotItemDue.check(
+export const ForkBotReportedDue = ForkBotItemDue.check(
   Schema.makeFilter((value) => {
     const [year, month, day] = value.slice(0, 10).split("-").map(Number) as [
       number,

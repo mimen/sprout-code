@@ -1,6 +1,6 @@
 import { ForkPreparedAction } from "./forkPreparedAction.ts";
 export * from "./forkPreparedAction.ts";
-import { ForkBotItemId, ForkTaskCommitment } from "./forkBots.ts";
+import { ForkBotItemId, ForkBotReportedDue, ForkTaskCommitment } from "./forkBots.ts";
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 import * as Schema from "effect/Schema";
 import {
@@ -56,11 +56,16 @@ export const ForkInboxWork = Schema.Struct({
   driver: ProviderDriverKind,
 });
 
+export const ForkInboxReplacement = Schema.Struct({
+  ...ForkInboxQuestion.fields,
+  due: Schema.optional(Schema.NullOr(ForkBotReportedDue)),
+});
+
 export const ForkInboxUpdate = Schema.Struct({
   requestId: RuntimeRequestId,
   revision: PositiveInt,
   work: Schema.optional(Schema.Struct({ itemId: TurnItemId, summary: label })),
-  replacement: Schema.optional(ForkInboxQuestion),
+  replacement: Schema.optional(ForkInboxReplacement),
   withdrawReason: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(1000))),
 });
 

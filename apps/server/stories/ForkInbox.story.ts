@@ -14,6 +14,7 @@ import {
   forkBotResolution,
   forkInboxRequestId,
   ForkPreparedAction,
+  ForkInboxUpdate,
   forkPreparedActionData,
   type TerminalWriteInput,
   type ForkInboxCommand,
@@ -39,6 +40,7 @@ import { Provider, Story, Thread } from "../testkit/story/Story.ts";
 import { projectionOf, type CommandBuilder } from "../testkit/story/ThreadCommands.ts";
 
 const story = Story.make({ name: "fork-inbox", continueThreadsAfterServerUpdate: false });
+const decodeForkInboxUpdate = Schema.decodeEffect(ForkInboxUpdate);
 
 const threadId = Thread.ref("inbox");
 const question = {
@@ -1464,5 +1466,67 @@ it.effect(
         }),
       );
       assert.match(String(rewrittenTask), /commitment/i);
+
+      // 4) replacement.due updates, clears (null), or preserves (omitted) forkReportDue.
+      const extractQuestion = (
+        events: ReadonlyArray<
+          Awaited<ReturnType<typeof recordInbox>> extends never ? never : unknown
+        >,
+      ) => {
+        const updatedEvent = (events as ReadonlyArray<{ type: string; payload?: unknown }>).find(
+          (e) => e.type === "turn-item.updated",
+        );
+        const item = updatedEvent?.payload as OrchestrationV2TurnItem | undefined;
+        assert.ok(item && item.type === "user_input_request");
+        return item.questions[0];
+      };
+      const keptDue = extractQuestion(
+        yield* runUpdate(baseItem({ forkReportDue: "2026-12-24" }), {
+          header: "Legacy",
+          question: "Confirm venue slot (Recommended)",
+          context: "Wording tweak only.",
+          options: [],
+        }),
+      );
+      assert.strictEqual(keptDue?.forkReportDue, "2026-12-24");
+
+      const refreshedDue = extractQuestion(
+        yield* runUpdate(baseItem({ forkReportDue: "2026-12-24" }), {
+          header: "Legacy",
+          question: "Confirm venue slot (Recommended)",
+          context: "Moved deadline.",
+          options: [],
+          due: "2026-12-28",
+        }),
+      );
+      assert.strictEqual(refreshedDue?.forkReportDue, "2026-12-28");
+      assert.isFalse("due" in (refreshedDue ?? {}));
+
+      const clearedDue = extractQuestion(
+        yield* runUpdate(baseItem({ forkReportDue: "2026-12-24" }), {
+          header: "Legacy",
+          question: "Confirm venue slot (Recommended)",
+          context: "No longer time-sensitive.",
+          options: [],
+          due: null,
+        }),
+      );
+      assert.strictEqual(clearedDue?.forkReportDue, undefined);
+
+      // Invalid calendar date in replacement.due is rejected by schema.
+      const invalidDue = yield* Effect.flip(
+        decodeForkInboxUpdate({
+          requestId,
+          revision: 1,
+          replacement: {
+            header: "Legacy",
+            question: "Confirm venue slot",
+            context: "Bad date.",
+            options: [],
+            due: "2026-02-31",
+          },
+        }),
+      );
+      assert.match(String(invalidDue), /Not a real date/i);
     }),
 );

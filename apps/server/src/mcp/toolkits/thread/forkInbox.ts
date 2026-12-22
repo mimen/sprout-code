@@ -133,7 +133,7 @@ export const inboxTools = [
     ...common,
     parameters: ForkInboxUpdate,
     description:
-      "Use replacement (inherits task) or withdrawReason while open. After an answer, link work once via work {itemId from t3_list_requests, summary}. Public summaries only, no logs or secrets.",
+      "Use replacement (inherits task; optional due ISO date or null to clear) or withdrawReason while open. After an answer, link work once via work {itemId from t3_list_requests, summary}. Public summaries only, no logs or secrets.",
     success: Schema.Struct({ requestId: RuntimeRequestId, open: Schema.Boolean }),
   })
     .annotate(Tool.Destructive, false)
