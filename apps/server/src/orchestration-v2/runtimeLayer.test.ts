@@ -6768,6 +6768,56 @@ it.layer(layerTest)("snoozing a bot's logged ask", (it) => {
       yield* snooze("again", "DEMO-1", wake);
       yield* report("dropped", [ask("DEMO-2", "Sign Low Tide?")]);
       assert.deepEqual(yield* state, { asks: 1, wakes: [], queued: [["DEMO-2", null]] });
+
+      // Status-only updates preserve existing open items (including snoozes).
+      yield* snooze("demo-2", "DEMO-2", wake);
+      yield* orchestrator.dispatch({
+        type: "thread.bot.report",
+        commandId: CommandId.make("bot-snooze-report-status-only"),
+        threadId,
+        asks: 0,
+        status: "Reactive wake handled",
+        due: false,
+        preserveItems: true,
+      });
+      assert.deepEqual(yield* state, { asks: 1, wakes: [wake], queued: [["DEMO-2", wake]] });
+      assert.equal(
+        (yield* orchestrator.getThreadShell(threadId))?.botReport?.status,
+        "Reactive wake handled",
+      );
+
+      // Wiping open items with items: [] is blocked without clearItems: true.
+      const blockedClear = yield* orchestrator
+        .dispatch({
+          type: "thread.bot.report",
+          commandId: CommandId.make("bot-snooze-report-blocked-clear"),
+          threadId,
+          asks: 0,
+          status: "Accidental clear",
+          due: false,
+          items: [],
+        })
+        .pipe(Effect.flip);
+      assert.match(
+        String(blockedClear.cause),
+        /Refusing to clear 1 open report item\(s\) \(DEMO-2\)/,
+      );
+      assert.deepEqual(yield* state, { asks: 1, wakes: [wake], queued: [["DEMO-2", wake]] });
+
+      // Passing clearItems: true clears open items; subsequent empty reports need no flag.
+      yield* orchestrator.dispatch({
+        type: "thread.bot.report",
+        commandId: CommandId.make("bot-snooze-report-explicit-clear"),
+        threadId,
+        asks: 0,
+        status: "Cleared",
+        due: false,
+        items: [],
+        clearItems: true,
+      });
+      assert.deepEqual(yield* state, { asks: 0, wakes: [], queued: [] });
+      yield* report("empty-again", []);
+      assert.deepEqual(yield* state, { asks: 0, wakes: [], queued: [] });
     }),
   );
 });

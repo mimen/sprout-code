@@ -94,8 +94,17 @@ const withServer = (
           const projection = McpToolAccessTestkit.idleThreadProjection(
             McpToolAccessTestkit.liveThreadShell(id),
           );
-          const last = dispatched.findLast((cmd) => cmd.type === "thread.bot.report");
-          const botReport = last ? forkBotReport(last, DateTime.makeUnsafe(0)) : null;
+          const botReport = dispatched.reduce<ReturnType<typeof forkBotReport> | null>(
+            (previous, cmd) => {
+              if (cmd.type !== "thread.bot.report") return previous;
+              return forkBotReport(
+                cmd.preserveItems ? { ...cmd, items: previous?.items ?? [] } : cmd,
+                DateTime.makeUnsafe(0),
+                previous,
+              );
+            },
+            null,
+          );
           return Effect.succeed({
             ...projection,
             thread: { ...projection.thread, botId, botReport },
@@ -288,7 +297,19 @@ it.effect("t3_bot_status reports the queue as items, with [] when nothing is ope
       reported: [items[1]],
       backlog: [{ reportItemId: "ARC-1", summary: "Approve the queue view", due: "2026-12-05" }],
     });
-    yield* reportStatus({ items: [], status: "Nothing for you" });
+    yield* reportStatus({ status: "Status-only wake" });
+    const afterStatusOnly = yield* McpServer.McpServer.use((server) =>
+      server.callTool({ name: "t3_list_requests", arguments: {} }),
+    ).pipe(
+      Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+      Effect.provideService(McpSchema.McpServerClient, client),
+      Effect.provide(bots(listing)),
+    );
+    expect(afterStatusOnly.structuredContent).toMatchObject({
+      reported: [items[1]],
+      backlog: [{ reportItemId: "ARC-1", summary: "Approve the queue view", due: "2026-12-05" }],
+    });
+    yield* reportStatus({ items: [], clearItems: true, status: "Nothing for you" });
     expect(dispatched).toMatchObject([
       {
         type: "thread.bot.report",
@@ -301,7 +322,15 @@ it.effect("t3_bot_status reports the queue as items, with [] when nothing is ope
         type: "thread.bot.report",
         threadId,
         session: scope.thread?.providerSessionId,
+        preserveItems: true,
+        status: "Status-only wake",
+      },
+      {
+        type: "thread.bot.report",
+        threadId,
+        session: scope.thread?.providerSessionId,
         items: [],
+        clearItems: true,
         status: "Nothing for you",
       },
     ]);
@@ -309,15 +338,15 @@ it.effect("t3_bot_status reports the queue as items, with [] when nothing is ope
 });
 
 it.effect(
-  "t3_bot_status needs items, refuses bare counts, long summaries and decides with no question",
+  "t3_bot_status refuses clearItems without items, long summaries and decides with no question",
   () => {
     const dispatched: Array<OrchestrationV2ServerCommand> = [];
     return Effect.gen(function* () {
-      const counts = yield* Effect.flip(reportStatus({ asks: 2, status: "Two offers" }));
-      expect(counts).toBeInstanceOf(McpSchema.InvalidParams);
-      expect(String(counts.message)).toContain("items");
-      const missing = yield* Effect.flip(reportStatus({ status: "Two offers" }));
-      expect(String(missing.message)).toContain("Send `items`");
+      const clearWithoutItems = yield* reportStatus({ clearItems: true, status: "Clear?" });
+      expect(declaredFailure(clearWithoutItems)).toMatchObject({
+        code: "invalid_request",
+        message: "Pass items: [] alongside clearItems: true to clear open items.",
+      });
       const tooLong = yield* Effect.flip(
         reportStatus({ items: [{ id: "X", kind: "do", summary: "x".repeat(121) }], status: "" }),
       );

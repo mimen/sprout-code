@@ -59,7 +59,7 @@ export const inboxTools = [
     ...common,
     parameters: Schema.Struct({ requestId: Schema.optional(RuntimeRequestId) }),
     description:
-      "List open requests, bot report and unused human commitments in this thread. Revise or withdraw requests by ID and revision. For bot reports, t3_bot_status replaces the entire queue. Keep the same IDs for remaining reported items and quiet backlog. After an answer, pass requestId for linked or eligible work.",
+      "List open requests, bot report and unused human commitments in this thread. Revise or withdraw requests by ID and revision. For bot reports, t3_bot_status replaces the queue when items is passed (omit items to keep it). Keep the same IDs for remaining reported items and quiet backlog. After an answer, pass requestId for linked or eligible work.",
     success: Schema.Struct({
       commitments: Schema.optional(
         Schema.Array(

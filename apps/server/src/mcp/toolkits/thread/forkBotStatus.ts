@@ -16,19 +16,19 @@ import { dispatchFailure, newCommandId, readThread } from "../../threadAccess.ts
 export const ForkBotStatusTool = Tool.make("t3_bot_status", {
   description: [
     "End every bot run with this, on your own bot thread.",
-    "`items`: your whole queue for the user, `[]` when nothing is open. Each entry has your `id` for it, a `summary` of at most 120 characters for the queue's one-line row, and an ISO `due` date when there is one.",
+    "`items`: omit for a status-only update that keeps existing open items (preferred on narrow/reactive wakes). Otherwise pass your whole queue for the user, or `[]` (with `clearItems: true` when clearing existing open items). Each entry has your `id`, a `summary` (<=120 chars), and an optional ISO `due` date.",
     "A `decide` is a quiet backlog item for the next /here review. Include question, Markdown context (up to 2000 characters) and 2 to 4 options with label and description. At check-in, refresh the facts, drop stale items and use t3_ask_user with reportItemId to present remaining decisions. Omit promoted items from the report.",
     "Use `do` only for personal commitments. For new tasks pass commitment {itemId,quote} from t3_list_requests and copy its title as summary (first 120 characters). Keep id and summary for updates. If access blocks your work, ask only for the minimum unlock. Use t3_ask_user with signInInstanceId for provider sign-in or request_secret for credentials. For sign-in outside T3 mark the do item manualAuth:true. Resume the work yourself after access is restored.",
     "Keep a task's id until answered. Any task reply closes that item and hands work back to you. Check what the user actually did or authorized and handle the rest within your permissions. Offer a decision for further steps. Give each task current Markdown context (up to 2000 characters), steps and what counts as done. Omit credentials, codes and private sign-in links.",
     "The counts and whether something is due are derived from `items`. `status`: one line, under 80 characters, on where your area stands. The sidebar shows it on your row.",
   ].join(" "),
   parameters: Schema.Struct({
-    items: ForkBotReportedItems.annotate({
+    items: Schema.optional(ForkBotReportedItems).annotate({
       description:
-        "Required. One entry per open ask (`decide`, with question, context and options) or commitment (`do`), or `[]` if none.",
-    }).annotateKey({
-      messageMissingKey:
-        "Send `items`: one entry per open ask (`decide`, with question, context and options) or commitment (`do`), or `[]` if none.",
+        "Optional. Omit to update status only and keep existing open items. Otherwise pass every open ask (`decide`, with question, context and options) or commitment (`do`), or `[]` (add `clearItems: true` when clearing open items).",
+    }),
+    clearItems: Schema.optional(Schema.Boolean).annotate({
+      description: "Set `true` with `items: []` to explicitly clear existing open items.",
     }),
     status: Schema.String.check(Schema.isMaxLength(2000)),
   }),
@@ -47,7 +47,11 @@ export const ForkBotStatusTool = Tool.make("t3_bot_status", {
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
 
 export const forkBotStatusHandler = McpToolAccess.actsAsCaller(
-  (input: { readonly items: typeof ForkBotReportedItems.Type; readonly status: string }) =>
+  (input: {
+    readonly items?: typeof ForkBotReportedItems.Type | undefined;
+    readonly clearItems?: boolean | undefined;
+    readonly status: string;
+  }) =>
     Effect.gen(function* () {
       const { threads, scope, projection } = yield* readThread();
       if (!scope.thread || scope.thread.threadId !== projection.thread.id) {
@@ -62,6 +66,12 @@ export const forkBotStatusHandler = McpToolAccess.actsAsCaller(
           message: "This thread has no bot. Only a bot thread reports its status.",
         });
       }
+      if (input.items === undefined && input.clearItems === true) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: "Pass items: [] alongside clearItems: true to clear open items.",
+        });
+      }
       const result = yield* threads
         .dispatch({
           type: "thread.bot.report",
@@ -72,9 +82,14 @@ export const forkBotStatusHandler = McpToolAccess.actsAsCaller(
           asks: 0,
           status: input.status,
           due: false,
-          items: input.items.map((item) =>
-            item.kind === "decide" ? { ...item, quiet: true as const } : item,
-          ),
+          ...(input.items === undefined
+            ? { preserveItems: true }
+            : {
+                items: input.items.map((item) =>
+                  item.kind === "decide" ? { ...item, quiet: true as const } : item,
+                ),
+                ...(input.clearItems ? { clearItems: true } : {}),
+              }),
         })
         .pipe(Effect.mapError(dispatchFailure));
       return { sequence: result.sequence };

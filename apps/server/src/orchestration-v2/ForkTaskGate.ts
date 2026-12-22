@@ -98,6 +98,24 @@ export const checkedBotReport = Effect.fn("ForkTaskGate.report")(function* (
       return yield* Effect.fail("The requesting session is no longer running.");
     }
   }
+  const previous = thread.botReport;
+  if (command.preserveItems) {
+    if (command.items !== undefined) {
+      return yield* Effect.fail("Pass either items or preserveItems, not both.");
+    }
+    const report = forkBotReport({ ...command, items: previous?.items ?? [] }, now, previous);
+    const used = previous?.usedCommitments ?? [];
+    return used.length ? { ...report, usedCommitments: used.slice(-32) } : report;
+  }
+  if (command.items !== undefined && command.items.length === 0 && !command.clearItems) {
+    const existing = previous?.items ?? [];
+    if (existing.length > 0) {
+      const ids = existing.map((item) => item.id).join(", ");
+      return yield* Effect.fail(
+        `Refusing to clear ${existing.length} open report item(s) (${ids}) with items: []. Omit items for a status-only update, pass the still-open items, or pass clearItems: true to clear them.`,
+      );
+    }
+  }
   const pending = command.items?.length
     ? yield* store.pendingReportItems(command.threadId)
     : undefined;
@@ -109,7 +127,6 @@ export const checkedBotReport = Effect.fn("ForkTaskGate.report")(function* (
     proofs.set(item.id, commitment);
     items.push(item);
   }
-  const previous = thread.botReport;
   const report = forkBotReport(
     { ...command, items: command.items ? items : undefined },
     now,
