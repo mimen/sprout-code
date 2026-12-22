@@ -8,6 +8,7 @@ import {
   type ForkBotLimit,
   type ModelSelection,
   type OrchestrationV2AppThread,
+  type OrchestrationV2DomainEvent,
   type OrchestrationV2Run,
   type OrchestrationV2TurnItem,
   type ProviderInstanceId,
@@ -59,6 +60,34 @@ export const forkBotTakeoverMessageId = (runId: RunId, attempt: number) =>
 export function forkBotTakeoverSource(messageId: string): RunId | null {
   const match = TAKEOVER_MESSAGE_ID.exec(messageId);
   return match === null ? null : RunId.make(match[1]!);
+}
+
+const RETRY_MESSAGE_ID = /^fork-bot-retry:(.+):(\d+)$/;
+export function forkBotRetrySource(
+  messageId: string,
+): { readonly originRunId: RunId; readonly attempt: number } | null {
+  const match = RETRY_MESSAGE_ID.exec(messageId);
+  if (!match) return null;
+  const attempt = Number(match[2]);
+  if (!Number.isSafeInteger(attempt) || attempt < 1) return null;
+  return { originRunId: RunId.make(match[1]!), attempt };
+}
+
+/** The run whose message started this work, behind any retries and takeovers of it. */
+export function forkBotOriginRun(
+  run: OrchestrationV2Run,
+  runs: ReadonlyArray<OrchestrationV2Run>,
+): OrchestrationV2Run {
+  let origin = run;
+  for (const _ of runs) {
+    const source =
+      forkBotTakeoverSource(origin.userMessageId) ??
+      forkBotRetrySource(origin.userMessageId)?.originRunId;
+    const previous = runs.find((candidate) => candidate.id === source);
+    if (previous === undefined) return origin;
+    origin = previous;
+  }
+  return origin;
 }
 
 export interface LimitFailure {
@@ -208,21 +237,13 @@ export function forkBotPick(
 export interface ForkBotPlacement {
   /** The thread as the next run needs it: its selection, and the marker that explains it. */
   readonly thread: OrchestrationV2AppThread;
-  readonly changed: boolean;
+  /** Records a changed `thread`; empty when nothing changed. */
+  readonly events: ReadonlyArray<Omit<OrchestrationV2DomainEvent, "id">>;
   /** The bot is, or was until now, off its own model or waiting for it. */
   readonly limited: boolean;
   /** Nothing takes the work yet. */
   readonly waiting: boolean;
   /** When to look again, in epoch ms; null when nothing here changes with time. */
-  readonly retryAt: number | null;
-}
-
-/** What `Orchestrator.resumeForkBot` left behind, for the reactor that drives it. */
-export interface ForkBotResume {
-  /** Work a limit stopped that still needs its takeover. */
-  readonly owedRun: OrchestrationV2Run | null;
-  readonly waiting: boolean;
-  readonly limited: boolean;
   readonly retryAt: number | null;
 }
 
@@ -382,17 +403,30 @@ const make = Effect.gen(function* () {
         const changed =
           markerChanged ||
           (botLimit !== null && !modelSelectionsEqual(thread.modelSelection, selection));
+        const next = changed
+          ? {
+              ...thread,
+              providerInstanceId: selection.instanceId,
+              modelSelection: selection,
+              botLimit,
+            }
+          : thread;
         return {
-          thread: changed
-            ? {
-                ...thread,
-                providerInstanceId: selection.instanceId,
-                modelSelection: selection,
-                botLimit,
-                updatedAt: at,
-              }
-            : thread,
-          changed,
+          thread: next,
+          events: changed
+            ? [
+                {
+                  type:
+                    next.providerInstanceId === thread.providerInstanceId
+                      ? "thread.bot-set"
+                      : "thread.provider-switched",
+                  threadId: thread.id,
+                  providerInstanceId: next.providerInstanceId,
+                  occurredAt: at,
+                  payload: next,
+                },
+              ]
+            : [],
           limited: previous !== null || botLimit !== null,
           waiting: botLimit !== null && botLimit.on === null,
           retryAt,
@@ -489,7 +523,9 @@ const make = Effect.gen(function* () {
               retryAt,
             );
       }
-      return result(home, { ...names, on: null }, retryAt ?? now + ACCEPTED_AFTER_MS);
+      return options?.idle === true
+        ? result(home, null, null)
+        : result(home, { ...names, on: null }, retryAt ?? now + ACCEPTED_AFTER_MS);
     },
   );
 

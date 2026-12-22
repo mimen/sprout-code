@@ -524,7 +524,10 @@ export interface OrchestratorV2Shape {
   /** fork: bots. Places an idle bot thread for its next run, then starts its queue if it can. */
   readonly resumeForkBot: (
     threadId: ThreadId,
-  ) => Effect.Effect<ForkBotLimits.ForkBotResume | null, OrchestratorV2Error>;
+  ) => Effect.Effect<
+    (ForkBotLimits.ForkBotPlacement & { readonly owedRun: OrchestrationV2Run | null }) | null,
+    OrchestratorV2Error
+  >;
   readonly recoverDelegatedTasks: Effect.Effect<void>;
   readonly recoverDelegatedTask: (
     threadId: ThreadId,
@@ -2959,37 +2962,21 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const placeForkBot = Effect.fnUntraced(function* (
     projection: Pick<OrchestrationV2ThreadProjection, "thread" | "runs" | "turnItems">,
     pick: ModelSelection | undefined,
-    options?: { readonly idle: boolean },
+    startsWork = true,
   ) {
-    const placed = yield* (
-      forkBotLimits?.place(projection.thread, { pick, ...options }) ?? Effect.succeed(null)
-    );
-    if (placed === null) return null;
     const limitedRun = ForkBotLimits.limitedForkBotRun(projection);
-    const owed =
-      limitedRun !== null &&
-      !(yield* projectionStore.hasRunInterruptRequest(projection.thread.id, limitedRun.id))
-        ? limitedRun
-        : null;
-    return {
-      ...placed,
-      owed,
-      held: placed.waiting || owed !== null,
-      events: placed.changed
-        ? [
-            {
-              type:
-                placed.thread.providerInstanceId === projection.thread.providerInstanceId
-                  ? ("thread.bot-set" as const)
-                  : ("thread.provider-switched" as const),
-              threadId: placed.thread.id,
-              providerInstanceId: placed.thread.providerInstanceId,
-              occurredAt: placed.thread.updatedAt,
-              payload: placed.thread,
-            },
-          ]
-        : [],
-    };
+    const owedRun =
+      limitedRun === null ||
+      (yield* projectionStore.hasRunInterruptRequest(projection.thread.id, limitedRun.id))
+        ? null
+        : limitedRun;
+    const placed = yield* (
+      forkBotLimits?.place(projection.thread, { pick, idle: !startsWork && owedRun === null }) ??
+      Effect.succeed(null)
+    );
+    return placed === null
+      ? null
+      : { ...placed, owedRun, held: placed.waiting || owedRun !== null };
   });
 
   const startNextQueuedRunOnce = Effect.fn("Orchestrator.startNextQueuedRun")(
@@ -4490,39 +4477,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         omitOlderCompletedRuns: true,
         keepRunIds: [],
       });
-      if (projection.thread.handoff !== undefined && projection.thread.handoff.state !== "failed")
-        return null;
+      const { handoff } = projection.thread;
+      if (handoff !== undefined && handoff.state !== "failed") return null;
       if (projection.runs.some(isActiveRun)) return null;
       const queued = projection.runs.some(
         (run) => run.status === "queued" && run.queueHeld !== true,
       );
-      const busy = queued || ForkBotLimits.limitedForkBotRun(projection) !== null;
-      const bot = yield* placeForkBot(projection, undefined, { idle: !busy });
+      const bot = yield* placeForkBot(projection, undefined, queued);
       if (bot === null) return null;
-      // Nothing is left to wait for once its queue was stopped or cleared.
-      const abandoned = bot.waiting && !queued && bot.owed === null;
-      const thread = abandoned ? { ...bot.thread, botLimit: null } : bot.thread;
-      if (!abandoned) yield* writeSystemEvents(bot.events);
-      else if (projection.thread.botLimit != null)
-        yield* writeSystemEvents([
-          {
-            type:
-              thread.providerInstanceId === projection.thread.providerInstanceId
-                ? "thread.bot-set"
-                : "thread.provider-switched",
-            threadId,
-            providerInstanceId: thread.providerInstanceId,
-            occurredAt: yield* DateTime.now,
-            payload: thread,
-          },
-        ]);
+      yield* writeSystemEvents(bot.events);
       if (queued && !bot.held) yield* startNextQueuedRun(threadId);
-      return {
-        owedRun: bot.owed,
-        waiting: bot.waiting && !abandoned,
-        limited: thread.botLimit != null,
-        retryAt: abandoned ? null : bot.retryAt,
-      };
+      return bot;
     },
     (effect, threadId) =>
       threadDispatch

@@ -15,6 +15,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 
 import { forkParked } from "../serverActivation.ts";
+import { forkBotOriginRun, forkBotRetrySource, forkBotTakeoverSource } from "./ForkBotLimits.ts";
 import { isForkAgentSentMessage } from "./ForkBotsShell.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
@@ -54,15 +55,23 @@ const make = Effect.gen(function* () {
     function* (input: { readonly threadId: ThreadId; readonly run: OrchestrationV2Run }) {
       const { run } = input;
       if (run.completedAt === null) return;
+      // A run that retried or took over the user's work answers the message that started it.
+      const continues =
+        forkBotTakeoverSource(run.userMessageId) ?? forkBotRetrySource(run.userMessageId);
+      const openingId =
+        continues === null
+          ? run.userMessageId
+          : forkBotOriginRun(
+              run,
+              (yield* projections.getThreadRecords(input.threadId, ["runs"])).runs,
+            ).userMessageId;
       const { thread, messages } = yield* projections.getThreadRecords(
         input.threadId,
         ["messages"],
-        {
-          messageIds: [run.userMessageId],
-        },
+        { messageIds: [openingId] },
       );
       if (!thread.botId) return;
-      const opening = messages.find((message) => message.id === run.userMessageId);
+      const opening = messages.find((message) => message.id === openingId);
       if (opening === undefined || !isUserStartedRun(opening)) return;
       const [last] = yield* sql<{ readonly messageId: string }>`
         SELECT message_id AS "messageId"

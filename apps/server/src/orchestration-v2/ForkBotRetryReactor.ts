@@ -71,22 +71,10 @@ const MID_TURN_WORK_TYPES = new Set([
   "approval_request",
 ]);
 
-const RETRY_MESSAGE_ID_RE = /^fork-bot-retry:(.+):(\d+)$/;
-
 export interface TransientBotFailure {
   readonly code: string;
   readonly label: string;
   readonly resetWaitMs?: number | undefined;
-}
-
-function parseForkBotRetryMessageId(
-  messageId: string,
-): { readonly originRunId: RunId; readonly attempt: number } | null {
-  const match = RETRY_MESSAGE_ID_RE.exec(messageId);
-  if (!match) return null;
-  const attempt = Number(match[2]);
-  if (!Number.isSafeInteger(attempt) || attempt < 1) return null;
-  return { originRunId: RunId.make(match[1]!), attempt };
 }
 
 export function classifyTransientBotFailure(
@@ -192,20 +180,6 @@ export function buildTakeoverPrompt(input: {
   }`;
 }
 
-/** The run whose message started this work, behind any retries and takeovers of it. */
-function originOf(run: OrchestrationV2Run, runs: ReadonlyArray<OrchestrationV2Run>) {
-  let origin = run;
-  for (const _ of runs) {
-    const source =
-      ForkBotLimits.forkBotTakeoverSource(origin.userMessageId) ??
-      parseForkBotRetryMessageId(origin.userMessageId)?.originRunId;
-    const previous = runs.find((candidate) => candidate.id === source);
-    if (previous === undefined) return origin;
-    origin = previous;
-  }
-  return origin;
-}
-
 function latestRunOf(runs: ReadonlyArray<OrchestrationV2Run>): OrchestrationV2Run | undefined {
   let latest: OrchestrationV2Run | undefined;
   for (const run of runs) {
@@ -238,15 +212,15 @@ function resolveRetryStreak(
   if (streak.length === 0 || streak.length >= maxAttempts * 3) return null;
   const chronological = streak.toReversed();
   const priorRetries = chronological.filter(
-    (run) => parseForkBotRetryMessageId(run.userMessageId) !== null,
+    (run) => ForkBotLimits.forkBotRetrySource(run.userMessageId) !== null,
   ).length;
-  const parsedLatest = parseForkBotRetryMessageId(failedRun.userMessageId);
+  const parsedLatest = ForkBotLimits.forkBotRetrySource(failedRun.userMessageId);
   const attemptsUsed = Math.max(priorRetries, parsedLatest?.attempt ?? 0);
   const nextAttempt = attemptsUsed + 1;
   if (nextAttempt > maxAttempts) return null;
   const originRunId =
     parsedLatest?.originRunId ??
-    chronological.find((run) => parseForkBotRetryMessageId(run.userMessageId) === null)?.id ??
+    chronological.find((run) => ForkBotLimits.forkBotRetrySource(run.userMessageId) === null)?.id ??
     failedRun.id;
   return { originRunId, nextAttempt };
 }
@@ -470,7 +444,7 @@ export const makeLayer = (options?: { readonly delaysMs?: ReadonlyArray<number> 
         limitedRun: OrchestrationV2Run,
       ) {
         const { thread, runs } = yield* projections.getThreadRecords(threadId, ["runs"]);
-        const origin = originOf(limitedRun, runs);
+        const origin = ForkBotLimits.forkBotOriginRun(limitedRun, runs);
         const { messages } = yield* projections.getThreadRecords(threadId, ["messages"], {
           messageIds: [origin.userMessageId],
         });
