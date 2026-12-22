@@ -1,5 +1,6 @@
 import { ForkInboxJump } from "./ForkInboxJump"; // fork: inbox
-import { ForkInboxHistory } from "./ForkInboxHistory"; // fork: inbox
+import { ForkQuestionRow } from "./ForkQuestionCard"; // fork: inbox
+import { isForkQuestionEntry } from "./forkQuestionRows"; // fork: inbox
 import { TimelinePendingApprovalRow } from "./TimelinePendingApprovalRow";
 import { workEntryIconName } from "@t3tools/client-runtime/work-log/entry-icon";
 import { WorkLogDetails, WorkLogRow } from "./WorkLog";
@@ -366,9 +367,9 @@ export const SimpleWorkEntryRow = memo(function SimpleWorkEntryRow(props: WorkEn
     return <ForkInboxJump id={props.workEntry.id} topic={props.workEntry.label} />;
   }
   // fork: inbox
-  if (item?.type === "user_input_request" && item.questions[0]?.forkRevision) {
+  if (item?.type === "user_input_request" && isForkQuestionEntry(props.workEntry)) {
     return (
-      <ForkInboxHistory item={item}>
+      <ForkQuestionRow item={item}>
         {item.questionAnswer && (
           <QuestionAnswerHistory
             answer={item.questionAnswer}
@@ -378,7 +379,7 @@ export const SimpleWorkEntryRow = memo(function SimpleWorkEntryRow(props: WorkEn
             revealRef={findRevealRef(() => {})}
           />
         )}
-      </ForkInboxHistory>
+      </ForkQuestionRow>
     );
   }
   const childThreadId =

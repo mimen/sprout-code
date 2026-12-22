@@ -148,6 +148,7 @@ export function ForkRequestHeader({
   question,
   due,
   prompt,
+  inline = false,
   threadRef,
   disabled,
   onDismiss,
@@ -155,6 +156,7 @@ export function ForkRequestHeader({
   question: string;
   due?: React.ReactNode;
   prompt: PendingUserInput;
+  inline?: boolean;
   threadRef: ScopedThreadRef;
   disabled: boolean;
   onDismiss: (id: RuntimeRequestId) => void;
@@ -172,7 +174,10 @@ export function ForkRequestHeader({
         <ForkRequestIcon kind={forkInboxKind(prompt)} />
       </span>
       <div
-        className="flex-1 min-w-0 max-h-[18dvh] overflow-y-auto pt-1 text-sm font-semibold leading-snug wrap-anywhere"
+        className={cn(
+          "flex-1 min-w-0 pt-1 text-sm font-semibold leading-snug wrap-anywhere",
+          !inline && "max-h-[18dvh] overflow-y-auto",
+        )}
         dir="auto"
       >
         {question}

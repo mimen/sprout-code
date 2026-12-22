@@ -7,6 +7,7 @@ import * as Schema from "effect/Schema";
 import type { DraftId } from "../composerDraftStore";
 import { useForkAnswerFiles } from "./chat/forkAnswerFiles";
 import { ForkPriorDrafts } from "./chat/ForkPriorDrafts";
+import { settleSentAnswer } from "./chat/forkQuestionDrafts";
 import { ComposerSurface, composerMainSurfaceClassName } from "./chat/ComposerSurface";
 import { ForkInboxComposer } from "./chat/ForkInboxComposer";
 import { ComposerPrimaryActions } from "./chat/ComposerPrimaryActions";
@@ -377,23 +378,24 @@ export type ThreadInboxExtra =
   | Exclude<Card, { kind: "picker" }>
   | { kind: "wait"; wait: ForkBackgroundAction };
 
-export function ForkThreadDecisions({
-  extra,
-  navigation,
-}: {
-  extra: ThreadInboxExtra | null;
-  navigation: React.ReactNode;
-}) {
+/** Holds the undo window for this thread's submissions, so it stays mounted while a list shows. */
+export function ForkThreadSubmissions() {
   useSubmissionUndo("toast");
-  return extra?.kind === "item" ? (
-    <ForkBotQuestionCard key={cardKey(extra)} card={extra} navigation={navigation} />
-  ) : (
-    navigation
-  );
+  return null;
 }
 
-export function ForkThreadDraft({ card }: { card: Extract<Card, { kind: "draft" }> }) {
-  return <ForkBotQuestionCard key={cardKey(card)} card={card} reader />;
+export function ForkThreadExtras({ extras }: { extras: readonly ThreadInboxExtra[] }) {
+  return (
+    <div className="flex flex-col gap-3">
+      {extras.map((extra) =>
+        extra.kind === "wait" ? (
+          <InboxWait key={extra.wait.requestId} wait={extra.wait} />
+        ) : (
+          <ForkBotQuestionCard key={cardKey(extra)} card={extra} />
+        ),
+      )}
+    </div>
+  );
 }
 
 /** Fork: one place to answer every thread's questions, live pickers and logged asks alike. */
@@ -954,7 +956,6 @@ function ForkBotQuestionCard(props: {
   readonly card: Card;
   ask?: (card: Card) => void;
   reader?: boolean;
-  navigation?: React.ReactNode;
   pager?: React.ReactNode;
 }) {
   const { card } = props;
@@ -1223,6 +1224,7 @@ function ForkBotQuestionCard(props: {
               ...prepared,
             },
           });
+          if (result._tag === "Success") settleSentAnswer(threadRef, target.requestId);
           settleForkBotQuestion(
             target,
             result._tag === "Success" || isAtomCommandInterrupted(result)
@@ -1413,7 +1415,7 @@ function ForkBotQuestionCard(props: {
   };
 
   const mobileQuestion =
-    (phone || props.navigation) &&
+    phone &&
     single &&
     !card.drafts.length &&
     (props.reader || !context.length) &&
@@ -1587,7 +1589,7 @@ function ForkBotQuestionCard(props: {
                   />
                 ) : (
                   <ComposerPendingUserInputPanel
-                    forkReadingContext={!!(props.reader || props.navigation)}
+                    forkReadingContext={!!props.reader}
                     pendingUserInputs={[
                       {
                         requestId:
@@ -1629,7 +1631,6 @@ function ForkBotQuestionCard(props: {
                 if (ready && answerable) submit();
               }}
             >
-              {props.navigation}
               {mobileQuestion.allowCustomAnswer !== false && (
                 <ForkInboxComposer
                   key={draftKey}

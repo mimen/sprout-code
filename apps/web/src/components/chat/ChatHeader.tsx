@@ -56,15 +56,9 @@ import { textDirection } from "~/textDirection";
 import { useClientSettings } from "../../hooks/useSettings";
 import { GuestShareIndicator } from "./GuestShareControls";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import {
-  BotBreadcrumb,
-  OwnerBotBreadcrumb,
-  useForkQuestionCrumb,
-  ForkQuestionCrumb,
-} from "./ChatHeader.forkBots"; // fork: bots
+import { BotBreadcrumb, OwnerBotBreadcrumb } from "./ChatHeader.forkBots"; // fork: bots
 
 interface ChatHeaderProps {
-  forkRequest?: Parameters<typeof useForkQuestionCrumb>[0]; // fork: inbox
   activeThreadEnvironmentId: EnvironmentId;
   activeThreadId: ThreadId;
   activeThreadTitle: string;
@@ -91,7 +85,6 @@ function resolveRenameCommit(input: {
 }
 
 export const ChatHeader = memo(function ChatHeader({
-  forkRequest = null, // fork: inbox
   activeThreadEnvironmentId,
   activeThreadId,
   activeThreadTitle,
@@ -106,7 +99,6 @@ export const ChatHeader = memo(function ChatHeader({
   onFindInThread,
 }: ChatHeaderProps) {
   const gt = useGT();
-  const topic = useForkQuestionCrumb(forkRequest); // fork: inbox
   const m = useMessages();
   const projects = useProjects();
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
@@ -315,7 +307,7 @@ export const ChatHeader = memo(function ChatHeader({
         ariaLabel={gt`Thread breadcrumb`}
         className="flex-1 overflow-clip [overflow-clip-margin:2px]"
       >
-        {activeProject && !topic?.phone ? (
+        {activeProject ? (
           <>
             <WorkspaceBreadcrumbItem className="shrink">
               {onNewThreadInProject === undefined ? (
@@ -354,12 +346,10 @@ export const ChatHeader = memo(function ChatHeader({
             </WorkspaceBreadcrumbSeparator>
           </>
         ) : null}
-        {isServerThread && !topic?.phone ? <BotBreadcrumb threadRef={activeThreadRef} /> : null}
-        {isServerThread && !topic?.phone ? (
-          <OwnerBotBreadcrumb threadRef={activeThreadRef} />
-        ) : null}
         {/* fork: bots */}
-        {parentThreadLink && !topic?.phone ? (
+        {isServerThread ? <BotBreadcrumb threadRef={activeThreadRef} /> : null}
+        {isServerThread ? <OwnerBotBreadcrumb threadRef={activeThreadRef} /> : null}
+        {parentThreadLink ? (
           <>
             <WorkspaceBreadcrumbItem>
               <SharedTooltipTrigger
@@ -391,10 +381,7 @@ export const ChatHeader = memo(function ChatHeader({
             </WorkspaceBreadcrumbSeparator>
           </>
         ) : null}
-        <WorkspaceBreadcrumbItem
-          current={!topic}
-          className={topic ? "min-w-10 max-w-[50%] shrink" : "min-w-10 flex-1"}
-        >
+        <WorkspaceBreadcrumbItem current className="min-w-10 flex-1">
           {renamingTitle !== null ? (
             <input
               autoFocus
@@ -434,13 +421,11 @@ export const ChatHeader = memo(function ChatHeader({
               <h2 className="min-w-0" dir={textDirection(activeThreadTitle)}>
                 <WorkspaceBreadcrumbText>{activeThreadTitle}</WorkspaceBreadcrumbText>
               </h2>
-              {!topic && (
-                <ChevronDownIcon
-                  aria-hidden
-                  data-thread-title-chevron
-                  className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover/thread-title:opacity-100 group-focus-visible/thread-title:opacity-100"
-                />
-              )}
+              <ChevronDownIcon
+                aria-hidden
+                data-thread-title-chevron
+                className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover/thread-title:opacity-100 group-focus-visible/thread-title:opacity-100"
+              />
             </SharedTooltipTrigger>
           ) : (
             <SharedTooltipTrigger
@@ -474,7 +459,6 @@ export const ChatHeader = memo(function ChatHeader({
             </SharedTooltipTrigger>
           ) : null}
         </WorkspaceBreadcrumbItem>
-        {topic && <ForkQuestionCrumb topic={topic} />}
       </WorkspaceBreadcrumb>
       {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
     </div>

@@ -32,6 +32,7 @@ import ChatMarkdown from "../ChatMarkdown";
 
 interface PendingUserInputPanelProps {
   forkReadingContext?: boolean; // fork: inbox
+  forkInline?: boolean; // fork: inbox. A card in the conversation, sent by its own button.
   pendingUserInputs: PendingUserInput[];
   cwd: string | undefined;
   threadRef: ScopedThreadRef;
@@ -47,6 +48,7 @@ interface PendingUserInputPanelProps {
 
 export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserInputPanel({
   forkReadingContext = false, // fork: inbox
+  forkInline = false, // fork: inbox
   pendingUserInputs,
   cwd,
   threadRef,
@@ -66,6 +68,7 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
     <ComposerPendingUserInputCard
       key={activePrompt.requestId}
       forkReadingContext={forkReadingContext} // fork: inbox
+      forkInline={forkInline} // fork: inbox
       prompt={activePrompt}
       cwd={cwd}
       threadRef={threadRef}
@@ -82,6 +85,7 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
 
 const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard({
   forkReadingContext, // fork: inbox
+  forkInline, // fork: inbox
   prompt,
   cwd,
   threadRef,
@@ -94,6 +98,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   onDismiss,
 }: {
   forkReadingContext: boolean; // fork: inbox
+  forkInline: boolean; // fork: inbox
   prompt: PendingUserInput;
   cwd: string | undefined;
   threadRef: ScopedThreadRef;
@@ -159,7 +164,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   const handleOptionSelection = (questionId: string, optionValue: string) => {
     if (disabled || isResponding) return;
     // fork: inbox. Selecting and submitting are separate actions in both views.
-    if (activeQuestion?.multiSelect || activeQuestion?.forkRevision) {
+    if (forkInline || activeQuestion?.multiSelect || activeQuestion?.forkRevision) {
       onToggleOption(questionId, optionValue);
       return;
     }
@@ -259,12 +264,14 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       }}
     >
       {/* fork: inbox */}
-      {activeQuestion.forkRevision ||
+      {forkInline ||
+      activeQuestion.forkRevision ||
       prompt.requestId.startsWith("bot-task:") ||
       prompt.requestId.startsWith("bot-item:") ? (
         <ForkRequestHeader
           question={activeQuestion.question}
           prompt={prompt}
+          inline={forkInline}
           threadRef={threadRef}
           disabled={responseDisabled}
           onDismiss={onDismiss}
@@ -355,7 +362,10 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       )}
       <CollapsiblePanel>
         {/* A new question starts at the top, not at the previous question's scroll offset. */}
-        <ComposerBanner.Scroll key={activeQuestion.id}>
+        <ComposerBanner.Scroll
+          key={activeQuestion.id}
+          className={forkInline ? "max-h-none" : undefined} // fork: inbox
+        >
           <ComposerBanner.Body className="ps-6 pe-4 pb-1 wrap-anywhere sm:ps-5.5">
             {/* fork: inbox. Shows the decision's context with its question; the detached reader already has it. */}
             <div id={questionTextId}>

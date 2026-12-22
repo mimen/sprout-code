@@ -7,9 +7,15 @@ import { useGT } from "gt-react";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { TimelineRowCtx } from "./timelineRowContext";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
+import { forkQuestionPassages } from "./forkQuestionRows";
 
 type Target = { index: number; time: string };
-type Pending = { work: Work; thread: string; tried: Set<string>; loading: boolean };
+type Pending = {
+  work: Pick<Work, "itemId" | "runId">;
+  thread: string;
+  tried: Set<string>;
+  loading: boolean;
+};
 export function useForkInboxTargets(
   rows: readonly MessagesTimelineRow[],
   jump: (index: number) => void,
@@ -65,7 +71,8 @@ export function useForkInboxTargets(
       request.current = null;
       return;
     }
-    const destination = targets.get("work:" + pending.work.itemId);
+    const { itemId } = pending.work;
+    const destination = targets.get("work:" + itemId) ?? targets.get(itemId);
     if (destination) {
       request.current = null;
       jump(destination.index);
@@ -73,21 +80,25 @@ export function useForkInboxTargets(
     }
     loadPage(pending);
   });
+  const load = history
+    ? (work: Pending["work"]) => {
+        const pending = { thread, work, tried: new Set<string>(), loading: false };
+        request.current = pending;
+        loadPage(pending);
+      }
+    : undefined;
+  const passages = forkQuestionPassages(rows);
   return {
     targets,
+    passages,
+    passagesKey: JSON.stringify([[...passages.requestByRow], [...passages.explained]]),
     jump: (index: number) => {
       request.current = null;
       jump(index);
     },
     loading: history?.loading,
     failed: history?.error,
-    load: history
-      ? (work: Work) => {
-          const pending = { thread, work, tried: new Set<string>(), loading: false };
-          request.current = pending;
-          loadPage(pending);
-        }
-      : undefined,
+    load,
   };
 }
 export const ForkInboxJumps = createContext<ReturnType<typeof useForkInboxTargets> | null>(null);

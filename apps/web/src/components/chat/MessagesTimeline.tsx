@@ -1,6 +1,8 @@
 import type { ProviderMentionSkill } from "@t3tools/client-runtime/providerSkills";
 import { THREAD_FIND_BAR_RESERVED_HEIGHT } from "./ThreadFindBar"; // fork: inbox
 import { ForkInboxJumps, useForkInboxTargets } from "./ForkInboxJump"; // fork: inbox
+import { ForkQuestionJump } from "./ForkQuestionJump"; // fork: inbox
+import { ForkQuestionMark } from "./ForkQuestionCard"; // fork: inbox
 import { readAloudController } from "../../speech/readAloud";
 import { setReadAloudRevealer } from "../../speech/readAloudHighlight";
 import { readAloudSourceAt } from "../../speech/readAloudHighlight";
@@ -1865,6 +1867,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
         onPauseCapture={(event) => onAudioPlaybackChange(item.id, event)}
         onEndedCapture={(event) => onAudioPlaybackChange(item.id, event)}
       >
+        {/* fork: inbox */}
+        <ForkInboxJumps value={jumps}>
+          <ForkQuestionMark rowId={item.id} />
+        </ForkInboxJumps>
         <div
           ref={observeLaneWidth}
           // An HTML preview can run wider than this lane, which stays the chat column's width.
@@ -1884,6 +1890,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     identity: listIdentityKey,
     rowCount: rows.length,
     sharedState,
+    questionPassages: jumps.passagesKey, // fork: inbox
     gapRowsKey,
     gapLoading: gapSeamsByRow.size > 0 && historyLoading,
   };
@@ -2019,6 +2026,14 @@ const ConversationTimeline = memo(function ConversationTimeline({
               )}
               ListHeaderComponent={listHeader}
               ListFooterComponent={timelineListFooter}
+            />
+            {/* fork: inbox */}
+            <ForkQuestionJump
+              rows={rows}
+              jumps={jumps}
+              listRef={listRef}
+              viewport={timelineScrollNode}
+              bottomInset={contentInsetEndAdjustment}
             />
             {timelineScrollNode ? (
               <TimelineMinimap

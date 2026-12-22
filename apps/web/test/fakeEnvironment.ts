@@ -670,6 +670,20 @@ export function installFakeEnvironment(
   };
 }
 
+/** fork: inbox. Serves `thread` in place of the installed one with its id, as a server update would. */
+export function updateFakeThread(thread: FakeThread): void {
+  threads = threads.map((current) => (current.id === thread.id ? thread : current));
+  sequence += 1;
+  const subscriber = threadSubscribers.get(thread.id);
+  if (subscriber)
+    Effect.runSync(
+      Queue.offerAll(subscriber, [
+        { kind: "snapshot", snapshotSequence: sequence, projection: projectionOf(thread) },
+        { kind: "synchronized" },
+      ]),
+    );
+}
+
 /** Answers the oldest unanswered command with the server's rejection. */
 export async function rejectPendingCommand(message: string): Promise<void> {
   const pending = pendingDispatches.shift();

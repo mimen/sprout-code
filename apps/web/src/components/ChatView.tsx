@@ -1,4 +1,5 @@
-import { ForkInboxBar } from "./chat/ForkInboxBar"; // fork: inbox
+import { ForkInboxMenu } from "./chat/ForkInboxMenu"; // fork: inbox
+import { ForkReplyBar } from "./chat/ForkReplyBar"; // fork: inbox
 import {
   composerRequiresModifier,
   composerShortcutEmpty,
@@ -1771,7 +1772,9 @@ export default function ChatView(props: ChatViewProps) {
   const {
     pendingApprovals,
     pendingUserInputs,
-    inboxBar, // fork: inbox
+    forkQuestions, // fork: inbox
+    onSelectForkQuestion, // fork: inbox
+    onAnswerForkQuestion, // fork: inbox
     activePendingApproval,
     activePendingUserInput,
     activePendingIsResponding,
@@ -3090,7 +3093,7 @@ export default function ChatView(props: ChatViewProps) {
     activeEnvironmentUnavailable ||
     feedbackUploading ||
     pendingApprovals.length > 0 ||
-    pendingUserInputs.length > 0;
+    forkQuestions.forms.length > 0; // fork: inbox
   // A typed /compact queues behind a running turn, so only the immediate compaction waits for idle.
   const compactDisabled = compactThreadUnavailable || isWorking || missingWorkspace !== null;
   // The context window is the current conversation's, so neither a handoff destination nor
@@ -3183,7 +3186,7 @@ export default function ChatView(props: ChatViewProps) {
             limitRecoveryRun.requestedAt ??
             activeThreadShell.updatedAt,
           settled: activeThreadShell.settledOverride === "settled",
-          requestPending: pendingApprovals.length > 0 || pendingUserInputs.length > 0,
+          requestPending: pendingApprovals.length > 0 || forkQuestions.forms.length > 0, // fork: inbox
           recovery: activeThreadShell.limitRecovery ?? null,
           snoozedUntil: activeThreadShell.snoozedUntil,
           timestampFormat,
@@ -3344,7 +3347,7 @@ export default function ChatView(props: ChatViewProps) {
       turnRunning: phase === "running" || phase === "connecting",
       composerEmpty: composerShortcutEmpty({
         editingQueuedMessage: queuedRunEdit.isEditing,
-        pendingQuestion: pendingUserInputs.length > 0,
+        pendingQuestion: forkQuestions.forms.length > 0 || forkQuestions.holdsReply(), // fork: inbox
         hasNonPromptContent: composerDraftHasNonPromptContent(
           useComposerDraftStore.getState().getComposerDraft(composerDraftTarget),
         ),
@@ -3747,7 +3750,24 @@ export default function ChatView(props: ChatViewProps) {
   ) => {
     void onSend(undefined, "auto", "foreground", { annotation, image });
   };
-  const sendPreviewAnnotationStable = useStableCallback(sendPreviewAnnotation);
+  const sendPreviewAnnotationNow = useStableCallback(sendPreviewAnnotation);
+  // fork: inbox. An empty reply gives way to what only a message can carry.
+  const sendPreviewAnnotationStable: typeof sendPreviewAnnotation = useStableCallback(
+    (annotation, image) => {
+      forkQuestions.release();
+      sendPreviewAnnotationNow(annotation, image);
+    },
+  );
+  const replyToMessageStable: typeof replyToResponseStable = useStableCallback((response) => {
+    forkQuestions.release();
+    return replyToResponseStable(response);
+  });
+  const addTerminalContextStable: typeof addTerminalContextToDraftStable = useStableCallback(
+    (selection) => {
+      forkQuestions.release();
+      addTerminalContextToDraftStable(selection);
+    },
+  );
   const onComposerResumeStable = useStableCallback(onResume);
   const onComposerCompactContextStable = useStableCallback(onCompactContext);
   // Rebuilt on every item update but only read from key handlers, so the composer can skip those.
@@ -4053,20 +4073,6 @@ export default function ChatView(props: ChatViewProps) {
     return embedded ? null : <NoActiveThreadState />;
   }
 
-  // fork: inbox
-  const visibleRequest =
-    inboxBar.extra ??
-    inboxBar.card ??
-    (activePendingUserInput?.questions[0]?.forkContext ? activePendingUserInput : null);
-  const inboxReader =
-    !activePendingApproval &&
-    !isThreadFindActive &&
-    activeThreadRef &&
-    inboxBar.selected &&
-    visibleRequest
-      ? { request: visibleRequest, threadRef: activeThreadRef, cwd: activeWorkspaceRoot }
-      : null;
-
   const rightPanelContent = activeThreadRef ? (
     <RightPanelSurfaceContent
       surface={renderedRightPanelSurface}
@@ -4090,7 +4096,7 @@ export default function ChatView(props: ChatViewProps) {
       terminal={{
         launchContext: activeTerminalLaunchContext ?? null,
         keybindings,
-        onAddTerminalContext: addTerminalContextToDraftStable,
+        onAddTerminalContext: addTerminalContextStable,
         onSplitTerminal: splitPanelTerminalStable,
         onSplitTerminalVertical: splitPanelTerminalVerticalStable,
         onNewTerminal: addTerminalSurfaceStable,
@@ -4164,15 +4170,11 @@ export default function ChatView(props: ChatViewProps) {
       {panelToggleControls}
     </WorkspaceTitlebarControls>
   );
-  // fork: standalone Inbox forms handle their own drops. Never attach to hidden Chat.
-  const inboxForm = !activePendingApproval && (inboxBar.extra || inboxBar.card);
-  const dropOnAnswer = () =>
-    toastManager.add({ type: "info", title: gt`Drop files on the answer field.` });
   const workspaceFileDropHandlers = makeWorkspaceFileDropHandlers({
-    setDragActive: (active) => setIsWorkspaceFileDragActive(!inboxForm && active),
-    addFiles: inboxForm ? dropOnAnswer : addDroppedFilesToComposer,
-    addFolders: inboxForm ? dropOnAnswer : addDroppedFoldersToComposer,
-    onUnreadyImages: inboxForm ? dropOnAnswer : handleUnreadyDroppedImagesStable,
+    setDragActive: setIsWorkspaceFileDragActive,
+    addFiles: addDroppedFilesToComposer,
+    addFolders: addDroppedFoldersToComposer,
+    onUnreadyImages: handleUnreadyDroppedImagesStable,
   });
 
   // The details fragment's compiler cache depends on these values instead of the whole thread.
@@ -4234,7 +4236,6 @@ export default function ChatView(props: ChatViewProps) {
             {!rightPanelControlsAtRoot && !rightPanelControlsInPanel ? panelLayoutControls : null}
             {inlineRightPanelOwnsTitleBar ? threadPanelHeaderControl : null}
             <ChatHeader
-              forkRequest={inboxReader?.request ?? null} // fork: inbox
               activeThreadEnvironmentId={activeThread.environmentId}
               activeThreadId={activeThread.id}
               isServerThread={isServerThread}
@@ -4311,8 +4312,16 @@ export default function ChatView(props: ChatViewProps) {
             >
               <WorkspaceMutationIdContext value={workspaceMutationId}>
                 <ForkThreadTimeline
-                  reader={inboxReader}
-                  openRequest={activePendingApproval ? null : inboxBar.openRequest}
+                  // fork: inbox
+                  questions={{
+                    ...forkQuestions,
+                    cwd: gitCwd ?? undefined,
+                    canOperate: canOperateThread,
+                    supportsAttachments: supportsQuestionAttachments,
+                    onSelect: onSelectForkQuestion,
+                    onAnswer: onAnswerForkQuestion,
+                    onDismiss: onDismissUserInputStable,
+                  }}
                   turnNavigationRef={turnNavigationRef}
                   pendingApprovals={pendingApprovals}
                   heldApprovalRequestIds={heldApprovalRequestIds}
@@ -4332,7 +4341,7 @@ export default function ChatView(props: ChatViewProps) {
                   {...(sideChat.available && sideChatDisabledReason === null
                     ? { onAskAssistantTextInSideChat: askInSideChatStable }
                     : {})}
-                  onReplyToResponse={replyToResponseStable}
+                  onReplyToResponse={replyToMessageStable}
                   {...(activeProject && !runsOutsideHostCheckout
                     ? { onRunShellCommand: parentPanel?.runShellCommand ?? runShellCommandStable }
                     : {})}
@@ -4431,7 +4440,7 @@ export default function ChatView(props: ChatViewProps) {
                 />
               </WorkspaceMutationIdContext>
 
-              {showScrollToBottom && !isThreadFindActive && !inboxReader && (
+              {showScrollToBottom && !isThreadFindActive && (
                 <ScrollToEndButton
                   bottom={scrollToEndClearance + 4}
                   summary={scrollToEndSummary}
@@ -4526,26 +4535,17 @@ export default function ChatView(props: ChatViewProps) {
                             ) : null}
                             {!composerMounted ? null : (
                               <ChatComposer
-                                // fork: keep navigation in the same place while the question drawer changes height.
-                                forkReadingContext={!!inboxReader}
-                                forkReadingCard={
-                                  !activePendingApproval &&
-                                  (inboxBar.extra?.kind === "item"
-                                    ? "form"
-                                    : !!(inboxBar.card || inboxBar.extra))
+                                // fork: inbox
+                                forkReply={
+                                  forkQuestions.attached
+                                    ? forkQuestions.conflict
+                                      ? "held"
+                                      : "open"
+                                    : null
                                 }
-                                forkInboxBar={
-                                  isServerThread &&
-                                  !activePendingApproval &&
-                                  (!activePendingUserInput ||
-                                    activePendingUserInput.responseMode === "message") && (
-                                    <ForkInboxBar
-                                      key={activeThread.id}
-                                      environmentId={activeThread.environmentId}
-                                      threadId={activeThread.id}
-                                      {...inboxBar}
-                                    />
-                                  )
+                                forkReplyBar={<ForkReplyBar questions={forkQuestions} />}
+                                forkInboxMenu={
+                                  isServerThread && <ForkInboxMenu questions={forkQuestions} />
                                 }
                                 canOperateThread={canOperateThread}
                                 reportedModelSelection={reportedModelSelection}
@@ -4608,9 +4608,7 @@ export default function ChatView(props: ChatViewProps) {
                                                 : projectCloneSendBlockReason))
                                 }
                                 isPreparingWorktree={isPreparingWorktree && !sendQueuesBehindSetup}
-                                scrollToEndShown={
-                                  showScrollToBottom && !isThreadFindActive && !inboxReader
-                                }
+                                scrollToEndShown={showScrollToBottom && !isThreadFindActive}
                                 bannerItems={
                                   isDraftHeroState || composerBannerItems.length === 0
                                     ? EMPTY_COMPOSER_BANNER_ITEMS
@@ -4932,7 +4930,7 @@ export default function ChatView(props: ChatViewProps) {
             newShortcutLabel={newTerminalShortcutLabel ?? undefined}
             closeShortcutLabel={closeTerminalShortcutLabel ?? undefined}
             keybindings={keybindings}
-            onAddTerminalContext={addTerminalContextToDraftStable}
+            onAddTerminalContext={addTerminalContextStable}
           />
         )}
         {activeThreadRef && !embedded ? (

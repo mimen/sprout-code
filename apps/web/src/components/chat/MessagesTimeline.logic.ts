@@ -1,6 +1,8 @@
+import { isForkInboxEntry, isForkQuestionEntry } from "./forkQuestionRows"; // fork: inbox
 import * as DateTime from "effect/DateTime";
 import { type M, mSource, msg, plural, part } from "gt-react";
 import {
+  selectOpenQuestionReplyIds, // fork: inbox
   selectRetainedTurnFoldAssistantIds,
   turnItemFoldReplyEntry,
   type TurnFoldReplyEntry,
@@ -1207,6 +1209,13 @@ function timelineEntryToTurnFoldReplyEntry(entry: TimelineEntry): TurnFoldReplyE
   return turnItemFoldReplyEntry(entry.kind === "event" ? entry.projectedItem.item : undefined);
 }
 
+// fork: inbox
+function openQuestionReplyEntryIds(entries: ReadonlyArray<TimelineEntry>): ReadonlySet<string> {
+  return selectOpenQuestionReplyIds(
+    entries.flatMap((entry) => timelineEntryToTurnFoldReplyEntry(entry) ?? []),
+  );
+}
+
 interface TurnGroup {
   entries: Array<TimelineEntry>;
   /** An imported V1 turn, keyed by its prompt instead of a run. */
@@ -1500,6 +1509,7 @@ function deriveTurnFolds(input: {
         continue;
       }
       if (entry.kind === "work" && entry.entry.forkLinkedWork) continue; // fork: inbox
+      if (entry.kind === "work" && isForkQuestionEntry(entry.entry)) continue; // fork: inbox
       if (entry.kind === "work" && entry.entry.questionAnswer !== undefined) continue;
       hiddenEntryIds.add(entry.id);
     }
@@ -1785,8 +1795,7 @@ function workShownAsFinalAnswerOnly(
   return (
     (item?.type === "approval_request" &&
       pendingApprovalRequestIds?.has(item.requestId) === true) ||
-    work.forkLinkedWork || // fork: inbox
-    work.id.startsWith("item:fork:inbox:") || // fork: inbox
+    isForkInboxEntry(work) || // fork: inbox
     work.questionAnswer !== undefined ||
     timelineEntryIsCompaction(entry) ||
     timelineEntryStartsResponse(entry) ||
@@ -1881,6 +1890,7 @@ function timelineRowEntries(
     const steerAnswerIds = deriveInFlightSteerAnswerIds(entries);
     const retainedReplyIds = retainedAssistantReplyEntryIds(entries);
     const foldRetainedIds = deriveFoldRetainedAssistantEntryIds(entries);
+    const questionReplyIds = openQuestionReplyEntryIds(entries); // fork: inbox
     shown = entries.filter((entry, index) => {
       if (entry.kind !== "message") {
         return workShownAsFinalAnswerOnly(entry, input.pendingApprovalRequestIds);
@@ -1890,6 +1900,7 @@ function timelineRowEntries(
         message.role !== "assistant" ||
         message.id === input.revealedMessageId ||
         steerAnswerIds.has(message.id) ||
+        questionReplyIds.has(entry.id) || // fork: inbox
         retainedReplyIds.has(entry.id) ||
         ((terminalIds.has(message.id) || foldRetainedIds.has(entry.id)) &&
           index < answeringFrom &&
@@ -2205,8 +2216,7 @@ export function deriveMessagesTimelineRows(
         entry.entry.itemType === "system_notice" ||
         isStandaloneNotification(entry.entry) ||
         entry.entry.itemType === "todo_list" ||
-        entry.entry.forkLinkedWork || // fork: inbox
-        entry.entry.id.startsWith("item:fork:inbox:") || // fork: inbox
+        isForkInboxEntry(entry.entry) || // fork: inbox
         entry.entry.questionAnswer !== undefined ||
         isPendingApproval(entry.entry) ||
         !runIdIsActiveResponse(entry.entry.runId) ||
@@ -2560,8 +2570,7 @@ export function deriveMessagesTimelineRows(
         timelineEntry.entry.itemType === "system_notice" ||
         isStandaloneNotification(timelineEntry.entry) ||
         timelineEntry.entry.itemType === "todo_list" ||
-        timelineEntry.entry.forkLinkedWork || // fork: inbox
-        timelineEntry.entry.id.startsWith("item:fork:inbox:") || // fork: inbox
+        isForkInboxEntry(timelineEntry.entry) || // fork: inbox
         timelineEntry.entry.questionAnswer !== undefined
       ) {
         nextRows.push({
@@ -2591,8 +2600,7 @@ export function deriveMessagesTimelineRows(
             nextEntry.entry.itemType === "system_notice" ||
             isStandaloneNotification(nextEntry.entry) ||
             nextEntry.entry.itemType === "todo_list" ||
-            nextEntry.entry.forkLinkedWork || // fork: inbox
-            nextEntry.entry.id.startsWith("item:fork:inbox:") || // fork: inbox
+            isForkInboxEntry(nextEntry.entry) || // fork: inbox
             nextEntry.entry.questionAnswer !== undefined ||
             isPendingApproval(nextEntry.entry) ||
             activeWorkEntryIds.has(nextEntry.id) ||

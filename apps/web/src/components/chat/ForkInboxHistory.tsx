@@ -3,7 +3,6 @@ import { ForkInboxJump, ForkInboxWorkLink } from "./ForkInboxJump"; // fork: inb
 import { ForkRequestIcon } from "./ForkRequestIdentity";
 import { CircleCheckIcon, CircleMinusIcon, HistoryIcon, ChevronDownIcon } from "lucide-react";
 import { forkInboxHistory, type OrchestrationV2TurnItem } from "@t3tools/contracts";
-import { ForkInboxNavigation } from "./forkInboxCursor";
 import { use } from "react";
 import { useGT } from "gt-react";
 import { forkInboxAuthor } from "@t3tools/client-runtime/work-log/thread-feed";
@@ -23,7 +22,6 @@ export function ForkInboxHistory({
   const gt = useGT();
   const { threadRef, workspaceRoot, timestampFormat, onToggleWorkEntry } = use(TimelineRowCtx);
   const find = use(ThreadFindTimelineContext);
-  const openRequest = use(ForkInboxNavigation);
   const record = forkInboxHistory(item);
   if (!record) return null;
   const question = item.type === "user_input_request" ? item.questions[0] : undefined;
@@ -54,19 +52,11 @@ export function ForkInboxHistory({
     >
       <summary
         className="-mx-1.5 flex w-fit max-w-full cursor-pointer list-none items-center gap-2 rounded-lg px-1.5 py-1.5 text-muted-foreground hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden"
-        onClick={(event) => {
-          if (
-            item.type === "user_input_request" &&
-            item.status === "waiting" &&
-            openRequest?.(item.requestId)
-          )
-            event.preventDefault();
-          else onToggleWorkEntry(item.id);
-        }}
+        onClick={() => onToggleWorkEntry(item.id)}
         aria-label={[status, record.question, record.answer].filter(Boolean).join(". ")}
       >
-        <span className="flex min-w-0 flex-col items-start gap-1.5">
-          <span className="flex items-start gap-2">
+        <span className="flex min-w-0 items-center gap-x-4 gap-y-1.5 group-open/decision:flex-col group-open/decision:items-start">
+          <span className="flex min-w-0 items-start gap-2">
             {item.status === "waiting" || hasAnswer ? (
               <ForkRequestIcon
                 kind={question ? forkInboxKind({ questions: [question] }) : "question"}
@@ -75,24 +65,24 @@ export function ForkInboxHistory({
               <CircleMinusIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
             )}
             <span
-              className="line-clamp-2 wrap-anywhere font-medium text-foreground group-open/decision:line-clamp-none"
+              className="line-clamp-1 wrap-anywhere font-medium text-foreground group-open/decision:line-clamp-none"
               data-thread-find-text="true"
             >
               {record.question}
             </span>
           </span>
           {hasAnswer ? (
-            <span className="flex items-start gap-2">
+            <span className="flex min-w-24 items-start gap-2">
               <CircleCheckIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
               <span
                 data-thread-find-text="true"
-                className="line-clamp-2 whitespace-pre-wrap wrap-anywhere text-foreground group-open/decision:line-clamp-none"
+                className="line-clamp-1 whitespace-pre-wrap wrap-anywhere text-foreground group-open/decision:line-clamp-none"
               >
                 {record.answer}
               </span>
             </span>
           ) : item.status === "cancelled" ? (
-            <span className="ms-6 text-xs">{status}</span>
+            <span className="shrink-0 text-xs group-open/decision:ms-6">{status}</span>
           ) : null}
         </span>
       </summary>
