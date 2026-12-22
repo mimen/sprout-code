@@ -43,6 +43,7 @@ it("never cuts a title inside a bracket, and lets the request's own shape decide
     "Send the vendor packet to every supplier who replied (Pier Nine Audio, Dock Street Tents, Harbor Ice and five more)?",
   );
   expect(long).toBe("Send the vendor packet to every supplier who replied");
-  expect(inboxCategory({ title: long })).toBe("message");
-  expect(inboxCategory({ title: long, task: true, category: "money" })).toBe("task");
+  expect(inboxCategory({ title: long })).toBe("decision");
+  expect(inboxCategory({ title: "Pick a gift under $30" })).toBe("decision");
+  expect(inboxCategory({ title: "Land #2368", task: true, category: "date" })).toBe("task");
 });

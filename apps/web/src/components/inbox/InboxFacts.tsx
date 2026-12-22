@@ -2,16 +2,11 @@ import { forkInboxTone } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { forkBotItemDueMs, type ForkInboxFacts } from "@t3tools/contracts";
 import { useGT, useLocale } from "gt-react";
 import {
-  BanknoteIcon,
   CalendarDaysIcon,
-  CircleHelpIcon,
   EyeIcon,
   HourglassIcon,
-  KeyRoundIcon,
-  ListTodoIcon,
   SendIcon,
   SquareTerminalIcon,
-  Trash2Icon,
   UserIcon,
   ZapIcon,
 } from "lucide-react";
@@ -21,20 +16,19 @@ import { useClientSettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
 import { formatShortTimestamp } from "../../timestampFormat";
 import { COMMA_DRAFT_ICON } from "../chat/CommaDraftCard";
+import { ForkRequestIcon, type RequestKind } from "../chat/ForkRequestIdentity";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 
-const ICONS: Record<string, ComponentType<{ className?: string }>> = {
-  decision: CircleHelpIcon,
-  message: SendIcon,
-  date: CalendarDaysIcon,
-  money: BanknoteIcon,
-  code: PullRequestGlyph.pullRequest,
-  command: SquareTerminalIcon,
-  access: KeyRoundIcon,
-  review: EyeIcon,
-  task: ListTodoIcon,
-  cleanup: Trash2Icon,
+type KindIcon = ComponentType<{ className?: string }>;
+/** Question, credential and task look as they do in a thread. The rest follow their lead. */
+const ICONS: Record<string, { readonly icon: KindIcon; readonly tone: string }> = {
+  message: { icon: SendIcon, tone: "text-primary" },
+  date: { icon: CalendarDaysIcon, tone: "text-sky-500" },
+  code: { icon: PullRequestGlyph.pullRequest, tone: "text-success" },
+  command: { icon: SquareTerminalIcon, tone: "text-muted-foreground" },
+  review: { icon: EyeIcon, tone: "text-fuchsia-500" },
 };
+const REQUESTS: Record<string, RequestKind> = { access: "auth", task: "task" };
 
 /** What kind of request it is. A message shows the app it goes out through. */
 export function InboxKindIcon(props: {
@@ -42,28 +36,28 @@ export function InboxKindIcon(props: {
   via?: string | undefined;
   className?: string;
 }) {
-  const Icon =
-    (props.via && (COMMA_DRAFT_ICON as Record<string, (typeof ICONS)[string]>)[props.via]) ||
-    ICONS[props.category] ||
-    CircleHelpIcon;
-  return <Icon aria-hidden className={cn("size-4 shrink-0", props.className)} />;
+  const className = cn("size-4 shrink-0", props.className);
+  const App = props.via && (COMMA_DRAFT_ICON as Record<string, KindIcon>)[props.via];
+  if (App) return <App aria-hidden className={className} />;
+  const kind = ICONS[props.category];
+  if (!kind)
+    return <ForkRequestIcon kind={REQUESTS[props.category] ?? "question"} className={className} />;
+  return <kind.icon aria-hidden className={cn(className, kind.tone)} />;
 }
 
 export function useInboxKinds() {
   const gt = useGT();
   const kinds: Record<string, { readonly one: string; readonly many: string }> = {
-    decision: { one: gt`Decision`, many: gt`Decisions` },
+    decision: { one: gt`Question`, many: gt`Questions` },
     message: { one: gt`Message to send`, many: gt`Messages to send` },
-    date: { one: gt`Date`, many: gt`Dates` },
-    money: { one: gt`Money`, many: gt`Money` },
-    code: { one: gt`Code change`, many: gt`Code changes` },
+    date: { one: gt`Schedule`, many: gt`Schedule` },
+    code: { one: gt`PR review`, many: gt`PR reviews` },
     command: { one: gt`Command`, many: gt`Commands` },
-    access: { one: gt`Access`, many: gt`Access` },
-    review: { one: gt`Review`, many: gt`Reviews` },
+    access: { one: gt`Credential`, many: gt`Credentials` },
+    review: { one: gt`Design review`, many: gt`Design reviews` },
     task: { one: gt`Task for you`, many: gt`Tasks for you` },
-    cleanup: { one: gt`Cleanup`, many: gt`Cleanup` },
   };
-  // A kind this version does not know reads as a decision, which is what it asks for.
+  // A kind this version does not know is still a question.
   return (category: string) => kinds[category] ?? kinds.decision!;
 }
 

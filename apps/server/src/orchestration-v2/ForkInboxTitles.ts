@@ -153,15 +153,20 @@ export function inboxDraftTitle(draft: {
   return fit(`Text ${name}`);
 }
 
+/**
+ * Only kinds that change what the user does with a request. What it is about, such as money, is for
+ * the title to say, and a question about a message is not the message itself.
+ */
 const CATEGORY_WORDS: ReadonlyArray<readonly [string, RegExp]> = [
-  ["message", /^(?:send|reply|text|email|message|dm)\b/i],
   ["code", /^land\b|#\d{2,}|\bPR\b|\bpull request\b/i],
-  ["cleanup", /^(?:delete|remove|clean ?up|trash|prune|archive|uninstall)\b/i],
-  ["access", /\b(?:sign[- ]?in|log[- ]?in|password|passkey|captcha|2FA|credentials?)\b/i],
-  ["message", /\b(?:DM|reply|email draft|gmail draft)\b/i],
-  ["money", /\$\s?\d|\b(?:invoice|refund|settlement|payment|categorize|payout|deposit|venmo)\b/i],
-  ["date", /^(?:decide when|pick which (?:day|date|time|weekend)|book|schedule|reschedule)\b/i],
-  ["review", /^(?:review|approve)\b|\b(?:mockups?|flyer|artwork)\b/i],
+  [
+    "date",
+    /^(?:decide when|pick which (?:day|date|time|weekend)|which weekend|book|schedule|reschedule)\b/i,
+  ],
+  [
+    "review",
+    /^review\b|\b(?:mockups?|flyers?|posters?|artwork|redesign|(?:art|design) direction)\b/i,
+  ],
 ];
 
 export function inboxCategory(input: {

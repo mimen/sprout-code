@@ -10,8 +10,13 @@ import { showAnchoredCopyErrorToast } from "../ui/anchoredCopyToast";
 import { ForkInputIcon } from "./ForkInputIcon";
 
 export type RequestKind = "question" | "task" | "auth";
-export function ForkRequestIcon({ kind }: { kind: RequestKind }) {
-  const style = "mt-0.5 size-4 shrink-0";
+export function ForkRequestIcon({
+  kind,
+  className: style = "mt-0.5 size-4 shrink-0",
+}: {
+  kind: RequestKind;
+  className?: string;
+}) {
   if (kind === "auth") return <KeyRoundIcon aria-hidden className={style + " text-amber-500"} />;
   if (kind === "task") return <SquareCheckIcon aria-hidden className={style + " text-red-500"} />;
   return <ForkInputIcon className={style} />;
