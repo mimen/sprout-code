@@ -630,3 +630,42 @@ describe("botRails", () => {
     ]);
   });
 });
+
+describe("a bot the user chats with", () => {
+  const chatting = bot("Chatting", {
+    botChatAt: completedAt,
+    hasPendingUserInput: true,
+    runtime: runtimeRunning,
+  });
+  const inboxCounts = logic.countInboxByThread([{ environmentId, threadId: chatting.id }], NOW);
+  const ranked = [failed, chatting, quiet, asks, working, settled].map(keyOf);
+
+  it("joins the thread lists and only holds its place among the bots", () => {
+    expect(splitBotThreads([chatting, quiet]).others).toEqual([chatting]);
+    const section = resolveBotsSection([chatting, asks], { ...closed, inboxCounts, ranked });
+    expect(section.rows.map(({ thread, away }) => [thread.title, away])).toEqual([
+      ["Asks", undefined],
+      ["Chatting", true],
+    ]);
+    // Listed here too, the thread would appear twice in the sidebar's order.
+    expect(section.ordered).toEqual([asks]);
+    expect(section.needsYou).toEqual([asks]);
+  });
+
+  it("gives its place among the usual bots to the next, and takes it back once settled", () => {
+    const collapsed = { ...closed, expanded: false, ranked };
+    const bots = [chatting, ...all];
+    const listed = (threads: readonly BotThread[], routeThreadKey: string | null = null) =>
+      titles(resolveBotsSection(threads, { ...collapsed, routeThreadKey }));
+    expect(listed(bots)).toEqual(["Failed", "Quiet", "Asks", "Working"]);
+    const back = [{ ...chatting, botChatAt: null, hasPendingUserInput: false }, ...all];
+    expect(listed(back)).toEqual(["Failed", "Chatting", "Quiet", "Asks"]);
+    expect(listed(back, keyOf(working))).toEqual([
+      "Failed",
+      "Chatting",
+      "Quiet",
+      "Asks",
+      "Working",
+    ]);
+  });
+});

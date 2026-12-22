@@ -4,12 +4,19 @@ import {
   forkBotDueNow,
   forkBotOpenAsks,
   forkBotOpenTasks,
+  type ForkBotsListResult,
+  isForkBotChatting,
 } from "@t3tools/contracts";
 
 import { scopeThreadRef, scopedThreadKey } from "../environment/index.ts";
 import type { EnvironmentThreadShell } from "./shell.ts";
 import { isThreadWorking } from "./threadInbox.ts";
-import { type hasUnseenCompletion, needsUserInput } from "./threadStatus.ts";
+import {
+  type hasUnseenCompletion,
+  needsUserInput,
+  resolveThreadRequest,
+  type ThreadListStatusInput,
+} from "./threadStatus.ts";
 
 export type BotThread = Parameters<typeof hasUnseenCompletion>[0] &
   Parameters<typeof isThreadWorking>[0] &
@@ -22,6 +29,7 @@ export type BotThread = Parameters<typeof hasUnseenCompletion>[0] &
     | "settledOverride"
     | "botReport"
     | "botReply"
+    | "botChatAt"
     | "latestRunAgentSent"
   >;
 
@@ -122,14 +130,56 @@ export function botRowState(thread: BotThread, nowMs: number): BotRowState {
   return botAsks(thread, nowMs) + botOwed(thread, nowMs) > 0 ? "asks" : "quiet";
 }
 
-/** Bot threads leave every other section, so settling or pinning a bot never moves it. */
-export function splitBotThreads<T extends Pick<EnvironmentThreadShell, "botId">>(
-  threads: readonly T[],
-) {
+/** A bot sits only in the Bots section until the user chats with it; then the thread lists hold it too. */
+export function splitBotThreads<
+  T extends Pick<EnvironmentThreadShell, "botId" | "botChatAt" | "settledOverride">,
+>(threads: readonly T[]) {
   const bots: T[] = [];
   const others: T[] = [];
-  for (const thread of threads) (thread.botId ? bots : others).push(thread);
+  for (const thread of threads) {
+    if (thread.botId) bots.push(thread);
+    if (!thread.botId || isForkBotChatting(thread)) others.push(thread);
+  }
   return { bots, others };
+}
+
+/** Whether a thread stands in "Needs you": its row already says it waits on the user. */
+export const isWaitingOnUser = (thread: ThreadListStatusInput) =>
+  resolveThreadRequest(thread) !== null;
+
+/** How many of the user's usual bots a closed Bots section lists. */
+const REGULARS_LIMIT = 4;
+
+/** Thread keys of the bots the user types to, most first, across environments. */
+export function rankTypedBots(
+  lists: readonly {
+    readonly environmentId: EnvironmentId;
+    readonly typed: ForkBotsListResult["typed"];
+  }[],
+): string[] {
+  return lists
+    .flatMap(({ environmentId, typed = [] }) =>
+      typed.map(({ threadId, count }) => ({
+        key: scopedThreadKey(scopeThreadRef(environmentId, ThreadId.make(threadId))),
+        count,
+      })),
+    )
+    .sort((left, right) => right.count - left.count)
+    .map(({ key }) => key);
+}
+
+/** The user's usual bots in rank order. One already among their threads leaves its place to the next. */
+function regularBots<T extends BotThread>(bots: readonly T[], ranked: readonly string[]) {
+  const byKey = new Map(
+    bots.map((thread) => [
+      scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
+      thread,
+    ]),
+  );
+  return ranked
+    .flatMap((key) => byKey.get(key) ?? [])
+    .filter((thread) => !isForkBotChatting(thread) && thread.settledOverride !== "settled")
+    .slice(0, REGULARS_LIMIT);
 }
 
 /** A bot file's grouping fields, looked up for each bot thread. */
@@ -165,6 +215,8 @@ export interface BotSectionRow<T> {
   readonly inGroup: boolean;
   /** An ungrouped row keeps a chevron's width when groups show, so its icon lines up with theirs. */
   readonly gutter: boolean;
+  /** The bot sits with the user's threads; this row only holds its place. */
+  readonly away?: boolean;
 }
 
 /**
@@ -204,6 +256,11 @@ export function resolveBotsSection<T extends BotThread>(
     readonly revealedGroups?: ReadonlySet<string>;
     /** Threads to nest under their owning bot's row, keyed by the owner's thread key. */
     readonly owned?: ReadonlyMap<string, readonly T[]> | undefined;
+    /**
+     * Set by a client whose thread lists hold the bots the user chats with: the section keeps their
+     * places, and while collapsed lists the user's usual bots, given here as ranked thread keys.
+     */
+    readonly ranked?: readonly string[] | undefined;
   },
 ) {
   const byTitle = (left: { thread: T }, right: { thread: T }) =>
@@ -211,9 +268,19 @@ export function resolveBotsSection<T extends BotThread>(
   const keyOf = (thread: T) => scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
   const states = bots
     .map((thread) => {
-      const inbox = input.inboxCounts?.get(keyOf(thread));
       const state = botRowState(thread, input.nowMs);
-      return { thread, inbox, state: inbox && state === "quiet" ? ("asks" as const) : state };
+      const working = state === "working";
+      // What a bot in the thread lists wants shows there, so its place here says nothing.
+      if (input.ranked && isForkBotChatting(thread))
+        return { thread, inbox: undefined, state: "quiet" as const, away: true, working };
+      const inbox = input.inboxCounts?.get(keyOf(thread));
+      return {
+        thread,
+        inbox,
+        state: inbox && state === "quiet" ? ("asks" as const) : state,
+        away: false,
+        working,
+      };
     })
     .sort(byTitle);
   const isRoute = (thread: T) => keyOf(thread) === input.routeThreadKey;
@@ -228,15 +295,28 @@ export function resolveBotsSection<T extends BotThread>(
       underMember: row.inGroup,
     })),
   ];
-  const shown = ({ thread, state, inbox }: (typeof states)[number]) =>
-    isRoute(thread) ||
-    (input.expanded && (input.showAll || !!inbox || botWantsYou(state) || hostsOwned(thread)));
-  const plain = ({ thread, state }: { thread: T; state: BotRowState }): BotSectionRow<T> => ({
+  const regulars = input.ranked && !input.expanded ? regularBots(bots, input.ranked) : [];
+  // A stopped bot the Inbox does not list, such as one waiting on an approval, would go unseen.
+  const stalled = ({ state, inbox }: (typeof states)[number]) =>
+    input.ranked !== undefined && state === "asking" && !inbox;
+  const shown = (entry: (typeof states)[number]) =>
+    input.expanded
+      ? isRoute(entry.thread) ||
+        input.showAll ||
+        entry.away ||
+        !!entry.inbox ||
+        botWantsYou(entry.state) ||
+        hostsOwned(entry.thread)
+      : !entry.away &&
+        !regulars.includes(entry.thread) &&
+        (isRoute(entry.thread) || stalled(entry));
+  const plain = ({ thread, state, away }: (typeof states)[number]): BotSectionRow<T> => ({
     thread,
     state,
     dimmed: state === "quiet",
     inGroup: false,
     gutter: false,
+    ...(away ? { away } : {}),
   });
 
   type Unit = { name: string; asking: boolean; entries: BotSectionEntry<T>[] };
@@ -260,7 +340,9 @@ export function resolveBotsSection<T extends BotThread>(
     const leads = members.filter(({ thread }) => input.grouping?.(thread)?.lead === true);
     // A settled helper thread that shares the lead's bot never stands in for the lead.
     const lead = leads.find(({ thread }) => thread.settledOverride !== "settled") ?? leads[0];
-    const wantsYou = members.some(({ state, inbox }) => !!inbox || botWantsYou(state));
+    const wantsYou = members.some(
+      ({ state, inbox, away }) => away || !!inbox || botWantsYou(state),
+    );
     const quiet = members.every(({ state }) => state === "quiet");
     if (
       !input.showAll &&
@@ -313,11 +395,21 @@ export function resolveBotsSection<T extends BotThread>(
   const hasGroups = sorted.some(
     (entry) => entry.kind === "group-header" || (entry.kind === "row" && entry.row.group),
   );
-  const entries = sorted.map((entry): BotSectionEntry<T> =>
-    entry.kind === "row" && hasGroups && !entry.row.inGroup && !entry.row.group
-      ? { kind: "row", row: { ...entry.row, gutter: true } }
-      : entry,
-  );
+  const entries = [
+    // A usual bot is listed by name alone, so it never dims while it has nothing to say.
+    ...states
+      .filter(({ thread }) => regulars.includes(thread))
+      .sort((left, right) => regulars.indexOf(left.thread) - regulars.indexOf(right.thread))
+      .map((entry): BotSectionEntry<T> => ({
+        kind: "row",
+        row: { ...plain(entry), dimmed: false },
+      })),
+    ...sorted.map((entry): BotSectionEntry<T> =>
+      entry.kind === "row" && hasGroups && !entry.row.inGroup && !entry.row.group
+        ? { kind: "row", row: { ...entry.row, gutter: true } }
+        : entry,
+    ),
+  ];
   const rows = entries.flatMap((entry) => (entry.kind === "row" ? [entry.row] : []));
   const nested = entries.flatMap((entry) => (entry.kind === "owned" ? [entry.thread] : []));
   const needsYou = states
@@ -331,11 +423,15 @@ export function resolveBotsSection<T extends BotThread>(
     nested,
     /** Every listed thread, bots and nested ones, top to bottom. */
     ordered: entries.flatMap((entry) =>
-      entry.kind === "row" ? [entry.row.thread] : entry.kind === "owned" ? [entry.thread] : [],
+      entry.kind === "owned"
+        ? [entry.thread]
+        : entry.kind === "row" && !entry.row.away
+          ? [entry.row.thread]
+          : [],
     ),
     needsYou,
     needsYouCount: needsYou.length,
-    working: states.some(({ state }) => state === "working"),
+    working: states.some(({ working }) => working),
   };
 }
 
