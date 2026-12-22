@@ -35,7 +35,7 @@ export function ForkReplyBar({ questions }: { questions: ReturnType<typeof useFo
           <span className="truncate">{gt`Reply to ${{ topic }}`}</span>
         </button>
         <div className="min-w-0 flex-1" />
-        {position.total > 1 && (
+        {position.total > 1 && (!conflict || conflict.kind === "revised") && (
           <div className="flex shrink-0 items-center text-xs text-muted-foreground">
             <Button
               type="button"
