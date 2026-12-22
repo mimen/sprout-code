@@ -262,6 +262,14 @@ export const forkInboxSuccessor = <T extends ForkInboxEntry>(
           entry.environmentId === previous.environmentId,
       );
 
+/** Whether a queue entry supports snoozing (reported items, drafts, and async Inbox questions). */
+export function canSnoozeForkInboxEntry(entry: ForkInboxEntry): boolean {
+  if (entry.reported) return entry.itemId !== undefined;
+  if (entry.type === "draft") return true;
+  if (entry.type === "question") return Boolean(entry.version);
+  return false;
+}
+
 /** Whether every machine was read, and which were not. Only then may the Inbox call itself clear. */
 export interface ForkInboxReach {
   readonly pending: boolean;

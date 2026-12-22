@@ -369,9 +369,21 @@ export function useInboxActions() {
         },
       });
     },
-    async wake(entry: ForkInboxEntry) {
+    async snoozeEntry(entry: ForkInboxEntry, snoozedUntil: string | null) {
       const item = entry.reported ? null : ((await readForkInboxItem(entry))?.item ?? null);
-      await actions.snooze(entry, item, null);
+      await actions.snooze(entry, item, snoozedUntil);
+    },
+    async wake(entry: ForkInboxEntry) {
+      await actions.snoozeEntry(entry, null);
+    },
+    openThread(entry: ForkInboxEntry) {
+      void navigate({
+        to: "/$environmentId/$threadId",
+        params: buildThreadRouteParams({
+          environmentId: entry.environmentId,
+          threadId: entry.startedThreadId ?? entry.threadId,
+        }),
+      });
     },
   };
   return actions;
