@@ -2339,9 +2339,14 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     : muteTitle
       ? rowAppearance.mutedForegroundClassName
       : rowAppearance.foregroundClassName;
+  // fork: bots. A bot's own icon takes the project's place, so its row never shows two.
+  const botIconInPlace =
+    Boolean(thread.botId) &&
+    Boolean(forkShownProject(props.project, selectionMode && !grouped)) &&
+    VISIBLE_ROW_LINES.some((line) => rowLayout[line].some((token) => token.id === "projectIcon"));
   const rowItemContent: ThreadRowItemContent = {
     environmentId: thread.environmentId,
-    botId: thread.botId, // fork: bots
+    botId: botIconInPlace ? null : thread.botId, // fork: bots
     title: thread.title,
     titleClassName: cn(
       "text-base",
@@ -2475,7 +2480,15 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         props.outline?.differences.layout ??
         (rowItemContent.project ? rowLayout : forkNoProjectLayout(rowLayout)) // fork: no-project-label
       }
-      projectIconReplacement={replacesProjectIcon ? selectionCheckbox : undefined}
+      projectIconReplacement={
+        replacesProjectIcon ? (
+          selectionCheckbox
+        ) : botIconInPlace && thread.botId ? ( // fork: bots
+          <View className="items-center" style={{ width: metrics.projectIconSize }}>
+            <ForkThreadBotMark environmentId={thread.environmentId} botId={thread.botId} />
+          </View>
+        ) : undefined
+      }
       error={
         showsError
           ? {

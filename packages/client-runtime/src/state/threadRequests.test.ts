@@ -496,6 +496,21 @@ describe("pending v2 questions", () => {
       reviewing: false,
     });
   });
+  it("lists questions in the order they were asked", () => {
+    const request = projection.runtimeRequests[0]!;
+    const item = projection.turnItems.find((entry) => entry.type === "user_input_request")!;
+    const ids = ["third", "first", "second"].map((id) => RuntimeRequestId.make(id));
+    const ordinals = [3, 1, 2];
+    const listed = derivePendingThreadRequests({
+      runtimeRequests: ids.map((id) => ({ ...request, id })),
+      turnItems: ids.map((id, index) => ({
+        ...item,
+        requestId: id,
+        ordinal: ordinals[index]!,
+      })) as typeof projection.turnItems,
+    });
+    expect(listed.userInputs.map((entry) => entry.requestId)).toEqual(["first", "second", "third"]);
+  });
   it("keeps message responses available after the originating runtime exits", () => {
     expect(projection.providerSessions).toEqual([]);
     expect(derivePendingThreadRequests(projection).userInputs).toEqual([

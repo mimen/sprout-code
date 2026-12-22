@@ -549,6 +549,7 @@ export function derivePendingThreadRequests(
 ): PendingThreadRequests {
   const approvals: ThreadPendingApproval[] = [];
   const userInputs: ThreadPendingUserInput[] = [];
+  const asked = new Map<string, number>(); // fork: inbox
 
   for (const request of projection.runtimeRequests) {
     if (request.status !== "pending") continue;
@@ -559,6 +560,7 @@ export function derivePendingThreadRequests(
           candidate.type === "user_input_request" && candidate.requestId === request.id,
       );
       if (item === undefined || item.type !== "user_input_request") continue;
+      asked.set(request.id, item.ordinal); // fork: inbox
       userInputs.push({
         requestId: request.id,
         createdAt: DateTime.formatIso(request.createdAt),
@@ -600,6 +602,8 @@ export function derivePendingThreadRequests(
     });
   }
 
+  // fork: inbox. Questions asked together share a time, and their records arrive in any order.
+  userInputs.sort((a, b) => asked.get(a.requestId)! - asked.get(b.requestId)!);
   return { approvals, userInputs };
 }
 

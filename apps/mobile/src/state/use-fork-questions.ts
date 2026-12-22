@@ -230,7 +230,8 @@ export function useForkQuestions(
           }, 100);
         });
       }
-      composerRef.current?.focus();
+      // Attaching changes the composer's draft, which can replace its editor on the next render.
+      requestAnimationFrame(() => composerRef.current?.focus());
     }),
     onStep: useStableCallback((by: 1 | -1) => {
       const at = ref ? questionReplies.step(ref, by, open) : null;
