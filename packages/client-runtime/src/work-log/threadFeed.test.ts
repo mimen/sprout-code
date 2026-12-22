@@ -163,6 +163,25 @@ it("finds text an agent sent with send_to_user by its item id", () => {
   expect(feed.some((entry) => threadFeedEntryMatchesSource(entry, item.id))).toBe(true);
 });
 
+it("finds a draft the jump pill points to", () => {
+  const item: OrchestrationV2TurnItem = {
+    ...base("comma-draft:1", "2026-08-29T00:00:00.000Z", 1),
+    type: "comma_draft",
+    conversationId: "conversation",
+    draftId: "draft",
+    draftUpdatedAt: 1,
+    platform: "imessage",
+    recipientName: "Sam",
+    recipientAddress: "",
+    text: "Doors are at 9",
+    attachments: [],
+    url: "",
+    draftStatus: "open",
+  };
+  const feed = buildThreadFeed([projected(item, 0)]);
+  expect(feed.some((entry) => threadFeedEntryMatchesSource(entry, item.id))).toBe(true);
+});
+
 it("shows a compact command as one mobile divider before, during, and after compaction", () => {
   const startedAt = "2026-06-20T00:00:01.000Z";
   const prompt = projected({ ...userMessage(), text: "/compact", idleCompaction: "onReturn" }, 0);

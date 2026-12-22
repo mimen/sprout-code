@@ -1,6 +1,7 @@
 import { ForkReplyComposer } from "./ForkReplyComposer"; // fork: inbox
 import { ForkThreadInbox } from "./ForkThreadInbox"; // fork: inbox
 import { useForkQuestionJump } from "./forkQuestionPlaces"; // fork: inbox
+import { typingCardAtom } from "../../state/fork-card-typing"; // fork: inbox
 import { PendingUserInputCard } from "./PendingUserInputCard";
 import { type ForkQuestions, ForkQuestionsContext } from "../../state/use-fork-questions"; // fork: inbox
 import { ChildThreadApprovals } from "./ChildThreadApprovals";
@@ -988,7 +989,10 @@ function ThreadDetailBody(
     setGoalSheetThreadKey(null);
   }
   const goalSheetOpen = goalSheetThreadKey === selectedThreadKey && goalPresentation !== null;
-  const questionJump = useForkQuestionJump(props.forkQuestions, selectedThreadKey); // fork: inbox
+  // fork: inbox
+  const typingInCard = useAtomValue(typingCardAtom(selectedThreadKey)) !== null;
+  const offeredJump = useForkQuestionJump(props.forkQuestions, selectedThreadKey);
+  const questionJump = typingInCard ? null : offeredJump;
   const floatingStatus = ((): FloatingWorkingStatus | null => {
     const connectionStatus = connectionFloatingStatus(
       {
@@ -1212,6 +1216,7 @@ function ThreadDetailBody(
   const activeUserInputRequestId = props.activePendingUserInput?.requestId ?? null;
   const questionInFlow = Platform.OS === "android" && activeUserInputRequestId !== null;
   const composerSlotHidden =
+    typingInCard || // fork: inbox
     activeUserInputRequestId !== null ||
     props.creationState?.kind === "failed" ||
     threadHandoffClosesComposer(props.selectedThread.handoff);
