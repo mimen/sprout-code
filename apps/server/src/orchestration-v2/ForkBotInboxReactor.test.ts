@@ -270,15 +270,17 @@ describe("ForkBotInboxReactor", () => {
       }),
   );
 
-  it.effect("does not auto-wake when the bot thread already has a running or queued run", () =>
+  it.effect("does not auto-wake when the bot thread already has an active or queued run", () =>
     Effect.gen(function* () {
       const full = { ...botThread, botInbox: inboxBatch(FORK_BOT_INBOX_AUTO_WAKE_THRESHOLD) };
-      const { sends } = yield* runReactor(full, {
-        events: [botSetEvent(full, 1)],
-        runs: [{ status: "running" }],
-        expectedReads: 1,
-      });
-      assert.deepStrictEqual(sends, []);
+      for (const status of ["preparing", "starting", "running", "waiting", "queued"] as const) {
+        const { sends } = yield* runReactor(full, {
+          events: [botSetEvent(full, 1)],
+          runs: [{ status }],
+          expectedReads: 1,
+        });
+        assert.deepStrictEqual(sends, [], `must not queue another run while ${status}`);
+      }
     }),
   );
 });
