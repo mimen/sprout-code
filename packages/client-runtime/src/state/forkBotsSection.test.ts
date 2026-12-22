@@ -325,8 +325,8 @@ describe("bot groups", () => {
       entry.kind === "group-header"
         ? `[${entry.group.name}]`
         : entry.kind === "owned"
-          ? `${entry.underMember ? "    " : "  "}- ${entry.thread.title}`
-          : `${entry.row.inGroup ? "  " : ""}${entry.row.group ? `<${entry.row.group.name}> ` : ""}${entry.row.thread.title}`,
+          ? `${"  ".repeat(entry.depth)}- ${entry.thread.title}`
+          : `${"  ".repeat(entry.row.depth)}${entry.row.group ? `<${entry.row.group.name}> ` : ""}${entry.row.thread.title}`,
     );
 
   it("collapses each group to one row summing only its members’ open Inbox cards", () => {
@@ -392,8 +392,8 @@ describe("bot groups", () => {
     });
     expect(shape(section)).toEqual(["Bot Doctor", "[Finance]", "  Expense Organizer"]);
     const [doctorRow, organizerRow] = section.rows;
-    expect(doctorRow).toMatchObject({ inGroup: false, gutter: true });
-    expect(organizerRow).toMatchObject({ inGroup: true, gutter: false });
+    expect(doctorRow).toMatchObject({ depth: 0, gutter: true });
+    expect(organizerRow).toMatchObject({ depth: 1, gutter: false });
     expect(resolveBotsSection([doctor], closed).rows[0]?.gutter).toBe(false);
   });
 
@@ -540,6 +540,89 @@ describe("bot groups", () => {
   });
 });
 
+describe("bots under a parent bot", () => {
+  const events = bot("AUF Events");
+  const weekend = bot("Umbrella Weekend");
+  const budget = bot("UW Budget", { botReport: report(1) });
+  const graphics = bot("UW Graphics");
+  const ads = bot("Ads");
+  const files: Record<string, logic.BotGrouping> = {
+    "auf events": { group: "AUF" },
+    "umbrella weekend": { group: "AUF", parent: "auf events" },
+    "uw budget": { group: "AUF", parent: "umbrella weekend" },
+    "uw graphics": { group: "AUF", parent: "umbrella weekend" },
+    ads: { group: "AUF" },
+  };
+  const grouping = (thread: BotThread) => files[thread.botId!] ?? null;
+  const fleet = [events, weekend, budget, graphics, ads];
+  const outline = (input: Partial<Parameters<typeof resolveBotsSection>[1]>, threads = fleet) =>
+    resolveBotsSection(threads, { ...closed, grouping, ...input }).entries.map((entry) =>
+      entry.kind === "row"
+        ? "  ".repeat(entry.row.depth) + entry.row.thread.title
+        : entry.kind === "owned"
+          ? "  ".repeat(entry.depth) + `- ${entry.thread.title}`
+          : `[${entry.group.label}]`,
+    );
+
+  it("nests to any depth, and opens each level on its own", () => {
+    expect(outline({ expandedGroups: "all", showAll: true })).toEqual([
+      "[AUF]",
+      "  Ads",
+      "  AUF Events",
+      "    Umbrella Weekend",
+      "      UW Budget",
+      "      UW Graphics",
+    ]);
+    const key = (thread: BotThread) => `bot:env:${thread.botId}`;
+    expect(outline({ expandedGroups: new Set(["AUF", key(events)]), showAll: true })).toEqual([
+      "[AUF]",
+      "  Ads",
+      "  AUF Events",
+      "    Umbrella Weekend",
+    ]);
+  });
+
+  it("keeps the path to a bot that wants the user, whose closed parents count it", () => {
+    expect(outline({ expandedGroups: "all" })).toEqual([
+      "[AUF]",
+      "  AUF Events",
+      "    Umbrella Weekend",
+      "      UW Budget",
+    ]);
+    const { rows } = resolveBotsSection(fleet, {
+      ...closed,
+      grouping,
+      expandedGroups: new Set(["AUF"]),
+      inboxCounts: new Map([[keyOf(budget), { count: 3, overdue: true }]]),
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      dimmed: false,
+      group: { name: null, open: false, inbox: { count: 3, overdue: true } },
+    });
+  });
+
+  it("leaves a bot in its group while its parent has no thread", () => {
+    expect(outline({ expandedGroups: "all", showAll: true }, [budget, ads])).toEqual([
+      "[AUF]",
+      "  Ads",
+      "  UW Budget",
+    ]);
+  });
+
+  it("checks in with everyone below a parent, and with the whole group from its lead", () => {
+    const bots = Object.entries(files).map(([id, file]) => ({ id, ...file }));
+    expect([...logic.forkBotTeam(bots, "auf events")]).toEqual([
+      "auf events",
+      "umbrella weekend",
+      "uw budget",
+      "uw graphics",
+    ]);
+    const led = bots.map((entry) => (entry.id === "ads" ? { ...entry, lead: true } : entry));
+    expect(logic.forkBotTeam(led, "ads").size).toBe(5);
+  });
+});
+
 describe("splitBotThreads", () => {
   it("takes settled and pinned bots out of every other section", () => {
     const pinned = { ...bot("Pinned"), pinnedAt: completedAt };
@@ -607,26 +690,17 @@ describe("replied", () => {
 
 describe("botRails", () => {
   it("ends each line at the last child under its parent", () => {
-    const row = (inGroup: boolean) =>
-      ({ kind: "row", row: { inGroup } }) as logic.BotSectionEntry<unknown>;
-    const owned = (underMember: boolean) =>
-      ({ kind: "owned", underMember }) as logic.BotSectionEntry<unknown>;
+    const row = (depth: number) =>
+      ({ kind: "row", row: { depth } }) as logic.BotSectionEntry<unknown>;
+    const owned = (depth: number) => ({ kind: "owned", depth }) as logic.BotSectionEntry<unknown>;
     // Lead, its own thread, member A with two threads, member B, then the next lead.
-    const rails = logic.botRails([
-      row(false),
-      owned(false),
-      row(true),
-      owned(true),
-      owned(true),
-      row(true),
-      row(false),
-    ]);
+    const rails = logic.botRails([row(0), owned(1), row(1), owned(2), owned(2), row(1), row(0)]);
     expect(rails.slice(1, 6)).toEqual([
-      { last: false, outerContinues: false },
-      { last: false, outerContinues: false },
-      { last: false, outerContinues: true },
-      { last: true, outerContinues: true },
-      { last: true, outerContinues: false },
+      { last: false, outer: [] },
+      { last: false, outer: [] },
+      { last: false, outer: [true] },
+      { last: true, outer: [true] },
+      { last: true, outer: [] },
     ]);
   });
 });

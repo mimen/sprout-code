@@ -30,7 +30,7 @@ const bot = (title: string, extra: Record<string, unknown> = {}) =>
 const owned = (title: string, owner: string, waits = false) =>
   thread(title, { ownerBotThreadId: owner, waits });
 
-const groups: Record<string, { group?: string; lead?: boolean }> = {
+const groups: Record<string, { group?: string; lead?: boolean; parent?: string }> = {
   Chief: { group: "cos", lead: true },
   Email: { group: "cos" },
   Notes: { group: "cos" },
@@ -108,6 +108,40 @@ describe("resolveForkBotsTab", () => {
     expect(outline(resolve([], [FORK_BOTS_TAB_TOP_QUIET])).slice(-2)).toEqual([
       "[Music shown]",
       "Music",
+    ]);
+  });
+
+  it("nests a bot under its parent bot, folding and opening each level on its own", () => {
+    const files: typeof groups = {
+      Events: { group: "auf", lead: true },
+      Weekend: { group: "auf", parent: "events" },
+      Budget: { group: "auf", parent: "weekend" },
+      Graphics: { group: "auf", parent: "weekend" },
+    };
+    const team = [
+      ...["Events", "Weekend", "Budget", "Graphics"].map((title) => bot(title)),
+      owned("Approve quote", "Budget", true),
+    ];
+    const opened = (...open: string[]) =>
+      outline(
+        resolveForkBotsTab(team, {
+          inboxCount: () => 0,
+          grouping: (each) => files[each.title] ?? null,
+          open: new Set(open.map((title) => `env:${title}`)),
+          revealed: new Set(),
+          showAll: false,
+          nowMs: Date.parse("2026-12-01T12:00:00.000Z"),
+          waiting: (each) => (each as { waits?: boolean }).waits === true,
+        }),
+      );
+    expect(opened()).toEqual(["Events", "  Approve quote"]);
+    expect(opened("Events")).toEqual(["Events", "  Weekend", "    Approve quote"]);
+    expect(opened("Events", "Weekend")).toEqual([
+      "Events",
+      "  Weekend",
+      "    Budget",
+      "      Approve quote",
+      "    [Graphics]",
     ]);
   });
 

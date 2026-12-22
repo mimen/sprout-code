@@ -43,8 +43,10 @@ export interface BotsMapCluster {
   /** Null for the bots with no group. */
   readonly name: string | null;
   readonly leadId: string | null;
-  /** The lead first, then by name. */
+  /** The lead first, then level by level, by name. */
   readonly memberIds: ReadonlyArray<string>;
+  /** Everyone but the lead: the bots right under it or the group, then the bots under those, and so on. */
+  readonly levels: ReadonlyArray<ReadonlyArray<string>>;
 }
 
 export interface BotsMap<T> {
@@ -142,11 +144,20 @@ export function buildBotsMap<T extends BotThread>(
       const rest = members
         .filter((bot) => bot !== lead)
         .toSorted((left, right) => byName.compare(left.name, right.name));
+      const levels: string[][] = [];
+      let above = new Set<string | undefined>([undefined, lead?.id]);
+      for (;;) {
+        const level = rest.filter((bot) => above.has(bot.parent)).map((bot) => bot.id);
+        if (level.length === 0) break;
+        levels.push(level);
+        above = new Set(level);
+      }
       return {
         id: name === null ? "ungrouped" : `group:${name}`,
         name,
         leadId: lead?.id ?? null,
-        memberIds: [...(lead ? [lead.id] : []), ...rest.map((bot) => bot.id)],
+        memberIds: [...(lead ? [lead.id] : []), ...levels.flat()],
+        levels,
       };
     });
 
@@ -238,13 +249,20 @@ export function layoutBotsMap(
 ): BotsMapLayout {
   const narrow = canvasWidth < NARROW;
   const boxes = clusters.map((cluster) => {
-    const members = cluster.memberIds.filter((id) => id !== cluster.leadId);
-    const columns = Math.max(1, Math.min(narrow ? 2 : 3, members.length));
-    const rows = (cluster.leadId === null ? 0 : 1) + Math.ceil(members.length / columns);
+    const columns = Math.max(
+      1,
+      Math.min(narrow ? 2 : 3, Math.max(0, ...cluster.levels.map((level) => level.length))),
+    );
+    // Every level starts a row of its own, so a line from a parent always runs down.
+    const lines = cluster.levels.flatMap((level) =>
+      Array.from({ length: Math.ceil(level.length / columns) }, (_, line) =>
+        level.slice(line * columns, (line + 1) * columns),
+      ),
+    );
+    const rows = (cluster.leadId === null ? 0 : 1) + lines.length;
     return {
       cluster,
-      members,
-      columns,
+      lines,
       width: columns * BOTS_MAP_NODE.width + (columns - 1) * GAP + PAD * 2,
       height: LABEL + rows * BOTS_MAP_NODE.height + Math.max(0, rows - 1) * GAP + PAD,
     };
@@ -284,15 +302,15 @@ export function layoutBotsMap(
         });
         row = 1;
       }
-      box.members.forEach((id, index) => {
-        const column = index % box.columns;
-        const line = row + Math.floor(index / box.columns);
-        nodes.set(id, {
-          x: x + PAD + column * (BOTS_MAP_NODE.width + GAP),
-          y: y + LABEL + line * (BOTS_MAP_NODE.height + GAP),
-          ...BOTS_MAP_NODE,
-        });
-      });
+      box.lines.forEach((line, index) =>
+        line.forEach((id, column) =>
+          nodes.set(id, {
+            x: x + PAD + column * (BOTS_MAP_NODE.width + GAP),
+            y: y + LABEL + (row + index) * (BOTS_MAP_NODE.height + GAP),
+            ...BOTS_MAP_NODE,
+          }),
+        ),
+      );
       x += box.width + CLUSTER_GAP;
     }
     y += Math.max(...shelf.map((box) => box.height)) + CLUSTER_GAP;

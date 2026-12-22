@@ -2,8 +2,10 @@ import {
   type BotGrouping,
   type BotRowState,
   type BotThread,
+  type BotTreeNode,
   botAsksDue,
   botRowState,
+  buildBotTree,
 } from "@t3tools/client-runtime/state/fork-bots-section";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { isForkBotChatting } from "@t3tools/contracts";
@@ -11,9 +13,9 @@ import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
 
 /**
- * fork: bots-tab. The Bots tab as a tree: each department's head bot, its members under it, and
- * the threads each bot owns under that bot. Quiet bots fold into one row per department and one
- * at the bottom.
+ * fork: bots-tab. The Bots tab as a tree: each department's head bot, its members under it, bots
+ * under their parent bot to any depth, and the threads each bot owns under that bot. Quiet bots
+ * fold into one row per parent and one at the bottom.
  */
 export type ForkBotsTabEntry<T> =
   | {
@@ -21,7 +23,7 @@ export type ForkBotsTabEntry<T> =
       readonly key: string;
       readonly thread: T;
       readonly state: BotRowState;
-      readonly depth: 0 | 1;
+      readonly depth: number;
       readonly expanded: boolean;
       /** It has owned threads or members to open. */
       readonly expandable: boolean;
@@ -36,12 +38,12 @@ export type ForkBotsTabEntry<T> =
       /** A hairline above it: it starts a department after another. */
       readonly divider: boolean;
     }
-  | { readonly kind: "owned"; readonly key: string; readonly thread: T; readonly depth: 1 | 2 }
+  | { readonly kind: "owned"; readonly key: string; readonly thread: T; readonly depth: number }
   | {
       readonly kind: "quiet";
       readonly key: string;
       readonly bots: readonly T[];
-      readonly depth: 0 | 1;
+      readonly depth: number;
       readonly revealed: boolean;
       readonly divider: boolean;
     };
@@ -74,7 +76,7 @@ export function forkBotsTabTreeThreads(
   );
 }
 
-/** The bottom row's reveal key; a department's is its head's key. */
+/** The bottom row's reveal key; any other is the key of the bot above it. */
 export const FORK_BOTS_TAB_TOP_QUIET = "top";
 
 const keyOf = (thread: { readonly environmentId: string; readonly id: string }) =>
@@ -118,59 +120,38 @@ export function resolveForkBotsTab<T extends ForkBotsTabThread>(
     inboxCount(bot) > 0 ||
     waitingOwned(bot).length > 0;
 
-  const departments = new Map<string, T[]>();
-  for (const bot of [...bots].sort(byTitle)) {
-    const name = input.grouping(bot)?.group;
-    const key = name === undefined ? `bot:${keyOf(bot)}` : `group:${name}`;
-    departments.set(key, [...(departments.get(key) ?? []), bot]);
-  }
-  const units = [...departments.values()].map((members) => {
-    const leads = members.filter((bot) => input.grouping(bot)?.lead === true);
-    const head = leads.find((bot) => bot.settledOverride !== "settled") ?? leads[0] ?? members[0]!;
-    const rest = members
-      .filter((bot) => bot !== head)
+  type Node = { readonly bot: T; readonly children: readonly Node[]; readonly all: readonly T[] };
+  const asking = (node: Node) => node.all.some((bot) => stateOf.get(bot) === "asking");
+  const node = ({ thread, children }: BotTreeNode<T>): Node => {
+    const below = children
+      .map(node)
       .sort(
         (left, right) =>
-          Number(stateOf.get(right) === "asking") - Number(stateOf.get(left) === "asking") ||
-          byTitle(left, right),
+          Number(asking(right)) - Number(asking(left)) || byTitle(left.bot, right.bot),
       );
-    return { head, rest, members, hot: members.some(hot) };
-  });
+    const all = below.flatMap((child) => child.all);
+    if (thread) return { bot: thread, children: below, all: [thread, ...all] };
+    // A department with no lead reads as its first bot, by name.
+    const head = below.reduce((first, child) =>
+      byTitle(child.bot, first.bot) < 0 ? child : first,
+    );
+    return {
+      bot: head.bot,
+      children: [...head.children, ...below.filter((child) => child !== head)],
+      all: [head.bot, ...all.filter((bot) => bot !== head.bot)],
+    };
+  };
+  const isHot = (each: Node) => each.all.some(hot);
+  const units = buildBotTree([...bots].sort(byTitle), input.grouping).map(node);
   units.sort(
     (left, right) =>
-      Number(right.head.pinnedAt != null) - Number(left.head.pinnedAt != null) ||
-      Number(right.members.some((bot) => stateOf.get(bot) === "asking")) -
-        Number(left.members.some((bot) => stateOf.get(bot) === "asking")) ||
-      byTitle(left.head, right.head),
+      Number(right.bot.pinnedAt != null) - Number(left.bot.pinnedAt != null) ||
+      Number(asking(right)) - Number(asking(left)) ||
+      byTitle(left.bot, right.bot),
   );
 
   const entries: ForkBotsTabEntry<T>[] = [];
-  const botEntry = (bot: T, depth: 0 | 1, members: readonly T[]) => {
-    const state = stateOf.get(bot)!;
-    const expanded = input.open.has(keyOf(bot));
-    const folded = !expanded && members.length > 0;
-    const all = [bot, ...members];
-    const shownOwned = expanded ? owned(bot) : waitingOwned(bot);
-    entries.push({
-      kind: "bot",
-      key: keyOf(bot),
-      thread: bot,
-      state,
-      depth,
-      expanded,
-      expandable: owned(bot).length > 0 || members.length > 0,
-      owned: owned(bot),
-      hiddenOwned: owned(bot).length - shownOwned.length,
-      inboxCount: (folded ? all : [bot]).reduce((sum, each) => sum + inboxCount(each), 0),
-      due: (folded ? all : [bot]).some((each) => !away(each) && botAsksDue(each, input.nowMs)),
-      away: away(bot),
-      divider: depth === 0 && entries.length > 0,
-    });
-    for (const thread of shownOwned)
-      entries.push({ kind: "owned", key: keyOf(thread), thread, depth: depth === 0 ? 1 : 2 });
-    return expanded;
-  };
-  const quiet = (key: string, folded: readonly T[], depth: 0 | 1) => {
+  const quiet = (key: string, folded: readonly T[], depth: number) => {
     if (folded.length === 0) return;
     entries.push({
       kind: "quiet",
@@ -181,33 +162,50 @@ export function resolveForkBotsTab<T extends ForkBotsTabThread>(
       divider: depth === 0 && entries.length > 0,
     });
   };
-
-  const unitEntries = (unit: (typeof units)[number]) => {
-    const expanded = botEntry(unit.head, 0, unit.rest);
-    if (!expanded) {
-      // A collapsed department still lists what its members wait on the user for.
-      for (const member of unit.rest)
-        for (const thread of waitingOwned(member))
-          entries.push({ kind: "owned", key: keyOf(thread), thread, depth: 1 });
-      return;
-    }
-    const headKey = keyOf(unit.head);
-    const revealed = input.showAll || input.revealed.has(headKey);
-    const hidden = unit.rest.filter((member) => !input.showAll && !hot(member));
-    for (const member of unit.rest)
-      if (revealed || !hidden.includes(member)) botEntry(member, 1, []);
-    quiet(headKey, hidden, 1);
+  const list = ({ bot, children, all }: Node, depth: number) => {
+    const key = keyOf(bot);
+    const expanded = input.open.has(key);
+    const counted = expanded ? [bot] : all;
+    const shownOwned = expanded ? owned(bot) : waitingOwned(bot);
+    entries.push({
+      kind: "bot",
+      key,
+      thread: bot,
+      state: stateOf.get(bot)!,
+      depth,
+      expanded,
+      expandable: owned(bot).length > 0 || children.length > 0,
+      owned: owned(bot),
+      hiddenOwned: owned(bot).length - shownOwned.length,
+      inboxCount: counted.reduce((sum, each) => sum + inboxCount(each), 0),
+      due: counted.some((each) => !away(each) && botAsksDue(each, input.nowMs)),
+      away: away(bot),
+      divider: depth === 0 && entries.length > 0,
+    });
+    // A collapsed bot still lists what the bots under it wait on the user for.
+    const below = expanded ? [] : all.filter((each) => each !== bot).flatMap(waitingOwned);
+    for (const thread of [...shownOwned, ...below])
+      entries.push({ kind: "owned", key: keyOf(thread), thread, depth: depth + 1 });
+    if (!expanded) return;
+    const hidden = children.filter((child) => !input.showAll && !isHot(child));
+    for (const child of children)
+      if (input.revealed.has(key) || !hidden.includes(child)) list(child, depth + 1);
+    quiet(
+      key,
+      hidden.flatMap((child) => child.all),
+      depth + 1,
+    );
   };
 
   const topRevealed = input.revealed.has(FORK_BOTS_TAB_TOP_QUIET);
-  const quietUnits = units.filter((unit) => !input.showAll && !unit.hot);
-  for (const unit of units) if (!quietUnits.includes(unit)) unitEntries(unit);
+  const quietUnits = units.filter((unit) => !input.showAll && !isHot(unit));
+  for (const unit of units) if (!quietUnits.includes(unit)) list(unit, 0);
   quiet(
     FORK_BOTS_TAB_TOP_QUIET,
-    quietUnits.flatMap((unit) => unit.members),
+    quietUnits.flatMap((unit) => unit.all),
     0,
   );
-  if (topRevealed) for (const unit of quietUnits) unitEntries(unit);
+  if (topRevealed) for (const unit of quietUnits) list(unit, 0);
 
   // An unread reply alone keeps the row bold but does not need the user.
   const needsYou = bots.filter(

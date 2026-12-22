@@ -179,7 +179,7 @@ export function useForkHomeSections(input: {
           {
             type: "forkBot",
             key:
-              entry.kind === "row" ? `fork-bot:${keyOf(thread)}` : `fork-bots:${entry.group.name}`,
+              entry.kind === "row" ? `fork-bot:${keyOf(thread)}` : `fork-bots:${entry.group.key}`,
             data: {
               entry,
               bot: files.get(`${thread.environmentId}\n${thread.botId}`) ?? null,
@@ -192,7 +192,7 @@ export function useForkHomeSections(input: {
               selected: entry.kind === "row" && selectedThreadKey === keyOf(thread),
               sidebarPane,
               onOpen,
-              onToggleGroup: (name) => setOpenGroups((open) => toggled(open, name)),
+              onToggleGroup: (key) => setOpenGroups((open) => toggled(open, key)),
             },
           },
         ];
@@ -247,7 +247,7 @@ export function sameForkBot(
     x.state === y.state &&
     x.dimmed === y.dimmed &&
     x.away === y.away &&
-    x.inGroup === y.inGroup &&
+    x.depth === y.depth &&
     x.gutter === y.gutter
   );
 }
@@ -329,20 +329,22 @@ export function ForkBotListRow(props: ForkBotRow) {
   const foreground = props.sidebarPane ? theme.drawerForeground : theme.foreground;
   const muted = props.sidebarPane ? theme.drawerForegroundMuted : theme.muted;
   const inset = props.sidebarPane ? 12 : 20;
+  const depth = row?.depth ?? 0;
   return (
     <View
       layout={{
         flexDirection: "row",
         alignItems: "center",
         minHeight: 44,
-        paddingLeft: inset + (row?.inGroup ? 24 : 0),
+        // A nested bot's chevron hangs left of its level, so its icon lines up with its siblings'.
+        paddingLeft: inset + depth * 24 - (group && depth > 0 ? 28 : 0),
         paddingRight: inset,
       }}
       style={props.selected ? { background: theme.subtle, cornerRadius: 12 } : undefined}
     >
       {group ? (
         <Pressable
-          onPress={() => props.onToggleGroup(group.name)}
+          onPress={() => props.onToggleGroup(group.key)}
           layout={{ width: 28, height: 44, justifyContent: "center" }}
         >
           <Icon name={group.open ? "chevron.down" : "chevron.right"} size={12} color={muted} />
@@ -351,7 +353,7 @@ export function ForkBotListRow(props: ForkBotRow) {
         <View layout={{ width: 28 }} />
       ) : null}
       <Pressable
-        onPress={() => (row ? props.onOpen(row.thread) : group && props.onToggleGroup(group.name))}
+        onPress={() => (row ? props.onOpen(row.thread) : group && props.onToggleGroup(group.key))}
         layout={{ flex: 1, flexDirection: "row", alignItems: "center", minHeight: 44, gap: 10 }}
       >
         <ForkBotIcon bot={props.bot} size={18} opacity={opacity} />

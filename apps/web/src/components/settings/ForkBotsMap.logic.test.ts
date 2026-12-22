@@ -190,6 +190,7 @@ describe("layoutBotsMap", () => {
         name: "Fleet",
         leadId: null,
         memberIds: ["architect", "doctor", "dreamer"],
+        levels: [["architect", "doctor", "dreamer"]],
       },
     ]);
     const layout = layoutBotsMap(fleet, 900);
@@ -197,6 +198,25 @@ describe("layoutBotsMap", () => {
     const rows = new Set(["architect", "doctor", "dreamer"].map((id) => layout.nodes.get(id)!.y));
     expect([...rows]).toEqual([layoutBotsMap(clusters, 900).nodes.get("lead")!.y]);
     expect(box.height).toBeLessThan(layoutBotsMap(clusters, 900).clusters.get("group:G")!.height);
+  });
+
+  it("starts a new row for each level, so a parent is always above the bots under it", () => {
+    const { nodes } = layoutBotsMap(
+      buildBotsMap(
+        [
+          bot("budget", { group: "AUF", parent: "weekend" }),
+          bot("weekend", { group: "AUF", parent: "events" }),
+          bot("events", { group: "AUF" }),
+          bot("ads", { group: "AUF" }),
+        ],
+        [],
+      ).clusters,
+      900,
+    );
+    const y = (id: string) => nodes.get(id)!.y;
+    expect(y("ads")).toBe(y("events"));
+    expect(y("events")).toBeLessThan(y("weekend"));
+    expect(y("weekend")).toBeLessThan(y("budget"));
   });
 
   it("stacks clusters in one column, two bots across, on a phone", () => {

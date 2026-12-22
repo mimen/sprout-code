@@ -53,6 +53,7 @@ import { readEnvironmentScope } from "./session";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import {
   forkBotSessionTargets,
+  forkBotTeam,
   rankTypedBots,
   resolveBotsSection,
 } from "@t3tools/client-runtime/state/fork-bots-section";
@@ -100,7 +101,7 @@ const botSidebarOrderAtom = Atom.make((get) => {
     // Every bot is listed and none is ordered by its count, so no clock is read here.
     nowMs: 0,
     grouping,
-    expandedGroups: new Set(bots.flatMap((thread) => grouping(thread)?.group ?? [])),
+    expandedGroups: "all",
   });
   return rows.map((row) => forkBotKey(row.thread.environmentId, row.thread.id)).join(",");
 });
@@ -431,13 +432,18 @@ export async function confirmForkBotSessions(
 
 export async function startForkBotGroup(
   environmentId: EnvironmentId,
-  group: string,
+  /** A group's name, or the bot whose whole team to start. */
+  target: { readonly group: string } | { readonly botId: string },
   startSessions: ReturnType<typeof useStartForkBotSessions>,
 ) {
   const readTargets = () => {
     if (!readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return [];
     const { list } = readForkBotMenuState(environmentId, null);
-    const members = new Set(list?.bots.filter((bot) => bot.group === group).map((bot) => bot.id));
+    const bots = list?.bots ?? [];
+    const members =
+      "botId" in target
+        ? forkBotTeam(bots, target.botId)
+        : new Set<string>(bots.filter((bot) => bot.group === target.group).map((bot) => bot.id));
     const now = new Date().toISOString();
     return availableBotSessions(
       appAtomRegistry
@@ -488,10 +494,7 @@ export function useForkBotMenuHandler() {
       )
         return true;
       if (action.group) {
-        const { list } = readForkBotMenuState(environmentId, current.botId);
-        const bot = list?.bots.find((entry) => entry.id === current.botId);
-        if (bot?.lead && bot.group)
-          await startForkBotGroup(environmentId, bot.group, startSessions);
+        await startForkBotGroup(environmentId, { botId: current.botId }, startSessions);
       } else {
         startSessions([current]);
       }
