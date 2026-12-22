@@ -1,4 +1,5 @@
 import { ForkInboxCount } from "../home/ForkInboxCount"; // fork: inbox
+import { ForkThreadBotMark } from "./forkBotIcon"; // fork: bots
 import type { ThreadGroupRow } from "@t3tools/client-runtime/state/thread-groups";
 import { useAtomValue } from "@effect/atom-react";
 import * as Dialog from "../../components/ui/Dialog";
@@ -2340,6 +2341,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       : rowAppearance.foregroundClassName;
   const rowItemContent: ThreadRowItemContent = {
     environmentId: thread.environmentId,
+    botId: thread.botId, // fork: bots
     title: thread.title,
     titleClassName: cn(
       "text-base",
@@ -2924,6 +2926,7 @@ export function useThreadRowMetrics() {
 /** What a thread row shows for each layout item, so the list and the settings preview match. */
 export interface ThreadRowItemContent {
   readonly environmentId: EnvironmentId;
+  readonly botId?: string | null; // fork: bots
   readonly title: string;
   readonly titleClassName: string;
   readonly project:
@@ -3001,16 +3004,26 @@ export function threadRowItemNode(
 ): ReactNode {
   const { metrics, tone, project, pr, agents } = content;
   switch (token.id) {
-    case "title":
-      return (
+    case "title": {
+      const title = (
         <Text
-          className={content.titleClassName}
+          className={cn(content.titleClassName, content.botId && "shrink")} // fork: bots
           numberOfLines={token.form === "truncate" ? 1 : 2}
           onTextLayout={metrics.onTitleTextLayout}
         >
           {content.title}
         </Text>
       );
+      // fork: bots
+      return content.botId ? (
+        <View className="flex-row items-center gap-2">
+          <ForkThreadBotMark environmentId={content.environmentId} botId={content.botId} />
+          {title}
+        </View>
+      ) : (
+        title
+      );
+    }
     case "projectIcon":
       return project ? (
         <ProjectFavicon

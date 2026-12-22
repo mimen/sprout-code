@@ -6,6 +6,7 @@ import {
   botRowState,
 } from "@t3tools/client-runtime/state/fork-bots-section";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import { isForkBotChatting } from "@t3tools/contracts";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
 
@@ -30,6 +31,8 @@ export type ForkBotsTabEntry<T> =
       readonly hiddenOwned: number;
       readonly inboxCount: number;
       readonly due: boolean;
+      /** The bot sits in Chats while the user chats with it; this row only holds its place. */
+      readonly away: boolean;
       /** A hairline above it: it starts a department after another. */
       readonly divider: boolean;
     }
@@ -100,12 +103,20 @@ export function resolveForkBotsTab<T extends ForkBotsTabThread>(
     }
   }
   const byTitle = (left: T, right: T) => left.title.localeCompare(right.title);
-  const stateOf = new Map(bots.map((thread) => [thread, botRowState(thread, input.nowMs)]));
+  // What a bot in Chats wants shows there, so its place here says nothing.
+  const away = isForkBotChatting;
+  const stateOf = new Map(
+    bots.map((thread) => [thread, away(thread) ? "quiet" : botRowState(thread, input.nowMs)]),
+  );
+  const inboxCount = (thread: T) => (away(thread) ? 0 : input.inboxCount(thread));
   const owned = (bot: T) => ownedBy.get(keyOf(bot)) ?? [];
   const waitingOwned = (bot: T) =>
     owned(bot).filter((thread) => input.waiting(thread) || input.inboxCount(thread) > 0);
   const hot = (bot: T) =>
-    stateOf.get(bot) !== "quiet" || input.inboxCount(bot) > 0 || waitingOwned(bot).length > 0;
+    away(bot) ||
+    stateOf.get(bot) !== "quiet" ||
+    inboxCount(bot) > 0 ||
+    waitingOwned(bot).length > 0;
 
   const departments = new Map<string, T[]>();
   for (const bot of [...bots].sort(byTitle)) {
@@ -150,8 +161,9 @@ export function resolveForkBotsTab<T extends ForkBotsTabThread>(
       expandable: owned(bot).length > 0 || members.length > 0,
       owned: owned(bot),
       hiddenOwned: owned(bot).length - shownOwned.length,
-      inboxCount: (folded ? all : [bot]).reduce((sum, each) => sum + input.inboxCount(each), 0),
-      due: (folded ? all : [bot]).some((each) => botAsksDue(each, input.nowMs)),
+      inboxCount: (folded ? all : [bot]).reduce((sum, each) => sum + inboxCount(each), 0),
+      due: (folded ? all : [bot]).some((each) => !away(each) && botAsksDue(each, input.nowMs)),
+      away: away(bot),
       divider: depth === 0 && entries.length > 0,
     });
     for (const thread of shownOwned)
@@ -202,25 +214,12 @@ export function resolveForkBotsTab<T extends ForkBotsTabThread>(
     (bot) =>
       stateOf.get(bot) === "asking" ||
       stateOf.get(bot) === "failed" ||
-      input.inboxCount(bot) > 0 ||
+      inboxCount(bot) > 0 ||
       waitingOwned(bot).length > 0,
   );
-  return { entries, needsYou, waitingOwned };
-}
-
-/** Where a bot sits: its department head, or itself. Expanding both shows its row. */
-export function forkBotsTabPathTo<T extends ForkBotsTabThread>(
-  bots: readonly T[],
-  target: T,
-  grouping: (thread: T) => BotGrouping | null,
-): string[] {
-  const name = grouping(target)?.group;
-  if (name === undefined) return [];
-  const members = bots.filter((bot) => bot.botId && grouping(bot)?.group === name);
-  const leads = members.filter((bot) => grouping(bot)?.lead === true);
-  const head =
-    leads.find((bot) => bot.settledOverride !== "settled") ??
-    leads[0] ??
-    [...members].sort((left, right) => left.title.localeCompare(right.title))[0];
-  return head === undefined || head === target ? [] : [keyOf(head)];
+  return {
+    entries,
+    needsYou,
+    working: bots.some((bot) => botRowState(bot, input.nowMs) === "working"),
+  };
 }

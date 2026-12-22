@@ -111,14 +111,14 @@ describe("resolveForkBotsTab", () => {
     ]);
   });
 
-  it("docks bots that want the user or own a waiting thread", () => {
+  it("counts bots that want the user or own a waiting thread", () => {
     const result = resolve();
     expect(result.needsYou.map((each) => each.title).sort()).toEqual(["Chief", "Email", "Finance"]);
     const chief = result.entries[2];
     expect(chief?.kind === "bot" && [chief.inboxCount, chief.divider]).toEqual([2, true]);
   });
 
-  it("docks a replied bot only for its asks, and its row keeps them", () => {
+  it("counts a replied bot only for its asks, and its row keeps them", () => {
     const reply = { botReply: { completedAt: "2026-12-01T11:30:00.000Z" } };
     const report = { asks: 1, status: "Two drafts", reportedAt: ran.completedAt };
     const result = resolveForkBotsTab(
@@ -138,5 +138,25 @@ describe("resolveForkBotsTab", () => {
       (entry) => entry.kind === "bot" && entry.thread.title === "Asker",
     );
     expect(asker?.kind === "bot" && [asker.state, asker.inboxCount]).toEqual(["replied", 1]);
+  });
+
+  it("keeps the place of a bot the user is chatting with, and says nothing there", () => {
+    const chatting = { ...asking, botChatAt: ran.completedAt };
+    const result = resolveForkBotsTab([bot("Finance", chatting), bot("Music")], {
+      grouping: () => null,
+      inboxCount: () => 3,
+      open: new Set(),
+      revealed: new Set(),
+      showAll: false,
+      nowMs: Date.parse("2026-12-01T12:00:00.000Z"),
+      waiting: () => false,
+    });
+    const place = result.entries[0];
+    expect(place?.kind === "bot" && [place.away, place.inboxCount, place.state]).toEqual([
+      true,
+      0,
+      "quiet",
+    ]);
+    expect(result.needsYou.map((each) => each.title)).toEqual(["Music"]);
   });
 });

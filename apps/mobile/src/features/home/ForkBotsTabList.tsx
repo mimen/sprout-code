@@ -1,21 +1,14 @@
 import { ForkInboxCount } from "./ForkInboxCount";
-import type { LegendListRef } from "@legendapp/list/react-native";
-import { botReplied } from "@t3tools/client-runtime/state/fork-bots-section";
+import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
+import { botReplied, regularBots } from "@t3tools/client-runtime/state/fork-bots-section";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { canSnooze, type SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
 import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { part, plural, useGT, useMessages } from "gt-react-native";
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useSyncExternalStore,
-  type ReactNode,
-  type RefObject,
-} from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { useMemo, useSyncExternalStore, type ReactNode } from "react";
+import { Pressable, View } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -23,7 +16,7 @@ import { Chip } from "../../components/ui/Chip";
 import { Menu } from "../../components/ui/Menu";
 import { cn } from "../../lib/cn";
 import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
-import { useForkBotsLookup } from "../../state/forkBots";
+import { useForkBotRanking, useForkBotsLookup } from "../../state/forkBots";
 import { useWorkspaceTabsSelector } from "../layout/workspace/WorkspaceTabsContext";
 import { ForkBotIcon } from "../threads/forkBotIcon";
 import { useThreadRowLayout } from "../threads/thread-row-layout";
@@ -37,7 +30,6 @@ import {
 import {
   FORK_BOTS_TAB_TOP_QUIET,
   type ForkBotsTabEntry,
-  forkBotsTabPathTo,
   forkBotsTabTreeThreads,
   forkBotsTabWaiting,
   resolveForkBotsTab,
@@ -83,6 +75,7 @@ export function forkBotsTabItemsEqual(
     entry.owned.every((thread, index) => thread === before.owned[index]) &&
     entry.inboxCount === before.inboxCount &&
     entry.due === before.due &&
+    entry.away === before.away &&
     entry.divider === before.divider
   );
 }
@@ -114,27 +107,8 @@ const DEPTH_SUFFIX = ":depth:";
 const keyOf = (thread: Pick<Shell, "environmentId" | "id">) =>
   `${thread.environmentId}:${thread.id}`;
 
-type Tone = "failed" | "approval" | "input" | "due" | "replied";
-const TONE_DOT_CLASS = {
-  failed: "bg-danger-foreground",
-  approval: "bg-warning-foreground",
-  due: "bg-warning-foreground",
-  input: "bg-adaptive-indigo-600-300",
-  replied: "bg-adaptive-sky-600-400",
-} satisfies Record<Tone, string>;
-
-/** The strongest thing a docked bot waits on: failures, then approvals, then input. */
-function dockTone(bot: Shell, owned: readonly Shell[], due: boolean): Tone {
-  const statuses = [bot, ...owned].map(resolveThreadListRowStatus);
-  if (statuses.some((status) => status === "failed" || status === "limited")) return "failed";
-  if (statuses.includes("approval")) return "approval";
-  if (statuses.some((status) => status === "input" || status === "request")) return "input";
-  if (due) return "due";
-  return botReplied(bot) ? "replied" : "input";
-}
-
 /**
- * fork: bots-tab. The Bots tab's tree, its Needs you dock, and the frame that indents owned rows
+ * fork: bots-tab. The Bots tab's tree, the user's usual bots above it, and the frame that indents owned rows
  * and leads search results with their bot's icon. Inert on every other tab.
  */
 export function useForkBotsTab(input: {
@@ -145,7 +119,6 @@ export function useForkBotsTab(input: {
   readonly now: string;
   readonly queuedThreadKeys: ReadonlySet<string>;
   readonly resolvedSnoozePresets: ReadonlyMap<EnvironmentId, ReadonlyArray<SnoozePreset>>;
-  readonly listRef: RefObject<LegendListRef | null>;
   readonly pane: "screen" | "sidebar";
   readonly onSelectThread: (thread: Shell) => void;
   readonly onPinThread: (thread: Shell) => Promise<boolean>;
@@ -161,7 +134,7 @@ export function useForkBotsTab(input: {
   const showStatus = [...rowLayout.middle, ...rowLayout.bottom].some(
     (token) => token.id !== "spacer",
   );
-  const scrollTargetRef = useRef<string | null>(null);
+  const ranked = useForkBotRanking(input.threads, active);
   const nowMs = Date.parse(input.now);
   // The compiler leaves these unmemoized, and Home re-renders while scrolling; without this every
   // scroll frame rebuilds the tree and the dock's chips.
@@ -217,15 +190,6 @@ export function useForkBotsTab(input: {
     });
   }, [active, searching, tree, input.now, queuedThreadKeys, messages]);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls the native list once the bot a dock chip opened has a row
-  useEffect(() => {
-    const target = scrollTargetRef.current;
-    const index = target === null ? -1 : (items?.findIndex((item) => item.key === target) ?? -1);
-    if (index < 0) return;
-    scrollTargetRef.current = null;
-    void input.listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.2 });
-  }, [items, input.listRef]);
-
   const botByKey = new Map(
     threads.flatMap((thread) => (thread.botId ? [[keyOf(thread), thread]] : [])),
   );
@@ -236,27 +200,19 @@ export function useForkBotsTab(input: {
         ? botByKey.get(`${thread.environmentId}:${thread.ownerBotThreadId}`)
         : undefined;
 
-  const openBot = (bot: Shell) => {
-    const open = new Set(state.open);
-    for (const key of [...forkBotsTabPathTo(threads, bot, lookup), keyOf(bot)]) open.add(key);
-    update({ open });
-    scrollTargetRef.current = `list-fork-bot:${keyOf(bot)}`;
-  };
-
   const header =
     active && !input.searching ? (
-      <ForkBotsDock
-        bots={tree.needsYou}
-        toneOf={(bot) =>
-          dockTone(
-            bot,
-            tree.waitingOwned(bot),
-            tree.entries.some((entry) => entry.kind === "bot" && entry.thread === bot && entry.due),
-          )
-        }
+      <ForkBotsHeader
+        bots={regularBots(
+          threads.filter((thread) => thread.botId !== null),
+          ranked,
+        )}
+        inboxCount={inboxCount}
         lookup={lookup}
+        working={tree.working}
         showAll={state.showAll}
-        onOpenBot={openBot}
+        pane={input.pane}
+        onSelectThread={input.onSelectThread}
       />
     ) : null;
 
@@ -316,71 +272,53 @@ export function useForkBotsTab(input: {
   };
 }
 
-function ForkBotsDock(props: {
+/** The bots the user types to most, one line each. The tree below holds every other one. */
+function ForkBotsHeader(props: {
   readonly bots: readonly Shell[];
-  readonly toneOf: (bot: Shell) => Tone;
+  readonly inboxCount: (thread: Shell) => number;
   readonly lookup: ReturnType<typeof useForkBotsLookup>;
+  readonly working: boolean;
   readonly showAll: boolean;
-  readonly onOpenBot: (bot: Shell) => void;
+  readonly pane: "screen" | "sidebar";
+  readonly onSelectThread: (thread: Shell) => void;
 }) {
   const gt = useGT();
-  const count = props.bots.length;
+  const gutter = props.pane === "sidebar" ? "px-3" : "px-5";
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={{
-        paddingHorizontal: 20,
-        paddingBottom: 8,
-        gap: 8,
-        alignItems: "center",
-      }}
-    >
-      {count > 0 ? (
-        <View
-          accessible
-          accessibilityLabel={gt`${plural(
-            { count },
-            {
-              one: part`${{ count }} bot needs you`,
-              other: part`${{ count }} bots need you`,
-            },
-          )}`}
-          className="min-h-8 flex-row items-center gap-2 rounded-2xl bg-subtle px-3"
+    <View className="pb-2">
+      <View className={cn("min-h-11 flex-row items-center gap-2", gutter)}>
+        {props.bots.length > 0 ? (
+          <Text className="text-xs font-t3-medium text-foreground-muted">{gt`Usual bots`}</Text>
+        ) : null}
+        {props.working ? (
+          <View accessible accessibilityLabel={gt`A bot is working`}>
+            <AppActivityIndicator size="small" colorClassName="accent-icon-muted" />
+          </View>
+        ) : null}
+        <View className="flex-1" />
+        <Chip
+          label={gt`Show all`}
+          icon="eye"
+          selected={props.showAll}
+          onPress={() => update({ showAll: !props.showAll })}
+        />
+      </View>
+      {props.bots.map((bot) => (
+        <Pressable
+          key={keyOf(bot)}
+          accessibilityRole="button"
+          className={cn("min-h-11 flex-row items-center gap-2.5", gutter)}
+          onPress={() => props.onSelectThread(bot)}
+          style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
         >
-          <Text className="text-sm text-foreground-muted">{gt`Needs you`}</Text>
-          <Text className="text-sm font-t3-bold tabular-nums text-foreground">{count}</Text>
-        </View>
-      ) : null}
-      {props.bots.map((bot) => {
-        const file = props.lookup(bot);
-        return (
-          <Pressable
-            key={keyOf(bot)}
-            accessibilityRole="button"
-            accessibilityLabel={gt`Show ${{ name: file?.name ?? bot.title }}`}
-            className="size-9 items-center justify-center rounded-xl bg-card"
-            hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
-            onPress={() => props.onOpenBot(bot)}
-            style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
-          >
-            <ForkBotIcon bot={file} size={18} />
-            <View
-              className={cn(
-                "absolute -right-0.5 -top-0.5 size-2.5 rounded-full",
-                TONE_DOT_CLASS[props.toneOf(bot)],
-              )}
-            />
-          </Pressable>
-        );
-      })}
-      <Chip
-        label={gt`Show all`}
-        icon="eye"
-        selected={props.showAll}
-        onPress={() => update({ showAll: !props.showAll })}
-      />
-    </ScrollView>
+          <ForkBotIcon bot={props.lookup(bot)} size={20} />
+          <Text className="min-w-0 flex-1 text-base text-foreground" numberOfLines={1}>
+            {bot.title}
+          </Text>
+          {props.inboxCount(bot) > 0 ? <ForkInboxCount count={props.inboxCount(bot)} /> : null}
+        </Pressable>
+      ))}
+    </View>
   );
 }
 
@@ -414,10 +352,12 @@ function ForkBotRow(props: {
   const { entry } = props;
   const { thread } = entry;
   const status = resolveThreadListRowStatus(thread);
-  const label = threadRowStatusLabel(status, {
-    goalActive: thread.goal?.status === "active",
-    unread: status === "ready" && (threadHasUnseenCompletion(thread) || botReplied(thread)),
-  });
+  const label = entry.away
+    ? undefined
+    : threadRowStatusLabel(status, {
+        goalActive: thread.goal?.status === "active",
+        unread: status === "ready" && (threadHasUnseenCompletion(thread) || botReplied(thread)),
+      });
   const timestamp = resolveThreadActivityTimestamp(thread) ?? thread.createdAt;
   const snoozable = entry.owned.filter((each) => canSnooze(each, { now: props.now }));
   const finished = entry.owned.filter((each) => resolveThreadListRowStatus(each) === "ready");
@@ -489,6 +429,7 @@ function ForkBotRow(props: {
             thread.botReport?.status,
             entry.inboxCount > 0 ? gt`Inbox` + " " + entry.inboxCount : undefined,
             label?.label ? m(label.label) : undefined,
+            entry.away ? gt`In your chats` : undefined,
           ]
             .filter(Boolean)
             .join(", ")}
@@ -526,8 +467,10 @@ function ForkBotRow(props: {
           ) : (
             <View className="w-5" />
           )}
-          <ForkBotIcon bot={props.bot} size={20} />
-          <View className="min-w-0 flex-1">
+          <View className={entry.away ? "opacity-50" : undefined}>
+            <ForkBotIcon bot={props.bot} size={20} />
+          </View>
+          <View className={cn("min-w-0 flex-1", entry.away && "opacity-50")}>
             <Text
               className={cn(
                 "text-base text-foreground",
@@ -537,7 +480,7 @@ function ForkBotRow(props: {
             >
               {thread.title}
             </Text>
-            {props.showStatus && thread.botReport?.status ? (
+            {props.showStatus && !entry.away && thread.botReport?.status ? (
               <Text className="text-sm text-foreground-muted" numberOfLines={1}>
                 {thread.botReport.status}
               </Text>
@@ -551,6 +494,13 @@ function ForkBotRow(props: {
               environmentId={thread.environmentId}
               selected={false}
               value={{ kind: "run", label, timerStartedAt: null }}
+            />
+          ) : entry.away ? (
+            <SymbolView
+              name="bubble.left"
+              size={13}
+              tintColorClassName="accent-foreground-muted"
+              type="monochrome"
             />
           ) : entry.hiddenOwned > 0 ? (
             <View className="flex-row items-center gap-1">

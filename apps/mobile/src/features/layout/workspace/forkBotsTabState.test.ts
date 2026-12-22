@@ -4,14 +4,16 @@ import { initialWorkspaceTabsState, workspaceTabsReducer } from "./workspace-tab
 import { forkBotsTabThreads } from "./forkBotsTabState";
 
 describe("fork bots tab", () => {
-  const bot = { botId: "cos" };
-  const owned = { botId: null, ownerBotThreadId: "bot-thread" };
-  const plain = { botId: null };
-  const threads = [bot, owned, plain];
+  const quiet = { botChatAt: null, settledOverride: null };
+  const bot = { botId: "cos", ...quiet };
+  const chatting = { botId: "finance", ...quiet, botChatAt: "2026-12-22T10:00:00.000Z" };
+  const owned = { botId: null, ...quiet, ownerBotThreadId: "bot-thread" };
+  const plain = { botId: null, ...quiet };
+  const threads = [bot, chatting, owned, plain];
 
-  it("splits bot threads from Chats, listing threads a bot owns in both", () => {
-    expect(forkBotsTabThreads(threads, "bots")).toEqual([bot, owned]);
-    expect(forkBotsTabThreads(threads, "chats")).toEqual([owned, plain]);
+  it("lists in both tabs the threads a bot owns and the bots the user is chatting with", () => {
+    expect(forkBotsTabThreads(threads, "bots")).toEqual([bot, chatting, owned]);
+    expect(forkBotsTabThreads(threads, "chats")).toEqual([chatting, owned, plain]);
     expect(forkBotsTabThreads(threads, "all")).toBe(threads);
   });
 

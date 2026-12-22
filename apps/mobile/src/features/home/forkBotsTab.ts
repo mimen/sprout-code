@@ -1,7 +1,7 @@
 import { forkInboxRows } from "@t3tools/client-runtime/state/fork-bots";
 import { forkInbox } from "../../state/fork-inbox";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { type EnvironmentId, isForkBotChatting, type ThreadId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
@@ -43,22 +43,23 @@ export function useForkWaitingSource<T>(threads: ReadonlyArray<T>): ReadonlyArra
 }
 
 /**
- * fork: bots-tab. iOS Chats returns to the chat opened last; a bot thread opened from Bots is not
- * one of its chats, so Chats opens on its list instead.
+ * fork: bots-tab. iOS Chats returns to the chat opened last; a bot thread opened from Bots is
+ * one of its chats only while the user chats with it; otherwise Chats opens on its list instead.
  */
 export function forkChatsSelectionCheck(check: WorkspaceSelectionCheck): WorkspaceSelectionCheck {
   if (Platform.OS !== "ios") return check;
   return {
     ...check,
-    thread: (selection) =>
-      check.thread(selection) &&
-      appAtomRegistry
+    thread: (selection) => {
+      const thread = appAtomRegistry
         .get(
           environmentThreadShells.environmentThreadIndexAtom(
             selection.environmentId as EnvironmentId,
           ),
         )
-        .get(selection.threadId as ThreadId)?.botId == null,
+        .get(selection.threadId as ThreadId);
+      return check.thread(selection) && (thread?.botId == null || isForkBotChatting(thread));
+    },
   };
 }
 

@@ -1,4 +1,13 @@
 import { ForkWaitingCards } from "./ForkWaitingCards.tsx"; // fork: inbox
+import {
+  ForkBotListRow,
+  type ForkBotRow,
+  type ForkHeaderRow,
+  ForkSectionHeader,
+  sameForkBot,
+  sameForkHeader,
+  useForkHomeSections,
+} from "./ForkHomeSections.tsx"; // fork: bots
 import { useForkWaitingThreads } from "../../state/forkInbox.ts"; // fork: inbox
 import { foldSearchText } from "@t3tools/shared/path";
 import { useAtomValue } from "@effect/atom-react";
@@ -212,6 +221,9 @@ const NO_HARDWARE_COMMANDS: ReadonlyArray<HardwareKeyboardCommand> = [];
 // Card and slim rows are different view trees; separate cell types let UIKit reuse a cell that
 // already holds the right one, so React updates it instead of rebuilding it mid-scroll.
 type Rows = {
+  // fork: bots, the sections above the threads
+  forkHeader: ForkHeaderRow;
+  forkBot: ForkBotRow;
   shelfGap: null;
   chips: { readonly groups: ReadonlyArray<FilterGroup | ChipButton> };
   group: Parameters<typeof ThreadGroupHeader>[0] & { readonly sidebarPane: boolean };
@@ -264,6 +276,9 @@ const SHELF_PREFERENCE = {
 } as const;
 
 const chatRenderers: ListRenderers<Rows> = {
+  // fork: bots, the sections above the threads
+  forkHeader: ({ item }) => <ForkSectionHeader {...item.data} />,
+  forkBot: ({ item }) => <ForkBotListRow {...item.data} />,
   shelfGap: ({ item }) => <View layout={{ height: item.height }} />,
   chips: ({ item }) => <MenuChips groups={item.data.groups} inset={20} />,
   group: ({ item }) => <ThreadGroupHeader {...item.data} />,
@@ -388,6 +403,9 @@ function threadRowCellType(
 }
 
 const rowContent: NonNullable<ListDataSourceConfig<Rows>["isContentEqualByType"]> = {
+  // fork: bots, the sections above the threads
+  forkHeader: sameForkHeader,
+  forkBot: sameForkBot,
   shelfGap: () => true,
   chips: (left, right) => left.key === right.key,
   group: (left, right) =>
@@ -762,7 +780,31 @@ function ChatsContent() {
   const { waitingThreads, inboxCount, total: inboxTotal } = useForkWaitingThreads(threads);
   const insets = useSafeArea("left", "right", "top");
   const showWaiting = onlyWaiting && waitingThreads.length > 0;
-  const inboxThreads = showWaiting ? waitingThreads : threads;
+  // fork: bots
+  const openForkThread = useCallback(
+    (thread: EnvironmentThreadShell) =>
+      selectSplitDetail<DetailRoutes, "Thread">(stackNavigation, splitRole, "Thread", {
+        environmentId: thread.environmentId,
+        threadId: thread.id,
+        title: thread.title,
+        subtitle: "",
+      }),
+    [stackNavigation, splitRole],
+  );
+  const forkNow = useThreadListNow(threads, focused);
+  const forkSections = useForkHomeSections({
+    threads,
+    enabled: !showWaiting && !searching,
+    environmentId: environmentFilter === "all" ? null : environmentFilter,
+    projectRefs,
+    now: forkNow,
+    inboxCount,
+    visible: focused,
+    selectedThreadKey,
+    sidebarPane: inSidebar,
+    onOpen: openForkThread,
+  });
+  const inboxThreads = showWaiting ? waitingThreads : forkSections.rest; // fork: bots
   const listChips = useMemo(
     (): ReadonlyArray<FilterGroup | ChipButton> =>
       waitingThreads.length
@@ -1015,7 +1057,7 @@ function ChatsContent() {
     );
   }, [allPendingTasks, environmentFilter, projectRefs, searchQuery]);
   const snoozeLabelNow = `${now.slice(0, 16)}:00.000Z`;
-  const items = useMemo(
+  const restItems = useMemo(
     () =>
       buildThreadListRowItems({
         items: layout.items,
@@ -1046,6 +1088,31 @@ function ChatsContent() {
       moveAvailability,
       m,
     ],
+  );
+
+  // fork: bots. The threads that wait on the user lead the list, under a heading added below.
+  const needsItems = useMemo(
+    () =>
+      forkSections.waiting.length === 0
+        ? []
+        : buildThreadListRowItems({
+            items: forkSections.waiting.map((thread, index) => ({
+              thread,
+              variant: "card",
+              snoozed: false,
+              pinned: thread.pinnedAt != null,
+              wokeAt: null,
+              isLast: index === forkSections.waiting.length - 1,
+            })),
+            pendingTasks: [],
+            snoozeLabelNow,
+            resolve: m,
+          }),
+    [forkSections.waiting, snoozeLabelNow, m],
+  );
+  const items = useMemo(
+    () => (needsItems.length === 0 ? restItems : [...needsItems, ...restItems]),
+    [needsItems, restItems],
   );
 
   const visibleThreads = useMemo(
@@ -1552,6 +1619,11 @@ function ChatsContent() {
         });
       }
     }
+    // fork: bots
+    if (forkSections.botRows.length > 0 || forkSections.needsRows.length > 0) {
+      listRows.splice(needsItems.length, 0, ...forkSections.botRows);
+      listRows.unshift(...forkSections.needsRows);
+    }
     if (listRows.length === 0)
       listRows.push({
         type: "empty",
@@ -1609,6 +1681,9 @@ function ChatsContent() {
     rowChips,
     gap,
     items,
+    forkSections.botRows,
+    forkSections.needsRows,
+    needsItems.length,
     contextFor,
     labelByEnvironmentId,
     machineByEnvironmentId,

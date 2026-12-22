@@ -9,8 +9,11 @@ import {
 } from "@t3tools/contracts";
 
 import { scopeThreadRef, scopedThreadKey } from "../environment/index.ts";
+export { forkBotSymbol } from "./forkBotSymbol.ts";
 import type { EnvironmentThreadShell } from "./shell.ts";
 import { isThreadWorking } from "./threadInbox.ts";
+import { effectiveSnoozed } from "./threadSettled.ts";
+import { resolveThreadActivityTimestamp } from "./threadSort.ts";
 import {
   type hasUnseenCompletion,
   needsUserInput,
@@ -147,6 +150,34 @@ export function splitBotThreads<
 export const isWaitingOnUser = (thread: ThreadListStatusInput) =>
   resolveThreadRequest(thread) !== null;
 
+/**
+ * A phone's one list, with the open threads that wait on the user taken out of it for a section of
+ * their own: pinned ones first, then the latest.
+ */
+export function splitNeedsYou<T extends EnvironmentThreadShell>(
+  threads: readonly T[],
+  input: { readonly now: string; readonly inScope: (thread: T) => boolean },
+) {
+  const waiting: T[] = [];
+  const rest: T[] = [];
+  for (const thread of threads) {
+    const lifted =
+      thread.archivedAt === null &&
+      thread.settledOverride !== "settled" &&
+      input.inScope(thread) &&
+      isWaitingOnUser(thread) &&
+      !effectiveSnoozed(thread, { now: input.now });
+    (lifted ? waiting : rest).push(thread);
+  }
+  const at = (thread: T) =>
+    Date.parse(resolveThreadActivityTimestamp(thread) ?? thread.createdAt) || 0;
+  waiting.sort(
+    (left, right) =>
+      Number(right.pinnedAt != null) - Number(left.pinnedAt != null) || at(right) - at(left),
+  );
+  return { waiting, rest: waiting.length > 0 ? rest : threads };
+}
+
 /** How many of the user's usual bots a closed Bots section lists. */
 const REGULARS_LIMIT = 4;
 
@@ -169,7 +200,7 @@ export function rankTypedBots(
 }
 
 /** The user's usual bots in rank order. One already among their threads leaves its place to the next. */
-function regularBots<T extends BotThread>(bots: readonly T[], ranked: readonly string[]) {
+export function regularBots<T extends BotThread>(bots: readonly T[], ranked: readonly string[]) {
   const byKey = new Map(
     bots.map((thread) => [
       scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),

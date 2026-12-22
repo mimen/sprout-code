@@ -1,4 +1,5 @@
 import { ForkInboxCount } from "./ForkInboxCount.tsx"; // fork: inbox
+import { ForkThreadBotMark } from "./ForkBotIcon.tsx"; // fork: bots
 import { ThreadGroupTint } from "./ThreadGroupEditSheet.tsx";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
@@ -853,6 +854,7 @@ export function threadCardLines(props: ThreadCardProps, theme: Theme, m: Message
       content={{
         tone,
         environmentId: thread.environmentId,
+        botId: thread.botId, // fork: bots
         title: thread.title,
         titleColor: card.muteTitle ? tone.muted : tone.foreground,
         titleDimmed: thread.titleRegeneration != null,
@@ -1064,6 +1066,12 @@ function defaultThreadCard(
             )}
           </View>
         )}
+        {/* fork: bots */}
+        {thread.botId ? (
+          <View layout={{ paddingTop: 3 }}>
+            <ForkThreadBotMark environmentId={thread.environmentId} botId={thread.botId} />
+          </View>
+        ) : null}
         {cardTitleParts === null ? (
           <Text
             fontSize={16}
@@ -1768,6 +1776,10 @@ function ThreadListRowView(props: ThreadRowData) {
             )}
           </>
         )}
+        {/* fork: bots */}
+        {thread.botId ? (
+          <ForkThreadBotMark environmentId={thread.environmentId} botId={thread.botId} />
+        ) : null}
         <View layout={FLEX_ONE_LAYOUT}>
           {folderTitleParts === null ? (
             <Text

@@ -1,3 +1,4 @@
+import { ForkThreadBotMark } from "./ForkBotIcon.tsx"; // fork: bots
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { ThreadRowProviderInstance } from "@t3tools/client-runtime/state/thread-provider-instance";
 import {
@@ -174,6 +175,7 @@ export interface ThreadRowItemContent {
   /** The row's text colors on its surface; the screen's when absent. */
   readonly tone?: { readonly foreground: string; readonly tertiary: string; readonly time: string };
   readonly environmentId: EnvironmentId;
+  readonly botId?: string | null; // fork: bots
   readonly title: string;
   readonly titleColor?: string;
   readonly titleDimmed?: boolean;
@@ -265,7 +267,7 @@ export function renderThreadRowToken(
           />
         );
       }
-      return (
+      const title = (
         <Text
           fontSize={16}
           lineHeight={TITLE_LINE_HEIGHT}
@@ -278,6 +280,15 @@ export function renderThreadRowToken(
         >
           {content.title}
         </Text>
+      );
+      // fork: bots
+      return content.botId ? (
+        <View layout={{ flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 }}>
+          <ForkThreadBotMark environmentId={content.environmentId} botId={content.botId} />
+          {title}
+        </View>
+      ) : (
+        title
       );
     }
     case "projectIcon":

@@ -2,12 +2,14 @@ import { useRef } from "react";
 import type { ThreadListRowItem } from "./threadList";
 import type { ThreadListShelfSpacerItem } from "./thread-list-shelf-anchor";
 import type { ForkBotsTabItem } from "../home/ForkBotsTabList"; // fork: bots-tab
+import type { ForkNeedsYouItem } from "../home/ForkNeedsYou"; // fork: bots
 
 type ScrollAnchorItem =
   | ThreadListRowItem
   | ThreadListShelfSpacerItem
   | { readonly type: "list-show-more"; readonly key: string }
-  | ForkBotsTabItem; // fork: bots-tab
+  | ForkBotsTabItem // fork: bots-tab
+  | ForkNeedsYouItem; // fork: bots
 
 interface AnchorSnapshot<ItemT extends ScrollAnchorItem> {
   readonly items: ReadonlyArray<ItemT>;
