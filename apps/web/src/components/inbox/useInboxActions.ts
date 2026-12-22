@@ -188,7 +188,10 @@ export function useInboxActions() {
         `Not now. T3 wakes you at ${until} to ask me again. Leave this until then, and do anything else that does not need it.`,
       ),
     );
-    return told ?? (await declineSecret(entry.environmentId, item));
+    if (told !== null) return told;
+    // The message can end the run that was waiting, which closes the card before this does.
+    await declineSecret(entry.environmentId, item);
+    return null;
   };
 
   const draftAction = async (

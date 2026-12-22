@@ -37,6 +37,7 @@ import {
   AlarmClockOffIcon,
   ArrowLeftIcon,
   ArrowUpRightIcon,
+  CheckIcon,
   ChevronRightIcon,
   CircleCheckIcon,
   CircleMinusIcon,
@@ -949,10 +950,13 @@ export function ClosedItem(props: {
                 key={option.label}
                 className={
                   picked
-                    ? "-mx-1.5 rounded-lg bg-success/10 px-1.5 py-1.5 ps-7.5 font-medium"
+                    ? "-mx-1.5 flex items-center gap-2 rounded-lg bg-success/10 px-1.5 py-1.5 font-medium"
                     : "py-1.5 ps-6 text-muted-foreground"
                 }
               >
+                {picked && (
+                  <CheckIcon aria-hidden className="size-4 shrink-0 text-success-foreground" />
+                )}
                 {recommendedOption(option).label}
               </li>
             );
