@@ -5,6 +5,8 @@ import {
   type ForkBotQuestionsResult,
   type ForkBotQuestionsInput,
   ForkBotQuestionsError,
+  ForkCommaDraftDelivery,
+  ForkCommaDraftMoved,
   ForkCommaDraftPlatform,
   OrchestrationV2UserInputQuestion,
 } from "@t3tools/contracts";
@@ -34,6 +36,8 @@ const decodeStrings = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Array(Schema.String)),
 );
 const decodePlatform = Schema.decodeUnknownOption(ForkCommaDraftPlatform);
+const decodeDelivery = Schema.decodeUnknownOption(Schema.fromJsonString(ForkCommaDraftDelivery));
+const decodeMoved = Schema.decodeUnknownOption(Schema.fromJsonString(ForkCommaDraftMoved));
 const strings = (json: string | null) =>
   Option.getOrElse(decodeStrings(json ?? "[]"), (): string[] => []);
 
@@ -65,6 +69,8 @@ interface DraftRow {
   readonly attachments: string | null;
   readonly url: string | null;
   readonly forkSnoozedUntil: string | null;
+  readonly draftDelivery: string | null;
+  readonly moved: string | null;
 }
 
 /**
@@ -192,7 +198,9 @@ export const makeForkBotQuestions = Effect.gen(function* () {
         json_extract(i.payload_json, '$.text') AS text,
         json_extract(i.payload_json, '$.attachments') AS attachments,
         json_extract(i.payload_json, '$.url') AS url,
-        json_extract(i.payload_json, '$.forkSnoozedUntil') AS "forkSnoozedUntil"
+        json_extract(i.payload_json, '$.forkSnoozedUntil') AS "forkSnoozedUntil",
+        json_extract(i.payload_json, '$.draftDelivery') AS "draftDelivery",
+        json_extract(i.payload_json, '$.moved') AS moved
       FROM orchestration_v2_projection_turn_items i
       JOIN orchestration_v2_projection_threads t ON t.thread_id=i.thread_id
       WHERE i.turn_item_id GLOB 'comma-draft:*' AND i.type = 'comma_draft'
@@ -215,6 +223,8 @@ export const makeForkBotQuestions = Effect.gen(function* () {
         ) {
           return [];
         }
+        const draftDelivery = Option.getOrUndefined(decodeDelivery(row.draftDelivery));
+        const moved = Option.getOrUndefined(decodeMoved(row.moved));
         return [
           {
             threadId: row.threadId,
@@ -236,6 +246,8 @@ export const makeForkBotQuestions = Effect.gen(function* () {
             ...(row.forkSnoozedUntil && Date.parse(row.forkSnoozedUntil) > nowMs
               ? { forkSnoozedUntil: row.forkSnoozedUntil }
               : {}),
+            ...(draftDelivery === undefined ? {} : { draftDelivery }),
+            ...(moved === undefined ? {} : { moved }),
           },
         ];
       });

@@ -15,8 +15,10 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { FetchHttpClient } from "effect/http";
 import * as Layer from "effect/Layer";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as Threads from "../orchestration-v2/ThreadManagementService.ts";
+import * as CommaDraftCards from "./CommaDraftCards.ts";
 import * as CommaDrafts from "./CommaDrafts.ts";
 
 const threadId = ThreadId.make("thread:drafts");
@@ -41,15 +43,32 @@ const card = {
   draftStatus: "open",
 } as unknown as OrchestrationV2TurnItem;
 
-/** Comma answers each route from `answers`; every call is kept. */
+const ids = ["conversationId", "draftId"];
+/** Every field today's Comma takes. It answers 400 to any other, and 404 to `status`. */
+const TODAY: Record<string, ReadonlyArray<string>> = {
+  prepare: ["to", "text", "note", "force", "attachments"],
+  read: [...ids, "updatedAt", "recipientAddress"],
+  history: [...ids, "updatedAt", "cursor"],
+  update: [...ids, "text"],
+  send: [...ids, "text", "subject", "baseUpdatedAt", "clientKey"],
+  discard: ids,
+};
+const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+
+/** Today's Comma, answering each route from `answers`. Every call but a `status` probe is kept. */
 const useComma = (answers: Record<string, unknown>) => {
   const calls: Array<{ route: string; body: Record<string, unknown> }> = [];
   const fetch = (async (input: string | URL, init?: RequestInit) => {
     const route = String(input).split("/comma/t3-drafts/")[1]!;
     const raw = init?.body;
     const text = typeof raw === "string" ? raw : new TextDecoder().decode(raw as Uint8Array);
-    calls.push({ route, body: JSON.parse(text) });
-    return new Response(JSON.stringify(answers[route]), { status: 200 });
+    if (!(route in TODAY)) return reply({ error: "not_found" }, 404);
+    const body = JSON.parse(text) as Record<string, unknown>;
+    calls.push({ route, body });
+    if (Object.keys(body).some((field) => !TODAY[route]!.includes(field))) {
+      return reply({ error: "ArgumentValidationError" }, 400);
+    }
+    return reply(answers[route]);
   }) as typeof globalThis.fetch;
   return { calls, fetch };
 };
@@ -61,16 +80,35 @@ const harness = (
 ) => {
   const dispatched: Array<OrchestrationV2ServerCommand> = [];
   const steered: Array<string> = [];
+  const cards = items as Array<OrchestrationV2TurnItem>;
+  const drafts = () => cards.flatMap((item) => (item.type === "comma_draft" ? [item] : []));
+  /** Commands are applied once per id, as command receipts do. */
+  const seen = new Set<string>();
+  const dispatch = (command: OrchestrationV2ServerCommand) => {
+    if (seen.has(command.commandId)) return;
+    seen.add(command.commandId);
+    dispatched.push(command);
+    if (command.type !== "comma_draft.record") return;
+    const at = cards.findIndex((item) => item.id === command.turnItemId);
+    const { type: _type, commandId: _commandId, turnItemId, ...fields } = command;
+    const next = { ...card, ...fields, id: turnItemId, type: "comma_draft" };
+    if (at === -1) cards.push(next as OrchestrationV2TurnItem);
+    else cards[at] = { ...next, startedAt: cards[at]!.startedAt } as OrchestrationV2TurnItem;
+  };
   const threads = Layer.mock(Threads.ThreadManagementService)({
-    getThreadRecords: () =>
-      Effect.succeed({ turnItems: items, runs: thread.runs ?? [], messages: [] }) as never,
+    getThreadRecords: (id) =>
+      Effect.succeed({
+        turnItems: cards.filter((item) => item.threadId === id),
+        runs: thread.runs ?? [],
+        messages: [],
+      }) as never,
     getThreadShell: () =>
       Effect.succeed({
         projectId: ProjectId.make("project:1"),
         activeRunId,
         botId: thread.botId ?? null,
       }) as never,
-    dispatch: (command) => Effect.sync(() => void dispatched.push(command)) as never,
+    dispatch: (command) => Effect.sync(() => dispatch(command)) as never,
     sendToThread: (input) => Effect.sync(() => void steered.push(input.text)) as never,
   });
   const layer = Layer.effect(
@@ -86,13 +124,30 @@ const harness = (
     Layer.provide(
       Layer.mergeAll(
         threads,
+        Layer.mock(CommaDraftCards.CommaDraftCards)({
+          open: (conversationId) =>
+            Effect.sync(() =>
+              drafts().filter(
+                (item) => item.draftStatus === "open" && item.conversationId === conversationId,
+              ),
+            ),
+          unsettled: ({ threadId: only }) =>
+            Effect.sync(() =>
+              drafts().filter(
+                (item) =>
+                  (only === undefined || item.threadId === only) &&
+                  (item.draftStatus === "open" ||
+                    (item.draftStatus === "sent" && item.draftDelivery !== undefined)),
+              ),
+            ),
+        }),
         SecureRandom.layerWebCrypto,
         NodeServices.layer,
         FetchHttpClient.layer,
       ),
     ),
   );
-  return { layer, dispatched, steered };
+  return { layer, dispatched, steered, drafts };
 };
 
 const records = (dispatched: ReadonlyArray<OrchestrationV2ServerCommand>) =>
@@ -402,12 +457,6 @@ it.effect(
         draftStatus: "open",
         forkContext: "Private",
       });
-      items.push({
-        ...card,
-        ...first,
-        id: first.turnItemId,
-        type: "comma_draft",
-      } as OrchestrationV2TurnItem);
       expect((yield* drafts.register(registration, threadId)).card).toBe(true);
       expect(dispatched).toHaveLength(1);
       expect(comma.calls).toEqual(
@@ -601,3 +650,407 @@ it.effect("snooze sets and clears forkSnoozedUntil locally without calling Comma
     expect(records(discarding.dispatched)[0]?.forkSnoozedUntil).toBeUndefined();
   }).pipe(Effect.provideService(FetchHttpClient.Fetch, comma.fetch));
 });
+
+type Delivery = { state: string; at: number; attempt: number; reason?: string };
+/**
+ * The Comma that reports delivery, for conversation `conv1` and its one draft. Mirrors its `send` and
+ * `status`; a test moves the conversation and the delivery along by assigning to `state`.
+ */
+const newComma = () => {
+  const state = {
+    draft: { updatedAt: 100, source: "agent" } as { updatedAt: number; source: string } | null,
+    direct: true,
+    delivery: null as Delivery | null,
+    mine: null as { at: number } | null,
+    theirs: null as { at: number; senderName: string } | null,
+    /** The user's reply on its way out, which a send counts and `status` does not. */
+    leaving: null as { at: number } | null,
+    down: false,
+    loseAnswer: false,
+  };
+  /** What left for a real person. */
+  const queued: Array<{ text: unknown; attempt: unknown }> = [];
+  const calls: Array<{ route: string; body: Record<string, any> }> = [];
+  const send = (body: Record<string, any>) => {
+    const last = state.delivery;
+    const attempt = body.attempt ?? 1;
+    const retrying = last?.state === "failed" && attempt === last.attempt + 1;
+    if (last && !body.baseline) return { status: "queued" };
+    if (last && !retrying) return { status: "existing", delivery: last };
+    if (!retrying && !state.draft) return { status: "gone" };
+    if (!retrying && state.draft!.updatedAt > body.baseUpdatedAt) {
+      return { status: "changed", text: "Edited in Comma", updatedAt: state.draft!.updatedAt };
+    }
+    if (body.baseline && !body.allowChanged) {
+      const mine = state.mine ?? state.leaving;
+      if (mine) return { status: "conversation_changed", by: "me", ...mine };
+      if (state.theirs) return { status: "conversation_changed", by: "them", ...state.theirs };
+    }
+    queued.push({ text: body.text, attempt });
+    state.draft = null;
+    state.delivery = { state: "sending", at: 0, attempt };
+    return { status: "queued" };
+  };
+  const answer = (route: string, body: Record<string, any>): unknown => {
+    switch (route) {
+      case "status":
+        return {
+          items: (body.items as Array<Record<string, any>>).map((item) => {
+            const newer = state.draft !== null && state.draft.updatedAt > item.updatedAt;
+            return {
+              key: item.key,
+              draft: !state.draft
+                ? "gone"
+                : newer && state.draft.source === "agent"
+                  ? "replaced"
+                  : "current",
+              edited: newer && state.draft?.source === "user",
+              direct: state.direct,
+              delivery: state.delivery,
+              mine: state.mine,
+              theirs: state.theirs,
+            };
+          }),
+        };
+      case "send":
+        return send(body);
+      case "update":
+        if (!state.draft) {
+          return state.delivery
+            ? { status: "existing", delivery: state.delivery }
+            : { status: "gone" };
+        }
+        state.draft = { updatedAt: 200, source: "user" };
+        return { status: "saved", updatedAt: 200 };
+      case "prepare":
+        state.draft = { updatedAt: 300, source: "agent" };
+        return {
+          ...savedDraft,
+          updatedAt: 300,
+          baseline: { messageId: "m1", at: 250 },
+          direct: state.direct,
+        };
+      default:
+        throw new Error(`Unexpected ${route}`);
+    }
+  };
+  const fetch = (async (input: string | URL, init?: RequestInit) => {
+    const route = String(input).split("/comma/t3-drafts/")[1]!;
+    const raw = init?.body;
+    const text = typeof raw === "string" ? raw : new TextDecoder().decode(raw as Uint8Array);
+    const body = JSON.parse(text) as Record<string, any>;
+    calls.push({ route, body });
+    if (state.down) return reply({ error: "down" }, 500);
+    const result = answer(route, body);
+    return route === "send" && state.loseAnswer ? reply({ error: "lost" }, 502) : reply(result);
+  }) as typeof globalThis.fetch;
+  return { state, queued, calls, fetch };
+};
+
+const fresh = { ...card, baseline: { messageId: "m0", at: 50 } } as OrchestrationV2TurnItem;
+const notes = (dispatched: ReadonlyArray<OrchestrationV2ServerCommand>) =>
+  dispatched.flatMap((command) =>
+    command.type === "thread.bot.inbox" && command.add ? [command.add.text] : [],
+  );
+/** One card on a bot thread, with the new Comma behind it. */
+const scene = (item: OrchestrationV2TurnItem = fresh) => {
+  const comma = newComma();
+  const world = harness([item], null, { botId: "whoville" });
+  const now = () => world.drafts()[0]!;
+  return {
+    ...world,
+    comma,
+    now,
+    act: (action: Parameters<CommaDrafts.CommaDrafts["Service"]["act"]>[0]["action"]) =>
+      CommaDrafts.CommaDrafts.use((drafts) =>
+        drafts.act({
+          threadId,
+          turnItemId: item.id,
+          expected: { draftId: now().draftId, draftUpdatedAt: now().draftUpdatedAt },
+          action,
+        }),
+      ),
+    sync: CommaDrafts.CommaDrafts.use((drafts) => drafts.sync(undefined)),
+    run: <A, E>(effect: Effect.Effect<A, E, CommaDrafts.CommaDrafts>) =>
+      effect.pipe(
+        Effect.provide(world.layer),
+        Effect.provideService(FetchHttpClient.Fetch, comma.fetch),
+      ),
+  };
+};
+const sendUnseen = { type: "send", text: "Running late", seenMovedAt: null } as const;
+
+it.effect("a send reads as sending until Comma confirms it, and only then is the bot told", () => {
+  const { comma, dispatched, now, act, sync, run } = scene();
+  return run(
+    Effect.gen(function* () {
+      expect((yield* act({ ...sendUnseen, text: "Running 10 min late" })).outcome).toBe("sent");
+      expect(now()).toMatchObject({ draftStatus: "sent", draftDelivery: { state: "sending" } });
+      yield* sync;
+      expect(notes(dispatched)).toEqual([]);
+
+      comma.state.delivery = { state: "sent", at: 5, attempt: 1 };
+      yield* sync;
+      expect(now()).toMatchObject({ draftStatus: "sent", draftDelivery: { state: "sent" } });
+      comma.state.delivery = { state: "delivered", at: 9, attempt: 1 };
+      yield* sync;
+      expect(now().draftDelivery).toEqual({ state: "delivered", at: 9, attempt: 1 });
+      expect(notes(dispatched)).toEqual([
+        expect.stringContaining("after editing it. Sent text follows.]\n\nRunning 10 min late"),
+      ]);
+      expect(comma.queued).toEqual([{ text: "Running 10 min late", attempt: 1 }]);
+    }),
+  );
+});
+
+it.effect("a failed send reopens with the user's words and goes out once more on Try again", () => {
+  const { comma, dispatched, now, act, sync, run } = scene();
+  const today = useComma({ send: { status: "queued" } });
+  return run(
+    Effect.gen(function* () {
+      yield* act({ ...sendUnseen, text: "Running 10 min late" });
+      comma.state.delivery = { state: "failed", at: 0, attempt: 1, reason: "invalid_auth" };
+      yield* sync;
+      expect(now()).toMatchObject({
+        draftStatus: "open",
+        text: "Running 10 min late",
+        draftDelivery: { state: "failed", reason: "invalid_auth" },
+      });
+      // Comma has no draft any more, so an edit stays on the card instead of closing it.
+      expect((yield* act({ type: "save", text: "Running 15 min late" })).outcome).toBe("saved");
+      expect(now()).toMatchObject({ draftStatus: "open", text: "Running 15 min late" });
+      expect(comma.calls.some(({ route }) => route === "update")).toBe(false);
+
+      yield* TestClock.adjust("11 minutes");
+      yield* sync;
+      yield* sync;
+      expect(notes(dispatched)).toEqual([expect.stringContaining("has not sent it again")]);
+
+      // A Comma rolled back to one that cannot retry would answer "queued" and send nothing.
+      yield* act(sendUnseen).pipe(
+        Effect.flip,
+        Effect.provideService(FetchHttpClient.Fetch, today.fetch),
+      );
+      expect(now().draftStatus).toBe("open");
+
+      yield* act({ ...sendUnseen, text: "Running 15 min late" });
+      expect(comma.queued).toEqual([
+        { text: "Running 10 min late", attempt: 1 },
+        { text: "Running 15 min late", attempt: 2 },
+      ]);
+      // A slow answer about the first attempt must not reopen the card under the second.
+      comma.state.delivery = { state: "failed", at: 0, attempt: 1 };
+      yield* sync;
+      expect(now()).toMatchObject({ draftStatus: "sent", draftDelivery: { state: "sending" } });
+      comma.state.delivery = { state: "sent", at: 9, attempt: 2 };
+      yield* sync;
+      expect(notes(dispatched)).toHaveLength(2);
+      expect(notes(dispatched)[1]).toContain("Running 15 min late");
+    }),
+  );
+});
+
+it.effect(
+  "a send nobody can confirm stays closed, cannot be retried, and tells the bot nothing",
+  () => {
+    const { comma, dispatched, now, act, sync, run } = scene();
+    return run(
+      Effect.gen(function* () {
+        yield* act(sendUnseen);
+        comma.state.delivery = { state: "unknown", at: 1, attempt: 1 };
+        yield* sync;
+        expect(now()).toMatchObject({ draftStatus: "sent", draftDelivery: { state: "unknown" } });
+        expect((yield* Effect.flip(act(sendUnseen))).reason).toBe("not_open");
+        expect(comma.queued).toHaveLength(1);
+        expect(notes(dispatched)).toEqual([]);
+      }),
+    );
+  },
+);
+
+it.effect("a send whose answer was lost shows what went out, and is not sent again", () => {
+  const { comma, now, act, sync, run } = scene();
+  return run(
+    Effect.gen(function* () {
+      yield* sync;
+      comma.state.loseAnswer = true;
+      yield* Effect.flip(act({ ...sendUnseen, text: "Running 10 min late" }));
+      yield* sync;
+      expect(now()).toMatchObject({
+        draftStatus: "sent",
+        text: "Running 10 min late",
+        draftDelivery: { state: "sending" },
+      });
+      expect(comma.queued).toHaveLength(1);
+    }),
+  );
+});
+
+it.effect("a reply from another app closes an untouched draft, and Reopen keeps it open", () => {
+  const withFile = { ...fresh, attachments: ["set-times.pdf"] } as OrchestrationV2TurnItem;
+  const { comma, dispatched, now, act, sync, run } = scene(withFile);
+  return run(
+    Effect.gen(function* () {
+      comma.state.mine = { at: 120 };
+      yield* sync;
+      expect(now()).toMatchObject({ draftStatus: "discarded", repliedAt: 120 });
+      expect(notes(dispatched)).toEqual([
+        expect.stringContaining("This does not mark any other task as done."),
+      ]);
+
+      // Its files are still with the draft in Comma, so nothing is prepared again.
+      expect((yield* act({ type: "restore" })).outcome).toBe("restored");
+      expect(comma.calls.some(({ route }) => route === "prepare")).toBe(false);
+      comma.state.mine = { at: 140 };
+      yield* sync;
+      expect(now()).toMatchObject({ draftStatus: "open", moved: { by: "me", at: 140 } });
+      expect(notes(dispatched)).toHaveLength(1);
+      expect((yield* act({ ...sendUnseen, seenMovedAt: 140 })).outcome).toBe("sent");
+      expect(comma.queued).toHaveLength(1);
+    }),
+  );
+});
+
+it.effect("a reply never closes a group's draft, an edited one, or one from before baselines", () =>
+  Effect.gen(function* () {
+    for (const kind of ["group", "edited in T3", "edited in Comma", "older card"]) {
+      const { comma, dispatched, now, act, sync, run } = scene(
+        kind === "older card" ? card : fresh,
+      );
+      yield* run(
+        Effect.gen(function* () {
+          if (kind === "group") comma.state.direct = false;
+          if (kind === "edited in T3") {
+            yield* sync;
+            yield* act({ type: "save", text: "Running 10 min late" });
+          }
+          if (kind === "edited in Comma") comma.state.draft = { updatedAt: 150, source: "user" };
+          comma.state.mine = { at: 250 };
+          yield* sync;
+          expect(now(), kind).toMatchObject({ draftStatus: "open", moved: { by: "me", at: 250 } });
+          expect(notes(dispatched), kind).toHaveLength(kind === "older card" ? 0 : 1);
+        }),
+      );
+    }
+  }),
+);
+
+it.effect(
+  "nothing goes into a conversation that moved on until the user has seen that it did",
+  () => {
+    const { comma, now, act, run } = scene();
+    return run(
+      Effect.gen(function* () {
+        comma.state.theirs = { at: 120, senderName: "Sam" };
+        const edited = { ...sendUnseen, text: "Running 10 min late" };
+        expect(yield* act(edited)).toEqual({
+          outcome: "changed",
+          moved: { by: "them", at: 120, senderName: "Sam" },
+        });
+        expect(now()).toMatchObject({
+          draftStatus: "open",
+          moved: { at: 120 },
+          text: "Running late",
+        });
+
+        // Sam wrote once more while the line about the first message was on screen.
+        comma.state.theirs = { at: 130, senderName: "Sam" };
+        expect((yield* act({ ...edited, seenMovedAt: 120 })).outcome).toBe("changed");
+        // Then the user's own reply is on its way out, which only a send can tell yet.
+        comma.state.theirs = null;
+        comma.state.leaving = { at: 140 };
+        expect((yield* act(edited)).moved).toEqual({ by: "me", at: 140 });
+        expect(comma.queued).toEqual([]);
+        expect((yield* act({ ...edited, seenMovedAt: 140 })).outcome).toBe("sent");
+        expect(comma.queued).toEqual([{ text: "Running 10 min late", attempt: 1 }]);
+      }),
+    );
+  },
+);
+
+it.effect("an installed phone app, which cannot show the line, reads it as an error once", () => {
+  const { comma, act, sync, run } = scene();
+  const send = { type: "send", text: "Running late" } as const;
+  return run(
+    Effect.gen(function* () {
+      comma.state.theirs = { at: 120, senderName: "Sam" };
+      // The card already carries the line, but this app never drew it.
+      yield* sync;
+      const refused = yield* Effect.flip(act(send));
+      expect(refused.message).toContain("Sam wrote again after this was written. Press Send again");
+      expect(comma.queued).toEqual([]);
+      expect((yield* act(send)).outcome).toBe("sent");
+      expect(comma.queued).toHaveLength(1);
+    }),
+  );
+});
+
+it.effect("a newer draft from any bot closes the older card", () => {
+  const { comma, now, sync, run } = scene();
+  const other = ThreadId.make("thread:other-bot");
+  const elsewhere = { ...fresh, threadId: other } as OrchestrationV2TurnItem;
+  const world = harness([elsewhere], active, botThread);
+  return Effect.gen(function* () {
+    // Another T3 machine prepared it, so only Comma knows.
+    comma.state.draft = { updatedAt: 180, source: "agent" };
+    yield* run(sync);
+    expect(now().draftStatus).toBe("superseded");
+
+    yield* CommaDrafts.CommaDrafts.use((drafts) =>
+      drafts.prepare({ to: "conv1", text: "Leaving now" }, { threadId }),
+    ).pipe(Effect.provide(world.layer));
+    expect(world.drafts().map((item) => [item.threadId, item.draftStatus])).toEqual([
+      [other, "superseded"],
+      [threadId, "open"],
+    ]);
+    expect(world.drafts()[1]!.baseline).toEqual({ messageId: "m1", at: 250 });
+  }).pipe(Effect.provideService(FetchHttpClient.Fetch, comma.fetch));
+});
+
+it.effect(
+  "a Comma that goes down changes no card, and one updated while T3 runs is noticed",
+  () => {
+    const { comma, dispatched, now, act, sync, run } = scene();
+    const today = useComma({ update: { status: "saved", updatedAt: 200 } });
+    return run(
+      Effect.gen(function* () {
+        const before = now();
+        comma.state.mine = { at: 120 };
+        comma.state.down = true;
+        yield* sync;
+        // Whether this Comma would refuse a stale send is unknown, so nothing is sent.
+        yield* Effect.flip(act(sendUnseen));
+        expect(now()).toEqual(before);
+        expect(dispatched).toEqual([]);
+
+        yield* Effect.provideService(
+          act({ type: "save", text: "Running late!" }),
+          FetchHttpClient.Fetch,
+          today.fetch,
+        );
+        expect(now().text).toBe("Running late!");
+        comma.state.down = false;
+        yield* sync;
+        expect(now().moved).toEqual({ by: "me", at: 120 });
+      }),
+    );
+  },
+);
+
+it.effect(
+  "the regular sync settles a send by itself and asks nothing without a card to ask about",
+  () => {
+    const { comma, now, act, run } = scene();
+    return run(
+      Effect.scoped(
+        Effect.gen(function* () {
+          yield* CommaDrafts.CommaDrafts.use((drafts) => drafts.start());
+          yield* act(sendUnseen);
+          comma.state.delivery = { state: "delivered", at: 1, attempt: 1 };
+          yield* TestClock.adjust("2 minutes");
+          expect(now().draftDelivery?.state).toBe("delivered");
+        }),
+      ),
+    );
+  },
+);
