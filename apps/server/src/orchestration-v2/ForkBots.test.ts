@@ -199,6 +199,29 @@ it.describe("forkBotLanes", () => {
   });
 });
 
+it("places bots under real parents, in their top bot's group, and breaks loops", () => {
+  const files = [
+    { id: "weekend", parsed: { group: "AUF" } },
+    { id: "budget", parsed: { parent: "weekend", group: "Finance", lead: true } },
+    { id: "tiers", parsed: { parent: "budget" } },
+    { id: "lost", parsed: { parent: "gone", group: "Ops", lead: true } },
+    { id: "a", parsed: { parent: "b", group: "A" } },
+    { id: "b", parsed: { parent: "a", group: "B" } },
+    { id: "under-loop", parsed: { parent: "a" } },
+    { id: "self", parsed: { parent: "self" } },
+  ];
+  assert.deepEqual(Object.fromEntries(ForkBots.forkBotPlacements(files)), {
+    weekend: { group: "AUF" },
+    budget: { group: "AUF", parent: "weekend" },
+    tiers: { group: "AUF", parent: "budget" },
+    lost: { group: "Ops", lead: true },
+    a: { group: "A" },
+    b: { group: "B" },
+    "under-loop": { group: "A", parent: "a" },
+    self: {},
+  });
+});
+
 it.describe("parseBotFile", () => {
   it("reads frontmatter fields and the body after it", () => {
     assert.deepEqual(ForkBots.parseBotFile("---\nname: A\nicon: bot\n---\n\nBody\n"), {

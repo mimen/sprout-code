@@ -14,9 +14,12 @@ export const FORK_BOT_ROW_ITEMS = [
 ] as const;
 export type ForkBotRowItemId = (typeof FORK_BOT_ROW_ITEMS)[number]["id"];
 
-/** Bot rows: one dense line, the Inbox count right after the name so hover controls never move them. */
+/**
+ * Bot rows: one dense line, the Inbox count right after the name so hover controls never move them.
+ * The pin sits by the time: ahead of the icon it would push a pinned bot out of line in the tree.
+ */
 export const FORK_BOT_DEFAULT_STORED_LAYOUT = {
-  top: ["pin", "botIcon", "title", "botAsks", "spacer", "time"],
+  top: ["botIcon", "title", "botAsks", "spacer", "pin", "time"],
   middle: [],
   bottom: [],
   hidden: [

@@ -289,6 +289,7 @@ export interface ParsedBotFile {
   readonly color?: string;
   readonly group?: string;
   readonly lead?: boolean;
+  readonly parent?: string;
   readonly brief: string;
 }
 
@@ -314,8 +315,47 @@ export function parseBotFile(contents: string): ParsedBotFile {
     ...field("color"),
     ...field("group"),
     ...(record.lead === true ? { lead: true } : {}),
+    ...field("parent"),
     brief,
   };
+}
+
+/**
+ * Where each bot sits. A `parent` that names no bot file, or that loops back, is dropped. A bot
+ * under a parent takes the group at the top of its chain, so a team never splits across groups.
+ */
+export function forkBotPlacements(
+  files: ReadonlyArray<{ readonly id: string; readonly parsed: Omit<ParsedBotFile, "brief"> }>,
+): Map<string, Pick<ForkBot, "group" | "lead" | "parent">> {
+  const byId = new Map(files.map(({ id, parsed }) => [id, parsed]));
+  const parentOf = (id: string) => {
+    const parent = byId.get(id)?.parent;
+    return parent !== undefined && byId.has(parent) ? parent : undefined;
+  };
+  const loops = (id: string) => {
+    const seen = new Set<string>();
+    for (let at = parentOf(id); at !== undefined && !seen.has(at); at = parentOf(at)) {
+      if (at === id) return true;
+      seen.add(at);
+    }
+    return false;
+  };
+  const kept = new Map(files.map(({ id }) => [id, loops(id) ? undefined : parentOf(id)]));
+  return new Map(
+    files.map(({ id, parsed }) => {
+      const parent = kept.get(id);
+      let top = id;
+      for (let at = parent; at !== undefined; at = kept.get(at)) top = at;
+      const group = byId.get(top)?.group;
+      return [
+        id,
+        {
+          ...(group ? { group } : {}),
+          ...(parent === undefined ? (parsed.lead ? { lead: true } : {}) : { parent }),
+        },
+      ];
+    }),
+  );
 }
 
 /**
@@ -773,10 +813,11 @@ const make = Effect.gen(function* () {
     }
     const ids = new Set(files.map(({ id }) => id));
     const folder = path.basename(dir);
+    const placements = forkBotPlacements(files);
     const botIndex = files.map(({ id, parsed }) => ({ id, name: parsed.name ?? id }));
     const threadToBotId = yield* loadThreadToBotId;
     const bots = files.map(({ id, file, parsed }): ForkBot => {
-      const { name, icon, color, group, lead, brief } = parsed;
+      const { name, icon, color, brief } = parsed;
       const links = forkBotLinks(resolveRelativeMarkdownLinks(brief, dir, path), {
         folder,
         self: id,
@@ -788,8 +829,7 @@ const make = Effect.gen(function* () {
         name: name ?? id,
         ...(icon ? { icon } : {}),
         ...(color ? { color } : {}),
-        ...(group ? { group } : {}),
-        ...(lead ? { lead } : {}),
+        ...placements.get(id),
         ...(links.length > 0 ? { links } : {}),
         ...(lanes.length > 0 ? { lanes } : {}),
         path: file,

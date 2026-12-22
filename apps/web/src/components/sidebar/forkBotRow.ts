@@ -8,10 +8,12 @@ import { cn } from "../../lib/utils";
 export interface ForkBotRowView {
   /** A group lead's row reads as its group. */
   readonly label?: ReactNode;
-  /** 1 for a group's member or a bot's nested thread, 2 for a thread under a member. */
-  readonly indent: 0 | 1 | 2;
+  /** How many rows it sits under: a group's member is 1, a thread that member owns is 2. */
+  readonly indent: number;
   /** Where an indented row's guide line stops. */
   readonly rail?: BotRail;
+  /** Opens the bots under this one. An indented row draws it on its guide line. */
+  readonly toggle?: ReactNode;
   readonly dimmed: boolean;
   /** Waiting on the user: the row shows its own Awaiting Input status, as any thread does. */
   readonly urgent: boolean;
@@ -24,9 +26,13 @@ export interface ForkBotRowView {
   readonly hoverAction?: ReactNode;
 }
 
+// Each level's start lines up with the icon above it. Deeper levels share the last one, so a narrow
+// sidebar keeps room for the title.
+const INDENT = ["ps-10.5", "ps-17", "ps-23.5", "ps-30"] as const;
+
 /** Bot rows sit on the Bots tray; group members and nested threads indent past a guide line. */
 export function forkBotRowItemClassName(bot: Pick<ForkBotRowView, "indent">) {
   const tray = "-mb-px bg-sidebar-control-surface px-0.5 py-0 pb-px";
   if (bot.indent === 0) return tray;
-  return cn(tray, "relative", bot.indent === 1 ? "ps-10.5" : "ps-17");
+  return cn(tray, "relative", INDENT[bot.indent - 1] ?? INDENT.at(-1));
 }

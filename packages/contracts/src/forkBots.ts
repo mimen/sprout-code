@@ -166,6 +166,8 @@ export const ForkBot = Schema.Struct({
   group: Schema.optional(Schema.String),
   /** This bot's thread is its group's row. */
   lead: Schema.optional(Schema.Boolean),
+  /** The bot this one sits under, to any depth. Always a listed bot, never in a loop, and `group` is its. */
+  parent: Schema.optional(ForkBotId),
   /** Bots this brief links to by file path, the map's edges. */
   links: Schema.optional(Schema.Array(ForkBotId)),
   /** Declared handoffs parsed from the brief's `Lanes and handoffs` section. */

@@ -79,9 +79,9 @@ const BOTS_EXPANDED_KEY = "t3code:sidebar:bots-expanded";
 const BOT_GROUPS_EXPANDED_KEY = "t3code:sidebar:bot-groups-expanded";
 const BOT_GROUPS_REVEALED_KEY = "t3code:sidebar:bot-groups-revealed";
 const BOTS_NEST_OWNED_KEY = "t3code:sidebar:bots-nest-owned";
-const GroupNames = Schema.Array(Schema.String);
+const GroupKeys = Schema.Array(Schema.String);
 
-const botGroupMarker = (name: string): SidebarListMarker => `bot-group:${name}`;
+const botGroupMarker = (key: string): SidebarListMarker => `bot-group:${key}`;
 const botPlaceMarker = (key: string): SidebarListMarker => `bot-place:${key}`;
 
 const DEFAULT_ROW_LAYOUT = resolveSidebarRowLayout({}, FORK_BOT_DEFAULT_STORED_LAYOUT);
@@ -125,12 +125,12 @@ export function useBotsSection(
   const [expandedGroups, setExpandedGroups] = useLocalStorage(
     BOT_GROUPS_EXPANDED_KEY,
     [],
-    GroupNames,
+    GroupKeys,
   );
   const [revealedGroups, setRevealedGroups] = useLocalStorage(
     BOT_GROUPS_REVEALED_KEY,
     [],
-    GroupNames,
+    GroupKeys,
   );
   useForkBotsPrefetch();
   const grouping = useForkBotsLookup(bots);
@@ -165,7 +165,7 @@ export function useBotsSection(
       const key = threadKeyOf(entry.thread);
       ownedViews.set(key, {
         ...OWNED_ROW_VIEW,
-        indent: entry.underMember ? 2 : 1,
+        indent: entry.depth,
         rail: rails[index]!,
       });
       return { kind: "thread", key, section: "bots" };
@@ -180,16 +180,16 @@ export function useBotsSection(
       railByKey.set(threadKeyOf(entry.row.thread), rails[index]!);
       return { kind: "thread", key: threadKeyOf(entry.row.thread), section: "bots" };
     }
-    groupHeaders.set(botGroupMarker(entry.group.name), entry.group);
-    return { kind: "marker", marker: botGroupMarker(entry.group.name) };
+    groupHeaders.set(botGroupMarker(entry.group.key), entry.group);
+    return { kind: "marker", marker: botGroupMarker(entry.group.key) };
   });
-  const toggleGroup = (name: string) =>
-    setExpandedGroups((names) =>
-      names.includes(name) ? names.filter((open) => open !== name) : [...names, name],
+  const toggleGroup = (key: string) =>
+    setExpandedGroups((keys) =>
+      keys.includes(key) ? keys.filter((open) => open !== key) : [...keys, key],
     );
-  const toggleReveal = (name: string) =>
-    setRevealedGroups((names) =>
-      names.includes(name) ? names.filter((shown) => shown !== name) : [...names, name],
+  const toggleReveal = (key: string) =>
+    setRevealedGroups((keys) =>
+      keys.includes(key) ? keys.filter((shown) => shown !== key) : [...keys, key],
     );
   const nestedKeys = new Set(ownedViews.keys());
   const rowsByKey = new Map(section.rows.map((row) => [threadKeyOf(row.thread), row]));
@@ -412,25 +412,23 @@ export function BotChatPlace(props: {
   const gt = useGT();
   const bot = useForkBot(thread.environmentId, thread.botId);
   const label = gt({ context: "sidebar bots section" })`In your threads while you chat`;
-  const indent = row.inGroup ? 1 : 0;
+  const indent = row.depth;
   return (
     <SortableSidebarMarker
       marker={props.marker}
       data-testid="sidebar-bot-place"
       className={forkBotRowItemClassName({ indent })}
     >
-      <ForkBotRail bot={{ indent, rail }} />
+      <ForkBotRail
+        bot={{
+          indent,
+          rail,
+          toggle: group && <BotGroupToggle group={group} onToggle={props.onToggle} />,
+        }}
+      />
       <div className="flex h-7 items-center gap-1 rounded-md px-2.5 hover:bg-sidebar-row-hover">
-        {group ? (
-          <button
-            type="button"
-            aria-label={group.name}
-            aria-expanded={group.open}
-            onClick={() => props.onToggle(group.name)}
-            className="-m-1 inline-flex cursor-pointer rounded-sm p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-          >
-            <BotGroupChevron open={group.open} />
-          </button>
+        {group && indent === 0 ? (
+          <BotGroupToggle group={group} onToggle={props.onToggle} />
         ) : row.gutter ? (
           <span aria-hidden className="size-3 shrink-0" />
         ) : null}
@@ -548,6 +546,29 @@ function BotGroupChevron(props: { readonly open: boolean }) {
   );
 }
 
+/** Opens or closes the bots under a bot's row, without opening its thread. */
+function BotGroupToggle(props: {
+  readonly group: BotGroupView<BotThread>;
+  readonly onToggle: (key: string) => void;
+}) {
+  const { group } = props;
+  return (
+    <button
+      type="button"
+      aria-label={group.label}
+      aria-expanded={group.open}
+      onClick={(event) => {
+        event.stopPropagation();
+        props.onToggle(group.key);
+      }}
+      onKeyDown={(event) => event.stopPropagation()}
+      className="-m-1 inline-flex cursor-pointer rounded-sm p-1 hover:bg-sidebar-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+    >
+      <BotGroupChevron open={group.open} />
+    </button>
+  );
+}
+
 const GROUP_NOTICE_LIMIT = 4;
 
 /** A collapsed group's spinner, and a dot for each member waiting on the user or failed. */
@@ -593,7 +614,7 @@ function BotGroupRevealButton(props: {
             aria-pressed={group.revealed}
             onClick={(event) => {
               event.stopPropagation();
-              props.onToggle(group.name);
+              props.onToggle(group.key);
             }}
             onPointerDown={(event) => event.stopPropagation()}
             onKeyDown={(event) => event.stopPropagation()}
@@ -641,7 +662,7 @@ export function BotGroupHeader(props: {
       ),
     );
     if (clicked._tag === "Success" && clicked.value === "bot:here-group")
-      await startForkBotGroup(environmentId, group.name, startSessions);
+      await startForkBotGroup(environmentId, { group: group.label }, startSessions);
   };
   return (
     <SortableSidebarMarker
@@ -653,7 +674,7 @@ export function BotGroupHeader(props: {
         type="button"
         aria-expanded={group.open}
         onContextMenu={(event) => void openMenu(event)}
-        onClick={() => props.onToggle(group.name)}
+        onClick={() => props.onToggle(group.key)}
         className={cn(
           "flex h-7 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-start text-sidebar-foreground hover:bg-sidebar-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
           !group.open &&
@@ -667,7 +688,7 @@ export function BotGroupHeader(props: {
           <BotGroupChevron open={group.open} />
           <ForkBotIcon bot={bot} />
         </span>
-        <span className="min-w-0 truncate text-sm font-medium">{group.name}</span>
+        <span className="min-w-0 truncate text-sm font-medium">{group.label}</span>
         {group.open ? null : <BotInboxBadge {...group.inbox} />}
         <span className="flex-1" />
         {group.open ? null : <BotGroupSignal group={group} />}
@@ -714,22 +735,10 @@ export function sidebarBotRow(
   const item = (token: SidebarRowToken) => {
     switch (token.id) {
       case "botIcon":
-        if (group !== undefined) {
+        if (group !== undefined && row?.depth === 0) {
           return (
             <span className="inline-flex shrink-0 items-center gap-1">
-              <button
-                type="button"
-                aria-label={group.name}
-                aria-expanded={group.open}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  input.onToggleGroup(group.name);
-                }}
-                onKeyDown={(event) => event.stopPropagation()}
-                className="-m-1 inline-flex cursor-pointer rounded-sm p-1 hover:bg-sidebar-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-              >
-                <BotGroupChevron open={group.open} />
-              </button>
+              <BotGroupToggle group={group} onToggle={input.onToggleGroup} />
               {icon}
             </span>
           );
@@ -774,7 +783,8 @@ export function sidebarBotRow(
           {group.label}
         </span>
       ),
-    indent: row?.inGroup ? 1 : 0,
+    indent: row?.depth ?? 0,
+    toggle: group && <BotGroupToggle group={group} onToggle={input.onToggleGroup} />,
     dimmed: row?.dimmed ?? state === "quiet",
     urgent: state === "asking",
     status:

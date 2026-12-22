@@ -1,4 +1,5 @@
 import type { ContextMenuItem, ForkBotsListResult } from "@t3tools/contracts";
+import { forkBotTeam } from "@t3tools/client-runtime/state/fork-bots-section";
 import { mSource, msg } from "gt-react";
 
 import type { MessageResolver } from "../i18n/messages";
@@ -32,10 +33,7 @@ export function forkBotMenuItems(
   if (state === undefined) return [];
   const bots = state.list?.bots ?? [];
   const current = bots.find((bot) => bot.id === state.current);
-  const leadsGroup =
-    current?.lead &&
-    current.group &&
-    bots.some((bot) => bot.id !== current.id && bot.group === current.group);
+  const leadsGroup = current !== undefined && forkBotTeam(bots, current.id).size > 1;
   const hint =
     state.list === null
       ? resolve(msg("Loading bots…"))

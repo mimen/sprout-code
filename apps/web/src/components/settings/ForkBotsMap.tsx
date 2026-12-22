@@ -572,20 +572,19 @@ export function ForkBotsMap(props: {
               </defs>
 
               {map.clusters.flatMap((cluster) => {
-                if (cluster.leadId === null) return [];
-                const leadRect = layout.nodes.get(cluster.leadId);
-                if (leadRect === undefined) return [];
-                const emphasized =
-                  activeDepartment === cluster.id || activeSelected === cluster.leadId;
                 return cluster.memberIds
                   .filter((memberId) => memberId !== cluster.leadId)
                   .map((memberId) => {
+                    const aboveId = map.nodes.get(memberId)?.bot.parent ?? cluster.leadId;
+                    const aboveRect = aboveId === null ? undefined : layout.nodes.get(aboveId);
                     const memberRect = layout.nodes.get(memberId);
-                    if (memberRect === undefined) return null;
+                    if (aboveRect === undefined || memberRect === undefined) return null;
+                    const emphasized =
+                      activeDepartment === cluster.id || activeSelected === aboveId;
                     return (
                       <path
-                        key={`lead:${cluster.leadId}>${memberId}`}
-                        d={botsMapLeadEdgePath(leadRect, memberRect)}
+                        key={`lead:${aboveId}>${memberId}`}
+                        d={botsMapLeadEdgePath(aboveRect, memberRect)}
                         fill="none"
                         stroke="currentColor"
                         strokeWidth={1.1}

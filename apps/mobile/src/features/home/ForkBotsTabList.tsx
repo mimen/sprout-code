@@ -28,7 +28,6 @@ import {
   type ThreadListRowItem,
 } from "../threads/threadList";
 import {
-  FORK_BOTS_TAB_TOP_QUIET,
   type ForkBotsTabEntry,
   forkBotsTabTreeThreads,
   forkBotsTabWaiting,
@@ -448,10 +447,12 @@ function ForkBotRow(props: {
           className={cn(
             "min-h-12 flex-row items-center gap-2.5 py-2",
             sidebarPane ? "pr-3" : "pr-5",
-            entry.depth === 1 ? (sidebarPane ? "pl-8" : "pl-10") : sidebarPane ? "pl-2" : "pl-3",
           )}
           onPress={() => props.onSelectThread(thread)}
-          style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+          style={({ pressed }) => ({
+            opacity: pressed ? 0.6 : 1,
+            paddingLeft: sidebarPane ? 8 + 24 * entry.depth : 12 + 28 * entry.depth,
+          })}
         >
           {entry.expandable ? (
             <Pressable
@@ -536,7 +537,6 @@ function ForkBotsQuietRow(props: {
   const { entry } = props;
   const count = entry.bots.length;
   const sidebarPane = props.pane === "sidebar";
-  const top = entry.key === FORK_BOTS_TAB_TOP_QUIET;
   return (
     <View className={cn(entry.divider && "mt-1 border-t border-subtle pt-1")}>
       <Pressable
@@ -553,13 +553,12 @@ function ForkBotsQuietRow(props: {
                 },
               )}`
         }
-        className={cn(
-          "min-h-11 flex-row items-center gap-2 py-2",
-          sidebarPane ? "pr-3" : "pr-5",
-          top ? (sidebarPane ? "pl-9" : "pl-10") : sidebarPane ? "pl-[60px]" : "pl-[68px]",
-        )}
+        className={cn("min-h-11 flex-row items-center gap-2 py-2", sidebarPane ? "pr-3" : "pr-5")}
         onPress={() => toggleRevealed(entry.key)}
-        style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+        style={({ pressed }) => ({
+          opacity: pressed ? 0.6 : 1,
+          paddingLeft: sidebarPane ? 36 + 24 * entry.depth : 40 + 28 * entry.depth,
+        })}
       >
         {entry.bots.slice(0, QUIET_ICON_LIMIT).map((bot) => (
           <View key={keyOf(bot)} style={{ opacity: 0.75 }}>
