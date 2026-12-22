@@ -95,12 +95,17 @@ export function createForkInboxAtoms<R, E>(
   // Only what bots do changes the Inbox, and a thread the user took a request into finishing.
   const inboxKeyAtom = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get) => {
-      let finished = 0;
+      // By time, not by count: a thread reads as settled or reopened here before its server has done
+      // it, and only the server's own time says that a new read will find it so.
+      let moved = 0;
       let latest = "";
       let count = 0;
       for (const thread of get(shells)) {
         if (thread.environmentId !== environmentId) continue;
-        if (thread.archivedAt !== null || thread.settledOverride === "settled") finished++;
+        const movedAt =
+          thread.archivedAt ??
+          (thread.settledOverride === "settled" ? thread.settledAt : thread.unsettledAt);
+        if (movedAt) moved += Date.parse(movedAt);
         if (!thread.botId || thread.archivedAt !== null) continue;
         count++;
         if (thread.updatedAt > latest) latest = thread.updatedAt;
@@ -111,7 +116,7 @@ export function createForkInboxAtoms<R, E>(
           : [],
       );
       return JSON.stringify([
-        [finished, count, latest],
+        [moved, count, latest],
         updates,
         get(botReportsKeyAtom(environmentId)),
       ]);
