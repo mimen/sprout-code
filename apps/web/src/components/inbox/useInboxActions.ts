@@ -53,6 +53,12 @@ type Prepare<T> = () => Promise<T | { readonly error: string }>;
 
 const QUIET = { reportFailure: false } as const;
 
+/** What a message about an entry needs of it, open or closed. */
+export type InboxSubject = Pick<
+  ForkInboxEntry,
+  "environmentId" | "threadId" | "key" | "version" | "title"
+>;
+
 /**
  * What the user can do to an Inbox entry. Everything names the request and version on screen, and the
  * server refuses it once that is no longer the open one, so an answer lands once or comes back.
@@ -83,7 +89,7 @@ export function useInboxActions() {
     toastManager.add({ type: "error", title: gt`Not sent: ${{ title }}`, description });
 
   const submit = (
-    entry: ForkInboxEntry,
+    entry: InboxSubject,
     kind: InboxSubmissionKind,
     send: () => Promise<string | null>,
     staysOpen = false,
@@ -172,7 +178,7 @@ export function useInboxActions() {
 
     /** Sends a message about an entry that is not a question. The draft or secret stays open. */
     reply(
-      entry: ForkInboxEntry,
+      entry: InboxSubject,
       prepare: Prepare<{ readonly text: string; readonly attachments: readonly ChatAttachment[] }>,
       done: () => void,
     ) {

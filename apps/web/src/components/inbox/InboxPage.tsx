@@ -203,6 +203,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
           entry={past}
           item={item}
           bots={bots}
+          actions={actions}
           nowMs={inbox.nowMs}
           onBack={narrow ? () => setPast(null) : undefined}
         />
@@ -213,6 +214,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
           entry={past}
           item={item}
           bots={bots}
+          actions={actions}
           onBack={narrow ? () => setPast(null) : undefined}
         />
       );

@@ -75,7 +75,12 @@ import { InboxDue, InboxQuick, InboxWaiting, useInboxKinds } from "./InboxFacts"
 import { InboxReply } from "./InboxReply";
 import { useInboxOutcomes, useInboxSession } from "./inboxSession";
 import { InboxTaskCard } from "./InboxTaskCard";
-import type { InboxActions, InboxDraftItem, InboxQuestionItem } from "./useInboxActions";
+import type {
+  InboxActions,
+  InboxDraftItem,
+  InboxQuestionItem,
+  InboxSubject,
+} from "./useInboxActions";
 
 type Bots = ReturnType<typeof useInboxBots>;
 const NO_DRAFTS = {};
@@ -527,7 +532,12 @@ function QuestionItem(
             onSend={() => (task ? finish(false) : answers && send(answers))}
           />
         ) : (
-          <MessageReply {...props} bot={bot} about={entry.title} />
+          <MessageReply
+            entry={entry}
+            actions={actions}
+            bot={bot}
+            onSent={() => props.onClosed(entry)}
+          />
         )
       }
     >
@@ -659,15 +669,15 @@ function QuestionItem(
 }
 
 /** The reply box where the entry is not itself a question: it writes to the bot about it. */
-function MessageReply(
-  props: Pick<InboxItemProps, "entry" | "actions" | "onClosed"> & {
-    bot: string;
-    about: string;
-    /** How the message names what it is about. */
-    write?: (reply: string) => string;
-  },
-) {
-  const { entry, about } = props;
+function MessageReply(props: {
+  entry: InboxSubject;
+  actions: InboxActions;
+  onSent?: () => void;
+  bot: string;
+  /** How the message names what it is about. */
+  write?: (reply: string) => string;
+}) {
+  const { entry } = props;
   const threadRef = inboxThreadRef(entry);
   const draftKey = `bot-item:${forkInboxVersionId(entry)}`;
   const files = useForkAnswerFiles(threadRef, MESSAGE_ID, [draftKey]);
@@ -686,7 +696,7 @@ function MessageReply(
       ready={(text.trim() !== "" || !!files.counts[draftKey]) && !files.blocked}
       disabled={!canOperate}
       onSend={() => {
-        const words = props.write ? props.write(text) : forkInboxReply(about, text);
+        const words = props.write ? props.write(text) : forkInboxReply(entry.title, text);
         props.actions.reply(
           entry,
           async () => {
@@ -707,7 +717,7 @@ function MessageReply(
             );
           },
         );
-        props.onClosed(entry);
+        props.onSent?.();
       }}
     />
   );
@@ -752,9 +762,10 @@ function OtherItem(
       }
       reply={
         <MessageReply
-          {...props}
+          entry={entry}
+          actions={actions}
           bot={bot}
-          about={entry.title}
+          onSent={() => props.onClosed(entry)}
           {...(draft
             ? { write: (reply: string) => forkBotDraftClarificationMessage(draft, reply) }
             : {})}
@@ -798,6 +809,7 @@ export function ClosedItem(props: {
   item: InboxQuestionItem;
   bots: Bots;
   nowMs: number;
+  actions: InboxActions;
   onBack: (() => void) | undefined;
 }) {
   const { entry, item, bots } = props;
@@ -822,6 +834,7 @@ export function ClosedItem(props: {
       entry={entry}
       bots={bots}
       onBack={props.onBack}
+      reply={<MessageReply entry={entry} actions={props.actions} bot={bot} />}
       facts={
         item.forkExpired ? (
           <Facts
@@ -909,11 +922,23 @@ export function ClosedDraft(props: {
   entry: ForkInboxHistoryEntry;
   item: InboxDraftItem;
   bots: Bots;
+  actions: InboxActions;
   onBack: (() => void) | undefined;
 }) {
   const { entry, item } = props;
   return (
-    <Frame entry={entry} bots={props.bots} onBack={props.onBack}>
+    <Frame
+      entry={entry}
+      bots={props.bots}
+      onBack={props.onBack}
+      reply={
+        <MessageReply
+          entry={entry}
+          actions={props.actions}
+          bot={props.bots.name(forkInboxBotKey(entry))}
+        />
+      }
+    >
       {item.forkContext && <Prose text={item.forkContext} threadRef={inboxThreadRef(entry)} />}
       <CommaDraftCard environmentId={entry.environmentId} item={item} />
     </Frame>
