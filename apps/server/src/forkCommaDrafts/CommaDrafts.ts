@@ -203,6 +203,8 @@ const FOLLOW_UP_SECONDS = [1, 2, 4, 8, 15, 30, 60, 60];
 const SETTLING_MS = 24 * 60 * 60_000;
 /** How long the user gets to retry a failed send before its agent hears of it. */
 const FAILURE_NOTE_AFTER_MS = 10 * 60_000;
+/** A press this soon after the line about a changed conversation appears was meant for the card without it. */
+const LINE_READ_MS = 1_500;
 /** Reopening a conversation within this long of a sync does not ask Comma again. */
 const RECENT_SYNC_MS = 10_000;
 /** Reading the credential can prompt the user, so the background sync rarely retries it. */
@@ -629,6 +631,8 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
     }
   });
 
+  const lineShown = new Map<TurnItemId, { readonly at: number; readonly since: number }>();
+
   const applyChange = Effect.fn("CommaDrafts.applyChange")(function* (
     target: CardTarget,
     item: CommaDraftItem,
@@ -655,6 +659,9 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
         return yield* tellReplied(item, "The draft's card has closed.");
       case "moved":
         yield* record(target, item.id, { ...base, moved: change.moved });
+        if (change.moved === undefined) lineShown.delete(item.id);
+        else if (lineShown.get(item.id)?.at !== change.moved.at)
+          lineShown.set(item.id, { at: change.moved.at, since: yield* nowMillis });
         // Nobody asked about the cards from before baselines, so they raise no notes either.
         if (change.moved?.by === "me" && item.baseline !== undefined) {
           yield* tellReplied(item, "The draft is still open for them to send or discard.");
@@ -839,7 +846,10 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
       text: action.text,
       ...(action.subject === undefined ? {} : { subject: action.subject }),
     };
-    const seenAt = action.seenMovedAt === undefined ? item.refusedAt : action.seenMovedAt;
+    const line = lineShown.get(item.id);
+    const unread = line !== undefined && (yield* nowMillis) - line.since < LINE_READ_MS;
+    const shownAt = action.seenMovedAt === undefined ? item.refusedAt : action.seenMovedAt;
+    const seenAt = unread ? null : shownAt;
 
     const refuse = Effect.fn("CommaDrafts.refuseSend")(function* (
       moved: ForkCommaDraftMoved,
@@ -856,6 +866,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
       );
       // An app from before `moved` has nowhere to show it but the error.
       if (action.seenMovedAt === undefined) {
+        lineShown.set(item.id, { at: moved.at, since: yield* nowMillis });
         const who =
           moved.by === "me" ? "You replied here" : `${moved.senderName ?? "Someone"} wrote again`;
         return yield* failed(

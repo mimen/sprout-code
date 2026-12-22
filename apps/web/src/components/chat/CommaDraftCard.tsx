@@ -132,6 +132,7 @@ export function CommaDraftCard(props: {
     recipientAddress: item.recipientAddress,
     platform: item.platform,
     subject: item.subject,
+    moved: item.moved,
   };
 
   const run = async (action: ForkCommaDraftAction) => {

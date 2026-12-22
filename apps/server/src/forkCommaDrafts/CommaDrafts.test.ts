@@ -905,6 +905,7 @@ it.effect("a reply from another app closes an untouched draft, and Reopen keeps 
       yield* sync;
       expect(now()).toMatchObject({ draftStatus: "open", moved: { by: "me", at: 140 } });
       expect(notes(dispatched)).toHaveLength(1);
+      yield* TestClock.adjust("2 seconds");
       expect((yield* act({ ...sendUnseen, seenMovedAt: 140 })).outcome).toBe("sent");
       expect(comma.queued).toHaveLength(1);
     }),
@@ -955,12 +956,17 @@ it.effect(
 
         // Sam wrote once more while the line about the first message was on screen.
         comma.state.theirs = { at: 130, senderName: "Sam" };
+        yield* TestClock.adjust("2 seconds");
         expect((yield* act({ ...edited, seenMovedAt: 120 })).outcome).toBe("changed");
         // Then the user's own reply is on its way out, which only a send can tell yet.
         comma.state.theirs = null;
         comma.state.leaving = { at: 140 };
         expect((yield* act(edited)).moved).toEqual({ by: "me", at: 140 });
+        // The second half of a double click, before anybody could read the line.
+        yield* TestClock.adjust("300 millis");
+        expect((yield* act({ ...edited, seenMovedAt: 140 })).outcome).toBe("changed");
         expect(comma.queued).toEqual([]);
+        yield* TestClock.adjust("2 seconds");
         expect((yield* act({ ...edited, seenMovedAt: 140 })).outcome).toBe("sent");
         expect(comma.queued).toEqual([{ text: "Running 10 min late", attempt: 1 }]);
       }),
@@ -976,9 +982,12 @@ it.effect("an installed phone app, which cannot show the line, reads it as an er
       comma.state.theirs = { at: 120, senderName: "Sam" };
       // The card already carries the line, but this app never drew it.
       yield* sync;
+      yield* TestClock.adjust("2 seconds");
       const refused = yield* Effect.flip(act(send));
       expect(refused.message).toContain("Sam wrote again after this was written. Press Send again");
+      yield* Effect.flip(act(send));
       expect(comma.queued).toEqual([]);
+      yield* TestClock.adjust("2 seconds");
       expect((yield* act(send)).outcome).toBe("sent");
       expect(comma.queued).toHaveLength(1);
     }),
