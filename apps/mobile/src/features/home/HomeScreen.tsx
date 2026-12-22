@@ -630,7 +630,6 @@ export function HomeScreen(homeProps: HomeScreenProps) {
     environmentId: props.selectedEnvironmentId,
     searching: hasSearchQuery,
     now,
-    snoozeEnvironmentIds,
     queuedThreadKeys,
     resolvedSnoozePresets,
     listRef,

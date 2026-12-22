@@ -143,7 +143,6 @@ export function useForkBotsTab(input: {
   readonly environmentId: EnvironmentId | null;
   readonly searching: boolean;
   readonly now: string;
-  readonly snoozeEnvironmentIds: ReadonlySet<EnvironmentId>;
   readonly queuedThreadKeys: ReadonlySet<string>;
   readonly resolvedSnoozePresets: ReadonlyMap<EnvironmentId, ReadonlyArray<SnoozePreset>>;
   readonly listRef: RefObject<LegendListRef | null>;
@@ -185,7 +184,7 @@ export function useForkBotsTab(input: {
     [threads, lookup, state, nowMs, inboxCount],
   );
   const searching = input.searching;
-  const { snoozeEnvironmentIds, queuedThreadKeys } = input;
+  const { queuedThreadKeys } = input;
   const items = useMemo(() => {
     if (!active || searching) return null;
     const ownedEntries = tree.entries.flatMap((entry) => (entry.kind === "owned" ? [entry] : []));
@@ -201,7 +200,6 @@ export function useForkBotsTab(input: {
         })),
         pendingTasks: [],
         snoozeLabelNow: input.now,
-        snoozeEnvironmentIds,
         queuedThreadKeys,
         resolve: messages,
       }).map((item) => [item.key, item]),
@@ -217,7 +215,7 @@ export function useForkBotsTab(input: {
         ? [{ ...item, key: `${item.key}${DEPTH_SUFFIX}${entry.depth}` }]
         : [];
     });
-  }, [active, searching, tree, input.now, snoozeEnvironmentIds, queuedThreadKeys, messages]);
+  }, [active, searching, tree, input.now, queuedThreadKeys, messages]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls the native list once the bot a dock chip opened has a row
   useEffect(() => {

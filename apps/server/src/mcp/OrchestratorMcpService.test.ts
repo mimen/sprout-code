@@ -5102,7 +5102,7 @@ describe("OrchestratorMcpService thread stop", () => {
           type: "queued-run.edit",
           commandId: CommandId.make("edit:k1"),
           threadId,
-          runId: RunId.make(first.runId),
+          runId: RunId.make(first.runId!),
           text: "Message A, edited by the user",
         });
 

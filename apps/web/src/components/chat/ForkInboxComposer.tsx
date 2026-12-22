@@ -42,7 +42,7 @@ import {
 import {
   clipboardHtmlImageContent,
   clipboardImageNotReady,
-  environmentFileAttachmentBytes,
+  environmentFileUploadLimit,
   fileAttachmentStagingLimit,
   fileFitsUploadLimit,
   imagesToAttachBesidePastedText,
@@ -164,7 +164,7 @@ function AnswerEditor({
   const preparing = usePreparingComposerImages(key);
   const serverConfig = useEnvironment(environmentId)?.serverConfig ?? null;
   const supportsAttachmentUploads = serverConfig !== null;
-  const maxFileAttachmentBytes = environmentFileAttachmentBytes(
+  const { maxFileAttachmentBytes, indirectRoute } = environmentFileUploadLimit(
     serverConfig,
     Option.getOrNull(usePreparedConnection(environmentId)),
   );
@@ -225,6 +225,7 @@ function AnswerEditor({
       attachmentTargetKey: key,
       attachmentDraftTarget: draftId,
       fileStagingLimit,
+      indirectUploadRoute: indirectRoute,
       promptRef,
       composerImagesRef: imagesRef,
       composerFilesRef: filesRef,
