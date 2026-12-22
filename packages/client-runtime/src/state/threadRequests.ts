@@ -741,3 +741,4 @@ export {
   resolveQuestionCursor,
   type QuestionCursor,
 } from "./forkInbox.ts"; // fork: inbox
+export * from "./forkQuestionReply.ts"; // fork: inbox

@@ -28,6 +28,11 @@ import {
   derivePendingThreadRequests,
   forkInboxSelection, // fork: inbox
   resolveQuestionCursor, // fork: inbox
+  NO_QUESTION_REPLY, // fork: inbox
+  questionReply, // fork: inbox
+  type QuestionReply, // fork: inbox
+  questionReplyConflict, // fork: inbox
+  questionReplyPosition, // fork: inbox
   approvalTextParts,
   declinePendingApprovals,
   sendApprovalFeedback,
@@ -42,6 +47,7 @@ import {
   type ApprovalResponder,
   type ThreadRequestsResolved,
   type ThreadPendingApproval,
+  type ThreadPendingUserInput, // fork: inbox
 } from "./threadRequests.ts";
 
 const requestId = RuntimeRequestId.make("async-question");
@@ -323,6 +329,96 @@ describe("pending v2 questions", () => {
     expect(forkInboxSelection([live, second], second.requestId)).toEqual({
       choices: [],
       active: [live],
+    });
+  });
+  describe("question replies", () => {
+    const ask = (id: string, version = 1, extra = {}): ThreadPendingUserInput => ({
+      requestId: RuntimeRequestId.make(id),
+      createdAt: "2026-07-13T00:00:00.000Z",
+      questions: [
+        {
+          id: `decision-${version}`,
+          header: id,
+          question: id,
+          options: [],
+          multiSelect: false,
+          ...extra,
+        },
+      ],
+      responseMode: "message",
+      responseCapability: "message",
+      dismissible: true,
+    });
+    const empty = { reply: false, message: false };
+    const typed = { reply: true, message: false };
+    const see = (
+      state: QuestionReply,
+      pending: readonly ThreadPendingUserInput[],
+      holds = empty,
+      rest: { awake?: readonly ThreadPendingUserInput[]; sending?: string; form?: boolean } = {},
+    ) =>
+      questionReply(state, {
+        type: "questions",
+        pending,
+        awake: rest.awake ?? pending,
+        holds,
+        composerTaken: rest.form ?? false,
+        sending: new Set(rest.sending ? [RuntimeRequestId.make(rest.sending)] : []),
+      });
+    const a = ask("a");
+    const b = ask("b");
+    const c = ask("c");
+
+    it("attaches a new question once, and never over an ordinary message", () => {
+      const first = see(NO_QUESTION_REPLY, [a]);
+      expect(first.attached).toBe(a);
+      const cleared = questionReply(first, { type: "clear", pending: [a], awake: [a] });
+      expect(cleared.attached).toBeNull();
+      expect(see(cleared, [a]).attached).toBeNull();
+      expect(see(cleared, [a, b]).attached).toBe(b);
+
+      const typing = see(NO_QUESTION_REPLY, [a], { reply: false, message: true });
+      expect(typing.attached).toBeNull();
+      // Deleting or sending the message must not hand the next words to the question.
+      expect(see(typing, [a]).attached).toBeNull();
+      expect(questionReply(typing, { type: "attach", question: a, holds: empty }).attached).toBe(a);
+    });
+
+    it("keeps a held reply on the version it was started on", () => {
+      const state = see(NO_QUESTION_REPLY, [a, b]);
+      const revised = ask("a", 2);
+      const held = see(state, [revised, b], typed);
+      expect(held.attached).toBe(a);
+      expect(questionReplyConflict(held, [revised, b])).toBe("revised");
+      expect(questionReply(held, { type: "attach", question: b, holds: typed }).attached).toBe(a);
+      expect(
+        questionReply(held, { type: "attach", question: revised, holds: empty }).attached,
+      ).toBe(revised);
+
+      const closed = see(state, [b], typed);
+      expect(closed.attached).toBe(a);
+      expect(questionReplyConflict(closed, [b])).toBe("closed");
+      expect(see(closed, [b], typed, { form: true }).attached).toBe(a);
+      expect(see(closed, [b]).attached).toBe(b);
+
+      expect(see(state, [revised, b]).attached).toBe(revised);
+      expect(see(state, [b], empty, { sending: "a" }).attached).toBe(a);
+      expect(see(state, [a, b], empty, { awake: [b] }).attached).toBe(b);
+      expect(see(state, [a, b], empty, { form: true }).attached).toBeNull();
+    });
+
+    it("moves past held text without moving the reply", () => {
+      const signIn = ask("sign-in", 1, { forkSignInInstanceId: "codex" });
+      const pending = [a, signIn, b, c];
+      const step = (state: QuestionReply, by: 1 | -1, holds = empty) =>
+        questionReply(state, { type: "step", by, pending, awake: pending, holds });
+      const start = see(NO_QUESTION_REPLY, pending);
+      expect(step(start, 1).attached).toBe(b);
+      expect(step(start, -1).attached).toBe(c);
+      const looking = step(step(start, 1, typed), 1, typed);
+      expect(looking.attached).toBe(a);
+      expect(questionReplyPosition(looking, pending)).toEqual({ index: 2, total: 3 });
+      expect(step(looking, 1).attached).toBe(a);
     });
   });
   it("keeps the preview on the same question and continues review when it closes", () => {
