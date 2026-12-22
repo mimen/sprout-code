@@ -440,4 +440,119 @@ describe("ForkBotRetryReactor", () => {
       ).pipe(Effect.provide(layer));
     }),
   );
+
+  it.effect(
+    "preserves retry attempt count and origin message across intervening failed notification runs",
+    () =>
+      Effect.gen(function* () {
+        const events = yield* Queue.unbounded<OrchestrationV2DomainEvent>();
+        const reads = yield* Queue.unbounded<void>();
+        const sentQueue = yield* Queue.unbounded<{
+          readonly messageId: string;
+          readonly text: string;
+        }>();
+        const sent: Array<{ readonly messageId: string; readonly text: string }> = [];
+        const thread = botThread();
+        const runs: Array<OrchestrationV2Run> = [];
+        const turnItems: Array<OrchestrationV2TurnItem> = [];
+        const messages: Array<OrchestrationV2ConversationMessage> = [
+          userMsg(MessageId.make("msg:267"), "Brain dump: resolve Erin rate."),
+        ];
+
+        const layer = ForkBotRetryReactor.makeLayer({ delaysMs: [1_000, 2_000] }).pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              Layer.succeed(Orchestrator.OrchestratorV2, {
+                streamDomainEvents: Stream.fromQueue(events),
+              } as unknown as Orchestrator.OrchestratorV2Shape),
+              Layer.succeed(ProjectionStore.ProjectionStoreV2, {
+                getThreadRecords: (_threadId: ThreadId, fields: ReadonlyArray<string>) =>
+                  Effect.gen(function* () {
+                    if (fields.includes("runs")) {
+                      yield* Queue.offer(reads, undefined);
+                    }
+                    return {
+                      thread,
+                      runs: [...runs],
+                      turnItems: [...turnItems],
+                      messages: [...messages],
+                      runtimeRequests: [],
+                    };
+                  }),
+              } as unknown as ProjectionStore.ProjectionStoreV2Shape),
+              Layer.succeed(ThreadManagementService.ThreadManagementService, {
+                sendToThread: (input: { readonly messageId: string; readonly text: string }) =>
+                  Effect.gen(function* () {
+                    const record = { messageId: input.messageId, text: input.text };
+                    sent.push(record);
+                    yield* Queue.offer(sentQueue, record);
+                    return { delivery: "queued" };
+                  }),
+              } as unknown as ThreadManagementService.ThreadManagementServiceShape),
+            ),
+          ),
+        );
+
+        const rateLimitError = (runId: RunId) =>
+          errorItem(runId, {
+            class: "usage_limit",
+            message: "Claude API rate limit reached.",
+            code: "api_error_429",
+            retryable: true,
+            resetAt: null,
+          });
+
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const reactor = yield* ForkBotRetryReactor.ForkBotRetryReactor;
+            yield* reactor.start();
+
+            // 267 (brain dump) fails, then 268 (background_task notification) fires and fails.
+            const run267 = makeRun(267, { userMessageId: MessageId.make("msg:267") });
+            const run268 = makeRun(268, { userMessageId: MessageId.make("msg:bg:268") });
+            runs.push(run267, run268);
+            turnItems.push(rateLimitError(run267.id), rateLimitError(run268.id));
+            yield* Queue.offer(events, runFailedEvent(run268));
+            yield* Queue.take(reads);
+            yield* reactor.drain;
+
+            yield* TestClock.adjust("1 second");
+            const retry1 = yield* Queue.take(sentQueue);
+            yield* Queue.take(reads);
+            assert.equal(retry1.messageId, `fork-bot-retry:${run267.id}:1`);
+            assert.include(retry1.text, "retry 1/2");
+            assert.include(retry1.text, "Brain dump: resolve Erin rate.");
+
+            // 269 (retry 1/2) fails, then 270 (notification) fires and fails -> must advance to 2/2.
+            const run269 = makeRun(269, { userMessageId: MessageId.make(retry1.messageId) });
+            const run270 = makeRun(270, { userMessageId: MessageId.make("msg:bg:270") });
+            runs.push(run269, run270);
+            turnItems.push(rateLimitError(run269.id), rateLimitError(run270.id));
+            yield* Queue.offer(events, runFailedEvent(run270));
+            yield* Queue.take(reads);
+            yield* reactor.drain;
+
+            yield* TestClock.adjust("1 second");
+            assert.lengthOf(sent, 1);
+            yield* TestClock.adjust("1 second");
+            const retry2 = yield* Queue.take(sentQueue);
+            yield* Queue.take(reads);
+            assert.equal(retry2.messageId, `fork-bot-retry:${run267.id}:2`);
+            assert.include(retry2.text, "retry 2/2");
+
+            // 271 (retry 2/2) fails, then 272 (notification) fires and fails -> must stop.
+            const run271 = makeRun(271, { userMessageId: MessageId.make(retry2.messageId) });
+            const run272 = makeRun(272, { userMessageId: MessageId.make("msg:bg:272") });
+            runs.push(run271, run272);
+            turnItems.push(rateLimitError(run271.id), rateLimitError(run272.id));
+            yield* Queue.offer(events, runFailedEvent(run272));
+            yield* Queue.take(reads);
+            yield* reactor.drain;
+
+            yield* TestClock.adjust("10 seconds");
+            assert.lengthOf(sent, 2);
+          }),
+        ).pipe(Effect.provide(layer));
+      }),
+  );
 });

@@ -30,6 +30,7 @@ const FORK_BOT_TRANSIENT_RETRY_DELAYS_MS = [30_000, 90_000, 180_000] as const;
 
 /** A usage_limit reset further out than this belongs to UsageLimitRecoveryWorker, not short backoff. */
 const MAX_TRANSIENT_RESET_WAIT_MS = 5 * 60_000;
+const STREAK_WINDOW_MS = 15 * 60_000;
 const RESET_BUFFER_MS = 5_000;
 const ORIGINAL_TEXT_MAX_CHARS = 12_000;
 
@@ -160,6 +161,43 @@ function latestRunOf(runs: ReadonlyArray<OrchestrationV2Run>): OrchestrationV2Ru
     if (!latest || run.ordinal > latest.ordinal) latest = run;
   }
   return latest;
+}
+
+/**
+ * Counts prior retry attempts across the contiguous failed-run streak so intervening
+ * provider notifications (e.g. background_task wakes) cannot reset the retry counter to 1/N.
+ */
+function resolveRetryStreak(
+  runs: ReadonlyArray<OrchestrationV2Run>,
+  failedRun: OrchestrationV2Run,
+  maxAttempts: number,
+): { readonly originRunId: RunId; readonly nextAttempt: number } | null {
+  const ordered = runs
+    .filter((run) => run.ordinal <= failedRun.ordinal)
+    .toSorted((left, right) => right.ordinal - left.ordinal);
+  const streak: Array<OrchestrationV2Run> = [];
+  let prevTimeMs = DateTime.toEpochMillis(failedRun.completedAt ?? failedRun.requestedAt);
+  for (const run of ordered) {
+    if (run.status !== "failed") break;
+    const runTimeMs = DateTime.toEpochMillis(run.completedAt ?? run.requestedAt);
+    if (streak.length > 0 && prevTimeMs - runTimeMs > STREAK_WINDOW_MS) break;
+    streak.push(run);
+    prevTimeMs = runTimeMs;
+  }
+  if (streak.length === 0 || streak.length >= maxAttempts * 3) return null;
+  const chronological = streak.toReversed();
+  const priorRetries = chronological.filter(
+    (run) => parseForkBotRetryMessageId(run.userMessageId) !== null,
+  ).length;
+  const parsedLatest = parseForkBotRetryMessageId(failedRun.userMessageId);
+  const attemptsUsed = Math.max(priorRetries, parsedLatest?.attempt ?? 0);
+  const nextAttempt = attemptsUsed + 1;
+  if (nextAttempt > maxAttempts) return null;
+  const originRunId =
+    parsedLatest?.originRunId ??
+    chronological.find((run) => parseForkBotRetryMessageId(run.userMessageId) === null)?.id ??
+    failedRun.id;
+  return { originRunId, nextAttempt };
 }
 
 /**
@@ -320,10 +358,9 @@ export const makeLayer = (options?: { readonly delaysMs?: ReadonlyArray<number> 
           const classified = classifyTransientBotFailure(turnItems, latest.id, failedAtMs);
           if (!classified) return;
 
-          const parsed = parseForkBotRetryMessageId(latest.userMessageId);
-          const originRunId = parsed?.originRunId ?? latest.id;
-          const nextAttempt = (parsed?.attempt ?? 0) + 1;
-          if (nextAttempt > delaysMs.length) return;
+          const streak = resolveRetryStreak(runs, latest, delaysMs.length);
+          if (!streak) return;
+          const { originRunId, nextAttempt } = streak;
 
           const baseDelayMs = delaysMs[nextAttempt - 1]!;
           const delayMs = Math.max(baseDelayMs, classified.resetWaitMs ?? 0);

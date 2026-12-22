@@ -2,17 +2,21 @@ import { assert, describe, it } from "@effect/vitest";
 import {
   EventId,
   FORK_BOT_INBOX_AUTO_WAKE_THRESHOLD,
+  MessageId,
   NodeId,
   ProjectId,
   ProviderInstanceId,
   ProviderThreadId,
   ProviderTurnId,
   RunAttemptId,
+  RunId,
   ThreadId,
+  TurnItemId,
   type OrchestrationV2AppThread,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2Run,
   type OrchestrationV2ServerCommand,
+  type OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -111,7 +115,8 @@ const runReactor = (
   thread: OrchestrationV2AppThread,
   input: {
     readonly events?: ReadonlyArray<OrchestrationV2DomainEvent>;
-    readonly runs?: ReadonlyArray<Pick<OrchestrationV2Run, "status">>;
+    readonly runs?: ReadonlyArray<Partial<OrchestrationV2Run> & Pick<OrchestrationV2Run, "status">>;
+    readonly turnItems?: ReadonlyArray<OrchestrationV2TurnItem>;
     readonly steerFails?: boolean;
     readonly failMessageIds?: ReadonlySet<string>;
     readonly expectedReads?: number;
@@ -137,7 +142,11 @@ const runReactor = (
           Layer.mock(ProjectionStore.ProjectionStoreV2)({
             getThreadRecords: () =>
               Queue.offer(reads, undefined).pipe(
-                Effect.as({ thread, runs: input.runs ?? [] } as never),
+                Effect.as({
+                  thread,
+                  runs: input.runs ?? [],
+                  turnItems: input.turnItems ?? [],
+                } as never),
               ),
           }),
           Layer.mock(ThreadManagementService.ThreadManagementService)({
@@ -282,5 +291,112 @@ describe("ForkBotInboxReactor", () => {
         assert.deepStrictEqual(sends, [], `must not queue another run while ${status}`);
       }
     }),
+  );
+
+  it.effect("defers flushing botInbox during a transient fork-bot-retry turn", () =>
+    Effect.gen(function* () {
+      const { commands, sends } = yield* runReactor(botThread, {
+        runs: [
+          {
+            status: "running",
+            ordinal: 269,
+            userMessageId: MessageId.make("fork-bot-retry:run:267:1"),
+          },
+        ],
+      });
+      assert.deepStrictEqual(sends, []);
+      assert.deepStrictEqual(commands, []);
+    }),
+  );
+
+  it.effect(
+    "re-queues cancelled fork-bot-inbox steers back into botInbox with fresh retry ids when a run fails",
+    () =>
+      Effect.gen(function* () {
+        const failedRun: OrchestrationV2Run = {
+          id: RunId.make("run:267"),
+          threadId: THREAD_ID,
+          ordinal: 267,
+          providerInstanceId: INSTANCE_ID,
+          modelSelection: { instanceId: INSTANCE_ID, model: "test" },
+          providerThreadId: null,
+          userMessageId: MessageId.make("msg:267"),
+          rootNodeId: NodeId.make("node:267"),
+          activeAttemptId: null,
+          status: "failed",
+          queuePosition: null,
+          requestedAt: NOW,
+          startedAt: NOW,
+          completedAt: NOW,
+          checkpointId: null,
+          contextHandoffId: null,
+        };
+        const cancelledSteer = (
+          ordinal: number,
+          messageId: string,
+          text: string,
+          senderThreadId?: ThreadId,
+        ): OrchestrationV2TurnItem => ({
+          id: TurnItemId.make(`item:${ordinal}`),
+          threadId: THREAD_ID,
+          runId: failedRun.id,
+          nodeId: NodeId.make("node:267"),
+          providerThreadId: null,
+          providerTurnId: null,
+          nativeItemRef: null,
+          parentItemId: null,
+          ordinal,
+          status: "cancelled",
+          title: null,
+          startedAt: NOW,
+          completedAt: NOW,
+          updatedAt: NOW,
+          type: "user_message",
+          createdBy: "agent",
+          creationSource: "mcp",
+          messageId: MessageId.make(messageId),
+          ...(senderThreadId === undefined ? {} : { senderThreadId }),
+          inputIntent: "steer",
+          text,
+          attachments: [],
+        });
+        const { commands } = yield* runReactor(botThread, {
+          events: [
+            {
+              type: "run.updated",
+              id: EventId.make("event:run:267:failed"),
+              threadId: THREAD_ID,
+              runId: failedRun.id,
+              occurredAt: NOW,
+              payload: failedRun,
+            } as OrchestrationV2DomainEvent,
+          ],
+          turnItems: [
+            cancelledSteer(
+              2,
+              `fork-bot-inbox:${THREAD_ID}:message:a:retry:265`,
+              "From the CFO: see the Chase thread",
+              ThreadId.make("cfo"),
+            ),
+            cancelledSteer(1, `fork-bot-inbox:${THREAD_ID}:message:b`, "From the Scheduler: moved"),
+            // Regular non-inbox steer is left to upstream Orchestrator handling.
+            cancelledSteer(3, "message:manual-steer", "Regular steer"),
+          ],
+        });
+        assert.deepStrictEqual(
+          commands.map((cmd) => (cmd.type === "thread.bot.inbox" ? cmd.add : null)),
+          [
+            {
+              messageId: "message:b:retry:267",
+              text: "From the Scheduler: moved",
+            },
+            {
+              messageId: "message:a:retry:267",
+              text: "From the CFO: see the Chase thread",
+              senderThreadId: "cfo",
+            },
+          ],
+        );
+      }),
   );
 });
