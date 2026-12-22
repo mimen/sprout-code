@@ -22,7 +22,7 @@ type InboxTask = {
   readonly threadId: ThreadId;
 };
 
-const BUSY_RUN_STATUSES = new Set(["starting", "running", "waiting", "queued"]);
+const BUSY_RUN_STATUSES = new Set(["preparing", "starting", "running", "waiting", "queued"]);
 
 /**
  * Fork: steers waiting inbox messages into each newly running turn, and queues one wake turn per
