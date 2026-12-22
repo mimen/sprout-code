@@ -1,7 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   forkBackgroundActions,
-  type ForkBackgroundAction,
   forkBotItemAnswer,
   forkBotTaskAnswer,
   forkBotItemDismiss,
@@ -49,6 +48,7 @@ import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { PendingUserInputCard, type PendingUserInputCardProps } from "./PendingUserInputCard";
 import { ForkReviewHeader } from "./ForkInboxBar";
+import type { BotTask, Task } from "./forkInboxTypes";
 import { useThreadListNow } from "./use-thread-list-now";
 
 const { inboxAtom, queue } = forkInbox;
@@ -72,9 +72,6 @@ export function useForkWaiting(enabled = true) {
     snoozed: inbox.items.filter((entry) => isForkBotItemSnoozed(entry.item, now)),
   };
 }
-
-type BotTask = ReturnType<typeof forkInboxTasks>[number];
-export type Task = BotTask | ForkBackgroundAction;
 
 function taskRequest(
   entry: Task,
@@ -291,7 +288,7 @@ function TaskCard({ entry, ...props }: PendingUserInputCardProps & { readonly en
   );
 }
 
-function TaskActions({
+export function TaskActions({
   hasReply,
   disabled,
   sendTask,

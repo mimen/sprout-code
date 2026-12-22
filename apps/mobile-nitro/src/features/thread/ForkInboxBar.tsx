@@ -33,7 +33,6 @@ import { useThreadListNow } from "../../state/threadList.ts";
 import { GlassSurface } from "../../ui/GlassSurface.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { MenuOverlay } from "../../ui/MenuButton.tsx";
-import { SegmentedControl } from "../../ui/SegmentedControl.tsx";
 import { copyText } from "../../ui/uikit.ts";
 import { useTheme } from "../../ui/theme.ts";
 import { setQuestionSnooze, useSleepingQuestions } from "./ForkQuestionSnooze.tsx";
@@ -43,7 +42,7 @@ export function useForkQuestionReview(
   threadRef: ScopedThreadRef,
   thread: EnvironmentThreadShell | null,
   items: readonly OrchestrationV2ProjectedTurnItem[],
-  global?: {
+  global: {
     readonly type: ForkInboxType;
     readonly offset: number;
     readonly otherCount: number;
@@ -55,7 +54,7 @@ export function useForkQuestionReview(
 ) {
   const m = useMessages();
   const { pending, sleeping: delayed } = useForkInbox(!!thread?.botId);
-  const show = useMemo(() => forkInboxFilter(global?.type), [global?.type]);
+  const show = useMemo(() => forkInboxFilter(global.type), [global.type]);
   const listed = (id: string) => choices.some((q) => pickerNamesItem(q, id));
   const tasks = thread?.botId
     ? pending(thread)
@@ -153,7 +152,7 @@ export function useForkQuestionReview(
     awake,
     target
       ? { id: target.requestId, index: cursor.index, reviewing: true }
-      : global?.last && cursor.id === null && awake.length
+      : global.last && cursor.id === null && awake.length
         ? { ...cursor, index: awake.length - 1 }
         : cursor,
   );
@@ -185,11 +184,10 @@ export function useForkQuestionReview(
     },
     [threadRef],
   );
-  const opened = global || current.reviewing ? preview : null;
-  const request = opened && "questions" in opened ? opened : null;
+  const request = preview && "questions" in preview ? preview : null;
   const step = (direction: number) => {
     const next = current.index + direction;
-    if (global?.onBoundary && (next < 0 || next >= awake.length))
+    if (global.onBoundary && (next < 0 || next >= awake.length))
       return global.onBoundary(direction);
     if (awake.length) open((next + awake.length) % awake.length);
   };
@@ -202,16 +200,10 @@ export function useForkQuestionReview(
     preview,
     index: current.index,
     request,
-    opened,
+    opened: preview,
     step,
-    cross: !!global?.onBoundary,
+    cross: !!global.onBoundary,
     global,
-    close: global
-      ? undefined
-      : () => {
-          setOpening(null);
-          setCursor({ ...current, reviewing: false });
-        },
     open,
     openRequest,
   };
@@ -256,17 +248,16 @@ export function ForkInboxBar({
   const canActOnDrafts = useAtomValue(
     serverEnvironment.actOnCommaDraft.permissionAtom(threadRef.environmentId),
   );
-  const { awake, sleeping, preview, index, open, close, request, opened, step, cross } = review;
+  const { awake, sleeping, preview, index, open, request, step, cross } = review;
   const count = awake.length;
   const { snoozedTasks, snoozedDrafts } = review;
   if (
-    !close &&
     !preview &&
     !cross &&
     !sleeping.length &&
     !snoozedTasks.length &&
     !snoozedDrafts.length &&
-    !review.global?.remoteWake.length
+    !review.global.remoteWake.length
   )
     return null;
   const wake = m(msg("Wake now"));
@@ -284,7 +275,7 @@ export function ForkInboxBar({
           },
         ]
       : []),
-    ...(review.global?.remoteWake ?? []).map(({ id, title, disabled }) => ({
+    ...review.global.remoteWake.map(({ id, title, disabled }) => ({
       id,
       title,
       disabled,
@@ -319,7 +310,7 @@ export function ForkInboxBar({
   ];
   const action = (id: string) => {
     if (id === "copy" && copyId) return copyText(copyId);
-    const remote = review.global?.remoteWake.find((action) => action.id === id);
+    const remote = review.global.remoteWake.find((action) => action.id === id);
     if (remote) return void remote.wake();
     const draft = snoozedDrafts.find((d) => "draft:" + d.id === id);
     if (draft) {
@@ -358,7 +349,7 @@ export function ForkInboxBar({
       />
     </View>
   ) : null;
-  if (!close && !cross && (!preview || count < 2))
+  if (!cross && (!preview || count < 2))
     return (
       more && (
         <GlassSurface cornerRadius={22} layout={{ alignSelf: "flex-end" }}>
@@ -366,86 +357,38 @@ export function ForkInboxBar({
         </GlassSurface>
       )
     );
-  const chat = m(msg("Chat"));
-  const inbox = m(msg("Inbox")) + " (" + count + ")";
   return (
     <GlassSurface
       cornerRadius={22}
       layout={{ height: 44, flexDirection: "row", alignItems: "center", paddingHorizontal: 4 }}
     >
-      {close &&
-        (preview ? (
-          <SegmentedControl
-            compact
-            flex={1}
-            options={[
-              { value: "chat", label: chat },
-              { value: "inbox", label: inbox },
-            ]}
-            selected={opened ? "inbox" : "chat"}
-            onSelect={(mode) => (mode === "chat" ? close() : open(index))}
-          />
-        ) : (
-          <View
-            layout={{ flex: 1, flexDirection: "row", alignItems: "center", height: 34, padding: 2 }}
-            style={{ background: theme.subtle, cornerRadius: 17 }}
-          >
-            <View
-              layout={{ flex: 1, height: 30, justifyContent: "center" }}
-              style={{ background: theme.card, cornerRadius: 15 }}
-            >
-              <Text
-                fontSize={13}
-                color={theme.foreground}
-                fontWeight="medium"
-                textAlign="center"
-                numberOfLines={1}
-              >
-                {chat}
-              </Text>
-            </View>
-            <Text
-              fontSize={13}
-              color={theme.muted}
-              textAlign="center"
-              numberOfLines={1}
-              layout={{ flex: 1 }}
-            >
-              {inbox}
-            </Text>
-          </View>
-        ))}
-      {(cross || (opened && count > 1)) && (
-        <>
-          <Step back onPress={() => step(-1)} />
-          <View
-            layout={{
-              flex: close ? undefined : 1,
-              minWidth: 40,
-              height: 44,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Text fontSize={13} color={theme.muted}>
-              {String((review.global?.offset ?? 0) + index + 1) +
-                " / " +
-                ((review.global?.otherCount ?? 0) + Math.max(count, 1))}
-            </Text>
-            <MenuOverlay
-              accessibilityTitle={m(msg("Open request"))}
-              items={awake.map((q) => ({
-                id: q.requestId,
-                title: "title" in q ? q.title : (q.questions[0]?.question ?? ""),
-                group: "",
-                on: q === preview,
-              }))}
-              onSelect={(id) => open(awake.findIndex((q) => q.requestId === id))}
-            />
-          </View>
-          <Step back={false} onPress={() => step(1)} />
-        </>
-      )}
+      <Step back onPress={() => step(-1)} />
+      <View
+        layout={{
+          flex: 1,
+          minWidth: 40,
+          height: 44,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <Text fontSize={13} color={theme.muted}>
+          {String(review.global.offset + index + 1) +
+            " / " +
+            (review.global.otherCount + Math.max(count, 1))}
+        </Text>
+        <MenuOverlay
+          accessibilityTitle={m(msg("Open request"))}
+          items={awake.map((q) => ({
+            id: q.requestId,
+            title: "title" in q ? q.title : (q.questions[0]?.question ?? ""),
+            group: "",
+            on: q === preview,
+          }))}
+          onSelect={(id) => open(awake.findIndex((q) => q.requestId === id))}
+        />
+      </View>
+      <Step back={false} onPress={() => step(1)} />
       {more}
     </GlassSurface>
   );

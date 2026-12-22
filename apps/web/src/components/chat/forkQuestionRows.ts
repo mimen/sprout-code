@@ -1,3 +1,4 @@
+import { isForkQuestionItem } from "@t3tools/client-runtime/work-log/thread-feed";
 import { isSubstantiveReply } from "@t3tools/shared/turnFoldReplies";
 import type { RuntimeRequestId } from "@t3tools/contracts";
 import type { WorkLogEntry } from "../../session-logic";
@@ -6,11 +7,7 @@ import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 /** An async question keeps its own row, open or closed. A provider form stays in the composer. */
 export function isForkQuestionEntry(entry: WorkLogEntry) {
   const item = entry.projectedItem?.item;
-  return (
-    item?.type === "user_input_request" &&
-    (item.questions[0]?.forkRevision !== undefined ||
-      (item.responseMode === "message" && item.status === "waiting" && item.questions.length === 1))
-  );
+  return item !== undefined && isForkQuestionItem(item);
 }
 
 /** A question, the link its answer leaves where it was delivered, and work linked to it. */

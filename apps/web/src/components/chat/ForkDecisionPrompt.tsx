@@ -1,3 +1,4 @@
+import { recommendedOption } from "@t3tools/client-runtime/work-log/thread-feed";
 import { ForkPreparedAction } from "./ForkPreparedAction";
 import { forkInboxKind } from "@t3tools/client-runtime/state/thread-requests";
 import { inboxDayEnd } from "../ForkBotQuestions.logic";
@@ -91,14 +92,7 @@ export function ForkDecisionOption({
   option: { label: string; description?: string | undefined };
 }) {
   const gt = useGT();
-  const label = option.label.replace(/\s*\(recommended\)$/i, "") || option.label;
-  const recommended = label !== option.label || /^recommended$/i.test(option.description ?? "");
-  const detail =
-    option.description &&
-    option.description !== option.label &&
-    !/^recommended$/i.test(option.description)
-      ? option.description
-      : null;
+  const { label, recommended, description: detail } = recommendedOption(option);
   return (
     <span className={cn("flex min-w-0 flex-1 flex-col", !dense && "gap-0.5")}>
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1">

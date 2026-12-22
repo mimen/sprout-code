@@ -154,7 +154,11 @@ vi.mock("./preferences", async () => {
 vi.mock("react-native", () => ({ Alert: { alert: vi.fn() } }));
 vi.mock("@effect/atom-react", async () => {
   const { appAtomRegistry } = await import("./atom-registry");
-  return { useAtomValue: <A>(atom: Atom.Atom<A>) => appAtomRegistry.get(atom) };
+  return {
+    // fork: inbox
+    useAtomValue: <A, B = A>(atom: Atom.Atom<A>, select?: (value: A) => B) =>
+      select ? select(appAtomRegistry.get(atom)) : appAtomRegistry.get(atom),
+  };
 });
 vi.mock("./entities", () => ({ useEnvironmentServerConfig: () => null }));
 // fork: inbox

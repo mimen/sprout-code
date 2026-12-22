@@ -1,5 +1,5 @@
-import { forkInboxLabel } from "@t3tools/client-runtime/state/thread-requests"; // fork: inbox
-import { forkInboxIcon } from "./ForkInboxTitle"; // fork: inbox
+import { useForkQuestions } from "../../state/use-fork-questions"; // fork: inbox
+import { useSelectedThreadPendingRequests } from "../../state/use-thread-detail"; // fork: inbox
 import { useForkThreadTasks } from "./ForkThreadTasks"; // fork: inbox
 import * as Dialog from "../../components/ui/Dialog";
 import { projectPanelPath } from "@t3tools/client-runtime/project-entry-path";
@@ -766,7 +766,13 @@ function ThreadRouteContent(
   });
   const gitState = useSelectedThreadGitState();
   const gitActions = useSelectedThreadGitActions();
-  const requests = useSelectedThreadRequests(useForkThreadTasks(selectedThread)); // fork: inbox
+  // fork: inbox
+  const forkTasks = useForkThreadTasks(selectedThread);
+  const requests = useSelectedThreadRequests(forkTasks);
+  const forkQuestions = useForkQuestions(selectedThread, useSelectedThreadPendingRequests(), {
+    wakeActions: requests.inboxBar.wakeActions,
+    taskCount: forkTasks?.requests.length ?? 0,
+  });
   useThreadStatusAnnouncements({
     threadKey:
       selectedThread === null || isProviderNativeSubagentThread(selectedThread.source)
@@ -778,7 +784,8 @@ function ThreadRouteContent(
         ? (selectedThread?.title ?? null)
         : null,
     approvalRequestId: requests.activePendingApproval?.requestId ?? null,
-    userInputRequestId: requests.activePendingUserInput?.requestId ?? null,
+    userInputRequestId:
+      requests.activePendingUserInput?.requestId ?? forkQuestions.awake[0]?.requestId ?? null, // fork: inbox
     shellRequestId: selectedThread?.source.pendingRuntimeRequest?.id ?? null,
     shellPendingUserInput: selectedThread?.hasPendingUserInput === true,
     working: composer.activeWorkStartedAt !== null || composer.isCompacting,
@@ -1586,20 +1593,9 @@ function ThreadRouteContent(
   const activityMenu: AppBarMenu | null = activityItems.length
     ? { title: gt`More actions`, icon: "ellipsis", items: activityItems }
     : null;
-  // fork: inbox
-  const inboxTopic =
-    requests.inboxBar.selected &&
-    requests.inboxBar.choices.length &&
-    requests.activePendingUserInput
-      ? forkInboxLabel(requests.activePendingUserInput)?.replace(/\s+/g, " ").trim()
-      : undefined;
   const inspectorHeader = props.inspectorPresentation ? (
     <ThreadInspectorHeader
-      title={
-        inboxTopic && selectedThread
-          ? selectedThread.title + " / " + inboxTopic
-          : (selectedThread?.title ?? gt`Thread`)
-      }
+      title={selectedThread?.title ?? gt`Thread`}
       subtitle={threadStatusLabel ?? undefined}
       activityMenu={activityMenu}
       {...props.inspectorPresentation}
@@ -1645,8 +1641,6 @@ function ThreadRouteContent(
             <ThreadRouteHeader
               {...(selectedThreadListed ? { thread: selectedThread } : {})}
               title={selectedThread.title}
-              inboxTopic={inboxTopic} // fork: inbox
-              inboxIcon={inboxTopic ? forkInboxIcon(requests.inboxBar) : undefined} // fork: inbox
               project={selectedThreadProject}
               statusLabel={threadStatusLabel}
               statusAccent={syncingMessages}
@@ -1708,7 +1702,7 @@ function ThreadRouteContent(
         activePendingApproval={requests.activePendingApproval}
         activePendingApprovals={requests.activePendingApprovals}
         respondingApprovalId={requests.respondingApprovalId}
-        inboxBar={requests.inboxBar} // fork: inbox
+        forkQuestions={forkQuestions} // fork: inbox
         activePendingUserInput={requests.activePendingUserInput}
         activePendingUserInputDrafts={requests.activePendingUserInputDrafts}
         activePendingUserInputAnswers={requests.activePendingUserInputAnswers}

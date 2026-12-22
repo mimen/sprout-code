@@ -145,6 +145,11 @@ export function ForkWaitingCards(props: InboxProps) {
   );
 }
 
+/** One thread's reported tasks, opened from its composer. */
+export function ForkThreadTaskCards({ thread }: { readonly thread: EnvironmentThreadShell }) {
+  return <FilteredCards threads={[thread]} type="tasks" openThread={() => {}} />;
+}
+
 function FilteredCards({
   threads: filtered,
   openThread,

@@ -5,7 +5,7 @@ import { Pressable, View } from "react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { Menu } from "../../components/ui/Menu";
 import { CustomSnoozeSheet } from "./CustomSnoozeSheet";
-import type { ForkInboxBarProps } from "./ForkInboxBar";
+import type { ForkInboxBarProps } from "./forkInboxTypes";
 
 export function forkInboxCopyId(bar: ForkInboxBarProps) {
   if (bar.card) return bar.card.item.id;

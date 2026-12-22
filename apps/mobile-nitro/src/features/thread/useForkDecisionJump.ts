@@ -1,5 +1,8 @@
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import { threadFeedActivityId } from "@t3tools/client-runtime/work-log/thread-feed";
+import {
+  isForkQuestionItem,
+  threadFeedActivityId,
+} from "@t3tools/client-runtime/work-log/thread-feed";
 import {
   MessageId,
   type OrchestrationV2ProjectedTurnItem,
@@ -14,6 +17,8 @@ export function useForkDecisionJump(
   routeTarget: string | undefined,
   items: readonly OrchestrationV2ProjectedTurnItem[],
   ready: boolean,
+  /** A question to go to. A new object goes there again after the person scrolled away. */
+  reveal: { readonly id: string; readonly turn: number } | null = null,
 ) {
   const identity = JSON.stringify([thread.environmentId, thread.threadId, routeTarget]);
   const [last, setLast] = useState(identity);
@@ -21,6 +26,11 @@ export function useForkDecisionJump(
   if (identity !== last) {
     setLast(identity);
     jumpDecision(routeTarget);
+  }
+  const [shown, setShown] = useState(reveal);
+  if (reveal !== shown) {
+    setShown(reveal);
+    if (reveal) jumpDecision(reveal.id);
   }
   const row = target ? items.find(({ item }) => item.id === target) : undefined;
   const attempted = useRef<string | null>(null);
@@ -53,11 +63,20 @@ export function useForkDecisionJump(
   const decisionKey =
     row &&
     (work ||
-      (row.item.type === "user_input_request" && row.item.questions[0]?.forkRevision) ||
+      isForkQuestionItem(row.item) ||
+      row.item.type === "secret_request" ||
+      row.item.type === "comma_draft" ||
       (target !== routeTarget &&
         row.item.type === "user_message" &&
         row.item.messageId.startsWith("async-answer:fork:inbox:")))
       ? threadFeedActivityId(row)
       : null;
-  return { decisionKey, jumpDecision, revealedMessageId: work ? MessageId.make(work.id) : null };
+  // The list only moves to an anchor that changed, so each turn nudges it by less than a pixel.
+  const decisionAlignment = ((reveal?.turn ?? 0) % 2) / 10_000;
+  return {
+    decisionKey,
+    decisionAlignment,
+    jumpDecision,
+    revealedMessageId: work ? MessageId.make(work.id) : null,
+  };
 }

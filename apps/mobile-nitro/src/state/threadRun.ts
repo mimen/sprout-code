@@ -1,3 +1,4 @@
+import { attachedReplyDraftKey } from "./forkAttachedReply.ts"; // fork: inbox
 import { useAtomValue } from "@effect/atom-react";
 import {
   makeQueuedRunEditStore,
@@ -284,7 +285,8 @@ export function useQueuedRunEditSaving(ref: ThreadRef): boolean {
 export function composerDraftKey(ref: ThreadRef): string {
   const key = threadKey(ref);
   const edit = queuedRunEdits.get(key);
-  return edit === null ? key : queuedEditDraftKey(key, edit.runId);
+  if (edit === null) return attachedReplyDraftKey(ref) ?? key; // fork: inbox
+  return queuedEditDraftKey(key, edit.runId);
 }
 
 /** `text` without the chips of the queued message's attachments that `dropped` picks. */

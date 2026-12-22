@@ -315,7 +315,8 @@ clearWhenEnvironmentRemoved(async (environmentId) => {
   const current = appAtomRegistry.get(state);
   const drafts = { ...current.drafts };
   for (const [key, draft] of Object.entries(drafts)) {
-    if (!key.startsWith(`${environmentId}:`)) continue;
+    const reply = key.startsWith(`inbox:${JSON.stringify([environmentId]).slice(0, -1)},`); // fork: inbox
+    if (!reply && !key.startsWith(`${environmentId}:`)) continue;
     // A failed outbox read can leave cached files outside the live attachment map.
     if (draft.newChatPicks) discardAttachmentFiles(draft.newChatPicks.attachments);
     delete drafts[key];

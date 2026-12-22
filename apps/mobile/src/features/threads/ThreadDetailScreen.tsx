@@ -1,5 +1,8 @@
-import { ForkRequestCard } from "./ForkThreadTasks"; // fork: inbox
-import { ForkInboxBar, type ForkInboxBarProps } from "./ForkInboxBar"; // fork: inbox
+import { ForkReplyComposer } from "./ForkReplyComposer"; // fork: inbox
+import { ForkThreadInbox } from "./ForkThreadInbox"; // fork: inbox
+import { useForkQuestionJump } from "./forkQuestionPlaces"; // fork: inbox
+import { PendingUserInputCard } from "./PendingUserInputCard";
+import { type ForkQuestions, ForkQuestionsContext } from "../../state/use-fork-questions"; // fork: inbox
 import { ChildThreadApprovals } from "./ChildThreadApprovals";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
@@ -76,6 +79,7 @@ import {
 import {
   declinePendingApprovals,
   sendApprovalFeedback,
+  splitQuestions, // fork: inbox
   type ApprovalResponder,
   type ThreadUserInputQuestion,
 } from "@t3tools/client-runtime/state/thread-requests";
@@ -246,14 +250,9 @@ import {
   USER_INPUT_TOGGLE_DURATION_MS,
 } from "./pendingUserInputLayout";
 import { useComposerBottomInset } from "../../components/ComposerSurface";
-import {
-  COMPOSER_COLLAPSED_CHROME,
-  ThreadComposer,
-  type ThreadComposerProps,
-} from "./ThreadComposer";
+import { COMPOSER_COLLAPSED_CHROME, type ThreadComposerProps } from "./ThreadComposer";
 import { ComposerPopoverHost } from "./ComposerPopoverHost";
 import { ThreadFeed, type ThreadFeedHistoryControls } from "./ThreadFeed";
-import { ForkThreadFeed } from "./ForkThreadFeed"; // fork: inbox
 import { WorkspaceMutationIdProvider } from "./WorkspaceMutationIdProvider";
 import { useThreadHasSubagents, useThreadTurnSubagents } from "./ThreadAgentsSheet";
 import { ComposerQueuedEditBanner } from "./ComposerQueuedEdit";
@@ -321,7 +320,7 @@ export interface ThreadDetailScreenProps {
   readonly activePendingApproval: PendingApproval | null;
   readonly activePendingApprovals: ReadonlyArray<PendingApproval>;
   readonly respondingApprovalId: RuntimeRequestId | null;
-  readonly inboxBar?: ForkInboxBarProps; // fork: inbox
+  readonly forkQuestions?: ForkQuestions; // fork: inbox
   readonly activePendingUserInput: PendingUserInput | null;
   readonly activePendingUserInputDrafts: Record<string, PendingUserInputDraftAnswer>;
   readonly activePendingUserInputAnswers: Record<string, string | ReadonlyArray<string>> | null;
@@ -385,7 +384,7 @@ export interface ThreadDetailScreenProps {
     questionId: string,
     customAnswer: string,
   ) => void;
-  readonly onSubmitUserInput: (taskDone?: boolean) => Promise<unknown>; // fork: inbox
+  readonly onSubmitUserInput: () => Promise<unknown>;
   readonly onDismissUserInput: () => Promise<unknown>;
   readonly showContent?: boolean;
 }
@@ -989,6 +988,7 @@ function ThreadDetailBody(
     setGoalSheetThreadKey(null);
   }
   const goalSheetOpen = goalSheetThreadKey === selectedThreadKey && goalPresentation !== null;
+  const questionJump = useForkQuestionJump(props.forkQuestions, selectedThreadKey); // fork: inbox
   const floatingStatus = ((): FloatingWorkingStatus | null => {
     const connectionStatus = connectionFloatingStatus(
       {
@@ -1031,6 +1031,7 @@ function ThreadDetailBody(
     if (props.activePendingApproval !== null || props.activePendingUserInput !== null) {
       return null;
     }
+    if (questionJump !== null) return questionJump; // fork: inbox
     if (props.creationState?.kind === "preparing") {
       // The feed shows worktree setup in place, so only a plain start needs the pill.
       if (props.worktreeSetup || props.creationState.preparingWorktree) return null;
@@ -1114,7 +1115,7 @@ function ThreadDetailBody(
           if (item.type === "user_message" || item.type === "assistant_message") {
             return item.messageId === jumpMessageId;
           }
-          return item.type === "proposed_plan" && String(item.id) === String(jumpMessageId);
+          return String(item.id) === String(jumpMessageId); // fork: inbox
         }));
   const historyForJump = props.historyControls;
   // History down to the message in one request; another page if it is not
@@ -1173,7 +1174,8 @@ function ThreadDetailBody(
     const pending = appAtomRegistry.get(
       environmentThreadDetails.pendingRequestsAtom(props.selectedThreadDetailRef),
     );
-    if (pending?.approvals.length || pending?.userInputs.length) return;
+    // fork: inbox. A question in the conversation does not hold the thread.
+    if (pending?.approvals.length || splitQuestions(pending?.userInputs ?? []).forms.length) return;
     if (!target) Dialog.alert(messages(FORK_UNAVAILABLE));
     else if (consumeCommand()) fork(target);
   };
@@ -1294,8 +1296,6 @@ function ThreadDetailBody(
   };
   const screenAreaHeight = screenHeight ?? windowHeight;
   const draftViewportHeight = screenAreaHeight - navigationHeaderHeight - liveKeyboardHeight;
-  // fork: inbox
-  const readingRequest = !!props.activePendingUserInput && !!props.inboxBar?.choices.length;
   const { height: keyboardTranslation, progress: keyboardProgress } =
     useReanimatedKeyboardAnimation();
   // Match KeyboardStickyView's translation so the menu stays below the header as the keyboard moves.
@@ -1331,7 +1331,6 @@ function ThreadDetailBody(
   // the header while the keyboard moves.
   const pendingUserInputMaxHeight = useDerivedValue(() =>
     derivePendingUserInputMaxHeight({
-      answerTray: readingRequest,
       windowHeight: screenAreaHeight,
       keyboardHeight: keyboardStickyEnabled ? -keyboardTranslation.value : 0,
       navigationHeaderHeight,
@@ -1471,12 +1470,6 @@ function ThreadDetailBody(
   }, [selectedThreadKey]);
   const handleToggleUserInputCollapsed = () => {
     if (activeUserInputRequestId === null) {
-      return;
-    }
-    // fork: inbox — the iOS card covers the row above the composer.
-    if (props.inboxBar?.choices.length) {
-      Keyboard.dismiss();
-      props.inboxBar.select(null);
       return;
     }
     if (userInputCollapsed) {
@@ -1697,6 +1690,7 @@ function ThreadDetailBody(
     pendingSendOwnerKey !== props.composerDraftKey;
   const handleCiteAssistantText = useStableCallback((citation: AssistantCitation) => {
     if (!canCiteAssistantText || props.composerDraftKey === null) return;
+    props.forkQuestions?.release(); // fork: inbox
     const target = captureComposerDraftInsertion(props.composerDraftKey);
     const prefix = target.start > 0 && !/\s/.test(target.text[target.start - 1]!) ? " " : "";
     const value = `${prefix}${serializeAssistantCitation(citation)} `;
@@ -1713,6 +1707,7 @@ function ThreadDetailBody(
   });
 
   const handleUseArtifactTemplate = useStableCallback((template: CodexArtifactTemplate) => {
+    props.forkQuestions?.release(); // fork: inbox
     const draftMessage =
       props.composerDraftKey === null ? "" : getComposerDraftSnapshot(props.composerDraftKey).text;
     const nextDraft = appendCodexArtifactTemplateUsePrompt(draftMessage, template);
@@ -1916,12 +1911,8 @@ function ThreadDetailBody(
             <WorkspaceMutationIdProvider threadRef={props.selectedThreadDetailRef}>
               <ColumnWidth width={columnWidth}>
                 <McpServerIconsProvider environmentId={props.environmentId}>
-                  <ForkThreadFeed
-                    {...feedProps}
-                    readerTop={navigationHeaderHeight}
-                    keyboardHeight={keyboardStickyEnabled ? liveKeyboardHeight : 0}
-                    inboxBar={props.inboxBar}
-                  >
+                  {/* fork: inbox */}
+                  <ForkQuestionsContext value={props.forkQuestions ?? null}>
                     {props.selectedThreadFeed !== undefined ? (
                       <ThreadFeed {...feedProps} feed={props.selectedThreadFeed} />
                     ) : (
@@ -1930,7 +1921,7 @@ function ThreadDetailBody(
                         pendingCreationMessage={props.pendingCreationMessage ?? null}
                       />
                     )}
-                  </ForkThreadFeed>
+                  </ForkQuestionsContext>
                 </McpServerIconsProvider>
               </ColumnWidth>
             </WorkspaceMutationIdProvider>
@@ -2034,7 +2025,7 @@ function ThreadDetailBody(
                         ? { count: browserTabCount, onPress: () => openBrowserPreview() }
                         : null
                     }
-                    showScrollToEnd={!readingRequest && showScrollToEndButton}
+                    showScrollToEnd={showScrollToEndButton}
                     onScrollToEnd={handleScrollToEnd}
                     agents={agentsSegment}
                     onOpenAgents={() => {
@@ -2180,9 +2171,14 @@ function ThreadDetailBody(
                       </Animated.View>
                     ) : null}
                     {/* fork: inbox */}
-                    {props.inboxBar &&
-                      !props.activePendingApproval &&
-                      !props.activePendingUserInput && <ForkInboxBar {...props.inboxBar} />}
+                    {props.forkQuestions &&
+                    !props.activePendingApproval &&
+                    !props.activePendingUserInput ? (
+                      <ForkThreadInbox
+                        questions={props.forkQuestions}
+                        thread={props.selectedThread}
+                      />
+                    ) : null}
                     <ReadAloudBar
                       environmentId={props.environmentId}
                       threadId={props.selectedThread.id}
@@ -2220,12 +2216,7 @@ function ThreadDetailBody(
                           </Animated.ScrollView>
                         ) : null}
                         {props.activePendingUserInput ? (
-                          <ForkRequestCard
-                            inboxBar={
-                              props.inboxBar?.choices.length
-                                ? { ...props.inboxBar, backToChat: handleToggleUserInputCollapsed }
-                                : undefined
-                            } // fork: inbox
+                          <PendingUserInputCard
                             environmentId={props.environmentId}
                             threadId={props.selectedThread.id}
                             workspaceRoot={props.threadCwd}
@@ -2300,7 +2291,9 @@ function ThreadDetailBody(
                     </View>
                   ) : (
                     <>
-                      <ThreadComposer
+                      {/* fork: inbox */}
+                      <ForkReplyComposer
+                        questions={props.draftMode ? undefined : props.forkQuestions}
                         isDraft={Boolean(props.draftMode)}
                         canOperateThread={props.canOperateThread}
                         reportedModelSelection={reportedModelSelection}

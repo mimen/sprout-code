@@ -1,3 +1,4 @@
+import { splitQuestions } from "@t3tools/client-runtime/state/thread-requests"; // fork: inbox
 import { useAtomValue } from "@effect/atom-react";
 import { FORK_UNAVAILABLE } from "@t3tools/client-runtime/state/composer-dispatch";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/models";
@@ -96,7 +97,7 @@ export function useComposerLocalCommands(
     canOperate &&
     !editingQueuedMessage &&
     !pending?.approvals.length &&
-    !pending?.userInputs.length;
+    !splitQuestions(pending?.userInputs ?? []).forms.length; // fork: inbox
   const forkTargetAtom = environmentThreadDetails.latestForkTargetAtom(
     hasThread && handlesFork ? threadRef : null,
   );
@@ -111,7 +112,7 @@ export function useComposerLocalCommands(
     );
     if (!navigation.isFocused() || !isCurrentQueuedRunEdit(threadRef, null)) return;
     const current = appAtomRegistry.get(pendingAtom);
-    if (current?.approvals.length || current?.userInputs.length) return;
+    if (current?.approvals.length || splitQuestions(current?.userInputs ?? []).forms.length) return; // fork: inbox
     if (!target) void showAlert(m(FORK_UNAVAILABLE), "");
     else if (consumeCommand()) await fork(target);
   };

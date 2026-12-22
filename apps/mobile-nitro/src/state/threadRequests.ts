@@ -1,4 +1,5 @@
 import { answerDraftKey } from "./forkAnswerKey.ts"; // fork: inbox
+import { questionReplies } from "./forkQuestionReplies.ts"; // fork: inbox
 import {
   buildPendingUserInputAnswers,
   type PendingUserInputDraftAnswer,
@@ -54,7 +55,9 @@ export const respondingRequestsAtom = Atom.make<Readonly<Record<string, true>>>(
 
 // Another device, an interrupt or the turn ending can resolve a request; its drafts go with it.
 // Stop or expiry sent nothing, so typed answers move to the thread's composer first.
-onThreadRequestsResolved(({ environmentId, threadId, pendingRequestIds, unansweredRequestIds }) => {
+onThreadRequestsResolved((event) => {
+  const { environmentId, threadId, pendingRequestIds, unansweredRequestIds } =
+    questionReplies.keepUnsent(event); // fork: inbox
   const drafts = appAtomRegistry.get(userInputDraftsAtom);
   const unsentAnswers = unsentCustomAnswers(drafts, environmentId, threadId, unansweredRequestIds);
   if (unsentAnswers.length > 0) {

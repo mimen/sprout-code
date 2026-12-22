@@ -1,4 +1,5 @@
 import { ForkDecisionLink, ForkDecisionBody, ForkQuestionLead } from "./ForkDecisionLink.tsx"; // fork: inbox
+import { ForkQuestionRow, type ForkRowQuestion } from "./ForkQuestionCard.tsx"; // fork: inbox
 import { useAtomValue } from "@effect/atom-react";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
@@ -139,7 +140,6 @@ import { type WorktreeSetupCardProps, WorktreeSetupFoldChip } from "./WorktreeSe
 /** What a row needs from the screen besides its own entry: toggles, copy and history. */
 export interface TimelineActions {
   readonly jumpDecision: (id: string) => void; // fork: inbox
-  readonly openRequest: ((id: string) => boolean) | null; // fork: inbox
   readonly threadRef: ScopedThreadRef;
   readonly workspaceRoot: string | null;
   readonly canQuote: boolean;
@@ -177,6 +177,7 @@ function useCiteSelection(messageId: MessageId) {
 
 /** One feed entry as a list cell, with the screen state that changes how it draws. */
 export interface TimelineRow {
+  readonly forkQuestion?: ForkRowQuestion | undefined; // fork: inbox
   readonly entry: ThreadFeedEntry & {
     readonly pendingRecordings?: ReadonlyArray<DraftAttachment>;
     readonly pendingMediaLabel?: string;
@@ -1534,7 +1535,7 @@ const WorkRow = memo(function WorkRow(props: {
 }) {
   const theme = useTheme();
   const m = useMessages();
-  const { copyWorkRow, toggleRow, threadRef, openRequest, jumpDecision } = useActions();
+  const { copyWorkRow, toggleRow, threadRef, jumpDecision } = useActions();
   const { row, expanded } = props;
   const [copiedRowId, setCopiedRowId] = useState<string | null>(null);
   const copyFeedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1584,21 +1585,7 @@ const WorkRow = memo(function WorkRow(props: {
     item.type === "user_input_request" && item.questions[0]?.forkRevision
       ? item.questions[0].question
       : undefined; // fork: inbox
-  const pendingRequest =
-    item.type === "user_input_request" &&
-    item.status === "waiting" &&
-    !item.questionAnswer &&
-    row.projectedItem.visibility === "local" &&
-    row.projectedItem.sourceThreadId === threadRef.threadId &&
-    item.responseMode === "message" &&
-    item.questions.length === 1 &&
-    openRequest
-      ? item
-      : null;
-  const label =
-    pendingRequest?.questions[0]?.question ||
-    readTitle ||
-    (row.groupStandIn?.label ?? workEntryRowLabel(workEntry, expanded, m));
+  const label = readTitle || (row.groupStandIn?.label ?? workEntryRowLabel(workEntry, expanded, m));
   const commandNotice =
     !expanded && item.type === "notification" && item.summary === label
       ? commandNotificationLabel(item)
@@ -1619,7 +1606,6 @@ const WorkRow = memo(function WorkRow(props: {
   const header = (
     <Pressable
       onPress={() => {
-        if (pendingRequest && openRequest?.(pendingRequest.requestId)) return; // fork: inbox
         if (notifiedThreadId !== undefined) {
           const target = { environmentId: threadRef.environmentId, threadId: notifiedThreadId };
           openAgentThread(
@@ -1666,8 +1652,13 @@ const WorkRow = memo(function WorkRow(props: {
       layout={readTarget !== null && readTitle ? WORK_READ_ROW : WORK_TOGGLE_ROW}
     >
       {lead ? (
-        <ForkQuestionLead question={lead} preview={answerPreview} expanded={expanded} />
-      ) : row.live && !expanded && !pendingRequest ? (
+        <ForkQuestionLead
+          question={lead}
+          preview={answerPreview ?? (item.status === "cancelled" ? item.title : null)}
+          answered={answerPreview !== null}
+          expanded={expanded}
+        />
+      ) : row.live && !expanded ? (
         <ShimmerWorkContent active label={label} icon={icon} iconSlot />
       ) : (
         <>
@@ -1722,10 +1713,6 @@ const WorkRow = memo(function WorkRow(props: {
         <Text fontSize={10} fontWeight="medium" color={theme.online}>
           {m(msg("Copied"))}
         </Text>
-      ) : pendingRequest ? (
-        <Text fontSize={13} fontWeight="medium" color={theme.primaryText}>
-          {m(msg("Open request"))}
-        </Text>
       ) : mcpSignIn !== null ? (
         <Text
           fontSize={14}
@@ -1743,11 +1730,7 @@ const WorkRow = memo(function WorkRow(props: {
       ) : null}
       {failed ? <Icon name="xmark" size={11} color={`${theme.danger}66`} /> : null}
       <View layout={CHEVRON_SLOT}>
-        {pendingRequest ? (
-          <Icon name="chevron.right" size={11} color={theme.iconMuted} />
-        ) : canExpand ? (
-          <Chevron expanded={expanded} collapsed="down" size={11} />
-        ) : null}
+        {canExpand ? <Chevron expanded={expanded} collapsed="down" size={11} /> : null}
       </View>
     </Pressable>
   );
@@ -2049,7 +2032,10 @@ export const TimelineEntry = memo(function TimelineEntry(props: { readonly row: 
   // Always wrapped, so a sync that starts or ends does not rebuild the cell.
   return (
     <View style={props.row.dimmed ? SYNC_DIMMED_STYLE : UNDIMMED_STYLE}>
-      <TimelineEntryContent row={props.row} />
+      {/* fork: inbox */}
+      <ForkQuestionRow entry={props.row.entry} question={props.row.forkQuestion}>
+        <TimelineEntryContent row={props.row} />
+      </ForkQuestionRow>
     </View>
   );
 });

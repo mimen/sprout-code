@@ -9,10 +9,9 @@ import {
   AuthOrchestrationOperateScope,
   type EnvironmentId,
   type OrchestrationV2ProjectedTurnItem,
-  RuntimeRequestId,
+  type RuntimeRequestId,
   type ThreadId,
 } from "@t3tools/contracts";
-import * as DateTime from "effect/DateTime";
 import { Atom } from "effect/reactivity";
 import { useState } from "react";
 import { useGT } from "gt-react-native";
@@ -32,69 +31,16 @@ const empty: readonly OrchestrationV2ProjectedTurnItem[] = [];
 const noItems = Atom.make(empty);
 const unavailable = Atom.make(false);
 
-function pendingCards(rows: readonly OrchestrationV2ProjectedTurnItem[]) {
-  const pending = rows.filter(
-    ({ item, visibility }) =>
+const openDrafts = (rows: readonly OrchestrationV2ProjectedTurnItem[]) => {
+  const open = rows.filter(
+    ({ item, visibility, sourceThreadId }) =>
       visibility === "local" &&
-      ((item.type === "secret_request" &&
-        item.status === "waiting" &&
-        item.secretStatus === "pending") ||
-        (item.type === "comma_draft" && item.draftStatus === "open")),
+      item.type === "comma_draft" &&
+      item.draftStatus === "open" &&
+      item.threadId === sourceThreadId,
   );
-  return pending.length ? pending : empty;
-}
-
-function useCardChoices(thread: Thread | null) {
-  const canAnswer = useAtomValue(
-    thread
-      ? serverEnvironment.answerSecretRequest.permissionAtom(thread.environmentId)
-      : unavailable,
-  );
-  const canEdit = useAtomValue(
-    thread ? serverEnvironment.actOnCommaDraft.permissionAtom(thread.environmentId) : unavailable,
-  );
-  const rows = useAtomValue(
-    thread && (canAnswer || canEdit)
-      ? environmentThreadDetails.timelineVisibleTurnItemsAtom({
-          environmentId: thread.environmentId,
-          threadId: thread.id,
-        })
-      : noItems,
-    pendingCards,
-  );
-  return rows.flatMap((row) => {
-    const { item } = row;
-    if (row.sourceThreadId !== thread?.id || item.threadId !== thread.id) return [];
-    const label =
-      item.type === "secret_request" && canAnswer
-        ? item.label
-        : item.type === "comma_draft" && canEdit
-          ? item.recipientName || item.recipientAddress
-          : null;
-    if (label === null) return [];
-    const request: ThreadPendingUserInput = {
-      requestId: RuntimeRequestId.make(
-        (item.type === "secret_request" ? "fork:credential:" : "fork:draft:") + item.id,
-      ),
-      createdAt: DateTime.formatIso(item.updatedAt),
-      responseMode: "message",
-      responseCapability: "not_resumable",
-      dismissible: false,
-      questions: [
-        {
-          id: item.id,
-          header: label,
-          question: label,
-          options: [],
-          multiSelect: false,
-          allowCustomAnswer: false,
-          required: false,
-        },
-      ],
-    };
-    return [{ row, request }];
-  });
-}
+  return open.length ? open : empty;
+};
 
 function isCurrent(thread: Thread, request: ThreadPendingUserInput) {
   const question = request.questions[0];
@@ -136,10 +82,18 @@ export function useForkQuestionSelection(
   const canEditDraft = useAtomValue(
     thread ? serverEnvironment.actOnCommaDraft.permissionAtom(thread.environmentId) : unavailable,
   );
-  const rawCards = useCardChoices(first ? null : thread);
+  const drafts = useAtomValue(
+    thread && !first && canEditDraft
+      ? environmentThreadDetails.timelineVisibleTurnItemsAtom({
+          environmentId: thread.environmentId,
+          threadId: thread.id,
+        })
+      : noItems,
+    openDrafts,
+  );
   const now = useThreadListNow([
     ...requests.map((r) => ({ snoozedUntil: r.questions[0]?.forkSnoozedUntil ?? null })),
-    ...rawCards.flatMap(({ row: { item } }) =>
+    ...drafts.flatMap(({ item }) =>
       item.type === "comma_draft" ? [{ snoozedUntil: item.forkSnoozedUntil ?? null }] : [],
     ),
   ]);
@@ -152,23 +106,20 @@ export function useForkQuestionSelection(
       snoozed.push(pending);
     else available.push(pending);
   }
-  const snoozedDrafts = rawCards.filter(
-    ({ row: { item } }) => item.type === "comma_draft" && isForkCommaDraftSnoozed(item, nowMs),
+  const snoozedDrafts = drafts.filter(
+    ({ item }) => item.type === "comma_draft" && isForkCommaDraftSnoozed(item, nowMs),
   );
-  const cards = rawCards.filter(
-    ({ row: { item } }) => item.type !== "comma_draft" || !isForkCommaDraftSnoozed(item, nowMs),
-  );
-  const all = [...available, ...(tasks?.requests ?? []), ...cards.map((entry) => entry.request)];
+  const all = [...available, ...(tasks?.requests ?? [])];
   const cursor = useForkReviewCursor(scope, all, first);
   const { choices, active } = forkInboxSelection(all, cursor.selected);
-  // A successful wake can arrive before the updated thread projection.
+  // A successful wake can arrive before the updated thread projection. In a thread the question
+  // comes back as a card in its conversation, so only the Inbox page turns to it.
   if (waking && (waking.scope !== scope || !snoozed.some((r) => r.requestId === waking.id))) {
     setWaking(null);
-    if (waking.scope === scope && choices.some((r) => r.requestId === waking.id))
+    if (first && waking.scope === scope && choices.some((r) => r.requestId === waking.id))
       cursor.select(waking.id);
   }
   const request = active[0] ?? null;
-  const card = cards.find((entry) => entry.request === request)?.row;
   const task = tasks?.entries[tasks.requests.findIndex((r) => r === request)];
   const change = async (target: ThreadPendingUserInput, until: string | null) => {
     const revision = target.questions[0]?.forkRevision;
@@ -199,14 +150,12 @@ export function useForkQuestionSelection(
     canSubmit: () =>
       thread !== null &&
       request !== null &&
-      !card &&
       !task &&
       appAtomRegistry.get(busy) !== request.requestId &&
       isCurrent(thread, request),
     inboxBar: {
       ...cursor,
       choices,
-      card,
       task,
       wakeActions: [
         ...snoozed.map((target) => ({
@@ -215,7 +164,7 @@ export function useForkQuestionSelection(
           disabled: !canOperate || updatingId !== null,
           wake: () => void change(target, null),
         })),
-        ...snoozedDrafts.flatMap(({ row: { item } }) =>
+        ...snoozedDrafts.flatMap(({ item }) =>
           item.type === "comma_draft" && thread
             ? [
                 {

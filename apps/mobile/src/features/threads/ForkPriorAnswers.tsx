@@ -32,7 +32,7 @@ import {
 import {
   setUserInputDraftCustomAnswer,
   userInputDraftsByRequestKeyAtom,
-} from "../../state/use-selected-thread-requests";
+} from "../../state/fork-answer-drafts";
 import { QuestionAttachments } from "./QuestionAttachments";
 
 // Native text inputs own their text. Remount only on explicit restoration, never while typing.

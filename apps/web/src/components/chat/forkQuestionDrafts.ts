@@ -4,6 +4,7 @@ import {
 } from "@t3tools/client-runtime/state/pending-user-input";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
+  keepHeldReplies,
   NO_QUESTION_REPLY,
   type QuestionReply,
   type ThreadRequestsResolved,
@@ -156,29 +157,20 @@ function storedQuestions({ environmentId, threadId }: ScopedThreadRef) {
   return questions;
 }
 
-/**
- * A question can close while this client holds an unsent reply to it. The reply stays with the
- * question instead of being pruned, or moved into a message the person may be writing.
- */
+/** Keeps a reply its question closed on, and forgets answers the server has now confirmed. */
 export function keepUnsentReplies(event: ThreadRequestsResolved): ThreadRequestsResolved {
   const { environmentId, threadId } = event;
   const threadRef = { environmentId, threadId };
   const pending = new Set(event.pendingRequestIds);
-  const { attached } = readQuestionReply(threadRef);
-  const candidates = [
-    ...storedQuestions(threadRef),
-    ...(attached ? [{ requestId: attached.requestId, questionId: attached.questions[0]!.id }] : []),
-  ];
-  const kept = new Set<RuntimeRequestId>();
-  for (const { requestId, questionId } of candidates) {
-    if (pending.has(requestId) || kept.has(requestId)) continue;
-    if (attached?.requestId !== requestId && !requestId.startsWith("fork:inbox:")) continue;
-    const key = userInputDraftKey(environmentId, threadId, requestId);
-    if (useSentAnswers.getState()[key]) continue;
-    if (!questionHoldsText(threadRef, requestId, questionId)) continue;
-    keptReplies.add(key);
-    kept.add(requestId);
-  }
+  const draftKey = (requestId: RuntimeRequestId) =>
+    userInputDraftKey(environmentId, threadId, requestId);
+  const result = keepHeldReplies(event, {
+    attached: readQuestionReply(threadRef).attached,
+    stored: storedQuestions(threadRef),
+    sent: (requestId) => useSentAnswers.getState()[draftKey(requestId)] === true,
+    holds: ({ requestId, questionId }) => questionHoldsText(threadRef, requestId, questionId),
+  });
+  for (const requestId of result.kept) keptReplies.add(draftKey(requestId));
   useSentAnswers.setState(
     (sent) =>
       Object.fromEntries(
@@ -194,11 +186,7 @@ export function keepUnsentReplies(event: ThreadRequestsResolved): ThreadRequests
       ),
     true,
   );
-  return {
-    ...event,
-    pendingRequestIds: [...event.pendingRequestIds, ...kept],
-    unansweredRequestIds: event.unansweredRequestIds.filter((id) => !kept.has(id)),
-  };
+  return result.event;
 }
 
 /** The question closed while this client's answer was on its way, so the reply is still here. */

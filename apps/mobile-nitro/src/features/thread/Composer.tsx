@@ -1,4 +1,7 @@
-import { ForkInboxBar, type ForkReview } from "./ForkInboxBar.tsx"; // fork: inbox
+import type { ForkComposerReply } from "./ForkReplyBar.tsx"; // fork: inbox
+import { reportComposerView } from "./ForkQuestionJump.tsx"; // fork: inbox
+import { useForkReplyReady } from "./useForkQuestions.tsx"; // fork: inbox
+import { questionReplies } from "../../state/forkQuestionReplies.ts"; // fork: inbox
 import { useAtomValue } from "@effect/atom-react";
 import {
   formatComposerModelMention,
@@ -551,6 +554,14 @@ function writeDraft(composerKey: string, draftKey: string, text: string) {
   else setComposerDraftText(draftKey, text);
 }
 
+// fork: inbox
+export function writeComposerDraft(ref: ScopedThreadRef, draftKey: string, text: string) {
+  writeDraft(draftKeyOf(ref), draftKey, text);
+}
+export function focusComposer(ref: ScopedThreadRef) {
+  draftLoaders.get(draftKeyOf(ref))?.editor.current?.focus();
+}
+
 function hasQueuedDictationSend(key: string) {
   return globalVoiceSession.getSnapshot().pendingSend?.ownerKey === key;
 }
@@ -614,7 +625,8 @@ export const Composer = memo(function Composer(props: {
   /** An existing thread's run: Stop, Resume, the send-mode menu and approvals a send declines. */
   readonly run?: {
     readonly controls: ThreadRunControls;
-    readonly inbox?: ForkReview; // fork: inbox
+    /** fork: inbox. Set while the draft is the answer to a question. */
+    readonly reply?: ForkComposerReply | null;
     readonly userInput: ThreadPendingUserInput | null;
     /** Approvals a send declines first (none while a question is open). */
     readonly approvals: ReadonlyArray<ThreadPendingApproval>;
@@ -661,8 +673,13 @@ export const Composer = memo(function Composer(props: {
   const composerKey = draftKeyOf(props.threadRef);
   const queuedEdit = useQueuedRunEdit(props.run ? props.threadRef : null);
   // A queued message is edited in a draft of its own, so the thread's unsent one comes back after.
+  const reply = queuedEdit === null ? (props.run?.reply ?? null) : null; // fork: inbox
   const draftKey =
-    queuedEdit === null ? composerKey : queuedEditDraftKey(composerKey, queuedEdit.runId);
+    queuedEdit === null
+      ? (reply?.draftKey ?? composerKey) // fork: inbox
+      : queuedEditDraftKey(composerKey, queuedEdit.runId);
+  const voiceKey = reply?.draftKey ?? composerKey; // fork: inbox
+  const replyReady = useForkReplyReady(reply); // fork: inbox
   const [draft, setDraft] = useState(() => readComposerDraft(draftKey).text);
   const draftRef = useRef(draft);
   // Null once this composer unmounts, so a save that finishes later leaves the draft alone.
@@ -878,7 +895,8 @@ export const Composer = memo(function Composer(props: {
   const mayStorePastedSecret = useAtomValue(
     serverEnvironment.storePastedSecret.permissionAtom(environmentId),
   );
-  const canAddSecret = canOperate && mayStorePastedSecret && supportsPastedSecretFiles;
+  const canAddSecret =
+    canOperate && mayStorePastedSecret && supportsPastedSecretFiles && reply === null; // fork: inbox
   const latestAddSecret = useRef(() => {});
   useLayoutEffect(() => {
     // The sheet is async; the reference goes where the caret was if the draft is unchanged.
@@ -909,7 +927,7 @@ export const Composer = memo(function Composer(props: {
   // While pasted keys save, the draft holds neither the key nor its reference; sending waits.
   const [savingPaste, setSavingPaste] = useState(false);
   const offerToSecurePastedKeys = (previous: string, next: string) => {
-    if ((!canAddSecret && !canOperate) || securingPaste.current) return;
+    if ((!canAddSecret && !canOperate) || securingPaste.current || reply) return; // fork: inbox
     const paste = pastedSecretsInEdit(previous, next);
     if (paste === null) return;
     const key = draftKey;
@@ -974,12 +992,12 @@ export const Composer = memo(function Composer(props: {
   const canEdit = !uploading && !savingEdit && !handingOff;
   const dictation = useDictation({
     disabled: !canEdit,
-    ownerKey: composerKey,
+    ownerKey: voiceKey,
     recordingHandler:
       acceptsAudio && rawAudioEnabled
         ? (path, { signal, durationMillis }) =>
             addVoiceRecording({
-              key: composerDraftKey(props.threadRef),
+              key: reply?.draftKey ?? composerDraftKey(props.threadRef), // fork: inbox
               environmentId,
               path,
               driver: audioModel?.driver,
@@ -994,11 +1012,14 @@ export const Composer = memo(function Composer(props: {
         : null,
     label: props.run !== undefined ? m(msg("Thread")) : m(msg("New thread")),
     readDraft: () => {
-      const loader = draftLoaders.get(composerKey);
+      // fork: inbox. A reply's words stay with its question wherever the composer went since.
+      const open = draftLoaders.get(composerKey);
+      const loader = voiceKey === composerKey || open?.draftKey === voiceKey ? open : undefined;
       const live = loader?.editor.current?.readDocument();
-      const text = live?.text ?? readComposerDraft(composerDraftKey(props.threadRef)).text;
+      const text =
+        live?.text ?? readComposerDraft(reply?.draftKey ?? composerDraftKey(props.threadRef)).text;
       return {
-        ownerKey: composerKey,
+        ownerKey: voiceKey,
         text,
         selection: live
           ? { start: live.selectionStart, end: live.selectionEnd }
@@ -1010,10 +1031,10 @@ export const Composer = memo(function Composer(props: {
     },
     commitDraft: (text, nextSelection) => {
       const loader = draftLoaders.get(composerKey);
-      if (loader) {
+      if (loader && (voiceKey === composerKey || loader.draftKey === voiceKey)) {
         loader.replace(text, nextSelection.start, nextSelection.end);
       } else {
-        setComposerDraftText(composerDraftKey(props.threadRef), text);
+        setComposerDraftText(reply?.draftKey ?? composerDraftKey(props.threadRef), text); // fork: inbox
       }
     },
   });
@@ -1145,7 +1166,7 @@ export const Composer = memo(function Composer(props: {
   const sendBlocked =
     workspaceBlocked || attachmentBlock !== null || operateDenied || modelUnavailable;
   const sendOpen = !sendBlocked && !importsPending && canEdit && !sendInFlight && !savingPaste;
-  const canSend = hasContent && sendOpen && !dictating;
+  const canSend = (reply ? replyReady : hasContent) && sendOpen && !dictating; // fork: inbox
   // Send stops the microphone. Check the draft again once the recording or transcript lands.
   const canSendDictation =
     sendOpen && (recording || (transcribing && !dictation.rawAudio)) && !dictation.sendQueued;
@@ -1164,14 +1185,15 @@ export const Composer = memo(function Composer(props: {
   const presentation = resolveComposerSendPresentation(
     {
       editingQueuedMessage: queuedEdit !== null,
-      running: controls?.busy === true && !draftRunsLocally,
+      running: controls?.busy === true && !draftRunsLocally && !reply, // fork: inbox
       canSteer: controls?.canSteer === true,
       followUpBehavior: redirectsApproval ? "steer" : followUpBehavior,
-      deliveryDeferred: !draftRunsLocally && (!connected || (controls?.queuedCount ?? 0) > 0),
+      deliveryDeferred:
+        !draftRunsLocally && !reply && (!connected || (controls?.queuedCount ?? 0) > 0), // fork: inbox
     },
     m,
   );
-  const empty = !hasContent;
+  const empty = !hasContent && !reply; // fork: inbox
   const onStop = props.run?.controls.interruptibleRunId != null ? props.run.onStop : null;
   const showStop = empty && onStop !== null && queuedEdit === null && !dictating;
   const showResume =
@@ -1180,6 +1202,7 @@ export const Composer = memo(function Composer(props: {
     enabled:
       props.run !== undefined &&
       props.onSend === undefined &&
+      !reply && // fork: inbox
       connected &&
       queuedEdit === null &&
       !showResume &&
@@ -1349,6 +1372,7 @@ export const Composer = memo(function Composer(props: {
     }
     // A composer reopened during the upload, or text shared to this thread, may have saved a newer draft.
     if (readComposerDraft(draftKey).text === typed) clearDraft();
+    questionReplies.noteMessageTyping(props.threadRef, false); // fork: inbox
     editor.current?.blur();
     if (sideChat) {
       const reviewComments = takeReviewComments(
@@ -1453,6 +1477,19 @@ export const Composer = memo(function Composer(props: {
     settle(failure, failure !== null ? reviewComments.restore : undefined);
   };
   const send = async (followUp?: ActiveTurnComposerAction) => {
+    // fork: inbox. A dictated answer lands before this render knows the reply is ready.
+    if (reply) {
+      if (!sendOpen || dictating || sendInFlightRef.current || !attachmentsCurrent()) return;
+      sendInFlightRef.current = true;
+      setSendInFlight(true);
+      setError(null);
+      const failure = await reply.send();
+      sendInFlightRef.current = false;
+      setSendInFlight(false);
+      if (failure === null) editor.current?.blur();
+      else setError(failure || null);
+      return;
+    }
     if (!canSend || sendInFlightRef.current || !attachmentsCurrent()) return;
     const sending = attachments;
     const typed = draftRef.current;
@@ -1499,9 +1536,9 @@ export const Composer = memo(function Composer(props: {
   useEffect(() => {
     if (dictation.sendQueued && sendBlocked) {
       queuedFollowUp.current = null;
-      globalVoiceSession.cancelPendingSend(composerKey);
+      globalVoiceSession.cancelPendingSend(voiceKey);
     }
-  }, [dictation.sendQueued, sendBlocked, composerKey]);
+  }, [dictation.sendQueued, sendBlocked, voiceKey]);
   const sendAfterDictation = useEffectEvent(() => {
     if (!sendOpen || sendInFlightRef.current || !attachmentsCurrent()) return;
     const queued = queuedFollowUp.current;
@@ -1533,7 +1570,9 @@ export const Composer = memo(function Composer(props: {
     ? props.run?.approvals[0]?.supportsFeedback
       ? m(msg("Send feedback to decline this request"))
       : m(msg("Send a message to decline and redirect the agent"))
-    : (props.placeholder ?? m(msg("Ask anything")));
+    : reply
+      ? m(msg("Type your reply")) // fork: inbox
+      : (props.placeholder ?? m(msg("Ask anything")));
   const message = error ?? attachmentBlock;
   const compatibility = local.provider?.compatibilityAdvisory;
   const advisory =
@@ -1543,6 +1582,7 @@ export const Composer = memo(function Composer(props: {
       : null;
   const offeredPromptSuggestion =
     draft.length === 0 &&
+    !reply && // fork: inbox
     editable &&
     controls?.busy !== true &&
     queuedEdit === null &&
@@ -1822,19 +1862,15 @@ export const Composer = memo(function Composer(props: {
     }),
     [expanded, hasCompactAttachments, editorHeight, rowPadding],
   );
-  // fork: inbox. Keep the chat editor mounted without letting it intercept answers.
-  const review = props.run?.inbox;
-  const reviewing = !!review?.opened;
-  useLayoutEffect(() => {
-    if (reviewing) editor.current?.blur();
-  }, [reviewing]);
   return (
     <View
       ref={(view) => {
         if (view === null) return;
         draftLoaders.set(composerKey, { draftKey, replace: showDraft, selection, editor });
         citationInserters.set(composerKey, (citation) => latestInsertCitation.current(citation));
+        reportComposerView(composerKey, view); // fork: inbox
         return () => {
+          reportComposerView(composerKey, null); // fork: inbox
           draftLoaders.delete(composerKey);
           citationInserters.delete(composerKey);
         };
@@ -1844,7 +1880,7 @@ export const Composer = memo(function Composer(props: {
       <ComposerCommandMenu
         threadRef={props.threadRef}
         draftKey={draftKey}
-        trigger={editable ? trigger : null}
+        trigger={editable && !reply ? trigger : null} // fork: inbox
         atPromptStart={trigger !== null && isTriggerAtPromptStart(draft, trigger)}
         expandsSkillText={trigger?.kind === "skill" && draft[trigger.rangeStart] === ":"}
         hasThread={props.run !== undefined}
@@ -1858,9 +1894,7 @@ export const Composer = memo(function Composer(props: {
       />
       {recording || transcribing ? <DictationLevelPill levels={dictation.levels} /> : null}
       {props.accessory}
-      {/* fork: inbox */}
-      {review && !dictating && <ForkInboxBar threadRef={props.threadRef} review={review} />}
-      {props.run?.userInput && !review ? (
+      {props.run?.userInput ? (
         <PendingUserInputCard
           key={props.run.userInput.requestId}
           threadRef={props.threadRef}
@@ -1969,6 +2003,7 @@ export const Composer = memo(function Composer(props: {
         </Text>
       )}
       <ComposerSurface radius={pillRadius}>
+        {reply?.bar /* fork: inbox */}
         {showAttachmentStrip ? (
           <View layout={{ paddingLeft: 14, paddingRight: 14, paddingTop: 12, paddingBottom: 2 }}>
             <AttachmentStrip
@@ -2052,7 +2087,10 @@ export const Composer = memo(function Composer(props: {
                   const previous = draftRef.current;
                   draftRef.current = state.text;
                   setDraft(state.text);
+                  if (draftKey === composerKey)
+                    questionReplies.noteMessageTyping(props.threadRef, true); // fork: inbox
                   setComposerDraftText(draftKey, state.text);
+                  reply?.onChange(); // fork: inbox
                   track(state.text, { start: state.selectionStart, end: state.selectionEnd });
                   editor.current?.setChips(state.text, chipsFor(state.text));
                   offerToSecurePastedKeys(previous, state.text);
@@ -2078,7 +2116,7 @@ export const Composer = memo(function Composer(props: {
                       existingCount: keptAttachments.length,
                       fileURLs,
                       providerFailed,
-                      onFailure: () => globalVoiceSession.cancelPendingSend(composerKey),
+                      onFailure: () => globalVoiceSession.cancelPendingSend(voiceKey),
                     });
                   }
                   loadingPasteRef.current = loading;

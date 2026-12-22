@@ -29,6 +29,7 @@ import {
   forkInboxSelection, // fork: inbox
   resolveQuestionCursor, // fork: inbox
   NO_QUESTION_REPLY, // fork: inbox
+  createForkQuestionReplies, // fork: inbox
   questionReply, // fork: inbox
   type QuestionReply, // fork: inbox
   questionReplyConflict, // fork: inbox
@@ -419,6 +420,61 @@ describe("pending v2 questions", () => {
       expect(looking.attached).toBe(a);
       expect(questionReplyPosition(looking, pending)).toEqual({ index: 2, total: 3 });
       expect(step(looking, 1).attached).toBe(a);
+    });
+
+    it("keeps a reply its question closed on, and drops one the server took", async () => {
+      const ref = {
+        environmentId: EnvironmentId.make("environment"),
+        threadId: ThreadId.make("thread"),
+      };
+      const written = new Set<string>();
+      const saved: string[] = [];
+      const make = (stored: string | null) =>
+        createForkQuestionReplies(AtomRegistry.make(), {
+          holdsReply: (_ref, { requestId }) => written.has(requestId),
+          holdsMessage: () => false,
+          heldReplies: () => [],
+          discard: (_ref, requestId) => void written.delete(requestId),
+          nowMs: () => 0,
+          load: () => Promise.resolve(stored),
+          save: (passed) => void saved.push(passed),
+        });
+      const replies = make(null);
+      const sync = (store: typeof replies, pending: readonly ThreadPendingUserInput[]) =>
+        store.sync(ref, { pending, awake: pending, composerTaken: false, sending: new Set() });
+
+      sync(replies, [a, b]);
+      written.add(a.requestId);
+      const elsewhere = replies.keepUnsent({
+        ...ref,
+        pendingRequestIds: [b.requestId],
+        unansweredRequestIds: [a.requestId],
+      });
+      expect(elsewhere.unansweredRequestIds).toEqual([]);
+      expect(elsewhere.pendingRequestIds).toContain(a.requestId);
+      sync(replies, [b]);
+      expect(replies.read(ref).attached).toBe(a);
+
+      // This device's own answer won after all.
+      replies.settleSent(ref, a.requestId);
+      expect(written.size).toBe(0);
+      expect(replies.keptRequests(ref)).toEqual([]);
+      sync(replies, [b]);
+      expect(replies.read(ref).attached).toBe(b);
+
+      replies.settleSent(ref, b.requestId);
+      written.add(b.requestId);
+      const accepted = { ...ref, pendingRequestIds: [], unansweredRequestIds: [b.requestId] };
+      expect(replies.keepUnsent(accepted).unansweredRequestIds).toEqual([b.requestId]);
+      // A second pruner asks after the first has forgotten that the answer was sent.
+      expect(replies.keepUnsent(accepted).unansweredRequestIds).toEqual([b.requestId]);
+
+      written.clear();
+      replies.clear(ref, { pending: [a], awake: [a] });
+      const restarted = make(saved.at(-1)!);
+      await restarted.load();
+      sync(restarted, [a]);
+      expect(restarted.read(ref).attached).toBeNull();
     });
   });
   it("keeps the preview on the same question and continues review when it closes", () => {

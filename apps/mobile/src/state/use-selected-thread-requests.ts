@@ -3,6 +3,13 @@ import * as Dialog from "../components/ui/Dialog";
 import { useMessages, msg } from "gt-react-native";
 import type { useForkThreadTasks } from "../features/threads/ForkThreadTasks"; // fork: inbox
 import { useForkQuestionSelection } from "./use-fork-question-selection"; // fork: inbox
+import { questionReplies, withoutReplyMirror } from "./fork-question-replies"; // fork: inbox
+// fork: inbox
+import {
+  seededDraft,
+  setUserInputDraftCustomAnswer,
+  userInputDraftsByRequestKeyAtom,
+} from "./fork-answer-drafts";
 
 import { useEnvironmentServerConfig } from "./entities";
 import {
@@ -52,12 +59,10 @@ import {
   userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
 
 import { environmentThreadDetails, threadEnvironment } from "./threads";
 import {
   buildPendingUserInputAnswers,
-  setPendingUserInputCustomAnswer,
   togglePendingUserInputOptionSelection,
   type PendingUserInputDraftAnswer,
 } from "@t3tools/client-runtime/state/pending-user-input";
@@ -68,19 +73,6 @@ import { useAtomCommand } from "./use-atom-command";
 import { readEnvironmentScope } from "./session";
 
 const EMPTY_PENDING_REQUESTS: PendingThreadRequests = { approvals: [], userInputs: [] };
-
-// fork: inbox
-export const userInputDraftsByRequestKeyAtom = Atom.make<
-  Record<string, Record<string, PendingUserInputDraftAnswer>>
->({}).pipe(Atom.keepAlive, Atom.withLabel("mobile:user-input-drafts"));
-
-// Writes start from the suggested answer the user was looking at.
-function seededDraft(
-  drafts: Record<string, PendingUserInputDraftAnswer> | undefined,
-  question: ThreadUserInputQuestion,
-): PendingUserInputDraftAnswer | undefined {
-  return seedUserInputDraftAnswers([question], drafts ?? {})[question.id];
-}
 
 /** Returns the typed answer text the option replaced, "" when none. */
 function setUserInputDraftOption(
@@ -96,26 +88,6 @@ function setUserInputDraftOption(
     [requestKey]: { ...current[requestKey], [question.id]: next },
   });
   return displacedCustomAnswer(draft, next);
-}
-
-// fork: inbox
-export function setUserInputDraftCustomAnswer(
-  requestKey: string,
-  question: ThreadUserInputQuestion,
-  customAnswer: string,
-): void {
-  const current = appAtomRegistry.get(userInputDraftsByRequestKeyAtom);
-  appAtomRegistry.set(userInputDraftsByRequestKeyAtom, {
-    ...current,
-    [requestKey]: {
-      ...current[requestKey],
-      [question.id]: setPendingUserInputCustomAnswer(
-        question,
-        seededDraft(current[requestKey], question),
-        customAnswer,
-      ),
-    },
-  });
 }
 
 /** Drops a thread's answer and attachment drafts for every request outside `pendingRequestIds`. */
@@ -160,7 +132,8 @@ function pruneResolvedRequestDrafts(
  * Stop cancels an open question and a provider timeout expires it; neither sent
  * its typed answers or attachments, so they move to the thread's own draft before pruning.
  */
-function returnUnsentAnswersToThreadDraft(
+// fork: inbox
+export function returnUnsentAnswersToThreadDraft(
   environmentId: EnvironmentId,
   threadId: ThreadId,
   unansweredRequestIds: ReadonlyArray<RuntimeRequestId>,
@@ -193,7 +166,9 @@ function returnUnsentAnswersToThreadDraft(
 
 // Resolution can come from anywhere: another device, an interrupt, the turn
 // ending, or a reload over drafts for requests that resolved meanwhile.
-onThreadRequestsResolved(({ environmentId, threadId, pendingRequestIds, unansweredRequestIds }) => {
+onThreadRequestsResolved((event) => {
+  const { environmentId, threadId, pendingRequestIds, unansweredRequestIds } =
+    questionReplies.keepUnsent(event); // fork: inbox
   returnUnsentAnswersToThreadDraft(environmentId, threadId, unansweredRequestIds);
   pruneResolvedRequestDrafts(environmentId, threadId, pendingRequestIds, unansweredRequestIds);
 });
@@ -215,9 +190,10 @@ function collectAnsweredRequestDrafts(
   pruneResolvedRequestDrafts(
     environmentId,
     threadId,
-    [...current.approvals, ...current.userInputs]
-      .map((request) => request.requestId)
-      .filter((requestId) => requestId !== answeredRequestId),
+    [
+      ...[...current.approvals, ...current.userInputs].map((request) => request.requestId),
+      ...questionReplies.keptRequests({ environmentId, threadId }), // fork: inbox
+    ].filter((requestId) => requestId !== answeredRequestId),
   );
 }
 
@@ -255,7 +231,6 @@ export function useThreadRequestsForInbox(
     "thread user input dismissal",
   );
 
-  const userInputDraftsByRequestKey = useAtomValue(userInputDraftsByRequestKeyAtom);
   const userInputResponsesInFlight = useRef(new Set<string>());
   const [respondingApprovalId, setRespondingApprovalId] = useState<RuntimeRequestId | null>(null);
   const [respondingUserInputId, setRespondingUserInputId] = useState<RuntimeRequestId | null>(null);
@@ -270,6 +245,18 @@ export function useThreadRequestsForInbox(
     updatingId,
     canSubmit,
   } = useForkQuestionSelection(selectedThreadShell, activePendingUserInputs, first, tasks);
+  // fork: inbox. The composer writes here on every keystroke, so read one request at a time.
+  const activeRequestKey =
+    activePendingUserInput && selectedThreadShell
+      ? userInputDraftKey(
+          selectedThreadShell.environmentId,
+          selectedThreadShell.id,
+          activePendingUserInput.requestId,
+        )
+      : null;
+  const activeRequestDrafts = useAtomValue(userInputDraftsByRequestKeyAtom, (drafts) =>
+    activeRequestKey === null ? undefined : drafts[activeRequestKey],
+  );
   const questionServerConfig = useEnvironmentServerConfig(
     activePendingUserInput ? (selectedThreadShell?.environmentId ?? null) : null,
   );
@@ -285,16 +272,7 @@ export function useThreadRequestsForInbox(
   // Suggested answers are shown until the user edits them; only edits are stored.
   const activePendingUserInputAnswerDrafts =
     activePendingUserInput && selectedThreadShell
-      ? seedUserInputDraftAnswers(
-          activePendingUserInput.questions,
-          userInputDraftsByRequestKey[
-            userInputDraftKey(
-              selectedThreadShell.environmentId,
-              selectedThreadShell.id,
-              activePendingUserInput.requestId,
-            )
-          ] ?? {},
-        )
+      ? seedUserInputDraftAnswers(activePendingUserInput.questions, activeRequestDrafts ?? {})
       : {};
   const activePendingUserInputDrafts: Record<string, PendingUserInputDraftAnswer> =
     activePendingUserInput && selectedThreadShell
@@ -338,7 +316,7 @@ export function useThreadRequestsForInbox(
     ? buildPendingUserInputAnswers(activePendingUserInput.questions, activePendingUserInputDrafts)
     : null;
 
-  const onSelectUserInputOption = (
+  const selectUserInputOption = (
     requestId: RuntimeRequestId,
     question: ThreadUserInputQuestion,
     value: string,
@@ -386,6 +364,10 @@ export function useThreadRequestsForInbox(
       );
     }
   };
+
+  // fork: inbox. Moving the files clears the draft the typed answer is also in.
+  const onSelectUserInputOption = (...choice: Parameters<typeof selectUserInputOption>) =>
+    withoutReplyMirror(() => selectUserInputOption(...choice));
 
   const onChangeUserInputCustomAnswer = (
     requestId: RuntimeRequestId,

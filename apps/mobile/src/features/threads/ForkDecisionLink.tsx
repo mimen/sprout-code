@@ -16,10 +16,13 @@ type Props = { row: ThreadFeedActivity; environmentId: EnvironmentId };
 export function ForkQuestionLead({
   question,
   preview,
+  answered,
   expanded,
 }: {
   question: string;
   preview: string | null | undefined;
+  /** Otherwise the preview says how it closed, such as dismissed. */
+  answered: boolean;
   expanded: boolean;
 }) {
   return (
@@ -35,7 +38,7 @@ export function ForkQuestionLead({
         </WorkLogIconSlot>
         <Text
           className="flex-1 font-t3-medium text-base text-foreground"
-          numberOfLines={expanded ? 0 : 2}
+          numberOfLines={expanded ? 0 : 1}
         >
           {question}
         </Text>
@@ -44,12 +47,19 @@ export function ForkQuestionLead({
         <View className="flex-row items-start gap-1.5">
           <WorkLogIconSlot>
             <SymbolView
-              name="checkmark.circle"
+              name={answered ? "checkmark.circle" : "slash.circle"}
               size={15}
-              tintColorClassName="accent-adaptive-emerald-600-400"
+              tintColorClassName={
+                answered ? "accent-adaptive-emerald-600-400" : "accent-foreground-muted"
+              }
             />
           </WorkLogIconSlot>
-          <Text className="flex-1 text-base text-foreground" numberOfLines={2}>
+          <Text
+            className={
+              answered ? "flex-1 text-base text-foreground" : "flex-1 text-sm text-foreground-muted"
+            }
+            numberOfLines={1}
+          >
             {preview}
           </Text>
         </View>

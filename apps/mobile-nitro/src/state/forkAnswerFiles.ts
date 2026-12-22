@@ -12,6 +12,7 @@ import {
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import {
   onThreadRequestsResolved,
+  questionAnswerModel,
   resolvedQuestionDraftKeys,
   type ThreadPendingUserInput,
 } from "@t3tools/client-runtime/state/thread-requests";
@@ -24,12 +25,18 @@ import {
   readDraftAttachments,
   uploadAttachmentsForSend,
 } from "./composerAttachments.ts";
-import { answerDraftKey } from "./forkAnswerKey.ts";
+import { answerDraftKey, answerDraftPrefix } from "./forkAnswerKey.ts";
 import { forkInbox, sendInboxMessage } from "./forkInbox.ts";
+import { questionReplies } from "./forkQuestionReplies.ts";
 import { appAtomRegistry } from "./registry.ts";
 import { serverEnvironment } from "./server.ts";
 import { currentInput, userInputDraftsAtom, whileResponding } from "./threadRequests.ts";
-import { environmentThreadDetails, threadEnvironment } from "./threads.ts";
+import {
+  composerSettingsAtom,
+  environmentThreadDetails,
+  reconcileAnswerModel,
+  threadEnvironment,
+} from "./threads.ts";
 
 export type ReportedTask = {
   readonly entry: ReturnType<typeof forkInboxTasks>[number];
@@ -47,14 +54,11 @@ export function supportsAnswerFiles(
   );
 }
 
-const prefix = (ref: ScopedThreadRef) =>
-  "inbox:" + JSON.stringify([ref.environmentId, ref.threadId]) + ":";
-
 onThreadRequestsResolved((event) => {
   for (const key of resolvedQuestionDraftKeys(
     Object.keys(appAtomRegistry.get(forkAttachmentDraftsAtom)),
-    prefix(event),
-    event.pendingRequestIds,
+    answerDraftPrefix(event),
+    questionReplies.keepUnsent(event).pendingRequestIds,
   )) {
     clearDraftAttachments(key, event.environmentId);
   }
@@ -70,7 +74,7 @@ export function answerFiles(
   const draftKey = answerDraftKey(ref, request);
   const keyFor = (questionId: string) =>
     (task ? "reported:" : "") +
-    prefix(ref) +
+    answerDraftPrefix(ref) +
     encodeURIComponent(JSON.stringify([request.requestId, questionId]));
   const key = keyFor(question.id);
   const current = () =>
@@ -153,6 +157,12 @@ export function answerFiles(
           }
         } else {
           if (!answers || action === "dismiss") return failure;
+          const thread = appAtomRegistry.get(environmentThreadDetails.threadAtom(ref));
+          const selection = questionAnswerModel(
+            request,
+            thread?.projection.thread.modelSelection,
+            appAtomRegistry.get(composerSettingsAtom(ref)).modelSelection,
+          );
           const result = await runAtomCommand(
             appAtomRegistry,
             threadEnvironment.respondToUserInput,
@@ -162,6 +172,7 @@ export function answerFiles(
                 threadId,
                 requestId: request.requestId,
                 answers,
+                ...selection,
                 ...(references.length
                   ? { attachmentsByQuestionId: { [question.id]: references } }
                   : {}),
@@ -169,6 +180,8 @@ export function answerFiles(
             },
           );
           if (result._tag !== "Success") return failure;
+          if (selection.modelSelection)
+            reconcileAnswerModel(ref, selection.modelSelection, result.value.sequence);
         }
         if (files.length && readDraftAttachments(key) === files)
           clearDraftAttachments(key, environmentId);

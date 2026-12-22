@@ -1,5 +1,4 @@
 import { ForkDecisionLink, ForkDecisionBody, ForkQuestionLead } from "./ForkDecisionLink"; // fork: inbox
-import { useOpenForkRequest } from "./ForkTimelineRequest"; // fork: inbox
 import { ProviderIcon } from "../../components/ProviderIcon";
 import { Button } from "../../components/ui/Button";
 import { ProposedPlanCard } from "./ProposedPlanCard";
@@ -1046,7 +1045,6 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
   },
 ) {
   const { row, expanded } = props;
-  const openRequest = useOpenForkRequest(row.projectedItem); // fork: inbox
   const gt = useGT();
   const messages = useMessages();
   const serverIcon = useMcpServerIcon(row.workEntry.toolSource?.key);
@@ -1308,16 +1306,8 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
     );
   const toolPresentation = resolveWorkEntryToolPresentation(workEntry, undefined, messages);
   const answer = workEntry.questionAnswer;
-  // fork: inbox
-  const pendingTitle =
-    openRequest && row.projectedItem.item.type === "user_input_request"
-      ? row.projectedItem.item.questions[0]?.question
-      : undefined;
   const previewText =
-    pendingTitle ??
-    readTitle ??
-    row.groupStandIn?.label ??
-    workEntryRowLabel(workEntry, false, messages);
+    readTitle ?? row.groupStandIn?.label ?? workEntryRowLabel(workEntry, false, messages);
   const history = answer
     ? getQuestionAnswerHistory(answer, userInputRequestQuestions(row.projectedItem.item), messages)
     : null;
@@ -1327,12 +1317,10 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
     shownItem.type === "user_input_request" && shownItem.questions[0]?.forkRevision
       ? shownItem.questions[0]?.question
       : undefined; // fork: inbox
-  const answerPreview = history?.preview;
+  const answerPreview =
+    history?.preview ?? (lead && shownItem.status === "cancelled" ? shownItem.title : undefined); // fork: inbox
   const displayText =
-    pendingTitle ??
-    readTitle ??
-    row.groupStandIn?.label ??
-    workEntryRowLabel(workEntry, expanded, messages);
+    readTitle ?? row.groupStandIn?.label ?? workEntryRowLabel(workEntry, expanded, messages);
   const expandedRetry = expanded && notice.type === "error" && notice.retry !== undefined;
   const accessiblePreview = [lead ?? previewText, expandedRetry ? displayText : answerPreview]
     .filter(Boolean)
@@ -1385,7 +1373,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
         accessibilityRole={
           notifiedSubagentThreadId !== undefined
             ? "link"
-            : canExpand || opensMcpSignIn || openRequest
+            : canExpand || opensMcpSignIn
               ? "button"
               : undefined
         }
@@ -1399,24 +1387,18 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
                 : accessiblePreview
         }
         accessibilityHint={
-          openRequest
-            ? gt`Open request`
-            : notifiedSubagentThreadId !== undefined
-              ? gt`Opens this agent's thread. Long press to copy.`
-              : opensMcpSignIn
-                ? gt`Opens the sign-in. Long press to copy.`
-                : canExpand
-                  ? expanded
-                    ? gt`Double tap to hide full details. Long press to copy.`
-                    : gt`Double tap to show full details. Long press to copy.`
-                  : gt`Long press to copy.`
+          notifiedSubagentThreadId !== undefined
+            ? gt`Opens this agent's thread. Long press to copy.`
+            : opensMcpSignIn
+              ? gt`Opens the sign-in. Long press to copy.`
+              : canExpand
+                ? expanded
+                  ? gt`Double tap to hide full details. Long press to copy.`
+                  : gt`Double tap to show full details. Long press to copy.`
+                : gt`Long press to copy.`
         }
-        accessibilityState={canExpand && !openRequest ? { expanded } : undefined}
+        accessibilityState={canExpand ? { expanded } : undefined}
         onPress={() => {
-          if (openRequest) {
-            openRequest();
-            return;
-          } // fork: inbox
           if (notifiedSubagentThreadId !== undefined) {
             openLinkedThread({
               environmentId: String(props.environmentId),
@@ -1449,7 +1431,12 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
         }
       >
         {lead ? (
-          <ForkQuestionLead question={lead} preview={answerPreview} expanded={expanded} />
+          <ForkQuestionLead
+            question={lead}
+            preview={answerPreview}
+            answered={history !== null}
+            expanded={expanded}
+          />
         ) : row.live && !expanded ? (
           <ShimmeringWorkContent
             environmentId={props.environmentId}

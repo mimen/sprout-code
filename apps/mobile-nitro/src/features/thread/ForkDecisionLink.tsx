@@ -14,10 +14,13 @@ type Jump = (id: string) => void;
 export function ForkQuestionLead({
   question,
   preview,
+  answered,
   expanded,
 }: {
   question: string;
   preview: string | null | undefined;
+  /** Otherwise the preview says how it closed, such as dismissed. */
+  answered: boolean;
   expanded: boolean;
 }) {
   const theme = useTheme();
@@ -33,7 +36,7 @@ export function ForkQuestionLead({
           fontWeight="medium"
           color={theme.foreground}
           layout={{ flex: 1 }}
-          {...(!expanded ? { numberOfLines: 2 } : {})}
+          {...(!expanded ? { numberOfLines: 1 } : {})}
         >
           {question}
         </Text>
@@ -41,9 +44,18 @@ export function ForkQuestionLead({
       {!expanded && preview ? (
         <View layout={row}>
           <View layout={{ width: 20, paddingTop: 2 }}>
-            <Icon name="checkmark.circle" size={15} color={theme.online} />
+            <Icon
+              name={answered ? "checkmark.circle" : "slash.circle"}
+              size={15}
+              color={answered ? theme.online : theme.iconSubtle}
+            />
           </View>
-          <Text fontSize={16} color={theme.foreground} layout={{ flex: 1 }} numberOfLines={2}>
+          <Text
+            fontSize={answered ? 16 : 14}
+            color={answered ? theme.foreground : theme.muted}
+            layout={{ flex: 1 }}
+            numberOfLines={1}
+          >
             {preview}
           </Text>
         </View>

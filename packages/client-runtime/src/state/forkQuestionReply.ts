@@ -1,5 +1,5 @@
-import type { RuntimeRequestId } from "@t3tools/contracts";
-import type { ThreadPendingUserInput } from "./threadRequests.ts";
+import type { OrchestrationV2UserInputQuestion, RuntimeRequestId } from "@t3tools/contracts";
+import type { ThreadPendingUserInput, ThreadRequestsResolved } from "./threadRequests.ts";
 
 export interface QuestionReply {
   readonly attached: ThreadPendingUserInput | null;
@@ -170,5 +170,56 @@ export function questionReplyPosition(
       0,
     ),
     total: choices.length,
+  };
+}
+
+/** When a snoozed question comes back, or null while it is awake. */
+export function snoozedQuestionUntil(
+  question: Pick<OrchestrationV2UserInputQuestion, "forkRevision" | "forkSnoozedUntil"> | undefined,
+  nowMs: number,
+) {
+  const until = question?.forkSnoozedUntil;
+  return question?.forkRevision && until && Date.parse(until) > nowMs ? until : null;
+}
+
+/** One question version this client holds an answer or files for. */
+export interface HeldReply {
+  readonly requestId: RuntimeRequestId;
+  readonly questionId: string;
+}
+
+/**
+ * A question can close while this client holds an unsent reply to it. The reply stays with the
+ * question instead of being pruned, or moved into a message the person may be writing.
+ */
+export function keepHeldReplies(
+  event: ThreadRequestsResolved,
+  input: {
+    readonly attached: ThreadPendingUserInput | null;
+    readonly stored: readonly HeldReply[];
+    /** Whether this client's answer to it was already accepted. */
+    readonly sent: (requestId: RuntimeRequestId) => boolean;
+    readonly holds: (reply: HeldReply) => boolean;
+  },
+): { readonly event: ThreadRequestsResolved; readonly kept: ReadonlySet<RuntimeRequestId> } {
+  const { attached } = input;
+  const pending = new Set(event.pendingRequestIds);
+  const kept = new Set<RuntimeRequestId>();
+  for (const reply of [
+    ...input.stored,
+    ...(attached ? [{ requestId: attached.requestId, questionId: attached.questions[0]!.id }] : []),
+  ]) {
+    const { requestId } = reply;
+    if (pending.has(requestId) || kept.has(requestId)) continue;
+    if (attached?.requestId !== requestId && !requestId.startsWith("fork:inbox:")) continue;
+    if (!input.sent(requestId) && input.holds(reply)) kept.add(requestId);
+  }
+  return {
+    kept,
+    event: {
+      ...event,
+      pendingRequestIds: [...event.pendingRequestIds, ...kept],
+      unansweredRequestIds: event.unansweredRequestIds.filter((id) => !kept.has(id)),
+    },
   };
 }

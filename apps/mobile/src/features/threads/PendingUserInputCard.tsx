@@ -1,6 +1,7 @@
 import { ForkPreparedAction } from "./ForkPreparedAction"; // fork: inbox
 import { ForkRequestActions } from "./ForkQuestionLater"; // fork: inbox
-import { ForkReviewHeader, type ForkInboxBarProps } from "./ForkInboxBar"; // fork: inbox
+import { ForkReviewHeader } from "./ForkInboxBar"; // fork: inbox
+import type { ForkInboxBarProps } from "./forkInboxTypes"; // fork: inbox
 import { ForkInboxSignIn } from "./ForkInboxSignIn"; // fork: inbox
 import { Button } from "../../components/ui/Button";
 import { ForkQuestionAttachments as QuestionAttachments } from "./ForkPriorAnswers"; // fork: inbox
@@ -421,13 +422,9 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
         props.pendingUserInput.questions[0]?.allowCustomAnswer !== false &&
         renderAnswer(props.pendingUserInput.questions[0]!)}
       <View className="flex-row items-center gap-3">
-        {!props.inline && !props.inboxBar?.backToChat && (
+        {!props.inline && (
           <ControlPill
-            accessibilityLabel={
-              props.pendingUserInput.responseMode === "message" && count === 1
-                ? gt`Back to chat`
-                : gt`Collapse user input`
-            }
+            accessibilityLabel={gt`Collapse user input`}
             icon="chevron.down"
             onPress={props.onToggleCollapsed}
           />

@@ -171,6 +171,13 @@ export const THREAD_COMPOSER_BOTTOM_GUTTER = COMPOSER_BOTTOM_GUTTER;
 const NO_MACHINES: ReadonlyArray<ComposerEnvironmentCandidate> = [];
 
 export interface ThreadComposerProps {
+  /** fork: inbox. The draft is an answer to a question instead of a message. */
+  readonly forkReply?: {
+    readonly settingsDraftKey: string | undefined;
+    readonly ready: boolean;
+    readonly bar: ReactNode;
+    readonly send: () => Promise<void>;
+  };
   readonly isDraft?: boolean;
   readonly canOperateThread: boolean;
   readonly placeholder: string;
@@ -328,7 +335,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
           : StackActions.push("ThreadSettingsSheet", {
               environmentId: props.environmentId,
               threadId: props.selectedThread.id,
-              draftKey: composerDraftKey,
+              draftKey: props.forkReply?.settingsDraftKey ?? composerDraftKey, // fork: inbox
             } satisfies ExistingThreadSettingsRouteParams),
       );
     },
@@ -353,6 +360,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const queuedEditAttachments =
     queuedEdit === null ? [] : keptQueuedEditAttachments(queuedEdit.edit, draftContext);
   const hasContent =
+    props.forkReply?.ready || // fork: inbox. A picked option is an answer too.
     draftMessage.trim().length > 0 ||
     draftAttachments.length > 0 ||
     queuedEditAttachments.length > 0;
@@ -658,6 +666,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const { usesLargeControls, paddingVertical: surfacePaddingVertical } = useComposerChrome();
   const showsCommandMenu =
     !isEditorLocked &&
+    !props.forkReply && // fork: inbox
     composerMenu.trigger !== null &&
     composerMenu.trigger !== undefined &&
     (composerMenu.items.length > 0 || composerMenu.trigger.kind === "pull-request");
@@ -721,7 +730,10 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     queuedEdit?.saving !== true &&
     sendBlockedReason === null &&
     !modelUnavailable;
-  const canSend = canSendAfterDictation && hasContent && !isSubmissionLocked;
+  const canSend =
+    canSendAfterDictation &&
+    (props.forkReply?.ready ?? hasContent) && // fork: inbox
+    !isSubmissionLocked;
   const canTapSend = isRecordingDictation
     ? canSendAfterDictation && pendingNativeImageCount === 0 && !voiceInput.sendPending
     : canSend;
@@ -774,6 +786,11 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     if (isSubmissionLocked || sendBlockedReason !== null) return;
     // Native can accept a paste before the render that disables Send.
     if (nativePasteSubmit.deferSend(followUp)) return;
+    // fork: inbox
+    if (props.forkReply) {
+      if (await inputRef.current?.flushPendingInput()) await props.forkReply.send();
+      return;
+    }
     if (usageLimitsOffered && isUsageLimitsCommand(draftMessage) && draftAttachments.length === 0) {
       if (openUsageLimits()) onChangeDraftMessage("");
       return;
@@ -1097,6 +1114,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
             paddingVertical: surfacePaddingVertical,
           }}
         >
+          {props.forkReply?.bar /* fork: inbox */}
           {showsCommandMenu ? dictationError : null}
           {showAttachmentStrip ? editingAttachments : null}
           {attachmentBlockReason !== null ? (
@@ -1130,7 +1148,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                 }
                 onPickMedia={props.onPickDraftMedia}
                 onPickFiles={props.onPickDraftFiles}
-                {...(canAddSecret
+                {...(canAddSecret && !props.forkReply // fork: inbox
                   ? {
                       onAddSecret: () =>
                         openAddSecret(captureComposerDraftInsertion(composerDraftKey)),
@@ -1138,7 +1156,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   : {})}
               />
               {/* fork: questions-button */}
-              {hasContent || queuedEdit !== null ? null : (
+              {hasContent || queuedEdit !== null || props.forkReply ? null : (
                 <ForkQuestionsButton
                   botId={props.selectedThread.botId}
                   draftKey={composerDraftKey}
@@ -1226,7 +1244,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                     }
                     const previous = getComposerDraftSnapshot(composerDraftKey).text;
                     props.onChangeDraftMessage(text);
-                    offerToSecurePastedKeys(previous, text);
+                    if (!props.forkReply) offerToSecurePastedKeys(previous, text); // fork: inbox
                   }}
                   onSelectionChange={(selection) => {
                     const accepted = acceptedSuggestionRef.current;

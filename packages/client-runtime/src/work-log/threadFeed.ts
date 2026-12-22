@@ -5,6 +5,8 @@ import {
   forkInboxWorkDetail,
 } from "./forkInboxLinks.ts"; // fork: inbox
 export { forkInboxDetail, forkInboxAuthor } from "./forkInboxLinks.ts"; // fork: inbox
+import { isForkQuestionItem } from "./forkQuestionPassages.ts"; // fork: inbox
+export * from "./forkQuestionPassages.ts"; // fork: inbox
 import { forkInboxAnswerVisibleOnCard } from "@t3tools/contracts"; // fork: inbox
 import type { ThreadPendingApproval, ThreadPendingUserInput } from "../state/threadRequests.ts";
 import { getProjectionArrayReplacementIndex } from "../state/orchestrationV2Projection.ts";
@@ -595,7 +597,7 @@ function itemIsProminent(item: OrchestrationV2TurnItem): boolean {
     item.type === "thread_created" ||
     item.type === "system_notice" ||
     item.type === "proposed_plan" ||
-    (item.type === "user_input_request" && !!item.questions[0]?.forkRevision) || // fork: inbox
+    isForkQuestionItem(item) || // fork: inbox
     item.type === "secret_request" ||
     item.type === "feedback_request" ||
     item.type === "handoff_request" ||
@@ -1510,8 +1512,7 @@ export function threadFeedEntryMatchesSource(
   const item = entry.activities?.[0]?.projectedItem.item;
   if (entry.activities?.[0]?.forkWorkSourceId === sourceId) return true; // fork: inbox
   if (entry.activities?.[0]?.forkLink?.delivery) return item?.id === sourceId; // fork: inbox
-  if (item?.type === "user_input_request" && item.questions[0]?.forkRevision)
-    return item.id === sourceId; // fork: inbox
+  if (item && isForkQuestionItem(item)) return item.id === sourceId; // fork: inbox
   return item?.type === "proposed_plan" && item.id === sourceId;
 }
 

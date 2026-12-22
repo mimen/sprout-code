@@ -206,6 +206,17 @@ vi.mock("../state/entities", () => ({
 }));
 vi.mock("../state/peerLinks", () => ({ useLinkedEnvironments: () => new Map() }));
 vi.mock("../features/threads/useOpenThreadLink", () => ({ useOpenThreadLink: () => vi.fn() }));
+// fork: inbox
+vi.mock("../features/threads/ForkQuestionCard", () => ({
+  ForkQuestionMark: () => null,
+  ForkQuestionRow: ({ children }: { children: unknown }) => children,
+}));
+vi.mock("../features/threads/forkQuestionPlaces", () => ({
+  useForkQuestionPlaces: () => ({
+    passages: { requestByRow: new Map(), rowByRequest: new Map(), explained: new Set() },
+    measure: () => undefined,
+  }),
+}));
 vi.mock("../features/threads/HandoffRequestCard", () => ({ HandoffRequestCard: () => null }));
 vi.mock("../state/use-thread-selection", () => ({
   useThreadSelection: () => ({ selectedThread: null }),

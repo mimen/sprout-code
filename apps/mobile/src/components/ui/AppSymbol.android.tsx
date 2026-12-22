@@ -90,6 +90,8 @@ import IconHome from "@tabler/icons-react-native/IconHome";
 import IconInfoCircle from "@tabler/icons-react-native/IconInfoCircle";
 import IconKey from "@tabler/icons-react-native/IconKey"; // fork: inbox
 import IconSquareCheck from "@tabler/icons-react-native/IconSquareCheck"; // fork: inbox
+import IconCornerDownRight from "@tabler/icons-react-native/IconCornerDownRight"; // fork: inbox
+import IconInbox from "@tabler/icons-react-native/IconInbox"; // fork: inbox
 import IconKeyboard from "@tabler/icons-react-native/IconKeyboard";
 import IconKeyboardHide from "@tabler/icons-react-native/IconKeyboardHide";
 import IconLock from "@tabler/icons-react-native/IconLock";
@@ -205,6 +207,8 @@ const ANDROID_ICON_BY_SF_SYMBOL = {
   "chart.bar.xaxis": IconChartBar,
   // fork: inbox
   "checkmark.square": IconSquareCheck,
+  "arrow.turn.down.right": IconCornerDownRight,
+  tray: IconInbox,
   key: IconKey,
   envelope: IconMail,
   checkmark: IconCheck,

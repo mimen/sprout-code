@@ -1,7 +1,10 @@
 import { useForkDecisionJump } from "./useForkDecisionJump.ts"; // fork: inbox search
-import { ForkInboxReader } from "./ForkInboxReader.tsx"; // fork: inbox
-import { useForkQuestionReview } from "./ForkInboxBar.tsx"; // fork: inbox
-import { forkInboxSelection } from "@t3tools/client-runtime/state/thread-requests"; // fork: inbox
+import { type ForkQuestions, ForkQuestionsContext, useForkQuestions } from "./useForkQuestions.tsx"; // fork: inbox
+import { useForkComposerReply } from "./useForkComposerReply.tsx"; // fork: inbox
+import { ForkQuestionJump, ForkThreadInbox, useForkQuestionPlaces } from "./ForkQuestionJump.tsx"; // fork: inbox
+import { ForkThreadTasks } from "./ForkThreadTasks.tsx"; // fork: inbox
+import { appendToMessage } from "../../state/forkQuestionReplies.ts"; // fork: inbox
+import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations"; // fork: inbox
 import { resolveThreadRequest } from "@t3tools/client-runtime/state/thread-status";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import {
@@ -53,6 +56,7 @@ import {
   type ThreadFeedEntry,
   type ThreadFeedLatestRun,
   type WorkRowCopyCoordinator,
+  forkFeedPassages, // fork: inbox
   threadFeedRunIsUnsettled,
 } from "@t3tools/client-runtime/work-log/thread-feed";
 import {
@@ -105,7 +109,12 @@ import {
   useEnvironmentScope,
 } from "../../state/server.ts";
 import { shellEnvironment } from "../../state/shell.ts";
-import { resumeThreadRun, stopThread, useThreadRunControls } from "../../state/threadRun.ts";
+import {
+  resumeThreadRun,
+  stopThread,
+  useQueuedRunEdit, // fork: inbox
+  useThreadRunControls,
+} from "../../state/threadRun.ts";
 import { type PendingThreadMessage, threadPendingMessageAtom } from "../../state/threadOutbox.ts";
 import {
   composerSettingsAtom,
@@ -265,6 +274,8 @@ const sameEntryRow = (
   left.data.worktreeSetupFold?.snapshot === right.data.worktreeSetupFold?.snapshot &&
   left.data.worktreeSetupFold?.turnStarted === right.data.worktreeSetupFold?.turnStarted &&
   left.data.dimmed === right.data.dimmed &&
+  left.data.forkQuestion?.requestId === right.data.forkQuestion?.requestId && // fork: inbox
+  left.data.forkQuestion?.explained === right.data.forkQuestion?.explained && // fork: inbox
   sameIds(left.data.expandedRowIds, right.data.expandedRowIds);
 
 const sameHistoryRow = (
@@ -470,10 +481,15 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const approval = requests?.approvals[0] ?? null;
   // fork: inbox
-  const items = useAtomValue(environmentThreadDetails.timelineVisibleTurnItemsAtom(threadRef));
-  const { active, choices } = forkInboxSelection(requests?.userInputs ?? [], null);
-  const inbox = useForkQuestionReview(choices, threadRef, shell, items);
-  const userInput = approval === null ? (active[0] ?? inbox.request ?? null) : null;
+  const questions = useForkQuestions({
+    ref: threadRef,
+    thread: shell,
+    requests,
+    editingQueued: useQueuedRunEdit(threadRef) !== null,
+  });
+  const reply = useForkComposerReply(questions);
+  const [tasksOpen, setTasksOpen] = useState(false);
+  const userInput = approval === null ? (questions.forms[0] ?? null) : null;
   const runControls = useThreadRunControls(threadRef);
   const guestShare = useThreadGuestShare(threadRef);
 
@@ -1225,7 +1241,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   const composerRun = useMemo(
     () => ({
       controls: runControls,
-      ...(approval === null && !active.length ? { inbox } : {}), // fork: inbox
+      reply, // fork: inbox
       userInput,
       approvals: composerApprovals,
       promptSuggestion: approval === null && userInput === null ? promptSuggestion : null,
@@ -1234,8 +1250,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
     }),
     [
       approval,
-      active.length,
-      inbox,
+      reply,
       composerApprovals,
       promptSuggestion,
       runControls,
@@ -1284,6 +1299,13 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
           onOpenAgents={canUseInspectorColumn ? toggleAgentsInspector : undefined}
         />
         <PendingReviewComments threadRef={threadRef} onOpenReview={openThreadReview} />
+        {/* fork: inbox */}
+        {approval === null && userInput === null ? (
+          <>
+            <ForkThreadInbox questions={questions} onOpenTasks={() => setTasksOpen(true)} />
+            <ForkQuestionJump questions={questions} />
+          </>
+        ) : null}
         {approval ? (
           <PendingApprovalCard
             key={approval.requestId}
@@ -1306,6 +1328,8 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
       hideAccessory,
       missingWorkspace,
       openThreadReview,
+      questions,
+      userInput,
       runControls.queuedCount,
       shell,
       sideChatsShown,
@@ -1396,11 +1420,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
           cwd={cwd}
           canQuoteBase={hasComposer && canOperate}
           openAgents={openAgents}
-          openRequest={
-            !isProviderSubagent && !handoffClosesComposer && !approval && choices.length
-              ? inbox.openRequest
-              : null
-          } // fork: inbox
+          questions={isProviderSubagent || handoffClosesComposer ? null : questions} // fork: inbox
           forkDecisionId={inspectorPreview ? undefined : routeParams.forkDecisionId} // fork: inbox search
           threadLoaded={thread !== null} // fork: inbox search
           contentSidesLeft={contentSides.left}
@@ -1481,24 +1501,10 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
           />
         )}
       </KeyboardInset>
-      {/* fork: inbox. Cover the mounted timeline so Chat retains its scroll position. */}
-      {inbox.opened &&
-        !approval &&
-        !active.length &&
-        !handoffClosesComposer &&
-        !isProviderSubagent && (
-          <View
-            layout={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
-            style={{ background: theme.screen }}
-          >
-            <ForkInboxReader
-              threadTitle={title}
-              review={inbox}
-              threadRef={threadRef}
-              onStop={runControls.interruptibleRunId != null ? stop : null}
-            />
-          </View>
-        )}
+      {/* fork: inbox. Covers the mounted timeline, which keeps its scroll position. */}
+      {tasksOpen && shell && questions.taskCount > 0 ? (
+        <ForkThreadTasks thread={shell} onClose={() => setTasksOpen(false)} />
+      ) : null}
     </ThreadInspectorPreviewContext.Provider>
   );
 }
@@ -1517,7 +1523,7 @@ interface ThreadTimelinePaneProps {
   readonly cwd: string | null;
   readonly canQuoteBase: boolean;
   readonly openAgents: () => void;
-  readonly openRequest: TimelineActions["openRequest"]; // fork: inbox
+  readonly questions: ForkQuestions | null; // fork: inbox
   readonly forkDecisionId: string | undefined; // fork: inbox search
   readonly threadLoaded: boolean; // fork: inbox search
   readonly contentSidesLeft: number;
@@ -1545,7 +1551,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
     cwd,
     canQuoteBase,
     openAgents,
-    openRequest, // fork: inbox
+    questions, // fork: inbox
     forkDecisionId, // fork: inbox search
     threadLoaded, // fork: inbox search
     contentSidesLeft,
@@ -1610,12 +1616,14 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
   const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(new Set());
   const [expandedRows, setExpandedRows] = useState<ReadonlySet<string>>(new Set());
   // fork: inbox search
-  const { decisionKey, jumpDecision, revealedMessageId } = useForkDecisionJump(
+  const { decisionKey, decisionAlignment, jumpDecision, revealedMessageId } = useForkDecisionJump(
     threadRef,
     forkDecisionId,
     items,
     threadLoaded && !historyLoading && historyError === null,
+    questions?.reveal,
   );
+  const measureQuestions = useForkQuestionPlaces(questions, threadRef, items);
   const [openedDecision, setOpenedDecision] = useState<string | null>(null);
   if (openedDecision !== decisionKey) {
     setOpenedDecision(decisionKey);
@@ -1769,7 +1777,15 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
         : null,
     );
 
+    const passages = forkFeedPassages(presented); // fork: inbox
     const toRow = (entry: ThreadFeedEntry): ListItem<Rows> => {
+      // fork: inbox
+      const requestId = passages.requestByRow.get(entry.id);
+      const forkQuestion = requestId && {
+        requestId,
+        own: passages.rowByRequest.get(requestId) === entry.id,
+        explained: passages.explained.has(requestId),
+      };
       const message = entry.type === "message" ? entry.message : null;
       const showAssistantMeta =
         message !== null &&
@@ -1789,6 +1805,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
         key: entry.id,
         data: {
           entry,
+          ...(forkQuestion ? { forkQuestion } : {}), // fork: inbox
           expandedRowIds: expandedIdsForEntry(entry, expandedRows),
           showAssistantMeta,
           compactionActive,
@@ -2025,10 +2042,14 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
     () => ({
       threadRef,
       workspaceRoot: cwd,
-      openRequest, // fork: inbox
       jumpDecision, // fork: inbox
       canQuote,
-      onQuote: (citation) => insertComposerCitation(threadRef, citation),
+      onQuote: (citation) => {
+        // fork: inbox. A quote belongs to a message, so an empty reply gives way to it.
+        if (questions?.release() === false)
+          appendToMessage(threadRef, serializeAssistantCitation(citation) + " ");
+        else requestAnimationFrame(() => insertComposerCitation(threadRef, citation));
+      },
       copyWorkRow: (request, onCopied) => {
         let coordinator = workRowCopyRef.current;
         if (coordinator === null) {
@@ -2075,7 +2096,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
       openAgents,
       threadId,
       threadRef,
-      openRequest,
+      questions,
       jumpDecision,
     ],
   );
@@ -2088,7 +2109,13 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
         estimatedItemSize={140}
         {...(openAnchorKey ? { anchorItem: { type: "user-message", key: openAnchorKey } } : {})}
         {...(decisionKey
-          ? { anchorItem: { type: "activity-group" as const, key: decisionKey } }
+          ? {
+              anchorItem: {
+                type: "activity-group" as const,
+                key: decisionKey,
+                alignment: decisionAlignment,
+              },
+            }
           : {})} // fork: inbox search
         // UIKit insets top/bottom safe area; KeyboardInset covers the composer up to its top edge.
         contentPadding={{
@@ -2098,9 +2125,18 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
           bottom: 12,
         }}
         layout={{ flex: 1 }}
+        onScroll={measureQuestions} // fork: inbox
       />
     ),
-    [rows, openAnchorKey, contentSidesLeft, contentSidesRight, decisionKey],
+    [
+      rows,
+      openAnchorKey,
+      contentSidesLeft,
+      contentSidesRight,
+      decisionKey,
+      decisionAlignment,
+      measureQuestions,
+    ],
   );
 
   const showEmptyPlaceholder =
@@ -2115,7 +2151,8 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
 
   return (
     <TimelineContext.Provider value={actions}>
-      {timeline}
+      {/* fork: inbox */}
+      <ForkQuestionsContext value={questions}>{timeline}</ForkQuestionsContext>
       {showEmptyPlaceholder ? (
         <EmptyThreadPlaceholder left={contentSidesLeft} right={contentSidesRight} />
       ) : null}
