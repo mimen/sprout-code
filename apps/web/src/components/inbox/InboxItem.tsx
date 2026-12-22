@@ -233,21 +233,25 @@ function Versions(props: { item: InboxQuestionItem; bot: string; children?: Reac
   return (
     <ol className="flex flex-col gap-1.5 text-sm">
       {[...(props.item.forkPriorQuestions ?? []), ...props.item.questions.slice(0, 1)].map(
-        (version, index) => (
-          <HistoryLine
-            key={version.id}
-            at={
-              version.forkAuthor
-                ? formatDayAwareTimestamp(version.forkAuthor.at, timestampFormat)
-                : ""
-            }
-            by={props.bot}
-          >
-            {index === 0
-              ? gt`Asked: ${{ question: version.question }}`
-              : gt`Revised: ${{ question: version.question }}`}
-          </HistoryLine>
-        ),
+        (version, index) => {
+          // A reported item names no author. It started when its bot first reported it.
+          const askedAt =
+            version.forkAuthor?.at ??
+            (index === 0 && props.item.startedAt
+              ? DateTime.formatIso(props.item.startedAt)
+              : undefined);
+          return (
+            <HistoryLine
+              key={version.id}
+              at={askedAt ? formatDayAwareTimestamp(askedAt, timestampFormat) : ""}
+              by={props.bot}
+            >
+              {index === 0
+                ? gt`Asked: ${{ question: version.question }}`
+                : gt`Revised: ${{ question: version.question }}`}
+            </HistoryLine>
+          );
+        },
       )}
       {props.children}
     </ol>
@@ -895,11 +899,11 @@ export function ClosedItem(props: {
               <HistoryLine
                 at={stamp(closedAt)}
                 by={
-                  item.forkResolvedBy === "user"
-                    ? gt`You`
-                    : item.forkResolvedBy === "agent"
-                      ? bot
-                      : "T3 Code"
+                  item.forkResolvedBy === "agent"
+                    ? bot
+                    : item.forkResolvedBy === "system"
+                      ? "T3 Code"
+                      : gt`You`
                 }
               >
                 {ending}

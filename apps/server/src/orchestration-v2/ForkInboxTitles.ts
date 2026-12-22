@@ -19,8 +19,9 @@ const STOCK_QUESTION =
 /** Words that point at something an earlier sentence named. */
 const POINTS_BACK = /\b(?:it|its|he|she|they|them|him|her|this|that|these|those|leave saved)\b/i;
 const ASKS_LATER = /, (?:which|what|how|where|when|who|should)\b/i;
+/** Only a lowercase second word tells "Pick a doctor" from a name such as "Review Board". */
 const TODO_HEADER =
-  /^(?:pick|choose|fix|finish|save|send|release|launch|merge|review|check|find|book|order|pay|call|set|ask|add|clean|upload|confirm) [a-z0-9]/;
+  /^(?:[Pp]ick|[Cc]hoose|[Ff]ix|[Ff]inish|[Ss]ave|[Ss]end|[Rr]elease|[Ll]aunch|[Mm]erge|[Rr]eview|[Cc]heck|[Ff]ind|[Bb]ook|[Oo]rder|[Pp]ay|[Cc]all|[Ss]et|[Aa]sk|[Aa]dd|[Cc]lean|[Uu]pload|[Cc]onfirm) [a-z0-9]/;
 const STOCK_HEADER = /^(?:question|decision|option|answer|task|approval)(?:\s+\d+)?$/i;
 
 const plain = (text: string) =>
@@ -77,7 +78,7 @@ function fit(text: string) {
   const quote = (cut.match(/["“]/g)?.length ?? 0) % 2 ? cut.search(/["“][^"”]*$/) : -1;
   const open = Math.max(bracket > cut.lastIndexOf(")") ? bracket : -1, quote);
   if (open > MAX_TITLE / 3) return withoutEnd(cut.slice(0, open));
-  return clause >= MAX_TITLE / 2 ? withoutEnd(cut) : `${withoutEnd(cut)}…`;
+  return clause >= MAX_TITLE / 2 && open < 0 ? withoutEnd(cut) : `${withoutEnd(cut)}…`;
 }
 
 function taskTitle(text: string, about: string) {

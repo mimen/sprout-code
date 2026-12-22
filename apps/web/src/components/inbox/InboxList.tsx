@@ -66,12 +66,12 @@ export function InboxLine(props: {
         {props.icon}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-2">
-          <span dir="auto" className="min-w-0 flex-1 truncate font-medium">
+        <span className="flex items-start gap-2">
+          <span dir="auto" className="line-clamp-2 min-w-0 flex-1 font-medium wrap-anywhere">
             {props.title}
           </span>
           {props.end && (
-            <span className="flex max-w-28 shrink-0 items-center text-xs">{props.end}</span>
+            <span className="flex h-5 max-w-28 shrink-0 items-center text-xs">{props.end}</span>
           )}
         </span>
         <span className="mt-0.5 flex h-4 items-center gap-1.5 text-xs text-muted-foreground">
