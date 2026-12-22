@@ -1076,3 +1076,30 @@ it.effect(
     );
   },
 );
+
+it.effect("distinguishes 409 agent_draft conflicts (with existingNote) from user_draft", () => {
+  const { layer } = harness([], RunId.make("run:1"));
+  const fetchConflict = (body: unknown) =>
+    (async () => reply(body, 409)) as unknown as typeof globalThis.fetch;
+  return Effect.gen(function* () {
+    const agentConflict = yield* CommaDrafts.CommaDrafts.use((drafts) =>
+      drafts.prepare({ to: "conv1", text: "Hi there", note: "Pluto PLUTO-1" }, { threadId }),
+    ).pipe(
+      Effect.provideService(
+        FetchHttpClient.Fetch,
+        fetchConflict({ error: "agent_draft", existingNote: "Social SOC-7" }),
+      ),
+      Effect.flip,
+    );
+    expect(agentConflict.reason).toBe("agent_draft");
+    expect(agentConflict.message).toContain('Existing draft: "Social SOC-7"');
+
+    const userConflict = yield* CommaDrafts.CommaDrafts.use((drafts) =>
+      drafts.prepare({ to: "conv1", text: "Hi there", note: "Pluto PLUTO-1" }, { threadId }),
+    ).pipe(
+      Effect.provideService(FetchHttpClient.Fetch, fetchConflict({ error: "user_draft" })),
+      Effect.flip,
+    );
+    expect(userConflict.reason).toBe("user_draft");
+  }).pipe(Effect.provide(layer));
+});
