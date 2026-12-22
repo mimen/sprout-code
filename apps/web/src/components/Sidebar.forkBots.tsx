@@ -1,7 +1,12 @@
 import { BotInboxBadge } from "./sidebar/ForkInboxBadge";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId, ForkBot, ScopedThreadRef } from "@t3tools/contracts";
+import {
+  type EnvironmentId,
+  type ForkBot,
+  isForkBotChatting,
+  type ScopedThreadRef,
+} from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { useForkInboxCounts } from "./Sidebar.forkInbox";
 import { T, useGT } from "gt-react";
@@ -15,6 +20,7 @@ import {
   EyeOffIcon,
   HistoryIcon,
   ListTreeIcon,
+  MessageSquareIcon,
   NetworkIcon,
 } from "lucide-react";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -27,6 +33,8 @@ import { cn } from "../lib/utils";
 import {
   useForkBot,
   useForkBotNextRuns,
+  useForkBotRanking,
+  refreshForkBotRanking,
   useForkBotsLookup,
   useForkBotsPrefetch,
   useStartForkBotSessions,
@@ -45,7 +53,6 @@ import {
   type BotSectionRow,
   type BotThread,
   type BotInboxCount,
-  botNotice,
   botRowState,
   resolveBotsSection,
   ownedThreadsByBot,
@@ -54,7 +61,8 @@ import {
 } from "@t3tools/client-runtime/state/fork-bots-section";
 import type { SidebarListItem, SidebarListMarker } from "./Sidebar.logic";
 import { ScheduledRelativeLabel } from "./settings/ScheduledRelativeLabel";
-import type { ForkBotRowView } from "./sidebar/forkBotRow";
+import { ForkBotRail } from "./sidebar/ForkBotRail";
+import { type ForkBotRowView, forkBotRowItemClassName } from "./sidebar/forkBotRow";
 import { RelativeTimeLabel } from "./sidebar/SidebarThreadRow";
 import { SortableSidebarMarker } from "./sidebar/SidebarListMarkers";
 import {
@@ -74,6 +82,21 @@ const BOTS_NEST_OWNED_KEY = "t3code:sidebar:bots-nest-owned";
 const GroupNames = Schema.Array(Schema.String);
 
 const botGroupMarker = (name: string): SidebarListMarker => `bot-group:${name}`;
+const botPlaceMarker = (key: string): SidebarListMarker => `bot-place:${key}`;
+
+const DEFAULT_ROW_LAYOUT = resolveSidebarRowLayout({}, FORK_BOT_DEFAULT_STORED_LAYOUT);
+const ROW_TOKENS = (["top", "middle", "bottom", "hidden"] as const).flatMap(
+  (line) => DEFAULT_ROW_LAYOUT[line],
+);
+const namesBot = ({ id }: SidebarRowToken) => id === "botIcon" || id === "title" || id === "spacer";
+/** A closed section names the user's usual bots and nothing else. */
+const REGULAR_ROW_LAYOUT = {
+  ...DEFAULT_ROW_LAYOUT,
+  top: ROW_TOKENS.filter(namesBot),
+  middle: [],
+  bottom: [],
+  hidden: ROW_TOKENS.filter((token) => !namesBot(token)),
+};
 const threadKeyOf = (thread: BotThread) =>
   scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
 
@@ -119,7 +142,9 @@ export function useBotsSection(
   // The minute tick is a UTC time with its `Z` cut off.
   const nowMs = Date.parse(`${useNowMinute()}Z`);
   const inboxCounts = useForkInboxCounts();
+  const ranked = useForkBotRanking(bots, !expanded);
   const section = resolveBotsSection(bots, {
+    ranked,
     inboxCounts,
     expanded,
     showAll,
@@ -132,6 +157,7 @@ export function useBotsSection(
   });
   const groupHeaders = new Map<string, BotGroupView<EnvironmentThreadShell>>();
   const ownedViews = new Map<string, ForkBotRowView>();
+  const places = new Map<string, BotPlace>();
   const rails = botRails(section.entries);
   const railByKey = new Map<string, BotRail>();
   const listItems = section.entries.map((entry, index): SidebarListItem => {
@@ -143,6 +169,12 @@ export function useBotsSection(
         rail: rails[index]!,
       });
       return { kind: "thread", key, section: "bots" };
+    }
+    if (entry.kind === "row" && entry.row.away) {
+      // The thread's own row is in the thread lists, and a list takes each thread once.
+      const marker = botPlaceMarker(threadKeyOf(entry.row.thread));
+      places.set(marker, { row: entry.row, rail: rails[index]! });
+      return { kind: "marker", marker };
     }
     if (entry.kind === "row") {
       railByKey.set(threadKeyOf(entry.row.thread), rails[index]!);
@@ -166,11 +198,14 @@ export function useBotsSection(
     inboxCounts,
     inboxTotal: Array.from(inboxCounts.values()).reduce((sum, entry) => sum + entry.count, 0),
     threads: bots,
+    /** The bots listed only here. */
+    home: bots.filter((thread) => !isForkBotChatting(thread)),
     expanded,
     showAll,
     listItems,
-    layout,
+    layout: expanded ? layout : REGULAR_ROW_LAYOUT,
     groupHeaders,
+    places,
     groupsKey: `${nestOwned}\n${expandedGroups.join("\n")}\n\n${revealedGroups.join("\n")}`,
     nestOwned,
     toggleNestOwned: () => setNestOwned((value) => !value),
@@ -179,29 +214,43 @@ export function useBotsSection(
       nestedKeys.size === 0 ? list : list.filter((thread) => !nestedKeys.has(threadKeyOf(thread))),
     toggleGroup,
     toggleReveal,
-    toggle: () => setExpanded((value) => !value),
+    toggle: () => {
+      if (!expanded) refreshForkBotRanking(bots);
+      setExpanded(!expanded);
+    },
     toggleShowAll: () => setShowAll((value) => !value),
     /** The bot-only parts of one bot thread's row. */
     rowView: (thread: EnvironmentThreadShell): ForkBotRowView => {
       const key = threadKeyOf(thread);
       const owned = ownedViews.get(key);
       if (owned) return owned;
+      const inbox = inboxCounts.get(key) ?? { count: 0, overdue: false };
       const view = sidebarBotRow(thread, {
         row: rowsByKey.get(key),
-        inbox: inboxCounts.get(key) ?? { count: 0, overdue: false },
+        inbox,
         nowMs,
         grouping,
         nextRunAt,
         onToggleGroup: toggleGroup,
         onToggleReveal: toggleReveal,
       });
+      // Closed, only a bot stopped on something the Inbox does not list says so.
+      if (!expanded)
+        return {
+          ...view,
+          status: null,
+          urgent: view.urgent && inbox.count === 0,
+          label: (
+            <span className="min-w-0 truncate text-start text-sm text-sidebar-foreground">
+              {thread.title}
+            </span>
+          ),
+        };
       const rail = railByKey.get(key);
       return rail ? { ...view, rail } : view;
     },
   };
 }
-
-const DOCK_LIMIT = 4;
 
 /** The tray's bottom edge; the rounded panel replaces a divider line. */
 export function BotsEnd() {
@@ -209,15 +258,12 @@ export function BotsEnd() {
     <SortableSidebarMarker
       marker="bots-end"
       data-testid="sidebar-bots-end"
-      className="pointer-events-none mb-2 h-px rounded-b-lg bg-sidebar-control-surface"
+      className="pointer-events-none mb-2 h-1.5 rounded-b-lg bg-sidebar-control-surface"
     />
   );
 }
 
-export function BotsHeader(props: {
-  readonly section: ReturnType<typeof useBotsSection>;
-  readonly onOpenThread: (threadRef: ScopedThreadRef) => void;
-}) {
+export function BotsHeader(props: { readonly section: ReturnType<typeof useBotsSection> }) {
   const { section } = props;
   const gt = useGT();
   const label = gt({ context: "sidebar section" })`Bots`;
@@ -243,12 +289,11 @@ export function BotsHeader(props: {
     startSessions(sessionTargets);
     await navigate({ to: "/bots/questions" });
   };
-  const dock = section.expanded ? [] : section.needsYou;
   return (
     <SortableSidebarMarker
       marker="bots-header"
       data-testid="sidebar-bots-header"
-      className="relative -mb-px flex items-center rounded-t-lg bg-sidebar-control-surface px-0.5 pt-0.5 pb-px"
+      className="group/bots-header relative -mb-px flex items-center rounded-t-lg bg-sidebar-control-surface px-0.5 pt-0.5 pb-px"
     >
       <CollapsibleSectionHeader
         data-sidebar-row="shelf:bots"
@@ -256,7 +301,12 @@ export function BotsHeader(props: {
         onClick={section.toggle}
         expanded={section.expanded}
         accessory={
-          <span className="inline-flex items-center gap-1.5 font-normal tabular-nums">
+          <span
+            className={cn(
+              "inline-flex items-center justify-end gap-1.5 font-normal tabular-nums",
+              section.expanded && "min-w-9",
+            )}
+          >
             {section.working ? <Spinner size="xs" /> : null}
             {section.expanded ? section.needsYouCount : null}
           </span>
@@ -264,124 +314,154 @@ export function BotsHeader(props: {
       >
         {label}
       </CollapsibleSectionHeader>
-      {dock.length > 0 ? (
-        // Siblings of the toggle, not inside it; the hidden label lines the chips up after "Bots".
-        <div className="pointer-events-none absolute inset-x-0.5 top-0.5 bottom-px flex items-center gap-1 px-2 text-xs font-medium">
-          <span aria-hidden className="invisible me-1">
-            {label}
-          </span>
-          {dock.slice(0, DOCK_LIMIT).map((thread) => (
-            <BotDockChip key={thread.id} thread={thread} onOpenThread={props.onOpenThread} />
-          ))}
-          {dock.length > DOCK_LIMIT ? (
-            <span className="text-sidebar-muted-foreground tabular-nums">
-              +{dock.length - DOCK_LIMIT}
-            </span>
-          ) : null}
-        </div>
-      ) : null}
-      {sessionTargets.length > 0 ? (
+      {/* Beside the count and chevron, never under them, so opening the section twice in a row
+          cannot land on a button. */}
+      <span
+        className={cn(
+          "absolute inset-y-0 flex items-center",
+          section.expanded
+            ? "end-16"
+            : "pointer-events-none end-12 opacity-0 transition-opacity group-any-hover/bots-header:pointer-events-auto group-any-hover/bots-header:opacity-100 group-has-[:focus-visible]/bots-header:pointer-events-auto group-has-[:focus-visible]/bots-header:opacity-100",
+        )}
+      >
+        {sessionTargets.length > 0 ? (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <button
+                  type="button"
+                  aria-label={sessionLabel}
+                  onClick={() => void startAllSessions()}
+                  className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-sidebar-muted-foreground hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
+                />
+              }
+            >
+              <DoorOpenIcon className="size-3" />
+            </TooltipTrigger>
+            <TooltipPopup side="top">{sessionLabel}</TooltipPopup>
+          </Tooltip>
+        ) : null}
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Link
+                to="/bots/map"
+                aria-label={mapLabel}
+                className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-sidebar-muted-foreground hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
+              />
+            }
+          >
+            <NetworkIcon className="size-3" />
+          </TooltipTrigger>
+          <TooltipPopup side="top">{mapLabel}</TooltipPopup>
+        </Tooltip>
         <Tooltip>
           <TooltipTrigger
             render={
               <button
                 type="button"
-                aria-label={sessionLabel}
-                onClick={() => void startAllSessions()}
+                aria-label={nestLabel}
+                aria-pressed={section.nestOwned}
+                onClick={section.toggleNestOwned}
+                className={cn(
+                  "inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
+                  section.nestOwned ? "text-sidebar-foreground" : "text-sidebar-muted-foreground",
+                )}
+              />
+            }
+          >
+            <ListTreeIcon className="size-3" />
+          </TooltipTrigger>
+          <TooltipPopup side="top">{nestLabel}</TooltipPopup>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <button
+                type="button"
+                aria-label={showAllLabel}
+                aria-pressed={section.showAll}
+                onClick={section.toggleShowAll}
                 className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-sidebar-muted-foreground hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
               />
             }
           >
-            <DoorOpenIcon className="size-3" />
+            {section.showAll ? <EyeIcon className="size-3" /> : <EyeOffIcon className="size-3" />}
           </TooltipTrigger>
-          <TooltipPopup side="top">{sessionLabel}</TooltipPopup>
+          <TooltipPopup side="top">{showAllLabel}</TooltipPopup>
         </Tooltip>
-      ) : null}
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Link
-              to="/bots/map"
-              aria-label={mapLabel}
-              className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-sidebar-muted-foreground hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
-            />
-          }
-        >
-          <NetworkIcon className="size-3" />
-        </TooltipTrigger>
-        <TooltipPopup side="top">{mapLabel}</TooltipPopup>
-      </Tooltip>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <button
-              type="button"
-              aria-label={nestLabel}
-              aria-pressed={section.nestOwned}
-              onClick={section.toggleNestOwned}
-              className={cn(
-                "inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
-                section.nestOwned ? "text-sidebar-foreground" : "text-sidebar-muted-foreground",
-              )}
-            />
-          }
-        >
-          <ListTreeIcon className="size-3" />
-        </TooltipTrigger>
-        <TooltipPopup side="top">{nestLabel}</TooltipPopup>
-      </Tooltip>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <button
-              type="button"
-              aria-label={showAllLabel}
-              aria-pressed={section.showAll}
-              onClick={section.toggleShowAll}
-              className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-sidebar-muted-foreground hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
-            />
-          }
-        >
-          {section.showAll ? <EyeIcon className="size-3" /> : <EyeOffIcon className="size-3" />}
-        </TooltipTrigger>
-        <TooltipPopup side="top">{showAllLabel}</TooltipPopup>
-      </Tooltip>
+      </span>
     </SortableSidebarMarker>
   );
 }
 
-function BotDockChip(props: {
-  readonly thread: BotThread;
+interface BotPlace {
+  readonly row: BotSectionRow<EnvironmentThreadShell>;
+  readonly rail: BotRail;
+}
+
+/** Holds a bot's place among the bots while its thread sits with the user's threads. */
+export function BotChatPlace(props: {
+  readonly marker: SidebarListMarker;
+  readonly place: BotPlace;
+  readonly onToggle: (name: string) => void;
   readonly onOpenThread: (threadRef: ScopedThreadRef) => void;
 }) {
-  const { thread } = props;
+  const { row, rail } = props.place;
+  const { thread, group } = row;
+  const gt = useGT();
   const bot = useForkBot(thread.environmentId, thread.botId);
-  const notice = botNotice(botRowState(thread, Date.parse(`${useNowMinute()}Z`)));
+  const label = gt({ context: "sidebar bots section" })`In your threads while you chat`;
+  const indent = row.inGroup ? 1 : 0;
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
+    <SortableSidebarMarker
+      marker={props.marker}
+      data-testid="sidebar-bot-place"
+      className={forkBotRowItemClassName({ indent })}
+    >
+      <ForkBotRail bot={{ indent, rail }} />
+      <div className="flex h-7 items-center gap-1 rounded-md px-2.5 hover:bg-sidebar-row-hover">
+        {group ? (
           <button
             type="button"
-            aria-label={thread.title}
-            onClick={() => props.onOpenThread(scopeThreadRef(thread.environmentId, thread.id))}
-            className="pointer-events-auto relative inline-flex size-5.5 shrink-0 cursor-pointer items-center justify-center rounded-md bg-card ring-1 ring-inset ring-sidebar-border/70 hover:bg-sidebar-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
-          />
-        }
-      >
-        <ForkBotIcon bot={bot} className="size-3" />
-        {notice === null ? null : (
-          <span
-            aria-hidden
-            className={cn(
-              "absolute -top-0.5 -right-0.5 size-1.5 rounded-full ring-2 ring-sidebar-control-surface",
-              NOTICE_DOT_CLASS[notice],
-            )}
-          />
-        )}
-      </TooltipTrigger>
-      <TooltipPopup side="bottom">{thread.title}</TooltipPopup>
-    </Tooltip>
+            aria-label={group.name}
+            aria-expanded={group.open}
+            onClick={() => props.onToggle(group.name)}
+            className="-m-1 inline-flex cursor-pointer rounded-sm p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            <BotGroupChevron open={group.open} />
+          </button>
+        ) : row.gutter ? (
+          <span aria-hidden className="size-3 shrink-0" />
+        ) : null}
+        <button
+          type="button"
+          data-sidebar-row={props.marker}
+          data-sidebar-parent="shelf:bots"
+          onClick={() => props.onOpenThread(scopeThreadRef(thread.environmentId, thread.id))}
+          className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-sm text-start text-sidebar-foreground opacity-55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        >
+          <ForkBotIcon bot={bot} />
+          <span className="min-w-0 truncate text-sm font-medium">
+            {group?.label ?? thread.title}
+          </span>
+          <Tooltip>
+            <TooltipTrigger
+              render={<span role="img" aria-label={label} className="inline-flex shrink-0" />}
+            >
+              <MessageSquareIcon aria-hidden className="size-3" />
+            </TooltipTrigger>
+            <TooltipPopup side="top">{label}</TooltipPopup>
+          </Tooltip>
+        </button>
+        {group && !group.open ? (
+          <>
+            <BotInboxBadge {...group.inbox} />
+            <BotGroupSignal group={group} />
+          </>
+        ) : null}
+      </div>
+    </SortableSidebarMarker>
   );
 }
 
@@ -468,6 +548,8 @@ function BotGroupChevron(props: { readonly open: boolean }) {
   );
 }
 
+const GROUP_NOTICE_LIMIT = 4;
+
 /** A collapsed group's spinner, and a dot for each member waiting on the user or failed. */
 function BotGroupSignal(props: { readonly group: BotGroupView<BotThread> }) {
   const { group } = props;
@@ -477,7 +559,7 @@ function BotGroupSignal(props: { readonly group: BotGroupView<BotThread> }) {
       {group.working ? <Spinner size="xs" tone="muted" /> : null}
       {group.notices.length > 0 ? (
         <span aria-hidden className="inline-flex items-center gap-0.5">
-          {group.notices.slice(0, DOCK_LIMIT).map((notice, index) => (
+          {group.notices.slice(0, GROUP_NOTICE_LIMIT).map((notice, index) => (
             <span
               // oxlint-disable-next-line react/no-array-index-key -- dots carry no identity of their own
               key={index}

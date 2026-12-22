@@ -26,7 +26,7 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell
 import { Atom, AtomRegistry, AsyncResult } from "effect/reactivity";
 import * as Effect from "effect/Effect";
 import { getMessages, msg } from "gt-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import {
   FORK_MAKE_BOT_PROMPT,
@@ -53,6 +53,7 @@ import { readEnvironmentScope } from "./session";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import {
   forkBotSessionTargets,
+  rankTypedBots,
   resolveBotsSection,
 } from "@t3tools/client-runtime/state/fork-bots-section";
 
@@ -266,6 +267,45 @@ export function useForkBotsLookup(
   const lookup = useAtomValue(botsLookupAtom(environmentIds));
   return (thread: Pick<EnvironmentThreadShell, "environmentId" | "botId">) =>
     thread.botId ? (lookup.get(`${thread.environmentId}\n${thread.botId}`) ?? null) : null;
+}
+
+const botRankingAtom = Atom.family((environmentIds: string) =>
+  Atom.make((get) =>
+    rankTypedBots(
+      environmentIds
+        .split(",")
+        .filter(Boolean)
+        .map((id) => ({
+          environmentId: id as EnvironmentId,
+          typed: get(botsListCachedAtom(id as EnvironmentId))?.typed,
+        })),
+    ).join("\n"),
+  ),
+);
+
+/**
+ * Thread keys of the bots the user types to most. While `held`, the order seen first stays, even
+ * when that is the one this device cached last time, so the list never reorders under the pointer.
+ */
+export function useForkBotRanking(
+  threads: readonly Pick<EnvironmentThreadShell, "environmentId">[],
+  held: boolean,
+): readonly string[] {
+  const environmentIds = [...new Set(threads.map((thread) => thread.environmentId))]
+    .toSorted()
+    .join(",");
+  const latest = useAtomValue(botRankingAtom(environmentIds));
+  const [shown, setShown] = useState(latest);
+  if (shown !== latest && (!held || shown === "")) setShown(latest);
+  return shown.split("\n").filter(Boolean);
+}
+
+/** Counts again who the user types to, for the next time a closed Bots section takes its order. */
+export function refreshForkBotRanking(
+  threads: readonly Pick<EnvironmentThreadShell, "environmentId">[],
+) {
+  for (const environmentId of new Set(threads.map((thread) => thread.environmentId)))
+    appAtomRegistry.refresh(botsListAtom(environmentId));
 }
 
 const botNextRunsAtom = Atom.family((environmentIds: string) =>

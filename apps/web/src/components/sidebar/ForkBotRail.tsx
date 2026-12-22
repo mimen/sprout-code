@@ -7,7 +7,7 @@ const RAIL_START = { 1: "start-8.75", 2: "start-14.75" } as const;
  * The guide line beside an indented bot row, drawn like the thread group outline: a line that
  * branches into the row with a rounded elbow and ends at the last child.
  */
-export function ForkBotRail(props: { readonly bot: ForkBotRowView }) {
+export function ForkBotRail(props: { readonly bot: Pick<ForkBotRowView, "indent" | "rail"> }) {
   const { indent, rail } = props.bot;
   if (indent === 0) return null;
   const start = RAIL_START[indent];

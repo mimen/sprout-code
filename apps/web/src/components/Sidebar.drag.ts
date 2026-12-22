@@ -210,6 +210,7 @@ export function createSidebarSortingStrategy(input: {
       }
     }
     const groups: Record<SidebarSection, Row[]> = {
+      needs: [], // fork: bots
       bots: [], // fork: bots
       pinned: [],
       active: [],
@@ -233,7 +234,8 @@ export function createSidebarSortingStrategy(input: {
       if (item.kind === "thread" && item.group === undefined) {
         if (item.section === "pinned" || item.section === "active" || item.section === "working")
           cardHeight ??= rects[index]?.height;
-        else if (item.section !== "bots") slimHeight ??= rects[index]?.height; // fork: bots
+        else if (item.section !== "bots" && item.section !== "needs")
+          slimHeight ??= rects[index]?.height; // fork: bots
       }
       // A heading whose last listed member is leaving has no row after the drop.
       const emptied =

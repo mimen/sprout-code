@@ -155,8 +155,15 @@ import { useClientSettings } from "../hooks/useSettings";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { SidebarInbox } from "./Sidebar.forkInbox"; // fork: inbox
-import { BotGroupHeader, BotsEnd, BotsHeader, useBotsSection } from "./Sidebar.forkBots"; // fork: bots
+import {
+  BotChatPlace,
+  BotGroupHeader,
+  BotsEnd,
+  BotsHeader,
+  useBotsSection,
+} from "./Sidebar.forkBots"; // fork: bots
 import { splitBotThreads } from "./Sidebar.forkBots.logic"; // fork: bots
+import { NeedsYouHeader, useNeedsYou } from "./Sidebar.forkNeedsYou"; // fork: bots
 import { readForkBotMenuState, useForkBotMenuHandler } from "../state/forkBots"; // fork: bots
 import {
   useEnvironmentIdentities,
@@ -612,16 +619,14 @@ function useSidebarThreads(input: {
     clockKey: `${snoozeWakeClock}:${inboxReturnsVersion}`,
   });
 
-  // fork: bots. Threads nested under their bot leave the sections they would otherwise sit in.
-  const botsSection = useBotsSection(partition.botThreads, shelfRouteThreadKey, [
-    ...partition.pinnedThreads,
-    ...partition.activeThreads,
-    ...partition.workingThreads,
-  ]);
+  // fork: bots. Threads waiting on the user, then those nested under their bot, leave the sections
+  // they would otherwise sit in.
+  const needsYou = useNeedsYou(partition, shelfRouteThreadKey);
+  const botsSection = useBotsSection(partition.botThreads, shelfRouteThreadKey, needsYou.others);
   const { snoozedThreads, settledThreads } = partition;
-  const pinnedThreads = botsSection.withoutNested(partition.pinnedThreads); // fork: bots
-  const activeThreads = botsSection.withoutNested(partition.activeThreads); // fork: bots
-  const workingThreads = botsSection.withoutNested(partition.workingThreads); // fork: bots
+  const pinnedThreads = botsSection.withoutNested(needsYou.pinnedThreads); // fork: bots
+  const activeThreads = botsSection.withoutNested(needsYou.activeThreads); // fork: bots
+  const workingThreads = botsSection.withoutNested(needsYou.workingThreads); // fork: bots
   // Older settled threads load in pages; the shelf lists them only as far as they are loaded.
   const olderSettledShelf = useOlderSettledShelf({
     scopes: resolveOlderSettledScopes({
@@ -683,6 +688,7 @@ function useSidebarThreads(input: {
           };
         });
   const orderedThreads = [
+    ...needsYou.visible, // fork: bots
     ...botsSection.ordered, // fork: bots
     ...pinnedThreads,
     ...(projectFolders === null
@@ -701,6 +707,7 @@ function useSidebarThreads(input: {
     [workingThreads, "working"],
     [snoozedThreads, "snoozed"],
     [settledThreads, "settled"],
+    [needsYou.threads, "needs"], // fork: bots
   ] as const) {
     for (const thread of list) sectionByThreadKey.set(threadShellKey(thread), section);
   }
@@ -715,7 +722,8 @@ function useSidebarThreads(input: {
       optimisticDrop === null
         ? partition.searchableThreads
         : [
-            ...partition.botThreads, // fork: bots
+            ...needsYou.threads, // fork: bots
+            ...botsSection.home, // fork: bots
             ...botsSection.nested, // fork: bots
             ...pinnedThreads,
             ...activeThreads,
@@ -737,6 +745,7 @@ function useSidebarThreads(input: {
     toggleSettledShelf: () => setSettledShelfExpanded((value) => !value),
     snoozedShelfExpanded,
     toggleSnoozedShelf: () => setSnoozedShelfExpanded((value) => !value),
+    needsYou, // fork: bots
     botsSection, // fork: bots
     workingShelfExpanded,
     toggleWorkingShelf: () => setWorkingShelfExpanded((value) => !value),
@@ -837,7 +846,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     serverConfigs,
     connectedEnvironmentIds: input.connectedEnvironmentIds,
   });
-  // fork: bots. Bot threads leave the other sections for the Bots section.
+  // fork: bots. Bots the user is not chatting with leave the other sections for the Bots section.
   const botThreads = splitBotThreads(partition.visibleThreads).bots;
   const withoutBots = (threads: readonly EnvironmentThreadShell[]) =>
     splitBotThreads(threads).others;
@@ -888,6 +897,7 @@ function isOptimisticDropReleased(input: {
   if (thread === undefined || thread.archivedAt !== null) {
     return true;
   }
+  if (thread.botId !== null && thread.botChatAt == null) return true; // fork: bots
   const canonicalSection = effectiveSnoozed(thread, { now })
     ? "snoozed"
     : thread.settledOverride === "settled"
@@ -1512,6 +1522,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     toggleSettledShelf,
     snoozedShelfExpanded,
     toggleSnoozedShelf,
+    needsYou, // fork: bots
     botsSection, // fork: bots
     workingShelfExpanded,
     toggleWorkingShelf,
@@ -1568,7 +1579,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     threadGroupPinTargets(
       // fork: bots. A bot section is never "pinned", so it reads its own members.
       {
-        section: outline.section === "bots" ? "active" : outline.section,
+        section:
+          outline.section === "bots" || outline.section === "needs" ? "active" : outline.section,
         groupId: outline.group.id,
       },
       outline.members,
@@ -1935,6 +1947,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ].flatMap((key) => {
             const thread = threadByKeyRef.current.get(key);
             return thread &&
+              (sectionByThreadKey.get(key) !== "bots" ||
+                sectionByThreadKey.get(threadKey) === "bots") && // fork: bots
               !settledKeys.has(key) &&
               !snoozedKeys.has(key) &&
               !coParkingKeys?.has(key)
@@ -2549,7 +2563,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     // Boring mode keeps a pinned open project or one the user filtered to, so it can start a thread.
     if (
       !hasProjectFolders &&
-      botsSection.threads.length + // fork: bots
+      needsYou.threads.length + // fork: bots
+        botsSection.threads.length + // fork: bots
         pinnedThreads.length +
         activeThreads.length +
         workingThreads.length +
@@ -2560,6 +2575,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       return [];
     }
     const items: SidebarListItem[] = [];
+    if (needsYou.threads.length > 0) {
+      // fork: bots
+      items.push({ kind: "marker", marker: "needs-header" });
+      items.push(...rowsOf(needsYou.visible, "needs"));
+    }
     if (botsSection.threads.length > 0) {
       // fork: bots
       items.push({ kind: "marker", marker: "bots-header" });
@@ -2639,6 +2659,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     snoozedShelfExpanded,
     settledShelfExpanded,
     showEmptyState,
+    needsYou.expanded, // fork: bots
     botsSection.expanded, // fork: bots
     botsSection.showAll, // fork: bots
     botsSection.groupsKey, // fork: bots
@@ -4141,7 +4162,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         scopeThreadRef(thread.environmentId, thread.id),
                       );
                       const isCard =
-                        section === "active" || section === "pinned" || section === "working";
+                        section === "needs" || // fork: bots
+                        section === "active" ||
+                        section === "pinned" ||
+                        section === "working";
                       const outline = outlines.get(threadKey);
                       const rowVariant = outline
                         ? "outline"
@@ -4159,12 +4183,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           contextDrag={isContextDrag}
                           sortableDisabled={
                             section === "bots" || // fork: bots
+                            section === "needs" || // fork: bots
                             renamingThreadKey === threadKey ||
                             !draggableThreadKeys.has(threadKey) ||
                             optimisticDrop !== null
                           }
                           thread={thread}
-                          inbox={thread.botId ? undefined : botsSection.inboxCounts.get(threadKey)} // fork: inbox
+                          inbox={
+                            thread.botId && section === "bots"
+                              ? undefined
+                              : botsSection.inboxCounts.get(threadKey)
+                          } // fork: inbox
                           variant={section === "bots" ? "card" : rowVariant} // fork: bots
                           bot={section === "bots" ? botsSection.rowView(thread) : undefined} // fork: bots
                           lastInGroup={
@@ -4194,7 +4223,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           navigationParent={
                             outline?.id ??
                             folderRow ??
-                            (section === "bots" || // fork: bots
+                            (section === "needs" || // fork: bots
+                            section === "bots" || // fork: bots
                             section === "working" ||
                             section === "snoozed" ||
                             section === "settled"
@@ -4211,10 +4241,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           }
                           settlementSupported={serverConfigs.has(thread.environmentId)}
                           snoozeSupported={
-                            thread.botId === null && serverConfigs.has(thread.environmentId) // fork: bots
+                            (thread.botId === null || section !== "bots") && // fork: bots
+                            serverConfigs.has(thread.environmentId)
                           }
                           pinningSupported={
-                            thread.botId === null && serverConfigs.has(thread.environmentId) // fork: bots
+                            (thread.botId === null || section !== "bots") && // fork: bots
+                            serverConfigs.has(thread.environmentId)
                           }
                           multiplePullRequestsSupported={serverConfigs.has(thread.environmentId)}
                           isPinned={thread.pinnedAt != null}
@@ -4458,15 +4490,25 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         );
                         continue;
                       }
+                      const botPlace = botsSection.places.get(item.marker); // fork: bots
+                      if (botPlace !== undefined) {
+                        items.push(
+                          <BotChatPlace
+                            key={item.marker}
+                            marker={item.marker}
+                            place={botPlace}
+                            onToggle={botsSection.toggleGroup}
+                            onOpenThread={navigateToThread}
+                          />,
+                        );
+                        continue;
+                      }
                       switch (item.marker) {
+                        case "needs-header": // fork: bots
+                          items.push(<NeedsYouHeader key="needs-header" section={needsYou} />);
+                          break;
                         case "bots-header": // fork: bots
-                          items.push(
-                            <BotsHeader
-                              key="bots-header"
-                              section={botsSection}
-                              onOpenThread={navigateToThread}
-                            />,
-                          );
+                          items.push(<BotsHeader key="bots-header" section={botsSection} />);
                           break;
                         case "bots-end": // fork: bots
                           items.push(<BotsEnd key="bots-end" />);

@@ -71,13 +71,18 @@ export function shouldNavigateAfterThreadPark(input: {
   readonly currentThreadKey: string | null;
   readonly action: "settle" | "snooze";
   readonly now: string;
-  readonly thread: (ThreadSnoozeShell & Pick<SidebarThreadSummary, "settledOverride">) | null;
+  readonly thread:
+    | (ThreadSnoozeShell &
+        Pick<SidebarThreadSummary, "settledOverride"> &
+        Partial<Pick<SidebarThreadSummary, "botId" | "botChatAt">>) // fork: bots
+    | null;
 }): boolean {
   return (
     input.threadKey === input.currentThreadKey &&
     input.thread !== null &&
     (input.action === "settle"
-      ? input.thread.settledOverride === "settled"
+      ? input.thread.settledOverride === "settled" ||
+        (input.thread.botId != null && input.thread.botChatAt == null) // fork: bots
       : effectiveSnoozed(input.thread, { now: input.now }))
   );
 }
@@ -208,7 +213,7 @@ export const animateSidebarLayoutChanges: AnimateLayoutChanges = (args) =>
 
 // Snoozed rows cannot accept drops without a wake time. Working rows only drag out as chat context.
 
-export type SidebarSection = ThreadListSection | "bots"; // fork: bots
+export type SidebarSection = ThreadListSection | "bots" | "needs"; // fork: bots
 
 const SIDEBAR_MARKER_PREFIX = "sidebar-marker-";
 
@@ -216,6 +221,8 @@ export type SidebarListMarker =
   | "bots-header" // fork: bots
   | "bots-end" // fork: bots
   | `bot-group:${string}` // fork: bots
+  | `bot-place:${string}` // fork: bots
+  | "needs-header" // fork: bots
   | "pinned-header"
   | "active-placeholder"
   | "settled-placeholder"
@@ -257,7 +264,8 @@ function sectionAtSidebarSlot(items: readonly SidebarListItem[], index: number):
   for (let i = 0; i < index && i < items.length; i += 1) {
     const item = items[i]!;
     if (item.kind !== "marker") continue;
-    if (item.marker === "bots-header") section = "bots"; // fork: bots
+    if (item.marker === "needs-header") section = "needs"; // fork: bots
+    else if (item.marker === "bots-header") section = "bots"; // fork: bots
     else if (item.marker === "pinned-header") section = "pinned"; // fork: bots
     else if (item.marker === "pinned-divider") section = "active";
     else if (item.marker === "working-header") section = "working";
@@ -335,7 +343,8 @@ export function resolveSidebarDropTarget(
   }
   const moved = [...rest.slice(0, at), ...block, ...rest.slice(at)];
   const section = sectionAtSidebarSlot(moved, at);
-  if (section === "working" || section === "snoozed" || section === "bots") return null; // fork: bots
+  if (section === "needs" || section === "bots") return null; // fork: bots
+  if (section === "working" || section === "snoozed") return null;
   if (active.kind === "group" && (section !== active.section || section === "settled")) return null;
   const pinnedOrder: string[] = [];
   const activeOrder: string[] = [];
@@ -344,7 +353,7 @@ export function resolveSidebarDropTarget(
   let listsGroup = active.kind === "group" || active.group !== undefined;
   let currentSection: SidebarSection = "pinned";
   for (const item of moved) {
-    if (item.kind === "thread" && item.section === "bots") continue; // fork: bots
+    if (item.kind === "thread" && (item.section === "bots" || item.section === "needs")) continue; // fork: bots
     if (item.kind === "marker") {
       if (item.marker === "pinned-divider") currentSection = "active";
       else if (

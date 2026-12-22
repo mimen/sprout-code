@@ -28,3 +28,12 @@ export function ForkThreadOwnerMark(props: {
     </Tooltip>
   );
 }
+
+/** fork: bots. A bot listed with the user's threads keeps its own icon there. */
+export function ForkThreadBotMark(props: {
+  readonly thread: { readonly environmentId: EnvironmentId; readonly botId: string | null };
+}) {
+  const { environmentId, botId } = props.thread;
+  const bot = useForkBot(environmentId, botId);
+  return botId === null ? null : <ForkBotIcon bot={bot} />;
+}

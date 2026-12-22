@@ -181,7 +181,7 @@ import { useThreadHasUnsentDraft } from "../../composerDraftStore";
 import { useThreadIntentPrefetch } from "./useThreadIntentPrefetch";
 import { type ForkBotRowView, forkBotRowItemClassName } from "./forkBotRow"; // fork: bots
 import { ForkBotRail } from "./ForkBotRail"; // fork: bot-rails
-import { ForkThreadOwnerMark } from "./ForkThreadOwnerMark"; // fork: bots
+import { ForkThreadBotMark, ForkThreadOwnerMark } from "./ForkThreadOwnerMark"; // fork: bots
 
 // The fields thread rows show. Provider status pushes refresh `checkedAt`,
 // status and auth on every provider; leaving those out keeps each
@@ -1759,6 +1759,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       case "title":
         return (
           <>
+            {props.bot ? null : <ForkThreadBotMark thread={thread} /> /* fork: bots */}
             {(!isRenaming && props.bot?.label) || title /* fork: bots */}
             {
               props.inbox && !isRenaming ? (
@@ -2048,6 +2049,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             )}
             {outline && shows("projectIcon") ? projectFavicon : null}
             {draftIndicator}
+            <ForkThreadBotMark thread={thread} /> {/* fork: bots */}
             {title}
             {
               props.inbox && !isRenaming ? (
