@@ -191,7 +191,12 @@ const decodeSend = Schema.decodeUnknownEffect(
 const decodeDiscard = Schema.decodeUnknownEffect(
   Schema.Union([Schema.Struct({ status: Schema.Literals(["discarded", "gone"]) }), ExistingSend]),
 );
-const decodeError = Schema.decodeUnknownOption(Schema.Struct({ error: Schema.String }));
+const decodeError = Schema.decodeUnknownOption(
+  Schema.Struct({
+    error: Schema.String,
+    existingNote: Schema.optional(Schema.String),
+  }),
+);
 const decodeUploadUrl = Schema.decodeUnknownEffect(Schema.Struct({ uploadUrl: Schema.String }));
 const decodeUpload = Schema.decodeUnknownEffect(Schema.Struct({ storageId: Schema.String }));
 
@@ -294,7 +299,19 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
     decode: (input: unknown) => Effect.Effect<A, E>,
   ) {
     const response = yield* post(route, body);
-    if (response.status === 409) return yield* new ForkCommaDraftError({ reason: "user_draft" });
+    if (response.status === 409) {
+      const conflict = decodeError(response.body);
+      if (conflict._tag === "Some" && conflict.value.error === "agent_draft") {
+        const note = conflict.value.existingNote?.trim();
+        return yield* new ForkCommaDraftError({
+          reason: "agent_draft",
+          detail: note
+            ? `Existing draft: "${note}". Coordinate with that bot or use a talk item instead of overwriting it.`
+            : "Coordinate with that bot or use a talk item instead of overwriting it.",
+        });
+      }
+      return yield* new ForkCommaDraftError({ reason: "user_draft" });
+    }
     if (response.status !== 200) {
       const error = decodeError(response.body);
       return yield* failed(error._tag === "Some" ? error.value.error : `HTTP ${response.status}`);

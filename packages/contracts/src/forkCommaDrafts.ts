@@ -195,6 +195,7 @@ const FORK_COMMA_DRAFT_FAILURE_MESSAGES = {
   not_open: "This draft was already sent or discarded.",
   not_configured: "Comma is not set up on this machine.",
   user_draft: "This conversation has a draft you wrote in Comma.",
+  agent_draft: "Another bot already has a pending draft on this conversation in Comma.",
   comma_failed: "Comma did not accept the change.",
 } as const;
 
