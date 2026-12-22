@@ -1,7 +1,7 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { forkBotLimitLine } from "@t3tools/client-runtime/state/fork-bots-section";
+import { forkBotWaitingLine } from "@t3tools/client-runtime/state/fork-bots-section";
 import { useGT, useMessages } from "gt-react";
 
 import { useRightPanelStore } from "~/rightPanelStore";
@@ -22,7 +22,7 @@ export function BotBreadcrumb(props: { readonly threadRef: ScopedThreadRef }) {
   const botId = shell?.botId ?? null;
   const bot = useForkBot(props.threadRef.environmentId, botId);
   if (shell === null || botId === null) return null;
-  const limitLine = forkBotLimitLine(shell, m);
+  const waitingLine = forkBotWaitingLine(shell, m);
   return (
     <>
       <WorkspaceBreadcrumbItem>
@@ -39,8 +39,8 @@ export function BotBreadcrumb(props: { readonly threadRef: ScopedThreadRef }) {
             <WorkspaceBreadcrumbText>{bot.name}</WorkspaceBreadcrumbText>
           </button>
         )}
-        {limitLine === null ? null : (
-          <span className="ms-2 min-w-0 truncate text-secondary-label text-xs">{limitLine}</span>
+        {waitingLine === null ? null : (
+          <span className="ms-2 min-w-0 truncate text-secondary-label text-xs">{waitingLine}</span>
         )}
       </WorkspaceBreadcrumbItem>
       <WorkspaceBreadcrumbSeparator>

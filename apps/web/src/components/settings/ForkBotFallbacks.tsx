@@ -2,7 +2,7 @@ import { deriveProviderInstanceEntries } from "../../providerInstances";
 import {
   DEFAULT_MODEL,
   FORK_BOT_DEFAULT_FALLBACKS,
-  type ForkBotFallback,
+  type ModelSelection,
   type ServerProvider,
 } from "@t3tools/contracts";
 import * as Equal from "effect/Equal";
@@ -37,8 +37,8 @@ export function ForkBotFallbacksRow() {
     NO_PROVIDERS;
   const entries = deriveProviderInstanceEntries(providers);
   const fallbacks = settings.forkBotFallbacks;
-  const save = (next: ReadonlyArray<ForkBotFallback>) => updateSettings({ forkBotFallbacks: next });
-  const replace = (index: number, fallback: ForkBotFallback) =>
+  const save = (next: ReadonlyArray<ModelSelection>) => updateSettings({ forkBotFallbacks: next });
+  const replace = (index: number, fallback: ModelSelection) =>
     save(fallbacks.map((entry, at) => (at === index ? fallback : entry)));
   const firstEntry = entries.find((entry) => entry.enabled && entry.isAvailable);
   const firstModel = firstEntry?.models[0]?.slug ?? DEFAULT_MODEL;
@@ -57,63 +57,42 @@ export function ForkBotFallbacksRow() {
         )
       }
       control={
-        <div className="flex flex-wrap justify-end gap-1.5">
-          {fallbacks.includes("other-login") ? null : (
-            <Button
-              size="compact"
-              variant="outline"
-              onClick={() => save(["other-login", ...fallbacks])}
-            >
-              <T>Add another login</T>
-            </Button>
-          )}
-          {firstEntry === undefined ? null : (
-            <Button
-              size="compact"
-              variant="outline"
-              onClick={() =>
-                save([...fallbacks, { instanceId: firstEntry.instanceId, model: firstModel }])
-              }
-            >
-              <T>Add model</T>
-            </Button>
-          )}
-        </div>
+        firstEntry === undefined ? null : (
+          <Button
+            size="compact"
+            variant="outline"
+            onClick={() =>
+              save([...fallbacks, { instanceId: firstEntry.instanceId, model: firstModel }])
+            }
+          >
+            <T>Add model</T>
+          </Button>
+        )
       }
     >
       <ol className="flex flex-col gap-1.5 pt-3 pb-3">
         {fallbacks.map((fallback, index) => (
           <li
-            key={
-              fallback === "other-login"
-                ? fallback
-                : `${index}:${fallback.instanceId}:${fallback.model}`
-            }
+            key={`${index}:${fallback.instanceId}:${fallback.model}`}
             className="flex items-center gap-1.5 text-sm"
           >
             <span className="w-4 text-muted-foreground tabular-nums">{index + 1}</span>
             <span className="min-w-0 flex-1">
-              {fallback === "other-login" ? (
-                <T>Another login of the same provider</T>
-              ) : (
-                <ProviderModelPicker
-                  environmentId={environment?.environmentId ?? null}
-                  activeInstanceId={fallback.instanceId}
-                  model={fallback.model}
-                  lockedProvider={null}
-                  instanceEntries={entries}
-                  modelOptionsByInstance={getTextGenerationModelOptionsByInstance(
-                    settings,
-                    providers,
-                    fallback.instanceId,
-                    fallback.model,
-                  )}
-                  triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
-                  onInstanceModelChange={(instanceId, model) =>
-                    replace(index, { instanceId, model })
-                  }
-                />
-              )}
+              <ProviderModelPicker
+                environmentId={environment?.environmentId ?? null}
+                activeInstanceId={fallback.instanceId}
+                model={fallback.model}
+                lockedProvider={null}
+                instanceEntries={entries}
+                modelOptionsByInstance={getTextGenerationModelOptionsByInstance(
+                  settings,
+                  providers,
+                  fallback.instanceId,
+                  fallback.model,
+                )}
+                triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+                onInstanceModelChange={(instanceId, model) => replace(index, { instanceId, model })}
+              />
             </span>
             {index === 0 ? null : (
               <Button

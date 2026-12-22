@@ -1,10 +1,6 @@
 import { ForkInboxCount } from "./ForkInboxCount";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
-import {
-  botReplied,
-  forkBotLimitLine,
-  regularBots,
-} from "@t3tools/client-runtime/state/fork-bots-section";
+import { botReplied, regularBots } from "@t3tools/client-runtime/state/fork-bots-section";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { canSnooze, type SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
@@ -355,9 +351,6 @@ function ForkBotRow(props: {
   const { entry } = props;
   const { thread } = entry;
   const status = resolveThreadListRowStatus(thread);
-  const limitLine = forkBotLimitLine(thread, m);
-  const statusLine =
-    limitLine ?? (props.showStatus && !entry.away ? thread.botReport?.status : undefined);
   const label =
     entry.away || activeForkBotLimit(thread)?.on === null
       ? undefined
@@ -433,7 +426,7 @@ function ForkBotRow(props: {
           accessibilityRole="button"
           accessibilityLabel={[
             props.bot?.name ?? thread.title,
-            limitLine ?? thread.botReport?.status,
+            thread.botReport?.status,
             entry.inboxCount > 0 ? gt`Inbox` + " " + entry.inboxCount : undefined,
             label?.label ? m(label.label) : undefined,
             entry.away ? gt`In your chats` : undefined,
@@ -489,9 +482,9 @@ function ForkBotRow(props: {
             >
               {thread.title}
             </Text>
-            {statusLine ? (
+            {props.showStatus && !entry.away && thread.botReport?.status ? (
               <Text className="text-sm text-foreground-muted" numberOfLines={1}>
-                {statusLine}
+                {thread.botReport.status}
               </Text>
             ) : null}
           </View>

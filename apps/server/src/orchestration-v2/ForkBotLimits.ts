@@ -436,8 +436,6 @@ const make = Effect.gen(function* () {
       // A provider switched off by hand is not a limit; T3 already holds its queue.
       if (!enabled(home.instanceId)) return result(home, null, null);
 
-      const homeDriver =
-        settings.providerInstances[home.instanceId]?.driver ?? snapshot(home.instanceId)?.driver;
       const usable = (selection: ModelSelection) => {
         const provider = snapshot(selection.instanceId);
         if (selection.instanceId === home.instanceId || !enabled(selection.instanceId))
@@ -450,26 +448,7 @@ const make = Effect.gen(function* () {
           exhaustedUsageWindow(provider, now, selection.model) === undefined
         );
       };
-      const offersModel = (instanceId: ProviderInstanceId) => {
-        const models = snapshot(instanceId)?.models ?? [];
-        return (
-          models.length === 0 ||
-          models.some(({ slug, aliases }) => slug === home.model || aliases?.includes(home.model))
-        );
-      };
-      const fallbacks = settings.forkBotFallbacks
-        .flatMap((fallback): ReadonlyArray<ModelSelection> =>
-          fallback !== "other-login"
-            ? [fallback]
-            : (Object.keys(settings.providerInstances) as Array<ProviderInstanceId>)
-                .filter(
-                  (instanceId) =>
-                    settings.providerInstances[instanceId]?.driver === homeDriver &&
-                    offersModel(instanceId),
-                )
-                .map((instanceId) => ({ ...home, instanceId })),
-        )
-        .filter(usable);
+      const fallbacks = settings.forkBotFallbacks.filter(usable);
       // Moving between two fallbacks costs a handoff, so a bot stays on the one it has.
       const staying = fallbacks.filter(
         (fallback) => fallback.instanceId === previous?.on?.instanceId,

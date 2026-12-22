@@ -32,7 +32,7 @@ import {
   type ComponentProps,
   type ReactNode,
 } from "react";
-import { forkBotLimitLine } from "@t3tools/client-runtime/state/fork-bots-section"; // fork: bots
+import { forkBotWaitingLine } from "@t3tools/client-runtime/state/fork-bots-section"; // fork: bots
 import { msg, useGT, useMessages } from "gt-react-native";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
@@ -716,7 +716,7 @@ function ThreadRouteHeader(
     : null;
   const subtitle =
     statusLabel ??
-    (props.thread ? forkBotLimitLine(props.thread, m) : null) ?? // fork: bots
+    (props.thread ? forkBotWaitingLine(props.thread, m) : null) ?? // fork: bots
     [projectTitle, environmentLabel, originLabel].filter(Boolean).join(" · ");
   return (
     <ThreadHeader

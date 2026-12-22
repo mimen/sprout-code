@@ -43,7 +43,7 @@ describe("Spec: bots keep working when a subscription runs out", () => {
       antigravity: { driver: "antigravity" },
     },
   });
-  const { claude, codex } = story.providers;
+  const { claude, codex, antigravity } = story.providers;
 
   const limited = (threadId: ThreadId, resetInMs?: number) =>
     Story.emit(
@@ -67,7 +67,7 @@ describe("Spec: bots keep working when a subscription runs out", () => {
   const at = (threadId: ThreadId, expected: string | null) =>
     Story.projection(threadId, (p) => assert.strictEqual(place(p), expected));
 
-  it.effect("moves limited work to Codex at once, then back once Claude has reset", () => {
+  it.effect("moves limited work to Neon at once, then back once Claude has reset", () => {
     const bot = Thread.ref("limit-switch-back");
     return story(
       ...idleBot(bot),
@@ -77,20 +77,20 @@ describe("Spec: bots keep working when a subscription runs out", () => {
 
       ...leaves(claude, bot),
       Story.turnStarts(bot, /reached its usage limit[\s\S]*Check the ad spend/, {
-        provider: codex,
-        model: "gpt-6.3-astra",
+        provider: antigravity,
+        model: "gemini-4-neon",
       }),
       Story.projection(bot, (p) => {
-        assert.strictEqual(place(p), "Codex");
+        assert.strictEqual(place(p), "Antigravity");
         assert.deepStrictEqual(p.thread.botLimit?.home, claudeModel);
       }),
       Story.emit(Provider.turnCompleted(bot)),
 
-      // Still limited, so its next run stays on Codex even though the client names Claude.
+      // Still limited, so its next run stays on Neon even though the client names Claude.
       Story.when(Thread.send(bot, "And yesterday?", { modelSelection: claudeModel })),
-      Story.turnStarts(bot, "And yesterday?", { provider: codex }),
+      Story.turnStarts(bot, "And yesterday?", { provider: antigravity }),
       Story.emit(Provider.turnCompleted(bot)),
-      at(bot, "Codex"),
+      at(bot, "Antigravity"),
 
       Story.advance("61 minutes"),
       at(bot, null),
@@ -123,11 +123,11 @@ describe("Spec: bots keep working when a subscription runs out", () => {
       Story.turnStarts(first, "First check", { provider: claude }),
       limited(first),
       ...leaves(claude, first),
-      Story.turnStarts(first, /First check/, { provider: codex }),
+      Story.turnStarts(first, /First check/, { provider: antigravity }),
 
       Story.when(Thread.send(second, "Second check")),
       ...leaves(claude, second),
-      Story.turnStarts(second, /Second check/, { provider: codex }),
+      Story.turnStarts(second, /Second check/, { provider: antigravity }),
       Story.runs(second, ["completed", "running"]),
 
       // Ordinary threads keep T3's own behavior.
@@ -209,7 +209,7 @@ describe("Spec: bots keep working when a subscription runs out", () => {
       limited(bot, HOUR),
       Story.call(claude.unloadThread, { threadId: bot }),
       Story.reconcile("startup", { abortInFlightCalls: true }),
-      Story.turnStarts(bot, /Check the ad spend/, { provider: codex }),
+      Story.turnStarts(bot, /Check the ad spend/, { provider: antigravity }),
       Story.emit(Provider.turnCompleted(bot)),
       Story.projection(bot, (p) => {
         assert.strictEqual(p.runs.filter((run) => run.status === "completed").length, 2);
@@ -230,7 +230,7 @@ describe("Spec: bots keep working when a subscription runs out", () => {
       Story.turnStarts(
         bot,
         /Sent the invoice, now filing it[\s\S]*check whether it already took effect[\s\S]*Approved: send the invoice/,
-        { provider: codex },
+        { provider: antigravity },
       ),
       // Neither a restart of the reactor nor the passing of time hands the same work over again.
       Story.advance("10 minutes"),
@@ -311,27 +311,29 @@ describe("Spec: bots keep working when a subscription runs out", () => {
     );
   });
 
-  it.effect("uses another login of the same provider before another provider", () => {
-    const loginStory = Story.make({
-      name: "fork-bot-limits-login",
+  it.effect("covers a Neon bot with Claude 5.6", () => {
+    const neonStory = Story.make({
+      name: "fork-bot-limits-neon",
       forkBots: true,
-      defaultModel: claudeModel,
+      defaultModel: {
+        instanceId: ProviderInstanceId.make("antigravity"),
+        model: "gemini-4-neon",
+      },
       providers: {
-        claude: { driver: "claudeAgent" },
-        claude_work: { driver: "claudeAgent" },
-        codex: { driver: "codex" },
+        antigravity: { driver: "antigravity" },
+        claudeAgent: { driver: "claudeAgent" },
       },
     });
-    const bot = Thread.ref("limit-login");
-    return loginStory(
+    const bot = Thread.ref("limit-neon");
+    return neonStory(
       ...idleBot(bot),
       Story.when(Thread.send(bot, "Check")),
-      Story.turnStarts(bot, "Check", { provider: loginStory.providers.claude }),
+      Story.turnStarts(bot, "Check", { provider: neonStory.providers.antigravity }),
       limited(bot),
-      ...leaves(loginStory.providers.claude, bot),
+      ...leaves(neonStory.providers.antigravity, bot),
       Story.turnStarts(bot, /Check/, {
-        provider: loginStory.providers.claude_work,
-        model: "claude-opus-5-5",
+        provider: neonStory.providers.claudeAgent,
+        model: "claude-opus-5-6",
       }),
     );
   });

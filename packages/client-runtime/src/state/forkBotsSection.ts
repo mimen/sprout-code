@@ -44,16 +44,13 @@ export type BotThread = Parameters<typeof hasUnseenCompletion>[0] &
     | "latestRunAgentSent"
   >;
 
-/** Where a bot is while its own subscription is limited, in the words its row and thread use. */
-export function forkBotLimitLine(
+/** Said in a bot's own chat while no subscription takes its work, which otherwise looks stuck. */
+export function forkBotWaitingLine(
   thread: Parameters<typeof activeForkBotLimit>[0],
   resolve: M,
 ): string | null {
   const limit = activeForkBotLimit(thread);
-  if (limit === null) return null;
-  return limit.on === null
-    ? resolve(msg`Waiting for ${{ provider: limit.homeName }}`)
-    : resolve(msg`On ${{ provider: limit.on.name }} until ${{ home: limit.homeName }} is back`);
+  return limit?.on === null ? resolve(msg`Waiting for ${{ provider: limit.homeName }}`) : null;
 }
 
 /** The one signal a bot row's status slot shows, strongest first. */
@@ -144,7 +141,7 @@ export function botRowState(thread: BotThread, nowMs: number): BotRowState {
     return "asking";
   }
   if (botReplied(thread)) return "replied";
-  // Held work has neither failed nor started; its line says what it waits for.
+  // Held work has neither failed nor started; its chat says what it waits for.
   if (activeForkBotLimit(thread)?.on === null) {
     return botAsks(thread, nowMs) + botOwed(thread, nowMs) > 0 ? "asks" : "quiet";
   }

@@ -1,8 +1,5 @@
 import { BotInboxBadge } from "./ForkInboxBadge"; // fork: inbox
-import {
-  type BotInboxCount,
-  forkBotLimitLine,
-} from "@t3tools/client-runtime/state/fork-bots-section"; // fork: inbox, bots
+import type { BotInboxCount } from "@t3tools/client-runtime/state/fork-bots-section"; // fork: inbox
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
@@ -1673,7 +1670,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     <ThreadTopStatusLabel topStatus={topStatus} status={status} thread={thread} />
   ) : null;
   const statusNode = props.bot && !props.bot.urgent ? props.bot.status : threadStatusNode; // fork: bots
-  const botLimitLine = forkBotLimitLine(thread, messages); // fork: bots
   const itemNode = (token: SidebarRowToken): ReactNode => {
     switch (token.id) {
       case "projectIcon":
@@ -1921,9 +1917,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       bottomFolds,
       titleLine,
       reservesWrappedTitle: titleWraps && !titleGrows,
-    }) -
-    (props.bot ? 0.5 : 0) +
-    (botLimitLine === null ? 0 : 1.125) /* fork: bots */
+    }) - (props.bot ? 0.5 : 0) /* fork: bots */
   }rem`;
   const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
 
@@ -2416,10 +2410,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             </div>
           )}
           {metaLine}
-          {botLimitLine === null ? null : (
-            // fork: bots
-            <div className="mt-0.5 h-4 truncate text-secondary-label text-xs">{botLimitLine}</div>
-          )}
         </div>
       </ThreadHoverCardTrigger>
     </li>

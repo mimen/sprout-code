@@ -199,14 +199,10 @@ export const ForkBotReply = Schema.Struct({
 });
 export type ForkBotReply = typeof ForkBotReply.Type;
 
-/** One place a limited bot may run: any other login of its own provider, or a named model. */
-export const ForkBotFallback = Schema.Union([Schema.Literal("other-login"), ModelSelection]);
-export type ForkBotFallback = typeof ForkBotFallback.Type;
-
-export const FORK_BOT_DEFAULT_FALLBACKS: ReadonlyArray<ForkBotFallback> = [
-  "other-login",
-  { instanceId: ProviderInstanceId.make("codex"), model: "gpt-6.3-astra" },
+/** Each covers for the other: a bot skips the entry on its own provider. */
+export const FORK_BOT_DEFAULT_FALLBACKS: ReadonlyArray<ModelSelection> = [
   { instanceId: ProviderInstanceId.make("antigravity"), model: "gemini-4-neon" },
+  { instanceId: ProviderInstanceId.make("claudeAgent"), model: "claude-opus-5-6" },
 ];
 
 /** Set while a bot is off its own model because that subscription is limited. */
