@@ -36,13 +36,22 @@ const FORK_INBOX_CATEGORIES = [
   "access",
 ] as const;
 
+/** The user is always the one asked, so naming them says nothing and would lift the request. */
+const someoneElse = text(60).check(
+  Schema.makeFilter(
+    (who) =>
+      !/^(?:you|me|user|the user)$/i.test(who.trim()) ||
+      "Name the other person who is waiting, or leave waiting out",
+  ),
+);
+
 /** Facts a bot supplies about a request. T3 works out the order from them; none is a priority. */
 const requestFacts = {
   title: Schema.optional(text(80)),
   /** What happens once `due` has passed. With it the date is a hard one and the request expires. */
   afterDue: Schema.optional(text(160)),
   waiting: Schema.optional(
-    Schema.Struct({ who: text(60), by: Schema.optional(ForkBotReportedDue) }),
+    Schema.Struct({ who: someoneElse, by: Schema.optional(ForkBotReportedDue) }),
   ),
   quick: Schema.optional(Schema.Boolean),
   category: Schema.optional(Schema.Literals(FORK_INBOX_CATEGORIES)),
