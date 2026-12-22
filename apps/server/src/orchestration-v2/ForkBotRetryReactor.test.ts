@@ -21,6 +21,7 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ForkBotLimits from "./ForkBotLimits.ts";
 import * as ForkBotRetryReactor from "./ForkBotRetryReactor.ts";
@@ -162,13 +163,9 @@ const runCreatedEvent = (run: OrchestrationV2Run): OrchestrationV2DomainEvent =>
   }) as OrchestrationV2DomainEvent;
 
 // Usage limits are covered end to end in stories/ForkBotLimits.story.ts.
-const layerNoLimits = Layer.merge(
-  ServerSettings.layerTest(),
-  Layer.succeed(ForkBotLimits.ForkBotLimits, {
-    place: () => Effect.succeed(null),
-    names: () => Effect.succeed([]),
-    affectedThreads: Effect.succeed([]),
-  }),
+const layerNoLimits = ForkBotLimits.layer.pipe(
+  Layer.provide(SqlitePersistence.layerMemory),
+  Layer.provideMerge(ServerSettings.layerTest()),
 );
 
 describe("ForkBotRetryReactor", () => {

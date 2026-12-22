@@ -90,14 +90,14 @@ export function forkBotOriginRun(
   return origin;
 }
 
-export interface LimitFailure {
+interface LimitFailure {
   readonly at: number;
   readonly resetAt: number | null;
   readonly model: string;
 }
 
 /** When a subscription takes bot runs: `blockedUntil` in the future refuses them all. */
-export interface SubscriptionGate {
+interface SubscriptionGate {
   readonly blockedUntil: number | null;
   /** Bots that may start within a minute of each other; null for no cap. */
   readonly startsPerMinute: number | null;
@@ -108,7 +108,7 @@ export interface SubscriptionGate {
 const OPEN: SubscriptionGate = { blockedUntil: null, startsPerMinute: null, unprovenUntil: null };
 
 /** Reads a subscription's state from the runs it refused and the first one it took afterwards. */
-export function subscriptionGate(input: {
+function subscriptionGate(input: {
   readonly failures: ReadonlyArray<LimitFailure>;
   /** Start of the first run accepted after the latest failure. */
   readonly acceptedAt: number | null;
@@ -204,7 +204,7 @@ type RoutedThread = Pick<
   "botId" | "archivedAt" | "deletedAt" | "lineage"
 >;
 
-export const isRoutedForkBot = (thread: RoutedThread): boolean =>
+const isRoutedForkBot = (thread: RoutedThread): boolean =>
   thread.botId != null &&
   thread.archivedAt === null &&
   thread.deletedAt === null &&

@@ -154,7 +154,7 @@ function buildRetryPrompt(input: {
 }
 
 /** Told to the run that takes over work a usage limit cut short, on this or another provider. */
-export function buildTakeoverPrompt(input: {
+function buildTakeoverPrompt(input: {
   readonly from: string;
   readonly to: string;
   readonly original:
