@@ -51,12 +51,15 @@ export function useCommaConversation(
   const pending = useRef<AbortController | null>(null);
   const atLatest = useRef(true);
   const load = useCallback(
-    async (cursor?: string, automatic = false) => {
+    // `timer` leaves someone reading older messages alone. `moved` takes them to the newest.
+    async (cursor?: string, cause: "press" | "timer" | "moved" = "press") => {
+      const automatic = cause === "timer";
       if (!allowed || pending.current !== null) return;
       if (automatic && !atLatest.current) return;
       const token = new AbortController();
       pending.current = token;
-      if (!automatic) setState((previous) => ({ ...previous, loading: true, failed: false }));
+      if (cause === "press")
+        setState((previous) => ({ ...previous, loading: true, failed: false }));
       const result = await runAtomCommand(
         registry,
         getCommaDraftHistory,
@@ -114,11 +117,24 @@ export function useCommaConversation(
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Only refresh the current screen while the app is in the foreground.
   useEffect(() => {
     if (!active || !allowed) return;
-    const refresh = () => void load(undefined, true);
+    const refresh = () => void load(undefined, "timer");
     refresh();
     const timer = setInterval(refresh, 30_000);
     return () => clearInterval(timer);
   }, [load, active, allowed]);
+  const movedAt = item.moved?.at;
+  const loadedMovedAt = useRef(movedAt);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the card just said somebody wrote, so their message has to be here
+  useEffect(() => {
+    if (!active || loadedMovedAt.current === movedAt) return;
+    loadedMovedAt.current = movedAt;
+    if (movedAt === undefined) return;
+    // A read already under way can be from before that message.
+    pending.current?.abort();
+    pending.current = null;
+    const reload = () => void load(undefined, "moved");
+    reload();
+  }, [load, active, movedAt]);
   const loadOlder = () => {
     if (state.cursor && !state.loading) void load(state.cursor);
   };

@@ -4,12 +4,13 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type {
-  EnvironmentId,
-  ForkCommaDraftAction,
-  ForkCommaDraftPlatform,
-  OrchestrationV2ProjectedTurnItem,
-  OrchestrationV2TurnItem,
+import {
+  forkCommaDraftState,
+  type EnvironmentId,
+  type ForkCommaDraftAction,
+  type ForkCommaDraftPlatform,
+  type OrchestrationV2ProjectedTurnItem,
+  type OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
 import { T, msg, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
@@ -19,7 +20,10 @@ import {
   commaDraftBusy,
   commaDraftEdit,
   commaDraftAfterAction,
+  commaDraftClosedLabel,
+  commaDraftFailureLine,
   commaDraftFields,
+  commaDraftMovedLine,
   forkBotDraftClarificationMessage,
   isForkCommaDraftSnoozed,
 } from "@t3tools/client-runtime/state/fork-bots";
@@ -168,7 +172,7 @@ function CommaDraft(props: {
         commaDraftAfterAction(item, action, result.value, edit),
       );
       refreshForkWaiting(props.environmentId);
-      setEditedInComma(result.value.outcome === "changed");
+      setEditedInComma(result.value.outcome === "changed" && result.value.moved === undefined);
       return;
     }
     if (isAtomCommandInterrupted(result)) return;
@@ -180,20 +184,39 @@ function CommaDraft(props: {
 
   if (item.draftStatus !== "open") {
     const sent = item.draftStatus === "sent";
-    const label = sent
-      ? m(msg`Sent to ${{ name: item.recipientName }}`)
-      : item.draftStatus === "superseded"
-        ? m(msg`Replaced draft to ${{ name: item.recipientName }}`)
-        : m(msg`Discarded draft to ${{ name: item.recipientName }}`);
+    const state = forkCommaDraftState(item);
+    const unnamed = state === "unknown" || state === "replied" || state === "replaced";
     return (
       <View className="mb-3 gap-2 px-1">
-        <View className="min-h-9 flex-row items-center gap-2">
+        <View className="min-h-[44px] flex-row items-center gap-2">
           <CommaServiceIcon platform={item.platform} size={14} />
-          <Text className="flex-1 font-sans text-sm text-foreground-muted" numberOfLines={1}>
-            {label}
-          </Text>
+          <View className="flex-1">
+            <Text className="font-sans text-sm text-foreground-muted" numberOfLines={2}>
+              {commaDraftClosedLabel(item, m)}
+            </Text>
+            {unnamed ? (
+              <Text className="font-sans text-xs text-foreground-muted" numberOfLines={1}>
+                {item.recipientName}
+              </Text>
+            ) : null}
+          </View>
+          {state === "unknown" ? (
+            <Pressable
+              accessibilityRole="link"
+              className="min-h-[44px] min-w-[44px] items-center justify-center"
+              onPress={() => void Linking.openURL(item.url)}
+            >
+              <Text className="font-sans text-sm text-primary-text">
+                <T>Check in Comma</T>
+              </Text>
+            </Pressable>
+          ) : null}
           {sent ? (
-            <Pressable accessibilityRole="button" onPress={() => setViewing((open) => !open)}>
+            <Pressable
+              accessibilityRole="button"
+              className="min-h-[44px] min-w-[44px] items-center justify-center"
+              onPress={() => setViewing((open) => !open)}
+            >
               <Text className="font-sans text-sm text-primary-text">
                 {viewing ? <T>Hide</T> : <T>View</T>}
               </Text>
@@ -201,11 +224,12 @@ function CommaDraft(props: {
           ) : (
             <Pressable
               accessibilityRole="button"
+              className="min-h-[44px] min-w-[44px] items-center justify-center"
               disabled={busy || !canAct}
               onPress={() => void run({ type: "restore" })}
             >
               <Text className="font-sans text-sm text-primary-text">
-                <T>Restore</T>
+                {state === "replied" ? <T>Reopen draft</T> : <T>Restore</T>}
               </Text>
             </Pressable>
           )}
@@ -272,6 +296,8 @@ function OpenDraft(props: {
   const [snoozing, setSnoozing] = useState(false);
   const now = Date.parse(useThreadListNow([{ snoozedUntil: item.forkSnoozedUntil ?? null }]));
   const snoozed = isForkCommaDraftSnoozed(item, now);
+  const failure = commaDraftFailureLine(item, m);
+  const moved = commaDraftMovedLine(item.moved, m);
 
   return (
     <View className="mb-3 gap-3 rounded-[20px] border border-border bg-card-alt p-4">
@@ -293,7 +319,10 @@ function OpenDraft(props: {
           </Text>
         </Pressable>
       </View>
-      {props.canAct ? <CommaConversation environmentId={props.environmentId} item={item} /> : null}
+      {/* Comma shows a conversation beside a draft, and a failed send already took this one. */}
+      {props.canAct && failure === null ? (
+        <CommaConversation environmentId={props.environmentId} item={item} />
+      ) : null}
       {item.subject !== undefined ? (
         <TextInput
           accessibilityLabel={gt`Subject`}
@@ -322,6 +351,16 @@ function OpenDraft(props: {
           {item.attachments.join(", ")}
         </Text>
       ) : null}
+      {failure !== null ? (
+        <Text accessibilityLiveRegion="polite" className="font-sans text-sm text-danger-foreground">
+          {failure}
+        </Text>
+      ) : null}
+      {moved !== null ? (
+        <Text accessibilityLiveRegion="polite" className="font-sans text-xs text-foreground-muted">
+          {moved}
+        </Text>
+      ) : null}
       {props.error !== null ? (
         <Text accessibilityRole="alert" className="font-sans text-sm text-danger-foreground">
           {props.error}
@@ -332,7 +371,7 @@ function OpenDraft(props: {
         </Text>
       ) : null}
       <Button
-        label={gt`Send`}
+        label={failure === null ? gt`Send` : gt`Try again`}
         tone="primary"
         fullWidth
         disabled={disabled || text.trim().length === 0}
@@ -340,6 +379,7 @@ function OpenDraft(props: {
           void props.onAction({
             type: "send",
             text,
+            seenMovedAt: item.moved?.at ?? null,
             ...(item.subject !== undefined && subject !== item.subject ? { subject } : {}),
           })
         }
