@@ -20,7 +20,7 @@ const ids = (layout: SidebarRowLayout) => ({
 describe("bot row layout", () => {
   it("defaults to one line, with the Inbox count right after the name", () => {
     expect(ids(resolveSidebarRowLayout({}, FORK_BOT_DEFAULT_STORED_LAYOUT))).toEqual({
-      top: ["pin", "botIcon", "title", "botAsks", "spacer", "time"],
+      top: ["botIcon", "title", "botAsks", "spacer", "pin", "time"],
       middle: [],
       bottom: [],
       hidden: [
