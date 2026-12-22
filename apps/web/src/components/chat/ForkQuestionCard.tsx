@@ -10,7 +10,7 @@ import { Button } from "../ui/button";
 import { BackgroundThreadContext } from "./backgroundThread";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { ForkInboxHistory } from "./ForkInboxHistory";
-import { useForkInputColor } from "./ForkInputIcon";
+import { useForkInputColor } from "./forkInputColor";
 import { ForkInboxJumps } from "./ForkInboxJump";
 import { ForkInboxSignIn } from "./ForkInboxSignIn";
 import { ForkQuestionSnooze } from "./ForkInboxSnooze";

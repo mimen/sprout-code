@@ -2,12 +2,19 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Button } from "../ui/button";
-import { EllipsisIcon, CheckIcon, CopyIcon, SquareCheckIcon, KeyRoundIcon } from "lucide-react";
+import {
+  CheckIcon,
+  CircleHelpIcon,
+  CopyIcon,
+  EllipsisIcon,
+  KeyRoundIcon,
+  SquareCheckIcon,
+} from "lucide-react";
 import { useGT, useMessages, msg } from "gt-react";
 import { useRef } from "react";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { showAnchoredCopyErrorToast } from "../ui/anchoredCopyToast";
-import { ForkInputIcon } from "./ForkInputIcon";
+import { useForkInputColor } from "./forkInputColor";
 
 export type RequestKind = "question" | "task" | "auth";
 export function ForkRequestIcon({
@@ -17,9 +24,10 @@ export function ForkRequestIcon({
   kind: RequestKind;
   className?: string;
 }) {
+  const question = useForkInputColor();
   if (kind === "auth") return <KeyRoundIcon aria-hidden className={style + " text-amber-500"} />;
   if (kind === "task") return <SquareCheckIcon aria-hidden className={style + " text-red-500"} />;
-  return <ForkInputIcon className={style} />;
+  return <CircleHelpIcon aria-hidden className={`${style} ${question}`} />;
 }
 export function ForkRequestId({
   id,

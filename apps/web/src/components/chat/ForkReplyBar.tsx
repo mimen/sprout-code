@@ -3,7 +3,7 @@ import { useGT } from "gt-react";
 import { ChevronLeftIcon, ChevronRightIcon, CornerDownRightIcon, XIcon } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
-import { useForkInputColor } from "./ForkInputIcon";
+import { useForkInputColor } from "./forkInputColor";
 import type { useForkQuestions } from "./useForkQuestions";
 
 /** Names the question the composer is answering. Without it, the composer sends to the thread. */
