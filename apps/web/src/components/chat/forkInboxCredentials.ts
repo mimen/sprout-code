@@ -35,10 +35,3 @@ export function forkPendingCards(
   }
   return cards;
 }
-
-export function forkPendingCredentials(
-  projection: ThreadStructure | null | undefined,
-  threadId: ThreadId | null,
-) {
-  return forkPendingCards(projection, threadId).filter((item) => item.type === "secret_request");
-}

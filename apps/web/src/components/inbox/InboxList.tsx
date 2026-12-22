@@ -85,7 +85,7 @@ export function InboxLine(props: {
   );
 }
 
-export function InboxEntryLine(props: {
+function InboxEntryLine(props: {
   entry: ForkInboxEntry;
   bots: Bots;
   nowMs: number;
@@ -210,16 +210,16 @@ export function InboxList(props: {
           <span className="tabular-nums text-muted-foreground">{inbox.open.length}</span>
         </Button>
         {(quick.length > 0 || props.quickOnly) && (
-        <Button
-          size="xs"
-          variant={props.quickOnly ? "secondary" : "ghost-muted"}
-          aria-pressed={props.quickOnly}
-          onClick={() => props.onQuickOnly(true)}
-        >
-          <InboxQuick />
-          {gt`Quick`}
-          <span className="tabular-nums text-muted-foreground">{quick.length}</span>
-        </Button>
+          <Button
+            size="xs"
+            variant={props.quickOnly ? "secondary" : "ghost-muted"}
+            aria-pressed={props.quickOnly}
+            onClick={() => props.onQuickOnly(true)}
+          >
+            <InboxQuick />
+            {gt`Quick`}
+            <span className="tabular-nums text-muted-foreground">{quick.length}</span>
+          </Button>
         )}
         <span className="flex-1" />
         <Menu>

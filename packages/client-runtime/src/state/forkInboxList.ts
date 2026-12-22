@@ -30,7 +30,7 @@ export const forkInboxVersionId = (
   },
 ) => `${forkInboxEntryId(entry)}\n${entry.version ?? ""}`;
 
-export const FORK_INBOX_SECTIONS = ["today", "week", "whenever"] as const;
+const FORK_INBOX_SECTIONS = ["today", "week", "whenever"] as const;
 export type ForkInboxSection = (typeof FORK_INBOX_SECTIONS)[number];
 export type ForkInboxGrouping = "priority" | "kind" | "bot";
 export type ForkInboxTone = "late" | "soon" | "far";
@@ -74,10 +74,7 @@ export function forkInboxSection(entry: ForkInboxEntry, nowMs: number): ForkInbo
 const isDueToday = (entry: ForkInboxEntry, nowMs: number) => dueMs(entry) <= endsOf(nowMs).today;
 
 /** By section, then a date, then someone waiting, then the oldest. The first is the most urgent. */
-export function orderForkInbox<T extends ForkInboxEntry>(
-  entries: readonly T[],
-  nowMs: number,
-): T[] {
+function orderForkInbox<T extends ForkInboxEntry>(entries: readonly T[], nowMs: number): T[] {
   const compare = (left: number, right: number) => (left === right ? 0 : left - right);
   return entries
     .map((entry) => ({

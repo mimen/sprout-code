@@ -142,7 +142,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
     setOpened(undefined);
     show(linked);
   }
-  // What was undone or did not go through is on screen again, with its reason.
+  // What was undone is on screen again.
   if (returned !== seenReturn) {
     setSeenReturn(returned);
     const entry = returned && all.find((candidate) => forkInboxVersionId(candidate) === returned);

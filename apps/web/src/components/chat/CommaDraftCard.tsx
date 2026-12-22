@@ -72,7 +72,7 @@ export function commaDraftFailureMessage(failure: unknown): string | null {
 }
 
 /** What an open draft's last send or its conversation did since it was written. */
-export function CommaDraftNotes({
+function CommaDraftNotes({
   draft,
 }: {
   readonly draft: Pick<ForkBotDraft, "draftDelivery" | "moved" | "platform">;

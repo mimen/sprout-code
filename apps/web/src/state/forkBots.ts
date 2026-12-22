@@ -153,7 +153,7 @@ const resolveBotsEnvironmentAtom = Atom.family((preferred: EnvironmentId | null)
 
 const noBotsAtom = Atom.make<ForkBotsListResult | null>(null);
 
-export function useForkBots(environmentId: EnvironmentId | null) {
+function useForkBots(environmentId: EnvironmentId | null) {
   return useAtomValue(environmentId === null ? noBotsAtom : botsListCachedAtom(environmentId));
 }
 

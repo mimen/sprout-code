@@ -25,7 +25,7 @@ export const ForkBotReportedDue = ForkBotItemDue.check(
 const text = (max: number) => TrimmedNonEmptyString.check(Schema.isMaxLength(max));
 
 /** What a request is about, when its own shape does not say. */
-export const FORK_INBOX_CATEGORIES = [
+const FORK_INBOX_CATEGORIES = [
   "decision",
   "message",
   "date",

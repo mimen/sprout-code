@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
 /** How long an answer waits before it leaves, so it can be taken back. */
-export const INBOX_UNDO_WINDOW_MS = 6_000;
+const INBOX_UNDO_WINDOW_MS = 6_000;
 
 export type InboxSubmissionKind = "answer" | "dismiss" | "send" | "reply" | "thread";
 
@@ -26,7 +26,7 @@ interface Session {
   /** Why an entry came back, by version. */
   readonly errors: ReadonlyMap<string, string>;
   readonly pending: readonly InboxPending[];
-  /** The entry an undo or a failure brought back, for the page to open again. */
+  /** The entry an undo brought back, for the page to open again. */
   readonly returned: string | null;
 }
 
@@ -43,7 +43,8 @@ function reopen(closes: readonly string[], error: string | null) {
     return {
       closed: new Set([...state.closed].filter((id) => !closes.includes(id))),
       errors,
-      returned: closes[0] ?? null,
+      // A failure waits in the list. The user may be reading the next entry by now.
+      returned: error === null ? (closes[0] ?? null) : state.returned,
     };
   });
 }

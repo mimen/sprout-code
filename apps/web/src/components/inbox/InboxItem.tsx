@@ -700,7 +700,11 @@ function MessageReply(
           },
           () => {
             files.clear();
-            usePendingUserInputAnswers.setState(({ [draftKey]: _, ...rest }) => rest, true);
+            usePendingUserInputAnswers.setState(
+              (state) =>
+                Object.fromEntries(Object.entries(state).filter(([key]) => key !== draftKey)),
+              true,
+            );
           },
         );
         props.onClosed(entry);

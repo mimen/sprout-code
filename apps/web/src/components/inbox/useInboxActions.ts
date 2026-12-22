@@ -1,5 +1,8 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { FORK_BOT_DISMISS_TEXT } from "@t3tools/client-runtime/state/fork-bots";
+import {
+  commaDraftMovedLine,
+  FORK_BOT_DISMISS_TEXT,
+} from "@t3tools/client-runtime/state/fork-bots";
 import {
   type ForkInboxEntry,
   type ForkInboxUpdateEntry,
@@ -76,6 +79,9 @@ export function useInboxActions() {
       ? null
       : (thrownErrorMessage(squashAtomCommandFailure(result), m) ?? failed);
 
+  const tellFailure = (title: string, description: string) =>
+    toastManager.add({ type: "error", title: gt`Not sent: ${{ title }}`, description });
+
   const submit = (
     entry: ForkInboxEntry,
     kind: InboxSubmissionKind,
@@ -92,6 +98,8 @@ export function useInboxActions() {
           (cause: unknown) => thrownErrorMessage(cause, m) ?? failed,
         );
         await refreshForkInbox(entry.environmentId);
+        // The user has moved on, and a changed entry comes back as another version of itself.
+        if (error !== null) tellFailure(entry.title, error);
         return error;
       },
     });
@@ -137,8 +145,8 @@ export function useInboxActions() {
         : (commaDraftFailureMessage(squashAtomCommandFailure(result)) ??
             gt`Could not reach Comma. Try again.`);
     const name = item.recipientName;
-    // The card itself says that the conversation moved on. Nothing was sent.
-    if (result.value.moved) return "";
+    if (result.value.moved)
+      return `${commaDraftMovedLine(result.value.moved, m)}. ${gt`Nothing was sent.`}`;
     if (result.value.outcome === "changed")
       return gt`The draft to ${{ name }} was edited in Comma. Check the new text and submit again.`;
     return result.value.outcome === "gone"

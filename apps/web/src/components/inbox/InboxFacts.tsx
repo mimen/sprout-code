@@ -70,7 +70,7 @@ export function useInboxKinds() {
 const hasTime = (due: string) => due.length > 10;
 
 /** A date as the list says it: a time today, a weekday this week, a date beyond that. */
-export function useInboxDate() {
+function useInboxDate() {
   const gt = useGT();
   const locale = useLocale();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);

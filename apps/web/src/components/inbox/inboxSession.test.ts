@@ -30,6 +30,8 @@ it("sends each answer once, takes back the last, and returns what did not go out
   expect(sent).toEqual(["kept", "refused"]);
   expect(closed()).toEqual([]);
   expect(useInboxSession.getState().errors.get("refused")).toBe("This request changed or closed.");
+  // Only an undo changes what is open to read.
+  expect(useInboxSession.getState().returned).toBeNull();
   expect(submissions.undoLatest()).toBe(false);
 
   submit("leaving");
