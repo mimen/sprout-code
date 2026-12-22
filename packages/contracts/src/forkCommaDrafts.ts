@@ -19,6 +19,31 @@ export type ForkCommaDraftPlatform = typeof ForkCommaDraftPlatform.Type;
 export const ForkCommaDraftStatus = Schema.Literals(["open", "sent", "discarded", "superseded"]);
 export type ForkCommaDraftStatus = typeof ForkCommaDraftStatus.Type;
 
+/** The newest message in the conversation when the draft was written. */
+export const ForkCommaDraftBaseline = Schema.Struct({
+  messageId: Schema.NullOr(Schema.String),
+  at: Schema.NullOr(Schema.Number),
+});
+export type ForkCommaDraftBaseline = typeof ForkCommaDraftBaseline.Type;
+
+/** What Comma knows about the latest send. `unknown`: nobody can tell whether it went out. */
+export const ForkCommaDraftDelivery = Schema.Struct({
+  state: Schema.Literals(["sending", "sent", "delivered", "failed", "unknown"]),
+  at: Schema.Number,
+  /** Which send this is about, from 1. */
+  attempt: Schema.optional(Schema.Number),
+  reason: Schema.optional(Schema.String),
+});
+export type ForkCommaDraftDelivery = typeof ForkCommaDraftDelivery.Type;
+
+/** The newest message written after the draft was. */
+export const ForkCommaDraftMoved = Schema.Struct({
+  by: Schema.Literals(["me", "them"]),
+  at: Schema.Number,
+  senderName: Schema.optional(Schema.String),
+});
+export type ForkCommaDraftMoved = typeof ForkCommaDraftMoved.Type;
+
 export const ForkCommaDraftFields = {
   type: Schema.Literal("comma_draft"),
   conversationId: TrimmedNonEmptyString,
@@ -37,7 +62,50 @@ export const ForkCommaDraftFields = {
   url: Schema.String,
   draftStatus: ForkCommaDraftStatus,
   forkSnoozedUntil: Schema.optional(Schema.NullOr(IsoDateTime)),
+  // Installed phone apps reject a new `draftStatus`, so everything finer is an optional field they ignore.
+  /** Absent on a card from before Comma reported it; nothing closes such a card for the user. */
+  baseline: Schema.optional(ForkCommaDraftBaseline),
+  /** Absent when Comma cannot report delivery. `failed` only on an open card, the rest on a sent one. */
+  draftDelivery: Schema.optional(ForkCommaDraftDelivery),
+  moved: Schema.optional(ForkCommaDraftMoved),
+  /** The user changed the text or reopened the card, so a reply elsewhere no longer closes it. */
+  kept: Schema.optional(Schema.Literals(["edited", "reopened"])),
+  /** When the user replied from another app, on a card that reply closed. */
+  repliedAt: Schema.optional(Schema.Number),
+  /** The agent has been told that the send failed. */
+  failureTold: Schema.optional(Schema.Boolean),
+  /** An app that cannot show `moved` was refused a send over the message at this time. */
+  refusedAt: Schema.optional(Schema.Number),
 } as const;
+
+export type ForkCommaDraftState =
+  | "open"
+  | "failed"
+  | "sending"
+  | "sent"
+  | "delivered"
+  | "unknown"
+  | "replied"
+  | "replaced"
+  | "discarded";
+
+/** What a card is, from its stored status and the fields that refine it. */
+export function forkCommaDraftState(card: {
+  readonly draftStatus: ForkCommaDraftStatus;
+  readonly draftDelivery?: ForkCommaDraftDelivery | undefined;
+  readonly repliedAt?: number | undefined;
+}): ForkCommaDraftState {
+  switch (card.draftStatus) {
+    case "open":
+      return card.draftDelivery?.state === "failed" ? "failed" : "open";
+    case "sent":
+      return card.draftDelivery?.state ?? "sent";
+    case "superseded":
+      return "replaced";
+    case "discarded":
+      return card.repliedAt === undefined ? "discarded" : "replied";
+  }
+}
 
 export const ForkCommaDraftRecordCommand = Schema.Struct({
   ...ForkCommaDraftFields,
@@ -55,6 +123,8 @@ export const ForkCommaDraftAction = Schema.Union([
     type: Schema.Literal("send"),
     text: Schema.String,
     subject: Schema.optional(Schema.String),
+    /** `moved.at` as the card showed it, or null for no such line. Absent from apps that cannot show it. */
+    seenMovedAt: Schema.optional(Schema.NullOr(Schema.Number)),
   }),
   Schema.Struct({ type: Schema.Literal("discard") }),
   Schema.Struct({ type: Schema.Literal("restore") }),
@@ -101,8 +171,12 @@ export const ForkCommaDraftActInput = Schema.Struct({
 });
 export type ForkCommaDraftActInput = typeof ForkCommaDraftActInput.Type;
 
-/** `changed`: the displayed version is stale or absent. No action was applied. */
+/**
+ * `changed`: the displayed version is stale or absent, or with `moved`, the conversation moved on and
+ * the card now says so. No action was applied.
+ */
 export const ForkCommaDraftActResult = Schema.Struct({
+  moved: Schema.optional(ForkCommaDraftMoved),
   savedVersion: Schema.optional(ForkCommaDraftVersion),
   outcome: Schema.Literals([
     "saved",
