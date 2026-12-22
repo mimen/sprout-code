@@ -45,8 +45,35 @@ import { type InboxSubmissionKind, inboxSubmissions } from "./inboxSession";
 
 export type InboxQuestionItem = Extract<OrchestrationV2TurnItem, { type: "user_input_request" }>;
 export type InboxDraftItem = Extract<OrchestrationV2TurnItem, { type: "comma_draft" }>;
-
 export type InboxSecretItem = Extract<OrchestrationV2TurnItem, { type: "secret_request" }>;
+
+/** What a new thread needs to know, with the bot's words marked as the bot's. */
+export function forkInboxThreadBrief(title: string, bot: string, item: OrchestrationV2TurnItem) {
+  const said =
+    item.type === "user_input_request"
+      ? item.questions.flatMap((question) => [
+          question.question,
+          question.forkContext ?? "",
+          question.options.map((option) => `- ${option.label}: ${option.description}`).join("\n"),
+        ])
+      : item.type === "comma_draft"
+        ? [`Draft to ${item.recipientName}:`, item.text, item.forkContext ?? ""]
+        : item.type === "secret_request"
+          ? [
+              `It asks for a secret: ${item.label}`,
+              item.reason,
+              "Never ask for the value in chat. I enter it on the bot's own card.",
+            ]
+          : [];
+  return [
+    `I'm taking this over from the ${bot} bot: ${title}`,
+    "Read what it wrote below and anything it links to. Tell me in a few lines where this stands, then wait for me before you do anything.",
+    `From ${bot}:`,
+    ...said,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
 
 export interface PreparedAnswer {
   readonly answers: ProviderUserInputAnswers;
@@ -470,15 +497,42 @@ export function useInboxActions() {
       const item = entry.reported ? null : ((await readForkInboxItem(entry))?.item ?? null);
       await actions.snooze(entry, item, snoozedUntil);
     },
+    async dismissEntry(entry: ForkInboxEntry) {
+      const item = (await readForkInboxItem(entry))?.item ?? null;
+      if (
+        item?.type !== "user_input_request" &&
+        item?.type !== "comma_draft" &&
+        item?.type !== "secret_request"
+      ) {
+        return false;
+      }
+      actions.dismiss(entry, item);
+      return true;
+    },
+    async startThreadForEntry(entry: ForkInboxEntry, botName: string) {
+      const item = (await readForkInboxItem(entry))?.item ?? null;
+      if (
+        item?.type !== "user_input_request" &&
+        item?.type !== "comma_draft" &&
+        item?.type !== "secret_request"
+      ) {
+        return false;
+      }
+      return actions.startThread(entry, item, forkInboxThreadBrief(entry.title, botName, item));
+    },
     async wake(entry: ForkInboxEntry) {
       await actions.snoozeEntry(entry, null);
     },
-    openThread(entry: ForkInboxEntry) {
+    openThread(
+      target: Pick<ForkInboxEntry, "environmentId" | "threadId"> & {
+        readonly startedThreadId?: ThreadId | undefined;
+      },
+    ) {
       void navigate({
         to: "/$environmentId/$threadId",
         params: buildThreadRouteParams({
-          environmentId: entry.environmentId,
-          threadId: entry.startedThreadId ?? entry.threadId,
+          environmentId: target.environmentId,
+          threadId: target.startedThreadId ?? target.threadId,
         }),
       });
     },

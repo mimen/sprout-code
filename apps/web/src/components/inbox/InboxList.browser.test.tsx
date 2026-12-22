@@ -1,12 +1,16 @@
 import "~/index.css";
 
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
+import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { MouseEvent } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
 import { dismissContextMenu } from "../../contextMenuFallback";
+import { readLocalApi } from "../../localApi";
+import { buildInboxEntryMenuItems, type InboxEntryMenuActionId } from "./inboxEntryMenu";
 import { InboxList } from "./InboxList";
 
 const ENV_ID = EnvironmentId.make("environment-local");
@@ -30,14 +34,74 @@ const bots = {
   name: () => "Scheduler",
 } as never;
 
+const PRESETS = [
+  {
+    id: "in-1-hour",
+    label: "In 1 hour",
+    whenLabel: "5:00 PM",
+    snoozedUntil: "2026-12-23T01:00:00.000Z",
+  },
+  {
+    id: "tomorrow",
+    label: "Tomorrow",
+    whenLabel: "9:00 AM",
+    snoozedUntil: "2026-12-23T17:00:00.000Z",
+  },
+] as const;
+
 const openContextMenuGuard = (): Disposable => ({ [Symbol.dispose]: dismissContextMenu });
 
-describe("InboxList right-click snooze", () => {
-  it("opens Snooze presets on right-click and invokes onSnooze when a preset is chosen", async () => {
+function makeContextMenuHandler(
+  onAction: (entry: ForkInboxEntry, action: InboxEntryMenuActionId) => void,
+) {
+  return (entry: ForkInboxEntry, event: MouseEvent<HTMLButtonElement>) => {
+    const api = readLocalApi();
+    if (!api) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const items = buildInboxEntryMenuItems({
+      canOperate: true,
+      canTriage: true,
+      item: {
+        ...(entry.snoozedUntil ? { snoozedDetail: "Tomorrow 9:00 AM" } : {}),
+        canSnooze: true,
+        snoozePresets: PRESETS,
+        canTakeBack: Boolean(entry.startedThreadId),
+        canStartThread: !entry.startedThreadId,
+        canDismiss: true,
+      },
+      thread: {
+        loaded: true,
+        isBotThread: !entry.startedThreadId,
+        isHandedOff: Boolean(entry.startedThreadId),
+        canPopout: false,
+        isPoppedOut: false,
+        isPinned: false,
+        isSettled: false,
+        isRunning: false,
+        hasCompletedRun: true,
+        branch: null,
+        hasPath: true,
+        supports: { pinning: true, settlement: true },
+      },
+    });
+    void settlePromise(() =>
+      api.contextMenu.show(items, { x: event.clientX, y: event.clientY }, "mouse", {
+        minWidth: 176,
+      }),
+    ).then((clicked) => {
+      if (clicked._tag === "Success" && clicked.value !== null) {
+        onAction(entry, clicked.value);
+      }
+    });
+  };
+}
+
+describe("InboxList right-click menu", () => {
+  it("shows Snooze presets plus thread actions on open rows and dispatches the chosen action", async () => {
     using _menu = openContextMenuGuard();
     const openEntry = makeEntry("q1", { title: "Approve weekly calendar holds" });
-    const onSnooze = vi.fn();
-    const onOpenThread = vi.fn();
+    const onAction = vi.fn();
 
     await using screen = await render(
       <div className="flex h-120 w-86 flex-col">
@@ -62,11 +126,9 @@ describe("InboxList right-click snooze", () => {
           updates={[]}
           updatesOpen={false}
           onUpdates={() => {}}
-          onSnooze={onSnooze}
           onWake={() => {}}
           onTakeBack={() => {}}
-          onOpenThread={onOpenThread}
-          canOperate={() => true}
+          onEntryContextMenu={makeContextMenuHandler(onAction)}
           notice={null}
         />
       </div>,
@@ -77,29 +139,34 @@ describe("InboxList right-click snooze", () => {
 
     const snoozeItem = page.getByRole("menuitem", { name: /^Snooze$/i });
     await expect.element(snoozeItem).toBeVisible();
+    await expect.element(page.getByRole("menuitem", { name: /^Start thread$/i })).toBeVisible();
+    await expect.element(page.getByRole("menuitem", { name: /^Dismiss$/i })).toBeVisible();
     await expect.element(page.getByRole("menuitem", { name: /^Open thread$/i })).toBeVisible();
+    await expect.element(page.getByRole("menuitem", { name: /^Pin thread$/i })).toBeVisible();
+    await expect.element(page.getByRole("menuitem", { name: /^Settle thread$/i })).toBeVisible();
+    await expect.element(page.getByRole("menuitem", { name: /^Copy link$/i })).toBeVisible();
 
     await userEvent.hover(snoozeItem);
-    const customItem = page.getByRole("menuitem", { name: /Custom/i });
-    await expect.element(customItem).toBeVisible();
+    await expect.element(page.getByRole("menuitem", { name: /Custom/i })).toBeVisible();
 
     const submenu = page.getByRole("menu", { name: /Snooze/i });
-    const firstPreset = submenu.getByRole("menuitem").first();
-    await userEvent.click(firstPreset);
+    await userEvent.click(submenu.getByRole("menuitem").first());
 
-    await expect.poll(() => onSnooze.mock.calls.length).toBe(1);
-    expect(onSnooze.mock.calls[0]?.[0]).toBe(openEntry);
-    expect(typeof onSnooze.mock.calls[0]?.[1]).toBe("string");
-    expect(onOpenThread).not.toHaveBeenCalled();
+    await expect.poll(() => onAction.mock.calls.length).toBe(1);
+    expect(onAction).toHaveBeenCalledWith(openEntry, "snooze:in-1-hour");
   });
 
-  it("offers Wake and Snooze on right-clicking a snoozed row", async () => {
+  it("offers Wake on snoozed rows and Archive thread on handed-off waiting rows", async () => {
     using _menu = openContextMenuGuard();
     const snoozedEntry = makeEntry("q2", {
       title: "Review holiday schedule",
       snoozedUntil: "2026-12-23T17:00:00.000Z",
     });
-    const onWake = vi.fn();
+    const waitingEntry = makeEntry("q3", {
+      title: "Draft vendor counteroffer",
+      startedThreadId: ThreadId.make("user-thread-3"),
+    });
+    const onAction = vi.fn();
 
     await using screen = await render(
       <div className="flex h-120 w-86 flex-col">
@@ -107,7 +174,7 @@ describe("InboxList right-click snooze", () => {
           inbox={{
             open: [],
             snoozed: [snoozedEntry],
-            waiting: [],
+            waiting: [waitingEntry],
             updates: [],
             more: 0,
             nowMs: NOW_MS,
@@ -124,26 +191,33 @@ describe("InboxList right-click snooze", () => {
           updates={[]}
           updatesOpen={false}
           onUpdates={() => {}}
-          onSnooze={() => {}}
-          onWake={onWake}
+          onWake={() => {}}
           onTakeBack={() => {}}
-          onOpenThread={() => {}}
-          canOperate={() => true}
+          onEntryContextMenu={makeContextMenuHandler(onAction)}
           notice={null}
         />
       </div>,
     );
 
     await userEvent.click(screen.getByRole("button", { name: /Snoozed/i }));
-    const row = page.getByRole("button", { name: /Review holiday schedule/i });
-    await userEvent.click(row, { button: "right" });
-
+    await userEvent.click(page.getByRole("button", { name: /Review holiday schedule/i }), {
+      button: "right",
+    });
     const wakeItem = page.getByRole("menuitem", { name: /^Wake/i });
     await expect.element(wakeItem).toBeVisible();
-    await expect.element(page.getByRole("menuitem", { name: /^Snooze$/i })).toBeVisible();
-
     await userEvent.click(wakeItem);
-    await expect.poll(() => onWake.mock.calls.length).toBe(1);
-    expect(onWake).toHaveBeenCalledWith(snoozedEntry);
+    await expect.poll(() => onAction.mock.calls.length).toBe(1);
+    expect(onAction).toHaveBeenCalledWith(snoozedEntry, "wake");
+
+    await userEvent.click(screen.getByRole("button", { name: /Waiting on others/i }));
+    await userEvent.click(page.getByRole("button", { name: /Draft vendor counteroffer/i }), {
+      button: "right",
+    });
+    const archiveItem = page.getByRole("menuitem", { name: /^Archive thread$/i });
+    await expect.element(archiveItem).toBeVisible();
+    await expect.element(page.getByRole("menuitem", { name: /^Take back$/i })).toBeVisible();
+    await userEvent.click(archiveItem);
+    await expect.poll(() => onAction.mock.calls.length).toBe(2);
+    expect(onAction).toHaveBeenLastCalledWith(waitingEntry, "archive");
   });
 });

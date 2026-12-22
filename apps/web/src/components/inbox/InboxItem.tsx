@@ -78,11 +78,12 @@ import { InboxDue, InboxQuick, InboxWaiting, useInboxKinds } from "./InboxFacts"
 import { InboxReply } from "./InboxReply";
 import { useInboxOutcomes, useInboxSession } from "./inboxSession";
 import { InboxTaskCard } from "./InboxTaskCard";
-import type {
-  InboxActions,
-  InboxDraftItem,
-  InboxQuestionItem,
-  InboxSubject,
+import {
+  forkInboxThreadBrief,
+  type InboxActions,
+  type InboxDraftItem,
+  type InboxQuestionItem,
+  type InboxSubject,
 } from "./useInboxActions";
 
 type InboxSecretItem = Extract<OrchestrationV2TurnItem, { type: "secret_request" }>;
@@ -196,34 +197,6 @@ function Prose(props: { text: string; threadRef: ScopedThreadRef }) {
       lineBreaks={shouldPreserveAssistantLineBreaks(props.text)}
     />
   );
-}
-
-/** What a new thread needs to know, with the bot's words marked as the bot's. */
-function threadBrief(title: string, bot: string, item: OrchestrationV2TurnItem) {
-  const said =
-    item.type === "user_input_request"
-      ? item.questions.flatMap((question) => [
-          question.question,
-          question.forkContext ?? "",
-          question.options.map((option) => `- ${option.label}: ${option.description}`).join("\n"),
-        ])
-      : item.type === "comma_draft"
-        ? [`Draft to ${item.recipientName}:`, item.text, item.forkContext ?? ""]
-        : item.type === "secret_request"
-          ? [
-              `It asks for a secret: ${item.label}`,
-              item.reason,
-              "Never ask for the value in chat. I enter it on the bot's own card.",
-            ]
-          : [];
-  return [
-    `I'm taking this over from the ${bot} bot: ${title}`,
-    "Read what it wrote below and anything it links to. Tell me in a few lines where this stands, then wait for me before you do anything.",
-    `From ${bot}:`,
-    ...said,
-  ]
-    .filter(Boolean)
-    .join("\n\n");
 }
 
 const LAST_IMAGE = /\n\s*(!\[[^\]]*\]\([^)\s]+\))\s*$/;
@@ -555,7 +528,7 @@ function QuestionItem(
                   const started = await actions.startThread(
                     entry,
                     item,
-                    threadBrief(entry.title, bot, item),
+                    forkInboxThreadBrief(entry.title, bot, item),
                   );
                   if (started) props.onClosed(entry);
                   return started;
@@ -810,7 +783,7 @@ function OtherItem(
               if (until) props.onClosed(entry);
             }}
             onThread={() =>
-              actions.startThread(entry, subject, threadBrief(entry.title, bot, subject))
+              actions.startThread(entry, subject, forkInboxThreadBrief(entry.title, bot, subject))
             }
             onDismiss={() => {
               actions.dismiss(entry, subject);

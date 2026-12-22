@@ -3,7 +3,9 @@ import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  canDismissForkInboxEntry,
   canSnoozeForkInboxEntry,
+  canStartForkInboxThread,
   type ForkInboxEntry,
   forkInboxLines,
   forkInboxSection,
@@ -141,13 +143,39 @@ describe("the Inbox list", () => {
     expect(held[1]).toMatchObject({ entry: { title: "Renamed" } });
   });
 
-  it("marks reported items, drafts, and async questions snoozable, but not secrets or live pickers", () => {
-    expect(canSnoozeForkInboxEntry(entry("q", { type: "question", version: "1" }))).toBe(true);
-    expect(canSnoozeForkInboxEntry(entry("live", { type: "question", version: "" }))).toBe(false);
-    expect(
-      canSnoozeForkInboxEntry(entry("rep", { type: "question", reported: true, itemId: "ARC-1" })),
-    ).toBe(true);
-    expect(canSnoozeForkInboxEntry(entry("d", { type: "draft" }))).toBe(true);
-    expect(canSnoozeForkInboxEntry(entry("s", { type: "secret" }))).toBe(false);
+  it("derives snooze, dismiss, and start-thread eligibility by entry type", () => {
+    const asyncQuestion = entry("q", { type: "question", version: "1" });
+    const livePicker = entry("live", { type: "question", version: "" });
+    const reported = entry("rep", { type: "question", reported: true, itemId: "ARC-1" });
+    const draft = entry("d", { type: "draft" });
+    const secret = entry("s", { type: "secret" });
+    const wait = entry("w", { type: "wait" });
+    const handedOff = entry("h", {
+      type: "question",
+      version: "1",
+      startedThreadId: ThreadId.make("user-thread-1"),
+    });
+
+    expect(canSnoozeForkInboxEntry(asyncQuestion)).toBe(true);
+    expect(canSnoozeForkInboxEntry(livePicker)).toBe(false);
+    expect(canSnoozeForkInboxEntry(reported)).toBe(true);
+    expect(canSnoozeForkInboxEntry(draft)).toBe(true);
+    expect(canSnoozeForkInboxEntry(secret)).toBe(true);
+    expect(canSnoozeForkInboxEntry(wait)).toBe(false);
+
+    expect(canDismissForkInboxEntry(asyncQuestion)).toBe(true);
+    expect(canDismissForkInboxEntry(livePicker)).toBe(true);
+    expect(canDismissForkInboxEntry(reported)).toBe(true);
+    expect(canDismissForkInboxEntry(draft)).toBe(true);
+    expect(canDismissForkInboxEntry(secret)).toBe(true);
+    expect(canDismissForkInboxEntry(wait)).toBe(false);
+
+    expect(canStartForkInboxThread(asyncQuestion)).toBe(true);
+    expect(canStartForkInboxThread(livePicker)).toBe(false);
+    expect(canStartForkInboxThread(reported)).toBe(true);
+    expect(canStartForkInboxThread(draft)).toBe(true);
+    expect(canStartForkInboxThread(secret)).toBe(true);
+    expect(canStartForkInboxThread(wait)).toBe(false);
+    expect(canStartForkInboxThread(handedOff)).toBe(false);
   });
 });
