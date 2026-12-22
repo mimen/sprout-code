@@ -3,6 +3,7 @@ import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  canSnoozeForkInboxEntry,
   type ForkInboxEntry,
   forkInboxLines,
   forkInboxSection,
@@ -138,5 +139,15 @@ describe("the Inbox list", () => {
       false,
     ]);
     expect(held[1]).toMatchObject({ entry: { title: "Renamed" } });
+  });
+
+  it("marks reported items, drafts, and async questions snoozable, but not secrets or live pickers", () => {
+    expect(canSnoozeForkInboxEntry(entry("q", { type: "question", version: "1" }))).toBe(true);
+    expect(canSnoozeForkInboxEntry(entry("live", { type: "question", version: "" }))).toBe(false);
+    expect(
+      canSnoozeForkInboxEntry(entry("rep", { type: "question", reported: true, itemId: "ARC-1" })),
+    ).toBe(true);
+    expect(canSnoozeForkInboxEntry(entry("d", { type: "draft" }))).toBe(true);
+    expect(canSnoozeForkInboxEntry(entry("s", { type: "secret" }))).toBe(false);
   });
 });

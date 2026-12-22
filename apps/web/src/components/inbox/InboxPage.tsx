@@ -407,8 +407,18 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
                         only: update && inboxUpdateEntryId(update),
                       })
                     }
+                    onSnooze={(target, until) => {
+                      void actions.snoozeEntry(target, until);
+                      if (
+                        selection?.type === "entry" &&
+                        forkInboxEntryId(target) === forkInboxEntryId(selection.entry)
+                      ) {
+                        afterClosing(target);
+                      }
+                    }}
                     onWake={(sleeping) => void actions.wake(sleeping)}
                     onTakeBack={(taken) => void actions.takeBack(taken)}
+                    onOpenThread={(target) => actions.openThread(target)}
                     notice={notice}
                   />
                 )}
