@@ -64,6 +64,8 @@ export const ForkCommaDraftFields = {
   url: Schema.String,
   draftStatus: ForkCommaDraftStatus,
   forkSnoozedUntil: Schema.optional(Schema.NullOr(IsoDateTime)),
+  /** The user thread that took this draft over from the Inbox, while that thread stays open. */
+  forkThreadId: Schema.optional(ThreadId),
   // Installed phone apps reject a new `draftStatus`, so everything finer is an optional field they ignore.
   /** Absent on a card from before Comma reported it; nothing closes such a card for the user. */
   baseline: Schema.optional(ForkCommaDraftBaseline),

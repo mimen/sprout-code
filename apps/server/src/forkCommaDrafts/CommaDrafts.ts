@@ -66,6 +66,7 @@ type CardFields = Pick<
   | "url"
   | "draftStatus"
   | "forkSnoozedUntil"
+  | "forkThreadId"
   | "baseline"
   | "draftDelivery"
   | "moved"
@@ -1175,6 +1176,7 @@ function cardOf(item: CommaDraftItem): CardFields {
     url: item.url,
     draftStatus: item.draftStatus,
     ...(item.forkSnoozedUntil ? { forkSnoozedUntil: item.forkSnoozedUntil } : {}),
+    ...(item.forkThreadId ? { forkThreadId: item.forkThreadId } : {}),
     ...(item.baseline === undefined ? {} : { baseline: item.baseline }),
     ...(item.draftDelivery === undefined ? {} : { draftDelivery: item.draftDelivery }),
     ...(item.moved === undefined ? {} : { moved: item.moved }),

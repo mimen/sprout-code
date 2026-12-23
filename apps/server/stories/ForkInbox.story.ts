@@ -36,6 +36,7 @@ import {
   duplicateInboxQuestion,
 } from "../src/orchestration-v2/ForkInboxDecisions.ts";
 import { inboxRequestIds, recordInbox } from "../src/orchestration-v2/ForkInbox.ts";
+import { actOnInbox } from "../src/orchestration-v2/ForkInboxAct.ts";
 import { waitForInboxSignIn } from "../src/provider/ForkInboxSignIn.ts";
 import { Provider, Story, Thread } from "../testkit/story/Story.ts";
 import { projectionOf, type CommandBuilder } from "../testkit/story/ThreadCommands.ts";
@@ -1534,4 +1535,97 @@ it.effect(
       );
       assert.match(String(invalidDue), /Not a real date/i);
     }),
+);
+
+it.effect("hands off an open Comma draft card to a user thread and clears it on take-back", () =>
+  Effect.gen(function* () {
+    const now = DateTime.makeUnsafe("2026-12-22T23:10:00.000Z");
+    yield* TestClock.setTime(DateTime.toEpochMillis(now));
+    const botThreadId = ThreadId.make("thread:bot-accountant");
+    const ownThreadId = ThreadId.make("thread:erin-topup");
+    const draftTurnItemId = TurnItemId.make("comma-draft:erin");
+    const runId = RunId.make("run:1");
+    const nodeId = NodeId.make("node:1");
+    const openDraft: Extract<OrchestrationV2TurnItem, { type: "comma_draft" }> = {
+      type: "comma_draft",
+      id: draftTurnItemId,
+      threadId: botThreadId,
+      runId,
+      nodeId,
+      providerThreadId: ProviderThreadId.make("pt:1"),
+      providerTurnId: ProviderTurnId.make("turn:1"),
+      nativeItemRef: null,
+      parentItemId: null,
+      ordinal: 1,
+      status: "completed",
+      title: null,
+      startedAt: now,
+      completedAt: now,
+      updatedAt: now,
+      conversationId: "conv-erin",
+      draftId: "draft-1",
+      draftUpdatedAt: 1,
+      platform: "imessage",
+      recipientName: "Erin Williams",
+      recipientAddress: "(555) 555-0100",
+      text: "Hey Erin",
+      attachments: [],
+      url: "https://comma.example/c/conv-erin",
+      draftStatus: "open",
+    };
+    const botThread = {
+      id: botThreadId,
+      botId: "auf-accountant",
+      providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+    } as unknown as OrchestrationV2AppThread;
+    let currentDraft = openDraft;
+    const store = {
+      getThread: () => Effect.succeed(botThread),
+      getThreadRecords: () => Effect.die("unused"),
+      getTurnItem: ({ itemId }: { readonly itemId: TurnItemId }) =>
+        Effect.succeed(itemId === draftTurnItemId ? currentDraft : null),
+      getRuntimeResponseContext: () => Effect.die("unused"),
+      getNextTurnItemOrdinal: () => Effect.succeed(2),
+    };
+
+    const handOffEvents = yield* actOnInbox(
+      {
+        type: "fork.inbox.act",
+        commandId: CommandId.make("cmd:hand-off-draft"),
+        threadId: botThreadId,
+        change: {
+          type: "hand_off",
+          requestId: draftTurnItemId as unknown as ReturnType<typeof forkInboxRequestId>,
+          startedThreadId: ownThreadId,
+        },
+      },
+      store,
+    );
+    const botNotified = handOffEvents.find((event) => event.type === "thread.bot-set");
+    assert.ok(botNotified);
+    const handedOff = handOffEvents.find((event) => event.type === "turn-item.updated")?.payload as
+      | OrchestrationV2TurnItem
+      | undefined;
+    if (handedOff?.type !== "comma_draft") assert.fail("expected comma_draft update");
+    assert.strictEqual(handedOff.forkThreadId, ownThreadId);
+
+    currentDraft = handedOff;
+    const takeBackEvents = yield* actOnInbox(
+      {
+        type: "fork.inbox.act",
+        commandId: CommandId.make("cmd:take-back-draft"),
+        threadId: botThreadId,
+        change: {
+          type: "hand_off",
+          requestId: draftTurnItemId as unknown as ReturnType<typeof forkInboxRequestId>,
+          startedThreadId: null,
+        },
+      },
+      store,
+    );
+    const takenBack = takeBackEvents.find((event) => event.type === "turn-item.updated")
+      ?.payload as OrchestrationV2TurnItem | undefined;
+    if (takenBack?.type !== "comma_draft") assert.fail("expected comma_draft update");
+    assert.isUndefined(takenBack.forkThreadId);
+  }),
 );

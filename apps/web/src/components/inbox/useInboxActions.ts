@@ -390,9 +390,15 @@ export function useInboxActions() {
         report(started);
         return false;
       }
-      // A draft or secret stays in the list: only its own card can finish it.
+      // Secrets stay in the list: only their own card can collect the credential.
+      const handOffRequestId =
+        item.type === "user_input_request"
+          ? item.requestId
+          : item.type === "comma_draft"
+            ? (item.id as unknown as RuntimeRequestId)
+            : null;
       const handed =
-        item.type !== "user_input_request"
+        handOffRequestId === null
           ? null
           : failure(
               await actOnInbox({
@@ -401,7 +407,7 @@ export function useInboxActions() {
                   threadId: entry.threadId,
                   change: {
                     type: "hand_off",
-                    requestId: item.requestId,
+                    requestId: handOffRequestId,
                     startedThreadId: threadId,
                   },
                 },
