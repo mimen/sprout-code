@@ -1,0 +1,409 @@
+// oxlint-disable effecttsgo/node-builtin-import -- The release check runs this before anything is built.
+// What this fork adds, which edits in upstream's files each part needs, and the test that notices it gone.
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
+
+import type { Edit } from "./edits.ts";
+
+export interface Feature {
+  readonly id: string;
+  /** What Milad would miss. */
+  readonly does: string;
+  /** The `fork: <label>` marks on its edits. */
+  readonly labels: ReadonlyArray<string>;
+  /** Narrows a label that covers several features. The first feature that matches an edit owns it. */
+  readonly paths?: RegExp;
+  /** Tests that must fail once every one of those edits is gone. */
+  readonly tests: ReadonlyArray<string>;
+}
+
+const server = "apps/server/src";
+const v2 = `${server}/orchestration-v2`;
+const web = "apps/web/src/components";
+const runtime = "packages/client-runtime/src";
+
+export const FEATURES: ReadonlyArray<Feature> = [
+  // Inbox
+  {
+    id: "inbox-sign-in",
+    does: "A sign-in an agent asks for opens from the Inbox, and the agent goes on once it is done.",
+    labels: ["inbox"],
+    paths: /ProviderAuth|ProviderAccounts|ProvidersScreen|providerSetup|Terminal|\/terminal/,
+    tests: [`${server}/provider/ProviderAuthService.test.ts`],
+  },
+  {
+    id: "inbox-pull-requests",
+    does: "A pull request can be read and approved from the Inbox.",
+    labels: ["inbox"],
+    paths: /pull-?request/i,
+    tests: [`${web}/pullRequest/ForkInboxPullRequest.browser.test.tsx`],
+  },
+  {
+    id: "inbox-search",
+    does: "Search finds what a question said and what was answered.",
+    labels: ["inbox"],
+    paths: /ThreadFind|ThreadSearch/,
+    tests: [`${v2}/ThreadFind.test.ts`],
+  },
+  {
+    id: "inbox-status",
+    does: "A thread with an open question still reads as Working, and counts in the Inbox.",
+    labels: ["inbox"],
+    paths:
+      /threadStatus|threadInbox|entities|state\/models|threadCommands|Sidebar|ThreadListRow|thread-list-items|threadList\.ts/,
+    tests: [`${runtime}/state/entities.test.ts`],
+  },
+  {
+    id: "inbox-conversation",
+    does: "A question stays in the conversation where it was asked, and never folds away.",
+    labels: ["inbox"],
+    paths: /threadFeed|turnFoldReplies|MessagesTimeline\.logic|session-logic|threadHistoryPaging/,
+    tests: [
+      `${runtime}/work-log/threadFeed.test.ts`,
+      `${runtime}/turnFoldReplies.test.ts`,
+      `${web}/ChatView.forkQuestions.browser.test.tsx`,
+    ],
+  },
+  {
+    id: "inbox-web",
+    does: "Questions are cards on the web and desktop, and the composer answers the one attached to it.",
+    labels: ["inbox"],
+    paths: /^apps\/web\//,
+    tests: [
+      `${web}/ChatView.forkQuestions.browser.test.tsx`,
+      `${web}/chat/ForkInboxComposer.browser.test.tsx`,
+    ],
+  },
+  {
+    id: "inbox-phone-tab",
+    does: "The iPhone app has an Inbox tab with a badge.",
+    labels: ["inbox"],
+    paths:
+      /^apps\/mobile\/(App\.tsx|src\/(App|Stack)\.tsx|modules\/.*(TabBar|ControlsModule)|src\/features\/(layout|home|settings))/,
+    tests: ["apps/mobile/src/features/layout/workspace/navigation-tab-order.test.ts"],
+  },
+  {
+    id: "inbox-phone",
+    does: "Questions are cards on the iPhone, answered in place or from the composer.",
+    labels: ["inbox"],
+    paths: /^apps\/mobile\//,
+    tests: ["apps/mobile/src/state/fork-selected-thread-requests.test.ts"],
+  },
+  {
+    id: "inbox-next-phone",
+    does: "The next phone app has the Inbox too.",
+    labels: ["inbox"],
+    paths: /^apps\/mobile-nitro\//,
+    tests: ["apps/mobile-nitro/src/navigation/appLinks.test.ts"],
+  },
+  {
+    id: "inbox",
+    does: "Agents and bots put questions in the Inbox, and an answer goes back to the thread that asked.",
+    labels: ["inbox", "true", "request", "ask", "wait", "async", "only", "null", "false", "number"],
+    tests: ["apps/server/stories/ForkInbox.story.ts", "apps/server/stories/ForkInboxTalk.story.ts"],
+  },
+
+  // Bots
+  {
+    id: "bots-limits",
+    does: "A bot whose subscription runs out carries on with another provider.",
+    labels: ["bots"],
+    paths:
+      /ProviderRuntimeRecovery|ProviderTurnStart|RunExecution|UsageLimit|contextBoundary|testkit/,
+    tests: ["apps/server/stories/ForkBotLimits.story.ts"],
+  },
+  {
+    id: "bots-memory",
+    does: "A bot's own standing instructions and memory reach every provider it runs on.",
+    labels: ["bots"],
+    paths: /^packages\/provider-|Adapters\/|workflows\//,
+    tests: [
+      "packages/provider-core/src/server/runtimeInstructions.test.ts",
+      `${v2}/Adapters/ClaudeAdapter.test.ts`,
+      "packages/provider-core/src/server/subagentProjection.forkBots.test.ts",
+    ],
+  },
+  {
+    id: "bots-sidebar",
+    does: "Bots have their own section in the sidebar, with a robot, a status and the threads they own.",
+    labels: ["bots", "bot-rails"],
+    paths: /^apps\/web\/|threadRowLayout/,
+    tests: [
+      `${web}/Sidebar.forkBots.logic.test.ts`,
+      `${web}/threadActionMenu.forkBots.test.ts`,
+      `${web}/ForkBotsSidebar.browser.test.tsx`,
+    ],
+  },
+  {
+    id: "bots-phone",
+    does: "Bots sit above the threads on the phone.",
+    labels: ["bots"],
+    paths: /^apps\/mobile/,
+    tests: ["apps/mobile/src/features/home/forkBotsTabTree.test.ts"],
+  },
+  {
+    id: "bots",
+    does: "A thread can be a bot: it reports its queue, owns threads, and keeps its place.",
+    labels: ["bots"],
+    tests: [
+      `${v2}/ForkBots.test.ts`,
+      `${server}/mcp/forkBotInbox.test.ts`,
+      `${server}/mcp/forkThreadOwners.test.ts`,
+      `${server}/mcp/toolkits/thread/forkBots.test.ts`,
+    ],
+  },
+  {
+    id: "bots-tab",
+    does: "The iPhone app has a Bots tab with every bot and its threads.",
+    labels: ["bots-tab"],
+    tests: [
+      "apps/mobile/src/features/layout/workspace/navigation-tab-order.test.ts",
+      "apps/mobile/src/features/layout/workspace/forkBotsTabState.test.ts",
+    ],
+  },
+
+  // Everything else
+  {
+    id: "fleet-search",
+    does: "An agent's search covers every thread, archived ones and answers included.",
+    labels: ["fleet-search"],
+    tests: [`${v2}/ForkFleetSearch.test.ts`, `${v2}/ThreadSearch.test.ts`],
+  },
+  {
+    id: "comma-drafts",
+    does: "A message an agent drafts in Comma shows as a card to edit and send.",
+    labels: ["comma-drafts"],
+    tests: [
+      `${server}/forkCommaDrafts/CommaDraftCards.test.ts`,
+      `${server}/forkCommaDrafts/CommaDrafts.test.ts`,
+      `${runtime}/work-log/forkCommaDraftRow.test.ts`,
+    ],
+  },
+  {
+    id: "device-sender",
+    does: "An agent knows which device a message came from.",
+    labels: ["device-sender"],
+    tests: [`${server}/auth/messageSender.test.ts`, `${v2}/Adapters/ClaudeAdapter.test.ts`],
+  },
+  {
+    id: "no-project-label",
+    does: "A thread without a project shows no project name or icon.",
+    labels: ["no-project-label"],
+    tests: [`${web}/ForkNoProject.browser.test.tsx`],
+  },
+  {
+    id: "one-shot",
+    does: "A one-shot thread settles by itself when its work is done.",
+    labels: ["one-shot"],
+    tests: [
+      "packages/shared/src/forkOneShot.test.ts",
+      `${v2}/ForkOneShotSettleReactor.test.ts`,
+      "apps/server/stories/ForkOneShot.story.ts",
+    ],
+  },
+  {
+    id: "live-turn-guard",
+    does: "A test server can never start a real agent or resume a real thread.",
+    labels: ["live-turn-guard"],
+    tests: [`${server}/forkLiveTurnGuard.test.ts`],
+  },
+  {
+    id: "compact-status",
+    does: "Row statuses can show as icons without words.",
+    labels: ["compact-status"],
+    tests: [`${runtime}/forkCompactStatus.test.ts`],
+  },
+  {
+    id: "scratch-machine",
+    does: "A new scratch thread remembers which Mac it was last started on.",
+    labels: ["scratch-machine"],
+    tests: [`${web}/ForkScratchMachine.browser.test.tsx`],
+  },
+  {
+    id: "cross-project-delegate",
+    does: "An agent can hand work to another project.",
+    labels: ["cross-project-delegate"],
+    tests: [`${server}/mcp/OrchestratorMcpService.test.ts`],
+  },
+  {
+    id: "strict-thread-target",
+    does: "A command for a thread that isn't there fails, and never reaches another thread.",
+    labels: ["strict-thread-target"],
+    tests: [`${server}/cli/forkThreadSendMode.test.ts`],
+  },
+  {
+    id: "thread-project-move",
+    does: "A thread can move to another project.",
+    labels: ["thread-project-move"],
+    tests: [`${v2}/ForkThreadProjectMove.test.ts`],
+  },
+  {
+    id: "mobile-channel",
+    does: "The fork's iPhone app installs beside the original and gets its own updates.",
+    labels: ["mobile-channel"],
+    tests: ["scripts/lib/forkIdentity.test.ts"],
+  },
+  {
+    id: "scheduled-task-model",
+    does: "A scheduled task keeps the model it was given.",
+    labels: ["scheduled-task-model"],
+    tests: [`${server}/mcp/OrchestratorMcpService.test.ts`],
+  },
+  {
+    id: "pin-chip",
+    does: "A pinned thread shows a pin.",
+    labels: ["pin-chip"],
+    tests: [`${runtime}/forkPinChip.test.ts`],
+  },
+  {
+    id: "audio-seek",
+    does: "An audio preview can be dragged to any point.",
+    labels: ["audio-seek"],
+    tests: [`${web}/files/ForkAudioSeek.browser.test.tsx`],
+  },
+  {
+    id: "single-audio",
+    does: "Only one audio preview plays at a time.",
+    labels: ["single-audio"],
+    tests: [`${web}/files/forkSingleAudio.browser.test.tsx`],
+  },
+  {
+    id: "auto-update",
+    does: "A downloaded update installs when the app quits.",
+    labels: ["auto-update"],
+    tests: ["apps/desktop/src/updates/DesktopUpdates.test.ts"],
+  },
+  {
+    id: "identity",
+    does: "The app is T3 Code (Fork), with its own data, icon and update feed.",
+    labels: ["identity"],
+    tests: ["scripts/build-desktop-artifact.test.ts", "scripts/lib/forkIdentity.test.ts"],
+  },
+  {
+    id: "questions-button",
+    does: "The open questions of a thread are one tap from its header.",
+    labels: ["questions-button"],
+    tests: [`${web}/ForkBotsSidebar.browser.test.tsx`],
+  },
+  {
+    id: "cli-send-mode",
+    does: "The command line can choose how a message reaches a busy thread.",
+    labels: ["cli-send-mode"],
+    tests: [`${server}/cli/forkThreadSendMode.test.ts`],
+  },
+  {
+    id: "urgent-picker-push",
+    does: "A question that blocks an agent rings the phone at once.",
+    labels: ["urgent-picker-push"],
+    tests: [`${server}/relay/ForkPickerPush.test.ts`],
+  },
+  {
+    id: "antigravity-env-strip",
+    does: "Antigravity never sees this Mac's credentials.",
+    labels: ["antigravity-env-strip"],
+    tests: [`${server}/provider/acp/AntigravitySupport.test.ts`],
+  },
+  {
+    id: "new-thread-notify",
+    does: "The assigner bot hears about every new thread.",
+    labels: ["new-thread-notify"],
+    tests: [`${v2}/ForkNewThreadReactor.test.ts`, "apps/server/src/forkServerWiring.test.ts"],
+  },
+  {
+    id: "stale-picker",
+    does: "A question whose agent is gone turns into one that can still be answered.",
+    labels: ["stale-picker"],
+    tests: [`${v2}/ForkStalePickerReactor.test.ts`, "apps/server/src/forkServerWiring.test.ts"],
+  },
+  {
+    id: "crash-resume",
+    does: "An agent whose process dies carries on by itself, up to three times.",
+    labels: ["crash-resume"],
+    tests: [
+      "apps/server/stories/ForkCrashResume.story.ts",
+      "apps/server/src/forkServerWiring.test.ts",
+    ],
+  },
+  {
+    id: "env-name",
+    does: "This Mac keeps the name it was given.",
+    labels: ["env-name"],
+    tests: [`${server}/environment/forkEnvironmentName.test.ts`],
+  },
+  {
+    id: "pairing-hash",
+    does: "A pairing link opens in the fork's app.",
+    labels: ["pairing-hash"],
+    tests: ["apps/web/src/forkPairingHash.test.ts"],
+  },
+  {
+    id: "fork-default-origin",
+    does: "Pull request tools work on the fork's repository, never on upstream's.",
+    labels: ["fork-default-origin", "default"],
+    tests: ["packages/source-control-github/src/server/forkDefaultOrigin.test.ts"],
+  },
+];
+
+/** Edits that only the build or the tests use, so Milad would never notice them. */
+export const BUILD_LABELS: ReadonlySet<string> = new Set([
+  "apple-speech-skip",
+  "mock-allowlist",
+  "upstream-catalogs",
+  "test-harness-provider-safety",
+]);
+
+const LABEL = /fork: ?([a-z][a-z0-9-]*)/;
+
+/** `FORK.md`'s reasons by path, in file order. */
+export function forkReasons(root: string): ReadonlyMap<string, string> {
+  const text = NodeFS.readFileSync(NodePath.join(root, "FORK.md"), "utf8");
+  return new Map(
+    [...text.matchAll(/^\| *`([^`]+)` *\| *(.*?) *\|$/gm)].map((row) => [row[1]!, row[2]!]),
+  );
+}
+
+const rowLabels = (reasons: ReadonlyMap<string, string>, path: string) => {
+  const reason =
+    reasons.get(path) ??
+    [...reasons].find(([prefix]) => prefix.endsWith("/") && path.startsWith(prefix))?.[1] ??
+    "";
+  return [...reason.matchAll(/(?:^|; |, )([a-z][a-z0-9-]*):/g)].map((match) => match[1]!);
+};
+
+/**
+ * Which feature owns each edit: the mark on its own lines, else the only label its `FORK.md` row
+ * names, else the mark last seen above it in the file.
+ */
+export function featureOfEdits(
+  edits: ReadonlyArray<Edit>,
+  reasons: ReadonlyMap<string, string>,
+): ReadonlyMap<Edit, Feature | "build" | undefined> {
+  const owners = new Map<Edit, Feature | "build" | undefined>();
+  let path = "";
+  let above: string | undefined;
+  for (const edit of edits) {
+    if (edit.path !== path) {
+      path = edit.path;
+      above = undefined;
+    }
+    const own = edit.added
+      .map((line) => LABEL.exec(line)?.[1])
+      .find((label) => label !== undefined);
+    const listed = rowLabels(reasons, path);
+    const label = own ?? (listed.length === 1 ? listed[0] : (above ?? listed[0]));
+    if (own !== undefined) above = own;
+    owners.set(
+      edit,
+      label === undefined
+        ? undefined
+        : BUILD_LABELS.has(label)
+          ? "build"
+          : FEATURES.find(
+              (feature) =>
+                feature.labels.includes(label) &&
+                (feature.paths === undefined || feature.paths.test(path)),
+            ),
+    );
+  }
+  return owners;
+}
