@@ -17,6 +17,7 @@ import {
   type ForkInboxGrouping,
   matchesForkInboxSearch,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
+import { forkInboxBriefingOpen } from "@t3tools/client-runtime/state/fork-inbox-requests";
 import { forkInboxStamp } from "@t3tools/client-runtime/state/fork-inbox-text";
 import IconServerOff from "@tabler/icons-react-native/IconServerOff";
 import { Atom } from "effect/reactivity";
@@ -285,6 +286,7 @@ export function InboxList(props: {
             title={line.briefing.report}
             takeaway={line.briefing.takeaway}
             bot={bots.name(forkInboxBotKey(line.briefing))}
+            requests={forkInboxBriefingOpen(line.briefing, inbox.open)}
             onPress={() => props.onOpenReport(forkInboxBriefingId(line.briefing))}
           />
         );
@@ -361,7 +363,7 @@ export function InboxList(props: {
             estimatedItemSize={56}
             drawDistance={400}
             recycleItems
-            extraData={[nowMs, unfolded, allReports]}
+            extraData={[nowMs, unfolded, allReports, inbox.open]}
             stickyHeaderIndices={lines.flatMap((line, index) =>
               line.type === "group" || line.type === "reports" ? [index] : [],
             )}

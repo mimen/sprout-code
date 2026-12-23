@@ -14,13 +14,21 @@ import { RowPressable } from "../../components/ui/RowPressable";
 import { cn } from "../../lib/cn";
 import type { InboxBots } from "../../state/fork-inbox-list";
 import { ThreadSwipeable } from "../home/thread-swipe-actions";
-import { InboxDue, InboxKindIcon, InboxQuick, InboxWaiting } from "./InboxFacts";
+import {
+  InboxDue,
+  InboxKindIcon,
+  InboxQuick,
+  InboxWaiting,
+  useInboxRequestCount,
+} from "./InboxFacts";
 import { useInboxEntryMenu } from "./useInboxEntryMenu";
 
 /** One line of the Inbox, the same for what is open, put off, or closed. */
 export function InboxLine(props: {
   readonly icon?: ReactNode;
   readonly title: string;
+  /** Beside the title alone, so what is below keeps the whole width. */
+  readonly titleEnd?: ReactNode;
   /** What a report says, in one sentence. */
   readonly takeaway?: string;
   readonly subtitle?: string;
@@ -38,13 +46,16 @@ export function InboxLine(props: {
         </View>
       ) : null}
       <View className="min-w-0 flex-1">
-        <AppText
-          numberOfLines={2}
-          textRole={props.small ? "footnote" : "body"}
-          className="font-t3-medium text-foreground"
-        >
-          {props.title}
-        </AppText>
+        <View className="flex-row gap-3">
+          <AppText
+            numberOfLines={2}
+            textRole={props.small ? "footnote" : "body"}
+            className="min-w-0 flex-1 font-t3-medium text-foreground"
+          >
+            {props.title}
+          </AppText>
+          {props.titleEnd}
+        </View>
         {props.takeaway ? (
           <AppText textRole="footnote" numberOfLines={3}>
             {props.takeaway}
@@ -176,17 +187,33 @@ export function InboxReportRow(props: {
   readonly title: string;
   readonly takeaway: string;
   readonly bot?: string;
+  /** How many of its requests are open. */
+  readonly requests?: number;
   readonly onPress: () => void;
 }) {
-  const { onPress, bot, ...line } = props;
+  const { onPress, bot, requests = 0, ...line } = props;
+  const countLabel = useInboxRequestCount();
+  const count = requests > 0 ? countLabel(requests) : undefined;
   return (
     <RowPressable
       accessibilityRole="button"
-      accessibilityLabel={[props.title, props.takeaway, bot].filter(Boolean).join(", ")}
+      accessibilityLabel={[props.title, count, props.takeaway, bot].filter(Boolean).join(", ")}
       className="active:bg-subtle"
       onPress={onPress}
     >
-      <InboxLine {...line} {...(bot ? { subtitle: bot } : {})} />
+      <InboxLine
+        {...line}
+        {...(bot ? { subtitle: bot } : {})}
+        titleEnd={
+          count ? (
+            <View className="h-[23px] justify-center">
+              <AppText textRole="footnote" className="tabular-nums text-adaptive-indigo-600-300">
+                {count}
+              </AppText>
+            </View>
+          ) : null
+        }
+      />
     </RowPressable>
   );
 }

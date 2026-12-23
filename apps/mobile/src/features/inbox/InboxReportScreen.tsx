@@ -14,10 +14,11 @@ import { forkInboxBotKey, groupForkInbox } from "@t3tools/client-runtime/state/f
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { useGT, useLocale } from "gt-react-native";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Keyboard, Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import type { ComposerEditorHandle } from "../../components/ComposerEditor";
 import { COMPOSER_BOTTOM_GUTTER, useComposerBottomInset } from "../../components/ComposerSurface";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { AppBar } from "../../components/ui/AppBar";
@@ -31,15 +32,19 @@ import {
   inboxActions,
   useForkInbox,
   useForkPastReports,
+  useForkReportRequests,
   useInboxBots,
 } from "../../state/fork-inbox-list";
 import { useEnvironmentScope } from "../../state/session";
 import { ThreadHtmlRender } from "../threads/HtmlRenderWebView";
-import { InboxItemError, useInboxStamp } from "./InboxItemParts";
+import { useInboxRequestCount } from "./InboxFacts";
+import { InboxItemError, InboxJumpButton, useInboxStamp } from "./InboxItemParts";
 import { inboxGroupingAtom } from "./InboxList";
 import { InboxPageFrame } from "./InboxPageFrame";
 import { InboxMessageReply } from "./InboxReplyBox";
+import { InboxReportRequests, InboxRequestReply } from "./InboxReportRequests";
 import { InboxHeading, InboxReportRow } from "./InboxRow";
+import { useInboxJump } from "./useInboxJump";
 import { InboxToast } from "./InboxToast";
 import { useInboxNavigation } from "./useInboxNavigation";
 import { inboxStopId, useInboxStep } from "./useInboxStep";
@@ -48,6 +53,9 @@ import { inboxStopId, useInboxStep } from "./useInboxStep";
 const PAGE_GUTTER = 8;
 /** As tall as the reply box beside it at rest. */
 const DONE_HEIGHT = 48;
+
+/** A heading and a title: enough to see that a request is there. */
+const REQUEST_LEAD = 64;
 
 const toast = (bottom: number) => <InboxToast bottom={bottom} />;
 
@@ -132,6 +140,17 @@ function Report(props: {
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const bottomInset = useComposerBottomInset();
   const [typing, setTyping] = useState(false);
+  const editor = useRef<ComposerEditorHandle | null>(null);
+  const jump = useInboxJump();
+  const tops = useRef<ReadonlyMap<string, number>>(new Map());
+  const { requests, open } = useForkReportRequests(report);
+  const countLabel = useInboxRequestCount();
+  const [replyId, setReplyId] = useState<string | null>(null);
+  const replyTo = requests.find((request) => request.state === "open" && request.id === replyId);
+  const showRequest = (id: string) => {
+    const top = tops.current.get(id);
+    if (top !== undefined) jump.scrollTo(top);
+  };
   const subject = forkInboxBriefingSubject(report);
   return (
     <InboxPageFrame
@@ -139,6 +158,8 @@ function Report(props: {
       kind={gt({ context: "a page a bot wrote to be read" })`Report`}
       title={report.report}
       version={props.version}
+      scrollRef={jump.ref}
+      onScroll={jump.onScroll}
       {...(props.actions ? { actions: props.actions } : {})}
       menus={[
         {
@@ -181,13 +202,26 @@ function Report(props: {
           onLayout={({ nativeEvent }) => onHeight(nativeEvent.layout.height)}
         >
           <View className="min-w-0 flex-1">
-            <InboxMessageReply
-              entry={subject}
-              bot={bot}
-              write={(reply) => forkInboxBriefingReply(report, reply)}
-              onHeight={() => {}}
-              onFocusChange={setTyping}
-            />
+            {replyTo?.state === "open" ? (
+              <InboxRequestReply
+                key={replyTo.item.requestId}
+                request={replyTo}
+                bot={bot}
+                editorRef={editor}
+                onShow={() => showRequest(replyTo.id)}
+                onClear={() => setReplyId(null)}
+                onFocusChange={setTyping}
+              />
+            ) : (
+              <InboxMessageReply
+                entry={subject}
+                bot={bot}
+                write={(reply) => forkInboxBriefingReply(report, reply)}
+                onHeight={() => {}}
+                onFocusChange={setTyping}
+                editorRef={editor}
+              />
+            )}
           </View>
           {onDone && !typing ? (
             <Pressable
@@ -207,7 +241,17 @@ function Report(props: {
           ) : null}
         </View>
       )}
-      renderFloating={toast}
+      renderFloating={(bottom) => (
+        <InboxToast
+          bottom={bottom}
+          reading={report}
+          above={
+            jump.below && open.length > 0 ? (
+              <InboxJumpButton counts label={countLabel(open.length)} onPress={jump.show} />
+            ) : null
+          }
+        />
+      )}
     >
       <InboxItemError entry={{ ...report, key: report.id }} />
       <InboxItemError entry={subject} />
@@ -223,6 +267,26 @@ function Report(props: {
           />
         </View>
       </View>
+      <InboxReportRequests
+        requests={requests}
+        bot={bot}
+        nowMs={props.nowMs}
+        replyTo={replyTo?.id ?? null}
+        onReply={(id) => {
+          setReplyId(id);
+          editor.current?.focus();
+        }}
+        onAnswered={() => {
+          // The Undo is under the keyboard, and `Keyboard.dismiss` does not reach the native editor.
+          Keyboard.dismiss();
+          editor.current?.blur();
+        }}
+        onPlaces={(places) => {
+          tops.current = places;
+          const top = open[0] === undefined ? undefined : places.get(open[0]);
+          if (top !== undefined) jump.setPlace(top, REQUEST_LEAD);
+        }}
+      />
     </InboxPageFrame>
   );
 }

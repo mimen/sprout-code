@@ -1,6 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
+import type { ForkInboxBriefingEntry } from "@t3tools/client-runtime/state/fork-inbox-briefings";
+import { forkInboxUndoesIn } from "@t3tools/client-runtime/state/fork-inbox-requests";
 import { useGT } from "gt-react-native";
-import { useEffect } from "react";
+import { type ReactNode, useEffect } from "react";
 import { View } from "react-native";
 
 import { Toast } from "../../components/ui/Toast";
@@ -12,7 +14,13 @@ const NOTICE_MS = 8_000;
 const clear = () => appAtomRegistry.set(inboxNoticeAtom, null);
 
 /** The last answer with its Undo, or else what the Inbox last had to say. */
-export function InboxToast(props: { readonly bottom: number }) {
+export function InboxToast(props: {
+  readonly bottom: number;
+  /** The report that is open. A question answered in it comes back in it. */
+  readonly reading?: ForkInboxBriefingEntry | undefined;
+  /** Sits over it, wherever it ends. */
+  readonly above?: ReactNode;
+}) {
   const gt = useGT();
   const { openEntry, openReport, openThread } = useInboxNavigation();
   const pending = useAtomValue(inboxSession.stateAtom, (state) => state.pending.at(-1));
@@ -24,7 +32,8 @@ export function InboxToast(props: { readonly bottom: number }) {
     const timer = setTimeout(clear, NOTICE_MS);
     return () => clearTimeout(timer);
   }, [shown]);
-  if (!pending && !shown) return null;
+  const { reading } = props;
+  if (!pending && !shown && !props.above) return null;
   const done =
     pending &&
     {
@@ -39,8 +48,9 @@ export function InboxToast(props: { readonly bottom: number }) {
   return (
     <View
       pointerEvents="box-none"
-      style={{ position: "absolute", left: 26, right: 26, bottom: props.bottom }}
+      style={{ position: "absolute", left: 26, right: 26, bottom: props.bottom, gap: 8 }}
     >
+      {props.above}
       {pending ? (
         <Toast
           message={pending.held ? gt`Waiting to send` : done!}
@@ -48,18 +58,20 @@ export function InboxToast(props: { readonly bottom: number }) {
           action={{
             label: gt`Undo`,
             onPress: () => {
+              const here =
+                reading && forkInboxUndoesIn(reading, appAtomRegistry.get(inboxSession.stateAtom));
               const returned = undoInboxAnswer();
-              if (!returned) return;
+              if (!returned || here) return;
               if (pending.kind === "done") openReport(returned);
               else openEntry(returned);
             },
           }}
         />
-      ) : (
+      ) : shown ? (
         <Toast
-          message={shown!.title}
-          {...(shown!.description ? { description: shown!.description } : {})}
-          tone={shown!.type === "error" ? "danger" : "success"}
+          message={shown.title}
+          {...(shown.description ? { description: shown.description } : {})}
+          tone={shown.type === "error" ? "danger" : "success"}
           {...(thread
             ? {
                 action: {
@@ -74,7 +86,7 @@ export function InboxToast(props: { readonly bottom: number }) {
           dismissMode="swipe"
           onDismiss={clear}
         />
-      )}
+      ) : null}
     </View>
   );
 }

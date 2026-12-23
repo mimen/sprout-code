@@ -2,6 +2,8 @@ import { useAtomValue } from "@effect/atom-react";
 import { isPendingUserInputOptionSelected } from "@t3tools/client-runtime/state/pending-user-input";
 import { recommendedOption } from "@t3tools/client-runtime/work-log/thread-feed";
 import { forkBotDraftClarificationMessage } from "@t3tools/client-runtime/state/fork-bots";
+import type { ForkInboxBriefingEntry } from "@t3tools/client-runtime/state/fork-inbox-briefings";
+import { forkInboxBriefingOf } from "@t3tools/client-runtime/state/fork-inbox-requests";
 import { forkInboxNeighbors, forkInboxNext } from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import {
   forkInboxBotKey,
@@ -27,25 +29,13 @@ import {
 } from "@t3tools/contracts";
 import type { StaticScreenProps } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
-import { type ReactElement, type ReactNode, useRef, useState } from "react";
-import {
-  Keyboard,
-  type LayoutChangeEvent,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
-  Platform,
-  Pressable,
-  type ScrollViewInstance,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { type ReactElement, type ReactNode, useState } from "react";
+import { Keyboard, Platform, View } from "react-native";
 
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import type { AppBarAction, AppBarMenu, AppBarMenuItem } from "../../components/ui/AppBar.types";
 import { AppText, AppTextInput } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
-import { SymbolView } from "../../components/ui/AppSymbol";
-import { GlassSurface } from "../../components/ui/GlassSurface";
 import { Toolbar } from "../../components/ui/Toolbar";
 import { useControlTheme } from "../../components/ui/useControlTheme";
 import { appAtomRegistry } from "../../state/atom-registry";
@@ -66,7 +56,13 @@ import { ForkPriorAnswers } from "../threads/ForkPriorAnswers";
 import { QUESTION_CARD, QuestionMarkdown } from "../threads/ForkQuestionCard";
 import { SecretRequestCard } from "../threads/SecretRequestCard";
 import { InboxFactLine, InboxKindIcon, useInboxKinds } from "./InboxFacts";
-import { InboxClosedCard, InboxEarlierVersions, InboxItemError } from "./InboxItemParts";
+import {
+  InboxClosedCard,
+  InboxEarlierVersions,
+  InboxItemError,
+  InboxJumpButton,
+  InboxReportLink,
+} from "./InboxItemParts";
 import { inboxGroupingAtom } from "./InboxList";
 import { InboxPageFrame } from "./InboxPageFrame";
 import {
@@ -81,6 +77,7 @@ import { InboxTaskCard } from "./InboxTaskCard";
 import { InboxToast } from "./InboxToast";
 import { inboxOutcomesAtom } from "./useInboxAnswer";
 import { useInboxEntryMenu } from "./useInboxEntryMenu";
+import { useInboxJump } from "./useInboxJump";
 import { useInboxNavigation } from "./useInboxNavigation";
 import { useInboxQuestion, useWorkspaceRoot } from "./useInboxQuestion";
 import { inboxStopId, useInboxStep } from "./useInboxStep";
@@ -101,7 +98,7 @@ interface Page {
   readonly bots: InboxBots;
   readonly nowMs: number;
   readonly onBack: () => void;
-  readonly toast: (bottom: number) => ReactNode;
+  readonly toast: (bottom: number, above?: ReactNode) => ReactNode;
 }
 interface OpenPage extends Page {
   readonly entry: ForkInboxEntry;
@@ -131,7 +128,7 @@ function usePage(nowMs: number): Page {
     nowMs,
     onBack: () =>
       go.navigation.canGoBack() ? go.navigation.goBack() : go.navigation.navigate("Home"),
-    toast: (bottom) => <InboxToast bottom={bottom} />,
+    toast: (bottom, above) => <InboxToast bottom={bottom} above={above} />,
   };
 }
 
@@ -172,7 +169,7 @@ function QueueItem({ id }: { readonly id: string }) {
         title=""
         version={id}
         onBack={page.onBack}
-        renderFloating={page.toast}
+        renderFloating={(bottom) => page.toast(bottom)}
       >
         {inbox.reach.pending ? (
           <AppActivityIndicator className="my-12" colorClassName="accent-icon" />
@@ -297,7 +294,7 @@ function OpenItem(
     return item.status === "waiting" ? (
       <QuestionItem key={item.requestId} {...props} detail={detail} item={item} />
     ) : (
-      <ClosedQuestion {...props} entry={entry} item={item} />
+      <ClosedQuestion {...props} detail={detail} item={item} />
     );
   if (item?.type === "comma_draft" || item?.type === "secret_request")
     return <OtherItem key={item.id} {...props} item={item} />;
@@ -310,51 +307,36 @@ function OpenItem(
   );
 }
 
-/** The bar over an item, with the status bar. */
-const BAR = 103;
-
-/** Whether the choices are still below what is on screen, and the way down to them. */
-function useOptionsBelow(enabled: boolean) {
-  const ref = useRef<ScrollViewInstance>(null);
-  const [top, setTop] = useState<number | null>(null);
-  const [below, setBelow] = useState(true);
-  const { height } = useWindowDimensions();
-  // UIKit starts the page a bar's height above zero. What shows ends above the reply box, and one
-  // line of the question is not enough to have seen it.
-  const seen = height - 142;
-  const atRest = seen - BAR;
-  return {
-    onLayout: ({ nativeEvent }: LayoutChangeEvent) => setTop(nativeEvent.layout.y),
-    scroll: enabled
-      ? {
-          ref,
-          onScroll: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
-            if (top !== null) setBelow(top > nativeEvent.contentOffset.y + seen);
-          },
-          below: below && top !== null && top > atRest,
-          show: () => {
-            if (top !== null) ref.current?.scrollTo({ y: top - BAR - 12, animated: true });
-          },
-        }
-      : undefined,
-  };
+/** Under a title: what is known of the question, and the report it came out of. */
+function FactsAndReport(props: {
+  readonly report: ForkInboxBriefingEntry | undefined;
+  readonly children: ReactNode;
+}) {
+  return props.report ? (
+    <View className="flex-row flex-wrap items-center justify-between gap-x-4">
+      {props.children}
+      <InboxReportLink report={props.report} />
+    </View>
+  ) : (
+    props.children
+  );
 }
 
 function Framed(
   props: Pick<OpenPage, "entry" | "bots" | "onBack" | "toast" | "version" | "actions" | "menus"> & {
     readonly children: ReactNode;
     readonly pinned?: ReactNode;
-    readonly scroll?: ReturnType<typeof useOptionsBelow>["scroll"];
+    readonly jump?: ReturnType<typeof useInboxJump> | undefined;
     readonly facts?: ReactNode;
     readonly renderReply?: ((onHeight: (height: number) => void) => ReactNode) | undefined;
   },
 ) {
   const gt = useGT();
   const kinds = useInboxKinds();
-  const { scroll } = props;
+  const { jump } = props;
   return (
     <InboxPageFrame
-      {...(scroll ? { scrollRef: scroll.ref, onScroll: scroll.onScroll } : {})}
+      {...(jump ? { scrollRef: jump.ref, onScroll: jump.onScroll } : {})}
       pinned={props.pinned}
       bot={props.bots.name(forkInboxBotKey(props.entry))}
       kind={kinds(props.entry.category).one}
@@ -365,36 +347,12 @@ function Framed(
       version={props.version}
       onBack={props.onBack}
       renderReply={props.renderReply}
-      renderFloating={(bottom) => (
-        <>
-          {scroll?.below ? (
-            <View
-              pointerEvents="box-none"
-              className="absolute inset-x-0 items-center"
-              style={{ bottom }}
-            >
-              <GlassSurface style={{ borderRadius: 22 }}>
-                <Pressable
-                  accessibilityRole="button"
-                  className="h-11 flex-row items-center gap-2 px-5 active:opacity-60"
-                  onPress={scroll.show}
-                >
-                  <SymbolView
-                    name="arrow.down"
-                    size={15}
-                    weight="medium"
-                    tintColorClassName="accent-foreground"
-                  />
-                  <AppText textRole="footnote" className="font-t3-medium">
-                    {gt`Show options`}
-                  </AppText>
-                </Pressable>
-              </GlassSurface>
-            </View>
-          ) : null}
-          {props.toast(bottom)}
-        </>
-      )}
+      renderFloating={(bottom) =>
+        props.toast(
+          bottom,
+          jump?.below ? <InboxJumpButton label={gt`Show options`} onPress={jump.show} /> : null,
+        )
+      }
     >
       {props.children}
     </InboxPageFrame>
@@ -431,10 +389,11 @@ function QuestionItem(
     isPendingUserInputOptionSelected(single, question.draft, option.value ?? option.label.trim()),
   );
   // The choices can start below a tall picture, out of sight.
-  const options = useOptionsBelow(picture !== null && single !== null && !task);
+  const jump = useInboxJump();
+  const jumps = picture !== null && single !== null && !task;
   return (
     <Framed
-      scroll={options.scroll}
+      jump={jumps ? jump : undefined}
       // The card runs on under the page, and its last row stays in view above the reply box.
       pinned={
         pictured ? (
@@ -448,11 +407,13 @@ function QuestionItem(
       }
       {...props}
       facts={
-        <InboxFactLine
-          due={single?.forkReportDue}
-          facts={single ? facts : undefined}
-          nowMs={nowMs}
-        />
+        <FactsAndReport report={forkInboxBriefingOf(detail, entry)}>
+          <InboxFactLine
+            due={single?.forkReportDue}
+            facts={single ? facts : undefined}
+            nowMs={nowMs}
+          />
+        </FactsAndReport>
       }
       renderReply={(onHeight) =>
         question.draftKey && thread ? (
@@ -498,7 +459,7 @@ function QuestionItem(
           onHandBack={() => question.finish(false)}
         />
       ) : (
-        <View className="gap-3" onLayout={options.onLayout}>
+        <View className="gap-3" onLayout={({ nativeEvent }) => jump.setPlace(nativeEvent.layout.y)}>
           {request.questions.map((asked) => (
             <InboxQuestionCard
               key={asked.id}
@@ -665,6 +626,7 @@ function ClosedQuestion(
   props: Omit<OpenPage, "entry" | "notice" | "onClosed"> & {
     readonly entry: ForkInboxEntry | ForkInboxHistoryEntry;
     readonly item: ForkInboxQuestionItem;
+    readonly detail: ForkInboxItemResult;
     readonly trailing?: ReactNode;
   },
 ) {
@@ -685,16 +647,18 @@ function ClosedQuestion(
       version={props.version}
       onBack={props.onBack}
       renderReply={(onHeight) => <InboxMessageReply entry={entry} bot={bot} onHeight={onHeight} />}
-      renderFloating={props.toast}
+      renderFloating={(bottom) => props.toast(bottom)}
       facts={
-        item.forkExpired ? (
-          <InboxFactLine
-            due={question?.forkReportDue}
-            facts={question?.forkFacts}
-            nowMs={nowMs}
-            expired
-          />
-        ) : null
+        <FactsAndReport report={forkInboxBriefingOf(props.detail, entry)}>
+          {item.forkExpired ? (
+            <InboxFactLine
+              due={question?.forkReportDue}
+              facts={question?.forkFacts}
+              nowMs={nowMs}
+              expired
+            />
+          ) : null}
+        </FactsAndReport>
       }
     >
       {question?.forkContext ? (
@@ -734,7 +698,7 @@ function PastItem({ id }: { readonly id: string }) {
   const kinds = useInboxKinds();
   const item = detail?.item;
   const bot = entry ? page.bots.name(forkInboxBotKey(entry)) : gt`History`;
-  if (entry && item?.type === "user_input_request") {
+  if (entry && detail && item?.type === "user_input_request") {
     const { canTakeBack } = forkInboxClosing(item, { bot, fromHistory: true, m });
     const undo = () => {
       setUndoing(true);
@@ -745,6 +709,7 @@ function PastItem({ id }: { readonly id: string }) {
         {...page}
         entry={entry}
         item={item}
+        detail={detail}
         menus={[]}
         // A word says what this does where an arrow alone would not.
         {...(canTakeBack && Platform.OS === "ios"
@@ -783,7 +748,7 @@ function PastItem({ id }: { readonly id: string }) {
       title={entry?.title ?? ""}
       version={id}
       onBack={page.onBack}
-      renderFloating={page.toast}
+      renderFloating={(bottom) => page.toast(bottom)}
       renderReply={
         entry
           ? (onHeight) => <InboxMessageReply entry={entry} bot={bot} onHeight={onHeight} />

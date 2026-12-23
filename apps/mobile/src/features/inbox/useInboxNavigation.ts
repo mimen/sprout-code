@@ -39,6 +39,9 @@ export function useInboxNavigation() {
           ...(report === undefined ? {} : { report }),
         }),
       ),
+    /** From a question to its report, on top of it, so the way back leads to the question. */
+    openReportOver: (report: string) =>
+      navigation.dispatch(StackActions.push("ForkInboxItem", { item: report, report: true })),
     openUpdates: (only: string | null) =>
       navigation.navigate("ForkInboxUpdates", only === null ? {} : { only }),
     /** Opens the bot's thread where this was asked, or at `itemId`, what the bot did about it. */

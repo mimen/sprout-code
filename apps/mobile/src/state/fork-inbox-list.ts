@@ -9,6 +9,10 @@ import type {
   ForkInboxEntry,
   ForkInboxHistoryEntry,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
+import {
+  forkInboxBriefingOpen,
+  forkInboxBriefingRequests,
+} from "@t3tools/client-runtime/state/fork-inbox-requests";
 import { createForkInboxPhone } from "@t3tools/client-runtime/state/fork-inbox-phone";
 import {
   type AtomCommand,
@@ -125,6 +129,22 @@ export function useForkInboxItem(entry: ForkInboxEntry | ForkInboxHistoryEntry |
   return {
     data: AsyncResult.getOrElse(result, () => null),
     failed: result._tag === "Failure",
+  };
+}
+
+/** A report's questions as they stand, read while it is on screen, and those the Inbox counts. */
+export function useForkReportRequests(briefing: ForkInboxBriefingEntry) {
+  const { open, snoozed, waiting } = useForkInbox();
+  return {
+    requests: forkInboxBriefingRequests(
+      briefing,
+      [...open, ...snoozed, ...waiting],
+      useAtomValue(inboxAtoms.briefingItemsAtom(briefing)),
+      useAtomValue(inboxSession.stateAtom),
+    ),
+    open: (briefing.requests ?? []).filter(
+      (id) => forkInboxBriefingOpen({ ...briefing, requests: [id] }, open) > 0,
+    ),
   };
 }
 
