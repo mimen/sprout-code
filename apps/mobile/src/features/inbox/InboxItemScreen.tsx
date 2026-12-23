@@ -6,7 +6,7 @@ import {
   forkTaskAnswer,
 } from "@t3tools/client-runtime/state/fork-bots";
 import type { ForkInboxSubject } from "@t3tools/client-runtime/state/fork-inbox-actions";
-import { forkInboxNeighbors, forkInboxNext } from "@t3tools/client-runtime/state/fork-inbox-atoms";
+import { forkInboxNeighbors } from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import {
   forkInboxBotKey,
   type ForkInboxEntry,
@@ -151,6 +151,7 @@ function QueueItem({ id }: { readonly id: string }) {
   const [snoozing, setSnoozing] = useState(false);
   // The entry stays readable once it left the list by someone else's hand.
   const [seen, setSeen] = useState<ForkInboxEntry | null>(null);
+  const [place, setPlace] = useState(0);
   const all = [...inbox.open, ...inbox.snoozed, ...inbox.waiting];
   const live = all.find((entry) => forkInboxEntryId(entry) === id);
   if (live && live !== seen) setSeen(live);
@@ -160,8 +161,10 @@ function QueueItem({ id }: { readonly id: string }) {
   const { data: detail, failed } = useForkInboxItem(entry);
   const { go, bots, nowMs } = page;
   const order = groupForkInbox(inbox.open, grouping, nowMs).flatMap(({ entries }) => entries);
+  const at = order.findIndex((other) => forkInboxEntryId(other) === id);
+  if (at >= 0 && at !== place) setPlace(at);
   const around = entry
-    ? forkInboxNeighbors(order, entry)
+    ? forkInboxNeighbors(order, entry, place)
     : { previous: undefined, next: undefined };
   const step = (
     icon: "chevron.up" | "chevron.down",
@@ -178,11 +181,10 @@ function QueueItem({ id }: { readonly id: string }) {
       go.openEntry(forkInboxEntryId(to));
     },
   });
-  /** The most urgent one left opens, wherever in the list this one was. */
+  /** The next one down opens. After the last one, the list. */
   const onClosed = () => {
     Keyboard.dismiss();
-    const next = entry && forkInboxNext(inbox.open, entry);
-    if (next) go.openEntry(forkInboxEntryId(next));
+    if (around.next) go.openEntry(forkInboxEntryId(around.next));
     else page.onBack();
   };
   if (!entry)

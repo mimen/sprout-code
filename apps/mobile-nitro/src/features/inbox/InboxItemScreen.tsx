@@ -3,7 +3,7 @@ import {
   forkBotDraftClarificationMessage,
   forkTaskAnswer,
 } from "@t3tools/client-runtime/state/fork-bots";
-import { forkInboxNeighbors, forkInboxNext } from "@t3tools/client-runtime/state/fork-inbox-atoms";
+import { forkInboxNeighbors } from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import {
   forkInboxBotKey,
   type ForkInboxEntry,
@@ -105,6 +105,7 @@ function QueueItem({ id }: { readonly id: string }) {
   const grouping = useAtomValue(inboxGroupingAtom);
   // The entry stays readable once it left the list by someone else's hand.
   const [seen, setSeen] = useState<ForkInboxEntry | null>(null);
+  const [place, setPlace] = useState(0);
   const all = [...inbox.open, ...inbox.snoozed, ...inbox.waiting];
   const live = all.find((entry) => forkInboxEntryId(entry) === id);
   if (live && live !== seen) setSeen(live);
@@ -112,6 +113,9 @@ function QueueItem({ id }: { readonly id: string }) {
   const successor = !live && last ? forkInboxSuccessor(all, last) : undefined;
   const entry = live ?? successor ?? last;
   const { data: detail, failed } = useForkInboxItem(entry);
+  const order = groupForkInbox(inbox.open, grouping, inbox.nowMs).flatMap(({ entries }) => entries);
+  const at = order.findIndex((other) => forkInboxEntryId(other) === id);
+  if (at >= 0 && at !== place) setPlace(at);
   if (!entry)
     return (
       <InboxPage bot={m(msg("Inbox"))} kind="" title="">
@@ -122,8 +126,7 @@ function QueueItem({ id }: { readonly id: string }) {
         )}
       </InboxPage>
     );
-  const order = groupForkInbox(inbox.open, grouping, inbox.nowMs).flatMap(({ entries }) => entries);
-  const around = forkInboxNeighbors(order, entry);
+  const around = forkInboxNeighbors(order, entry, place);
   const step = (stepId: string, title: string, icon: string, to: ForkInboxEntry | undefined) =>
     to
       ? [
@@ -152,11 +155,10 @@ function QueueItem({ id }: { readonly id: string }) {
         ...step("previous", m(msg("Previous item")), "chevron.up", around.previous),
         ...step("next", m(msg("Next item")), "chevron.down", around.next),
       ]}
-      // The most urgent one left opens, wherever in the list this one was.
+      // The next one down opens. After the last one, the list.
       onClosed={() => {
         dismissKeyboard();
-        const next = forkInboxNext(inbox.open, entry);
-        if (next) go.openEntry(forkInboxEntryId(next));
+        if (around.next) go.openEntry(forkInboxEntryId(around.next));
         else go.navigation.goBack();
       }}
       notice={

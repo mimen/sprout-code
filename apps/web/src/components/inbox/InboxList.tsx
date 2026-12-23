@@ -147,6 +147,18 @@ export function walkInboxLines(event: KeyboardEvent<HTMLElement>) {
   next.focus();
 }
 
+/** The open entries the list shows with these filters, before they are grouped. */
+export const filterInbox = (
+  open: readonly ForkInboxEntry[],
+  bots: Bots,
+  { quickOnly, search }: { quickOnly: boolean; search: string },
+) =>
+  open.filter(
+    (entry) =>
+      (!quickOnly || entry.quick) &&
+      (search === "" || matchesForkInboxSearch(entry, bots.name(forkInboxBotKey(entry)), search)),
+  );
+
 export function InboxList(props: {
   inbox: ReturnType<typeof useForkInbox>;
   bots: Bots;
@@ -184,10 +196,7 @@ export function InboxList(props: {
   });
 
   const quick = inbox.open.filter((entry) => entry.quick);
-  const visible = (props.quickOnly ? quick : inbox.open).filter(
-    (entry) =>
-      search === "" || matchesForkInboxSearch(entry, bots.name(forkInboxBotKey(entry)), search),
-  );
+  const visible = filterInbox(inbox.open, bots, { quickOnly: props.quickOnly, search });
   const fresh = forkInboxLines(groupForkInbox(visible, grouping, nowMs), {
     nowMs,
     unfolded,
