@@ -28,7 +28,8 @@ export function InboxToast(props: {
     const timer = setTimeout(clear, NOTICE_MS);
     return () => clearTimeout(timer);
   }, [shown]);
-  if (!pending && !shown) return null;
+  // An update marked less offers its own Undo, in its row.
+  if (pending ? pending.kind === "less" : !shown) return null;
   const done =
     pending &&
     {
@@ -37,6 +38,8 @@ export function InboxToast(props: {
       send: gt`Sending`,
       reply: gt`Reply sent`,
       thread: gt`Thread started`,
+      more: gt`More like this`,
+      less: gt`Less like this`,
     }[pending.kind];
   const thread = shown?.thread;
   return (

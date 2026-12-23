@@ -8,6 +8,8 @@ import hourglass from "./fork/tabler-hourglass.svg";
 import phone from "./fork/tabler-phone.svg";
 import send from "./fork/tabler-send.svg";
 import serverOff from "./fork/tabler-server-off.svg";
+import thumbDown from "./fork/tabler-thumb-down.svg";
+import thumbUp from "./fork/tabler-thumb-up.svg";
 import terminal from "./fork/tabler-terminal-2.svg";
 
 /** Fork: the Inbox's own glyph, and Android's icons for the SF Symbols only the Inbox uses. */
@@ -19,6 +21,8 @@ export const forkInboxSymbols: Readonly<Record<string, ImageLoader>> = {
         "arrow.triangle.turn.up.right.diamond": directions,
         "bolt.fill": bolt,
         "clock.arrow.circlepath": history,
+        "hand.thumbsdown": thumbDown,
+        "hand.thumbsup": thumbUp,
         hourglass,
         paperplane: send,
         phone,

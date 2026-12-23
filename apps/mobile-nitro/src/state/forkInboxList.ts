@@ -85,9 +85,11 @@ const phone = createForkInboxPhone({
 export const { session: inboxSession, actions: inboxActions, threadCountsAtom } = phone;
 
 /** The last answer with its Undo, or else what the Inbox last had to say, over any screen. */
-const toastAtom = Atom.make(
-  (get) => get(inboxSession.stateAtom).pending.at(-1) ?? get(phone.noticeAtom),
-);
+const toastAtom = Atom.make((get) => {
+  const latest = get(inboxSession.stateAtom).pending.at(-1);
+  // An update marked less offers its own Undo, in its row.
+  return latest?.kind === "less" ? null : (latest ?? get(phone.noticeAtom));
+});
 
 function installInboxToast(): () => void {
   let hide: (() => void) | null = null;
@@ -103,6 +105,8 @@ function installInboxToast(): () => void {
         send: msg("Sending"),
         reply: msg("Reply sent"),
         thread: msg("Thread started"),
+        more: msg("More like this"),
+        less: msg("Less like this"),
       }[shown.kind];
       hide = showToast({
         message: m(shown.held ? msg("Waiting to send") : done),

@@ -1,11 +1,16 @@
 import { useAtomValue } from "@effect/atom-react";
-import { forkInboxUpdateId } from "@t3tools/client-runtime/state/fork-inbox-atoms";
+import {
+  type ForkInboxLess,
+  forkInboxUpdateId,
+  type forkInboxUpdatesPage,
+} from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import {
   forkInboxBotKey,
   type ForkInboxUpdateEntry,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
+import { forkInboxLessReasons } from "@t3tools/client-runtime/state/fork-inbox-text";
 import { forkInboxReply } from "@t3tools/contracts";
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 import {
   ArrowLeftIcon,
   ArrowUpRightIcon,
@@ -13,6 +18,9 @@ import {
   CheckIcon,
   CornerDownRightIcon,
   MessageSquareIcon,
+  ThumbsDownIcon,
+  ThumbsUpIcon,
+  Undo2Icon,
 } from "lucide-react";
 import { useState } from "react";
 
@@ -26,18 +34,22 @@ import type { InboxActions } from "./useInboxActions";
 
 /** News that asks nothing: read it, answer it if you like, and it is gone. */
 export function InboxUpdates(props: {
-  updates: readonly ForkInboxUpdateEntry[];
+  page: ReturnType<typeof forkInboxUpdatesPage>;
+  /** Marks an update less, or moves on from the one that is. */
+  onLess: (change: (current: ForkInboxLess | null) => ForkInboxLess | null) => void;
   bots: ReturnType<typeof useInboxBots>;
   actions: InboxActions;
   onBack: (() => void) | undefined;
 }) {
-  const { updates, bots, actions } = props;
+  const { bots, actions, onLess } = props;
+  const { unread, less, rows } = props.page;
   const gt = useGT();
   const [replying, setReplying] = useState<string | null>(null);
   const [reply, setReply] = useState("");
   const errors = useAtomValue(inboxSession.stateAtom, (state) => state.errors);
   const send = (update: ForkInboxUpdateEntry) => {
     if (!reply.trim()) return;
+    onLess(() => null);
     actions.acknowledge([update], update.text, forkInboxReply(update.text, reply));
     setReplying(null);
     setReply("");
@@ -56,8 +68,10 @@ export function InboxUpdates(props: {
         <div className="mx-auto w-full max-w-[46rem] px-4 py-5 sm:px-6">
           <div className="overflow-hidden rounded-2xl border bg-card shadow-xs">
             <ul className="divide-y">
-              {updates.map((update) => {
+              {rows.map((update) => {
                 const id = forkInboxUpdateId(update);
+                if (update === less?.update)
+                  return <LessRow key={id} less={less} onLess={onLess} actions={actions} />;
                 const error = errors.get(id);
                 const Icon = /\$\s?\d/.test(update.text) ? BanknoteIcon : MessageSquareIcon;
                 return (
@@ -97,6 +111,7 @@ export function InboxUpdates(props: {
                           size="xs"
                           variant="ghost-muted"
                           onClick={() => {
+                            onLess(() => null);
                             setReplying(replying === id ? null : id);
                             setReply("");
                           }}
@@ -104,10 +119,40 @@ export function InboxUpdates(props: {
                           <CornerDownRightIcon />
                           {gt`Reply`}
                         </Button>
+                        <span className="flex items-center">
+                          <Button
+                            size="icon-xs"
+                            variant="ghost-muted"
+                            aria-label={gt`More like this`}
+                            title={gt`More like this`}
+                            onClick={() => {
+                              onLess(() => null);
+                              actions.rate(update, "more");
+                            }}
+                          >
+                            <ThumbsUpIcon />
+                          </Button>
+                          <Button
+                            size="icon-xs"
+                            variant="ghost-muted"
+                            aria-label={gt`Less like this`}
+                            title={gt`Less like this`}
+                            onClick={() => {
+                              setReplying(null);
+                              actions.rate(update, "less");
+                              onLess(() => ({ update }));
+                            }}
+                          >
+                            <ThumbsDownIcon />
+                          </Button>
+                        </span>
                         <Button
                           size="xs"
                           variant="ghost-muted"
-                          onClick={() => actions.acknowledge([update], update.text)}
+                          onClick={() => {
+                            onLess(() => null);
+                            actions.acknowledge([update], update.text);
+                          }}
                         >
                           <CheckIcon />
                           {gt`Got it`}
@@ -144,15 +189,16 @@ export function InboxUpdates(props: {
                 );
               })}
             </ul>
-            {updates.length > 1 && (
+            {unread.length > 1 && (
               <footer className="flex justify-end border-t bg-muted/40 px-3 py-2">
                 <Button
                   size="sm"
-                  onClick={() =>
-                    actions.acknowledge(updates, gt`${{ count: updates.length }} updates`)
-                  }
+                  onClick={() => {
+                    onLess(() => null);
+                    actions.acknowledge(unread, gt`${{ count: unread.length }} updates`);
+                  }}
                 >
-                  {gt`Got it, all ${{ count: updates.length }}`}
+                  {gt`Got it, all ${{ count: unread.length }}`}
                 </Button>
               </footer>
             )}
@@ -160,5 +206,90 @@ export function InboxUpdates(props: {
         </div>
       </ScrollArea>
     </section>
+  );
+}
+
+/** An update marked less: already cleared, with a moment to say what of it, or to take it back. */
+function LessRow(props: {
+  less: ForkInboxLess;
+  onLess: (change: (current: ForkInboxLess | null) => ForkInboxLess | null) => void;
+  actions: InboxActions;
+}) {
+  const { less, onLess, actions } = props;
+  const { update, reason } = less;
+  const gt = useGT();
+  const m = useMessages();
+  const { offered, typed } = forkInboxLessReasons(less, m);
+  const [words, setWords] = useState("");
+  const choose = (next: string | undefined) => {
+    actions.rate(update, "less", next);
+    onLess((current) => (current?.update === update ? { update, reason: next } : current));
+  };
+  const chooseTyped = () => {
+    const next = words.trim() || undefined;
+    if (next !== typed) choose(next);
+  };
+  return (
+    <li className="bg-muted/40 px-4 py-2.5">
+      <div className="flex items-center gap-3">
+        <ThumbsDownIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        <p dir="auto" className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
+          {update.text}
+        </p>
+        <Button
+          size="xs"
+          variant="ghost-muted"
+          onClick={() =>
+            void actions
+              .unrate(update)
+              .then(
+                (undone) =>
+                  undone && onLess((current) => (current?.update === update ? null : current)),
+              )
+          }
+        >
+          <Undo2Icon />
+          {gt`Undo`}
+        </Button>
+      </div>
+      <form
+        aria-label={gt({ context: "label before kinds of news" })`Less of`}
+        className="mt-2 flex flex-wrap items-center gap-2 ps-7"
+        onSubmit={(event) => {
+          event.preventDefault();
+          chooseTyped();
+        }}
+      >
+        <span className="me-1 text-xs text-muted-foreground">
+          {gt({ context: "label before kinds of news" })`Less of`}
+        </span>
+        {offered.map((kind) => (
+          <Button
+            key={kind}
+            size="xs"
+            variant={kind === reason ? "secondary" : "outline"}
+            aria-pressed={kind === reason}
+            onClick={() => {
+              setWords("");
+              choose(kind === reason ? undefined : kind);
+            }}
+          >
+            {kind === reason && <CheckIcon />}
+            {kind}
+          </Button>
+        ))}
+        <div className="w-44">
+          <Input
+            size="sm"
+            maxLength={200}
+            aria-label={gt`Something else`}
+            placeholder={gt`Something else`}
+            value={words}
+            onChange={(event) => setWords(event.currentTarget.value)}
+            onBlur={chooseTyped}
+          />
+        </div>
+      </form>
+    </li>
   );
 }

@@ -10,7 +10,11 @@ import {
   ForkTaskCommitment,
 } from "./forkBots.ts";
 import { canonicalJsonDigest } from "./canonicalDigest.ts";
-import { ForkInboxRequestFactFields, ForkInboxTaskFactFields } from "./forkInboxFacts.ts";
+import {
+  ForkInboxRequestFactFields,
+  ForkInboxTaskFactFields,
+  ForkUpdateRating,
+} from "./forkInboxFacts.ts";
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 import * as Schema from "effect/Schema";
 import {
@@ -47,6 +51,14 @@ export const ForkInboxAct = Schema.Struct({
         Schema.isMinLength(1),
         Schema.isMaxLength(100),
       ),
+    }),
+    /** The user wants more or less like this update, or takes that back with null. */
+    Schema.Struct({
+      type: Schema.Literal("rate"),
+      updateId: TrimmedNonEmptyString,
+      rating: Schema.NullOr(ForkUpdateRating),
+      /** What they want less of. */
+      reason: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(200))),
     }),
     /** The user took the request into a thread of their own, or back out of it with null. */
     Schema.Struct({

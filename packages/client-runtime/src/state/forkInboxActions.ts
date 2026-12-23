@@ -8,6 +8,7 @@ import {
   type ForkInboxAct,
   type ForkInboxItemResult,
   forkInboxReply,
+  type ForkUpdateRating,
   MessageId,
   type ModelSelection,
   type OrchestrationV2TurnItem,
@@ -357,6 +358,8 @@ export function createForkInboxActions(
       ),
     );
   const failureOf = (outcome: ForkInboxOutcome) => (outcome.type === "sent" ? null : outcome.error);
+  /** Updates whose rating the server has, so taking back a later change of it is not enough. */
+  const rated = new Set<string>();
 
   const submit = (
     subject: { readonly label: string; readonly closes: readonly string[] },
@@ -779,6 +782,47 @@ export function createForkInboxActions(
               ),
             },
       );
+    },
+
+    /** Clears an update and tells the bots to send more or less like it. Rating it again replaces that. */
+    rate(update: ForkInboxUpdateEntry, rating: ForkUpdateRating, reason?: string) {
+      const id = forkInboxUpdateId(update);
+      session.undo(id);
+      const read: ActJob = {
+        type: "act",
+        environmentId: update.environmentId,
+        threadId: update.threadId,
+        commandId: commandId(),
+        change: { type: "rate", updateId: update.id, rating, ...(reason ? { reason } : {}) },
+      };
+      submit(
+        { label: update.text, closes: [id] },
+        rating,
+        { type: "acknowledge", batches: [{ read }] },
+        { onSent: () => void rated.add(id) },
+      );
+    },
+
+    /** Takes a rating back, sent or not. The update is unread again once this resolves true. */
+    async unrate(update: ForkInboxUpdateEntry) {
+      const id = forkInboxUpdateId(update);
+      if (session.undo(id) && !rated.has(id)) return true;
+      const { environmentId, threadId } = update;
+      const error = failure(
+        await client.actOnInbox({
+          environmentId,
+          input: { threadId, change: { type: "rate", updateId: update.id, rating: null } },
+        }),
+      );
+      await client.refresh(environmentId);
+      if (error === null) rated.delete(id);
+      else
+        client.notify({
+          type: "error",
+          title: m(msg("Could not take it back")),
+          description: error,
+        });
+      return error === null;
     },
     async snoozeEntry(entry: ForkInboxEntry, snoozedUntil: string | null) {
       const item = entry.reported ? null : ((await client.readItem(entry))?.item ?? null);

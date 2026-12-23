@@ -22,6 +22,7 @@ import * as ForkInboxExpiryReactor from "./orchestration-v2/ForkInboxExpiryReact
 import * as ForkNewThreadReactor from "./orchestration-v2/ForkNewThreadReactor.ts"; // fork: new-thread-notify
 import * as ForkBots from "./orchestration-v2/ForkBots.ts"; // fork: bots
 import * as ForkThreadOwners from "./mcp/forkThreadOwners.ts"; // fork: bots
+import * as ForkUpdateRatings from "./mcp/forkUpdateRatings.ts"; // fork: inbox
 import * as ForkEnvironmentName from "./environment/forkEnvironmentName.ts"; // fork: env-name
 import * as MilestoneHub from "./milestones/MilestoneHub.ts";
 import * as OrchestrationMilestones from "./milestones/OrchestrationMilestones.ts";
@@ -945,6 +946,7 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
       LayoutCommandApprovalWrites.layer,
       ForkBots.layer,
       ForkThreadOwners.layer, // fork: bots
+      ForkUpdateRatings.layer, // fork: inbox
     ),
   ), // fork: bots
   Layer.provideMerge(RuntimeLayer.layerEventInfrastructure),

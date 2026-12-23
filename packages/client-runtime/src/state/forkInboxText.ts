@@ -10,6 +10,7 @@ import * as DateTime from "effect/DateTime";
 import { msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
+import type { ForkInboxLess } from "./forkInboxAtoms.ts";
 import { type ForkInboxHistoryEntry, forkInboxTone } from "./forkInboxList.ts";
 
 /** Fork: what the Inbox says about an entry, the same on every client. */
@@ -34,6 +35,17 @@ export function forkInboxKindLabels(m: M) {
   };
   // A kind this version does not know is still a question.
   return (category: string) => kinds[category] ?? kinds.decision!;
+}
+
+/**
+ * Reasons to want less of an update, each read after "Less of": what its bot calls it, or else the
+ * usual noise. `typed` is the user's own reason, when that is the one given.
+ */
+export function forkInboxLessReasons({ update, reason }: ForkInboxLess, m: M) {
+  const offered = update.kinds?.length
+    ? update.kinds
+    : [m(msg("Work I approved")), m(msg("Bot upkeep")), m(msg("Unfinished work"))];
+  return { offered, typed: reason !== undefined && !offered.includes(reason) ? reason : undefined };
 }
 
 /** A date as the list says it: a time today, a weekday this week, a date beyond that. */

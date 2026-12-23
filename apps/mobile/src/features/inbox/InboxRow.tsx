@@ -245,6 +245,8 @@ export function InboxPill(props: {
   readonly accessibilityLabel?: string;
   readonly icon?: ReactNode;
   readonly disabled?: boolean;
+  /** One of several, and the one picked. */
+  readonly selected?: boolean;
   /** At the foot of a card, the size of the button others have there. */
   readonly large?: boolean;
   readonly onPress: () => void;
@@ -253,10 +255,12 @@ export function InboxPill(props: {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={props.accessibilityLabel ?? props.label}
+      accessibilityState={props.selected === undefined ? undefined : { selected: props.selected }}
       disabled={props.disabled}
       hitSlop={6}
       className={cn(
-        "flex-row items-center gap-1.5 rounded-full border border-border bg-card active:opacity-60",
+        "flex-row items-center gap-1.5 rounded-full border active:opacity-60",
+        props.selected ? "border-foreground bg-foreground" : "border-border bg-card",
         props.large ? "h-10 px-[18px]" : "h-[34px] px-3.5",
         props.disabled && "opacity-45",
       )}
@@ -265,7 +269,7 @@ export function InboxPill(props: {
       {props.icon}
       <AppText
         textRole={props.large ? "body" : "footnote"}
-        className="font-t3-medium text-foreground"
+        className={cn("font-t3-medium", props.selected ? "text-screen" : "text-foreground")}
       >
         {props.label}
       </AppText>

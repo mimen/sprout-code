@@ -16,6 +16,7 @@ import {
   type OrchestrationV2ServerCommand,
   type OrchestrationV2TurnItem,
   type OrchestrationV2UserInputQuestion,
+  rateForkBotUpdate,
   resolveForkBotItems,
   type RuntimeRequestId,
   type ThreadId,
@@ -102,7 +103,12 @@ export function inboxPromotion(command: OrchestrationV2ServerCommand) {
   )
     return undefined;
   const target = command.type === "fork.inbox.act" ? command.change : command;
-  if (target.type === "acknowledge" || target.type === "promote" || target.type === "reopen")
+  if (
+    target.type === "acknowledge" ||
+    target.type === "rate" ||
+    target.type === "promote" ||
+    target.type === "reopen"
+  )
     return undefined;
   const { requestId } = target;
   if (!isForkInboxItemRequest(requestId)) return undefined;
@@ -503,10 +509,14 @@ export const actOnInbox = Effect.fn("ForkInboxAct.act")(function* (
       return yield* reopen(threadId, change.requestId, command.commandId, store, now);
     case "expire":
       return yield* expire(threadId, change.requestId, store, now);
-    case "acknowledge": {
+    case "acknowledge":
+    case "rate": {
       const thread = yield* store.getThread(threadId);
-      if (!thread.botReport) return [];
-      const botReport = acknowledgeForkBotUpdates(thread.botReport, change.updateIds);
+      if (!thread.botReport || !thread.botId) return [];
+      const botReport =
+        change.type === "rate"
+          ? rateForkBotUpdate(thread.botReport, { ...change, botId: thread.botId }, now)
+          : acknowledgeForkBotUpdates(thread.botReport, change.updateIds);
       // Another device got there first.
       return botReport === thread.botReport ? [] : [botSet({ ...thread, botReport }, now)];
     }

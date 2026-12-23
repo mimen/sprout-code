@@ -29,6 +29,7 @@ import { inboxRequestIds, inboxEvidence } from "../../../orchestration-v2/ForkIn
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
+import { ForkUpdateRatings, RatedUpdateForBots } from "../../forkUpdateRatings.ts";
 import { dispatchFailure, newCommandId, readThread } from "../../threadAccess.ts";
 
 const common = {
@@ -65,7 +66,7 @@ export const inboxTools = [
     ...common,
     parameters: Schema.Struct({ requestId: Schema.optional(RuntimeRequestId) }),
     description:
-      "List open requests, reported items and unused human commitments in this thread. Revise or withdraw requests by ID and revision. For reported items, t3_bot_status replaces them all when items is passed (omit items to keep them). Keep the same IDs for those that remain. After an answer, pass requestId for linked or eligible work.",
+      "List open requests, reported items and unused human commitments in this thread. Revise or withdraw requests by ID and revision. For reported items, t3_bot_status replaces them all when items is passed (omit items to keep them). Keep the same IDs for those that remain. `updateRatings` is what the user thought of updates from any bot. After an answer, pass requestId for linked or eligible work.",
     success: Schema.Struct({
       commitments: Schema.optional(
         Schema.Array(
@@ -92,6 +93,7 @@ export const inboxTools = [
       recentMessages: Schema.optional(
         Schema.Array(Schema.Struct({ text: Schema.String, sentAt: Schema.String })),
       ),
+      updateRatings: Schema.optional(Schema.Array(RatedUpdateForBots)),
       answered: Schema.optional(
         Schema.Struct({
           revision: Schema.Number,
@@ -257,9 +259,14 @@ export const inboxHandlers = {
         const recentMessages = input.requestId
           ? []
           : recentUserMessages(projection.thread.id, projection.turnItems);
+        const updateRatings =
+          input.requestId || !projection.thread.botId
+            ? []
+            : yield* (yield* ForkUpdateRatings).recent;
         return {
           ...available,
           ...(recentMessages.length ? { recentMessages } : {}),
+          ...(updateRatings.length ? { updateRatings } : {}),
           ...(reported.length ? { reported } : {}),
           requests: projection.turnItems.flatMap((item) => {
             if (

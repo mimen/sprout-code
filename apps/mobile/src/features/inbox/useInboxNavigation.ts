@@ -19,8 +19,11 @@ export function useInboxNavigation() {
     openThread,
     /** Updates the page when one is open already, so a list beside it does not stack pages. */
     openEntry: (item: string) => navigation.navigate("ForkInboxItem", { item }),
-    openUpdates: (only: string | null) =>
-      navigation.navigate("ForkInboxUpdates", only === null ? {} : { only }),
+    openUpdates: (only: string | null, act?: "reply") =>
+      navigation.navigate("ForkInboxUpdates", {
+        ...(only === null ? {} : { only }),
+        ...(act ? { act } : {}),
+      }),
     /** Opens the bot's thread where this was asked, or at `itemId`, what the bot did about it. */
     showInChat(entry: Place, itemId?: string) {
       const { environmentId } = entry;

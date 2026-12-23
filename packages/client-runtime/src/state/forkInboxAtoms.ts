@@ -16,6 +16,10 @@ import {
 import type { EnvironmentThreadShell } from "./models.ts";
 import type { EnvironmentConnectionSummary } from "./presentation.ts";
 
+/** The id settles updates one report sent together, so a cleared one can keep its place. */
+const newestUpdateFirst = (left: ForkInboxUpdateEntry, right: ForkInboxUpdateEntry) =>
+  right.at.localeCompare(left.at) || left.id.localeCompare(right.id);
+
 type Queries = Pick<
   ReturnType<typeof createForkInboxAtoms>,
   "inboxList" | "inboxItem" | "inboxHistory"
@@ -84,7 +88,7 @@ export function createForkInboxListAtoms(input: {
     }
     return {
       entries,
-      updates: updates.sort((left, right) => right.at.localeCompare(left.at)),
+      updates: updates.sort(newestUpdateFirst),
       more,
       reach: forkInboxReach(machines),
     };
@@ -134,6 +138,35 @@ export type ForkInboxData = Atom.Type<ForkInboxListAtoms["inboxAtom"]>;
 
 export const forkInboxUpdateId = (update: ForkInboxUpdateEntry) =>
   forkInboxVersionId({ ...update, key: update.id });
+
+/** An update marked "less like this". It keeps its place, greyed, until the user moves on. */
+export interface ForkInboxLess {
+  readonly update: ForkInboxUpdateEntry;
+  readonly reason?: string | undefined;
+}
+
+/** `less` while its rating stands: undone or refused, the update is unread and an ordinary row. */
+export const forkInboxStandingLess = (
+  updates: readonly ForkInboxUpdateEntry[],
+  less: ForkInboxLess | null,
+) =>
+  less && !updates.some((update) => forkInboxUpdateId(update) === forkInboxUpdateId(less.update))
+    ? less
+    : null;
+
+/** What an updates page lists: one update, or with null all but the one the list already shows. */
+export function forkInboxUpdatesPage(
+  updates: readonly ForkInboxUpdateEntry[],
+  only: string | null,
+  marked: ForkInboxLess | null,
+) {
+  const unread =
+    only === null
+      ? updates.slice(updates.length > 1 ? 1 : 0)
+      : updates.filter((update) => forkInboxUpdateId(update) === only);
+  const less = forkInboxStandingLess(updates, marked);
+  return { unread, less, rows: less ? [...unread, less.update].sort(newestUpdateFirst) : unread };
+}
 
 /** The Inbox as this client shows it: without what it has already closed. */
 export function viewForkInbox(

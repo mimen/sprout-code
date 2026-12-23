@@ -1,5 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
-import { forkInboxNext, forkInboxUpdateId } from "@t3tools/client-runtime/state/fork-inbox-atoms";
+import {
+  type ForkInboxLess,
+  forkInboxNext,
+  forkInboxUpdateId,
+  forkInboxUpdatesPage,
+} from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import {
   type ForkInboxEntry,
   forkInboxEntryId,
@@ -58,7 +63,11 @@ const groupingSchema = Schema.Literals(["priority", "kind", "bot"]);
 type Selection =
   | { readonly type: "entry"; readonly entry: ForkInboxEntry }
   /** Null shows every update but the one already in the list. */
-  | { readonly type: "updates"; readonly only: string | null };
+  | {
+      readonly type: "updates";
+      readonly only: string | null;
+      readonly less: ForkInboxLess | null;
+    };
 
 /** ⌘Z takes back the last answer, and leaving the page sends the ones still waiting. */
 function useInboxUndoKeys() {
@@ -84,13 +93,15 @@ function useInboxUndoKeys() {
 function UndoStatus() {
   const gt = useGT();
   const latest = useAtomValue(inboxSession.stateAtom, (state) => state.pending.at(-1));
-  if (!latest) return null;
+  // An update marked less offers its own Undo, in its row.
+  if (!latest || latest.kind === "less") return null;
   const text = {
     answer: gt`Answered`,
     dismiss: gt`Dismissed`,
     send: gt`Sending`,
     reply: gt`Reply sent`,
     thread: gt`Thread started`,
+    more: gt`More like this`,
   }[latest.kind];
   return (
     <div role="status" className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
@@ -187,12 +198,9 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
   const entryMenu = useInboxEntryMenu({ bots, actions, onClosed: closeIfSelected });
   const updates =
     selection?.type === "updates"
-      ? selection.only === null
-        ? inbox.updates.slice(inbox.updates.length > 1 ? 1 : 0)
-        : inbox.updates.filter((update) => forkInboxUpdateId(update) === selection.only)
-      : [];
-  if (selection?.type === "updates" && updates.length === 0)
-    show(narrow ? undefined : inbox.open[0]);
+      ? forkInboxUpdatesPage(inbox.updates, selection.only, selection.less)
+      : null;
+  if (updates?.rows.length === 0) show(narrow ? undefined : inbox.open[0]);
 
   const paneThread = view === "history" ? past : entry;
   const panelThread = useInboxFilePanel(paneThread ? [inboxThreadRef(paneThread)] : []);
@@ -240,8 +248,20 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
           onBack={narrow ? () => setPast(null) : undefined}
         />
       );
-  } else if (selection?.type === "updates")
-    pane = <InboxUpdates updates={updates} bots={bots} actions={actions} onBack={onBack} />;
+  } else if (updates)
+    pane = (
+      <InboxUpdates
+        page={updates}
+        onLess={(change) =>
+          setSelection((current) =>
+            current?.type === "updates" ? { ...current, less: change(current.less) } : current,
+          )
+        }
+        bots={bots}
+        actions={actions}
+        onBack={onBack}
+      />
+    );
   else if (entry)
     pane = (
       <InboxItem
@@ -417,6 +437,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
                       setSelection({
                         type: "updates",
                         only: update && forkInboxUpdateId(update),
+                        less: null,
                       })
                     }
                     onWake={(sleeping) => void actions.wake(sleeping)}

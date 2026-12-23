@@ -121,6 +121,25 @@ it("repeats a lost answer and a lost message under the ids they were made with",
   expect(notify).not.toHaveBeenCalled();
 });
 
+it("takes a rating back wherever it is, and sends only the last word on it before that", async () => {
+  const { actions, sent, state } = app(false);
+  const update = { environmentId, threadId, botId: "bot", id: "u", text: "Merged", at: "2027" };
+  const changes = () => sent.map(({ input }) => (input as { readonly change: unknown }).change);
+  actions.rate(update, "less");
+  expect(await actions.unrate(update)).toBe(true);
+  actions.rate(update, "less");
+  actions.rate(update, "less", "Merges");
+  await vi.advanceTimersByTimeAsync(1_000);
+  const rating = { type: "rate", updateId: "u", rating: "less", reason: "Merges" };
+  expect(changes()).toEqual([rating]);
+  // The server has the first one, so dropping the unsent change of reason would not undo it.
+  actions.rate(update, "less", "Deploys");
+  expect(await actions.unrate(update)).toBe(true);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(changes()).toEqual([rating, { type: "rate", updateId: "u", rating: null }]);
+  expect(state().closed.size).toBe(0);
+});
+
 it("returns what the server refused, with the reason", async () => {
   const { actions, results, state, notify } = app(true);
   results.actOnDraft = [AsyncResult.success({ outcome: "changed" })];
