@@ -1181,7 +1181,11 @@ it.effect("answers a reported item once, on the version shown, and never acts on
     summary: "Pick the mix",
     question: "Which mix?",
     context: "One is shorter.",
-    options: ["A", "B"].map((label) => ({ label, description: `Mix ${label}` })),
+    options: ["A", "B"].map((label) => ({
+      label,
+      description: `Mix ${label}`,
+      preview: `![${label}](/home/user/${label}.png)`,
+    })),
   };
   // The test clock starts in 1970.
   const hold = { ...mix, id: "hold", due: "1969-12-30", afterDue: "The studio lets it go" };
@@ -1282,6 +1286,10 @@ it.effect("answers a reported item once, on the version shown, and never acts on
       assert.equal(
         again?.type === "user_input_request" && again.questions[0]?.question,
         "Which mix?",
+      );
+      assert.equal(
+        again?.type === "user_input_request" && again.questions[0]?.options[1]?.preview,
+        "![B](/home/user/B.png)",
       );
       assert.lengthOf(
         p.runtimeRequests.filter((r) => again?.nodeId === r.nodeId && r.status === "pending"),

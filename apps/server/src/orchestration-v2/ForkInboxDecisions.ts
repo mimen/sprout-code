@@ -82,7 +82,11 @@ function sameDecision(a: OrchestrationV2UserInputQuestion, b: OrchestrationV2Use
       const other = a.forkReportItemId
         ? b.options.find((candidate) => candidate.label === option.label)
         : b.options[index];
-      return option.label === other?.label && option.description === other.description;
+      return (
+        option.label === other?.label &&
+        option.description === other.description &&
+        option.preview === other.preview
+      );
     })
   );
 }

@@ -4,6 +4,7 @@ import {
   type ForkBotItem,
   ForkBotItemId,
   ForkBotReportedDue,
+  forkBotItemPictures,
   forkBotResolution,
   ForkTaskCommitment,
 } from "./forkBots.ts";
@@ -77,6 +78,7 @@ export const ForkInboxQuestion = Schema.Struct({
     Schema.Struct({
       label,
       description: TrimmedNonEmptyString.check(Schema.isMaxLength(1000)),
+      preview: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(2000))),
     }),
   ).check(Schema.isMaxLength(12)),
   multiSelect: Schema.optional(Schema.Boolean),
@@ -140,10 +142,18 @@ const ITEM_REQUEST = "fork:inbox:item:";
  * The request a reported item becomes when the user acts on it. It names the exact version, so an
  * answer to one the bot has since changed finds nothing, and a second answer finds it closed.
  */
-export const forkInboxItemRequestId = (threadId: string, item: ForkBotItem) =>
-  RuntimeRequestId.make(
-    `${ITEM_REQUEST}${canonicalJsonDigest([threadId, item.id, forkBotResolution(item).revision])}`,
+export const forkInboxItemRequestId = (threadId: string, item: ForkBotItem) => {
+  const pictures = forkBotItemPictures(item);
+  return RuntimeRequestId.make(
+    `${ITEM_REQUEST}${canonicalJsonDigest([
+      threadId,
+      item.id,
+      forkBotResolution(item).revision,
+      // The revision leaves pictures out, as older phones do, but a new one is a new version here.
+      ...(pictures.length ? [pictures] : []),
+    ])}`,
   );
+};
 
 export const isForkInboxItemRequest = (requestId: string) => requestId.startsWith(ITEM_REQUEST);
 

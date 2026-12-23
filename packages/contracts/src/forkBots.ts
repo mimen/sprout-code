@@ -298,6 +298,8 @@ const ForkBotItemSummary = TrimmedNonEmptyString.check(
 export const ForkBotDecideOption = Schema.Struct({
   label: TrimmedNonEmptyString.check(Schema.isMaxLength(80)),
   description: TrimmedNonEmptyString.check(Schema.isMaxLength(400)),
+  /** Markdown under the option, such as the picture it stands for. */
+  preview: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(2_000))),
 });
 export type ForkBotDecideOption = typeof ForkBotDecideOption.Type;
 
@@ -393,7 +395,17 @@ export const ForkBotResolutions = Schema.Array(ForkBotResolution).check(
  */
 export function forkBotResolution(item: ForkBotItem): ForkBotResolution {
   const { id, kind, manualAuth, summary, due, question, context, options, multiSelect } = item;
-  const decision = { id, kind, manualAuth, summary, due, question, context, options, multiSelect };
+  const decision = {
+    id,
+    kind,
+    manualAuth,
+    summary,
+    due,
+    question,
+    context,
+    options: options?.map(({ label, description }) => ({ label, description })),
+    multiSelect,
+  };
   return {
     itemId: id,
     revision: canonicalJsonDigest(
@@ -402,10 +414,20 @@ export function forkBotResolution(item: ForkBotItem): ForkBotResolution {
   };
 }
 
+/** What its options look like, which a resolution leaves out because older phones do not know it. */
+export function forkBotItemPictures(item: ForkBotItem): readonly string[] {
+  const pictures = item.options?.map(({ preview }) => preview ?? "") ?? [];
+  return pictures.some(Boolean) ? pictures : [];
+}
+
 // A rewritten queue summary alone does not change the decision. Keep exact
 // fingerprints on replies so an older client cannot settle a revised card.
-function closedDecision(item: ForkBotItem) {
-  return forkBotResolution(isForkBotAskItem(item) ? { ...item, summary: "" } : item);
+function closedDecision(item: ForkBotItem): ForkBotResolution {
+  const closed = forkBotResolution(isForkBotAskItem(item) ? { ...item, summary: "" } : item);
+  const pictures = forkBotItemPictures(item);
+  return pictures.length
+    ? { ...closed, revision: canonicalJsonDigest([closed.revision, pictures]) }
+    : closed;
 }
 
 export function isForkBotItemSnoozed(item: Pick<ForkBotItem, "snoozedUntil">, nowMs: number) {

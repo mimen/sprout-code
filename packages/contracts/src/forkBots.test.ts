@@ -229,6 +229,11 @@ describe("snoozing an ask", () => {
         closed,
       ).items,
     ).toHaveLength(1);
+    // Phones from before pictures work the revision out without them, and must still answer.
+    const [long, short] = card.options;
+    const pictured = { ...card, options: [{ ...long!, preview: "![Long](/long.png)" }, short!] };
+    expect(forkBotResolution(pictured)).toEqual(forkBotResolution(card));
+    expect(forkBotReport({ ...status, items: [pictured] }, LATER, closed).items).toHaveLength(1);
   });
 
   it("rejects stale batches atomically and permits fresh decisions under reused IDs", () => {

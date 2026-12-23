@@ -179,7 +179,7 @@ export const commaDraftErrorMessage = (failure: unknown): string | null =>
 const SENT: ForkInboxOutcome = { type: "sent" };
 const refused = (error: string): ForkInboxOutcome => ({ type: "refused", error });
 
-export function forkInboxOutcomeOf(
+function forkInboxOutcomeOf(
   result: AtomCommandResult<unknown, unknown>,
   explain: (failure: unknown) => string,
 ): ForkInboxOutcome {
@@ -192,7 +192,7 @@ export function forkInboxOutcomeOf(
 }
 
 /** Runs one submission. Running the same one again repeats nothing the server already did. */
-export async function runForkInboxJob(
+async function runForkInboxJob(
   client: ForkInboxClient,
   job: ForkInboxJob,
 ): Promise<ForkInboxOutcome> {
