@@ -12,7 +12,10 @@ import {
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
-import { projectTurnItemForWire } from "../src/orchestration-v2/WireProjection.ts";
+import {
+  projectTurnItemForDetail,
+  projectTurnItemForWire,
+} from "../src/orchestration-v2/WireProjection.ts";
 import { Provider, Story, Thread } from "../testkit/story/Story.ts";
 import { type CommandBuilder, projectionOf } from "../testkit/story/ThreadCommands.ts";
 
@@ -151,6 +154,7 @@ it.effect("takes the times once, and the message draft has the item's place", ()
       assert.equal(question?.forkCalendar?.events[0]?.start, "2040-01-03T10:00");
       // A thread and everyone who reads it get the wording, never the calendar.
       assert.notInclude(JSON.stringify(projectTurnItemForWire(found)), "Vance");
+      assert.notInclude(JSON.stringify(projectTurnItemForDetail(found)), "Vance");
     }),
     Story.when(offers("agent", [TUESDAY], { by: "agent" })),
     Story.rejected("OrchestratorDispatchError", /Only the user/),

@@ -59,11 +59,7 @@ export function capToolItemForStorage(item: OrchestrationV2TurnItem): Orchestrat
     case "dynamic_tool": {
       // An MCP app's frame receives its call's exact arguments and result.
       if (Predicate.hasProperty(item.output, MCP_APP_OUTPUT_KEY)) return item;
-      // fork: inbox
-      const stored = /t3_(?:ask_user|update_request)$/.test(item.toolName ?? "")
-        ? withoutCalendarInput(item.input)
-        : item.input;
-      const input = capStrings(stored, MAX_STORED_TEXT_LENGTH);
+      const input = capStrings(withoutCalendarInput(item.input), MAX_STORED_TEXT_LENGTH); // fork: inbox
       const output = capStrings(item.output, MAX_STORED_TEXT_LENGTH);
       return input === item.input && output === item.output ? item : { ...item, input, output };
     }

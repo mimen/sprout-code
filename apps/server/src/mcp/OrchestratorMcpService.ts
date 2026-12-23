@@ -1,3 +1,4 @@
+import { withoutCalendar } from "../orchestration-v2/ForkInboxCalendar.ts"; // fork: inbox
 import { graphemePrefix } from "@t3tools/shared/graphemes";
 
 import {
@@ -1312,7 +1313,8 @@ function turnItemText(item: OrchestrationV2TurnItem): string | null {
         .filter((line): line is string => line !== undefined)
         .join("\n");
     case "user_input_request": {
-      if (item.questionAnswer === undefined) return jsonText(item.questions);
+      // fork: inbox. A calendar is for the Inbox item alone.
+      if (item.questionAnswer === undefined) return jsonText(item.questions.map(withoutCalendar));
       const attachmentsByQuestionId = Object.fromEntries(
         Object.entries(item.questionAnswer.attachmentsByQuestionId).flatMap(
           ([questionId, attachments]) =>

@@ -51,6 +51,16 @@ function wallOf(value: string, timeZone: DateTime.TimeZone) {
   return DateTime.formatIsoZoned(DateTime.makeZonedUnsafe(value, { timeZone })).slice(0, 16);
 }
 
+/** A day, also from a date-time. One that ends a range at midnight leaves its own day out. */
+function dayOf(value: string, timeZone: DateTime.TimeZone, ends = false) {
+  if (isDay(value)) return value;
+  const wall = wallOf(value, timeZone);
+  if (!wall) return undefined;
+  return ends && wall.endsWith("T00:00")
+    ? DateTime.formatIsoDateUtc(DateTime.add(DateTime.makeUnsafe(forkWallDay(wall)), { days: -1 }))
+    : forkWallDay(wall);
+}
+
 /** A window that runs to midnight ends at 24:00 of its own day. */
 const endOf = (start: string, end: string) =>
   end.endsWith("T00:00") && forkWallDay(end) === dayAfter(forkWallDay(start))
@@ -120,8 +130,10 @@ export const readCalendar = Effect.fn("ForkInboxCalendar.read")(function* (
   const readMs = Date.parse(input.readAt);
   if (Number.isNaN(readMs) || !/(?:Z|[+-]\d{2}:?\d{2})$/.test(input.readAt))
     return yield* Effect.fail("calendar.readAt is the date-time you read it, with its offset.");
-  const { from, to, minutes } = input;
-  if (!isDay(from) || !isDay(to) || to < from)
+  const { minutes } = input;
+  const from = dayOf(input.from, timeZone);
+  const to = dayOf(input.to, timeZone, true);
+  if (!from || !to || to < from)
     return yield* Effect.fail("calendar.from and calendar.to are dates, like 2026-12-28.");
   if ((Date.parse(to) - Date.parse(from)) / DAY_MS >= FORK_CALENDAR_DAYS)
     return yield* Effect.fail(`A calendar covers at most ${FORK_CALENDAR_DAYS} days.`);
@@ -165,7 +177,7 @@ export const readCalendar = Effect.fn("ForkInboxCalendar.read")(function* (
       offers.push({ ...window, gone: true });
       continue;
     }
-    const problem = windowProblem(window, input);
+    const problem = windowProblem(window, { from, to, minutes });
     if (problem) return yield* Effect.fail(`Every offer ${problem}. ${name} does not.`);
     if (DateTime.toEpochMillis(instantOf(start, timeZone)) <= nowMs)
       return yield* Effect.fail(`${name} has already started. Offer later times.`);
@@ -276,6 +288,9 @@ export function withoutItemCalendar(item: OrchestrationV2TurnItem): Orchestratio
 }
 
 const HIDDEN = "[calendar left out]";
+const JSON_CALL = /^(?=[\s\S]*"calendar")(?=[\s\S]*"offers")/;
+const CODE_CALL =
+  /^(?=[\s\S]*t3_(?:ask_user|update_request))(?=[\s\S]*\bcalendar\b)(?=[\s\S]*\boffers\b)/;
 /**
  * A tool call or provider event without the calendar in it. Its events are the user's private
  * plans, and neither the thread's record of the call nor a log has any use for them.
@@ -283,8 +298,8 @@ const HIDDEN = "[calendar left out]";
 export function withoutCalendarInput(value: unknown, depth = 0): unknown {
   if (depth > 16) return value;
   if (typeof value === "string")
-    // Arguments can also arrive as JSON text, whole or cut off.
-    return value.includes('"calendar"') && value.includes('"offers"') ? HIDDEN : value;
+    // Arguments can also arrive as text, whole or cut off: as JSON, or in the code that calls the tool.
+    return JSON_CALL.test(value) || CODE_CALL.test(value) ? HIDDEN : value;
   if (Array.isArray(value)) {
     const next = value.map((entry) => withoutCalendarInput(entry, depth + 1));
     return next.some((entry, index) => entry !== value[index]) ? next : value;

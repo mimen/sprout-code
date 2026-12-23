@@ -35,7 +35,10 @@ describe("readCalendar", () => {
           { title: "Last year", start: "2039-01-06", end: "2039-01-07" },
         ],
         offers: [{ start: "2040-01-04T06:00:00Z", end: "2040-01-04T08:00:00Z" }],
+        from: "2040-01-02T00:00:00-08:00",
+        to: "2040-01-09T00:00:00-08:00",
       });
+      expect([calendar.from, calendar.to]).toEqual(["2040-01-02", "2040-01-08"]);
       expect(calendar.events).toEqual([
         {
           title: "Call from Berlin",
@@ -111,6 +114,10 @@ it("keeps a calendar out of a recorded tool call and a provider event", () => {
   // Codex sends arguments as text inside its event.
   const event = { method: "item/started", item: { arguments: JSON.stringify(call) } };
   expect(JSON.stringify(withoutCalendarInput(event))).not.toContain("Lunch");
+  // And in code mode, inside the script that calls the tool.
+  const code =
+    "await tools.t3_ask_user({questions:[{calendar:{events:[{title:'Lunch'}],offers:[]}}]})";
+  expect(JSON.stringify(withoutCalendarInput({ code }))).not.toContain("Lunch");
   const other = { calendar: "work", events: ["Lunch"] };
   expect(withoutCalendarInput(other)).toBe(other);
 });
