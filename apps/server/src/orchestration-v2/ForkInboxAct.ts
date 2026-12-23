@@ -24,6 +24,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
+import { returnInboxTalk, seenInboxTalk } from "./ForkInboxTalk.ts";
 import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 
 type Event = Omit<OrchestrationV2DomainEvent, "id">;
@@ -35,6 +36,7 @@ type Store = Pick<
   | "getTurnItem"
   | "getRuntimeResponseContext"
   | "getNextTurnItemOrdinal"
+  | "getMessagesById"
 >;
 
 /** A reported item asked as the question it stands for. Its bot finds it again by the item's id. */
@@ -93,8 +95,16 @@ export function reportItemRequest(
   };
 }
 
+type Promote = Extract<ForkInboxAct["change"], { type: "promote" }>;
+
 /** Acting on a reported item asks it first, so an answer takes the one path every question takes. */
 export function inboxPromotion(command: OrchestrationV2ServerCommand) {
+  if (command.type === "message.dispatch") {
+    const talk = command.forkInboxTalk;
+    if (!talk || talk.undo || !isForkInboxItemRequest(talk.requestId)) return undefined;
+    const { requestId, itemId } = talk;
+    return promotion(command, { type: "promote", requestId, ...(itemId ? { itemId } : {}) });
+  }
   if (
     command.type !== "runtime-request.respond" &&
     command.type !== "thread.user-input.dismiss" &&
@@ -102,17 +112,21 @@ export function inboxPromotion(command: OrchestrationV2ServerCommand) {
   )
     return undefined;
   const target = command.type === "fork.inbox.act" ? command.change : command;
-  if (target.type === "acknowledge" || target.type === "promote" || target.type === "reopen")
+  if (target.type !== "hand_off" && target.type !== "expire" && command.type === "fork.inbox.act")
     return undefined;
-  const { requestId } = target;
-  if (!isForkInboxItemRequest(requestId)) return undefined;
-  return {
-    type: "fork.inbox.act",
-    threadId: command.threadId,
-    commandId: CommandId.make(`${command.commandId}:promote`),
-    change: { type: "promote", requestId },
-  } satisfies ForkInboxAct;
+  if (!("requestId" in target) || !isForkInboxItemRequest(target.requestId)) return undefined;
+  return promotion(command, { type: "promote", requestId: target.requestId });
 }
+
+const promotion = (
+  command: { readonly threadId: ThreadId; readonly commandId: CommandId },
+  change: Promote,
+): ForkInboxAct => ({
+  type: "fork.inbox.act",
+  threadId: command.threadId,
+  commandId: CommandId.make(`${command.commandId}:promote`),
+  change,
+});
 
 /** Goes before the request's own events: it carries the thread's old `updatedAt`, which they move on. */
 const botSet = (thread: OrchestrationV2AppThread, now: DateTime.Utc): Event => ({
@@ -135,16 +149,23 @@ const tellBot = (
 
 const promote = Effect.fn("ForkInboxAct.promote")(function* (
   threadId: ThreadId,
-  requestId: RuntimeRequestId,
+  { requestId: shown, itemId }: Promote,
   store: Store,
   now: DateTime.Utc,
 ) {
   // Asked already, by an earlier try or another device. Whether it is still open is not decided here.
-  if ((yield* store.getRuntimeResponseContext(threadId, requestId)).request) return [];
+  if ((yield* store.getRuntimeResponseContext(threadId, shown)).request) return [];
   const { thread, runs } = yield* store.getThreadRecords(threadId, ["runs"], {
     latestRunLimit: 1,
   });
+  const renamed = thread.botReport?.items?.find((item) => item.id === itemId);
+  const requestId =
+    thread.botId && renamed && !reportItemRequest(thread, shown)
+      ? forkInboxItemRequestId(threadId, renamed)
+      : shown;
   const found = thread.botId ? reportItemRequest(thread, requestId) : undefined;
+  // A message still reaches the bot when the item it is about is gone.
+  if (!found && itemId !== undefined) return [];
   const botReport =
     found && resolveForkBotItems(thread.botReport, [forkBotResolution(found.entry)], now);
   if (!found || !botReport)
@@ -496,13 +517,17 @@ export const actOnInbox = Effect.fn("ForkInboxAct.act")(function* (
   const now = yield* DateTime.now;
   switch (change.type) {
     case "promote":
-      return yield* promote(threadId, change.requestId, store, now);
+      return yield* promote(threadId, change, store, now);
     case "hand_off":
       return yield* handOff(threadId, change, command.commandId, store, now);
     case "reopen":
       return yield* reopen(threadId, change.requestId, command.commandId, store, now);
     case "expire":
       return yield* expire(threadId, change.requestId, store, now);
+    case "seen":
+      return yield* seenInboxTalk(threadId, change.requestId, store);
+    case "return":
+      return yield* returnInboxTalk(threadId, change.requestId, store);
     case "acknowledge": {
       const thread = yield* store.getThread(threadId);
       if (!thread.botReport) return [];

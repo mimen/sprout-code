@@ -55,11 +55,20 @@ export const ForkInboxAct = Schema.Struct({
       startedThreadId: Schema.NullOr(ThreadId),
     }),
     /** Turns a reported item into the request that `forkInboxItemRequestId` names. */
-    Schema.Struct({ type: Schema.Literal("promote"), requestId: RuntimeRequestId }),
+    Schema.Struct({
+      type: Schema.Literal("promote"),
+      requestId: RuntimeRequestId,
+      /** Finds it after its wording changed. Only a message may go to another version. */
+      itemId: Schema.optional(ForkBotItemId),
+    }),
     /** The user takes back what they answered or dismissed. The same question is asked anew. */
     Schema.Struct({ type: Schema.Literal("reopen"), requestId: RuntimeRequestId }),
     /** Closes a request whose hard date has passed. */
     Schema.Struct({ type: Schema.Literal("expire"), requestId: RuntimeRequestId }),
+    /** The user opened an item its bot sent back. */
+    Schema.Struct({ type: Schema.Literal("seen"), requestId: RuntimeRequestId }),
+    /** Brings an item back from its bot once the run that had it is over. */
+    Schema.Struct({ type: Schema.Literal("return"), requestId: RuntimeRequestId }),
   ]),
 });
 export type ForkInboxAct = typeof ForkInboxAct.Type;
@@ -111,6 +120,8 @@ export const ForkInboxUpdate = Schema.Struct({
   work: Schema.optional(Schema.Struct({ itemId: TurnItemId, summary: label })),
   replacement: Schema.optional(ForkInboxReplacement),
   withdrawReason: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(1000))),
+  settledAs: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(200))),
+  reply: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(1000))),
 });
 
 export const ForkInboxCommand = Schema.Struct({

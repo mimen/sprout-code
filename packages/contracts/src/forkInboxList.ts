@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import { IsoDateTime, NonNegativeInt, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import { ForkBotItemId } from "./forkBots.ts";
 import { ForkBotItemDue, ForkBotUpdate, ForkInboxFactFields } from "./forkInboxFacts.ts";
+import { ForkInboxTalkRun } from "./forkInboxTalk.ts";
 import { OrchestrationV2TurnItem } from "./orchestrationV2.ts";
 
 const RowFields = {
@@ -34,6 +35,14 @@ export const ForkInboxRow = Schema.Struct({
   snoozedUntil: Schema.optional(IsoDateTime),
   /** The thread the user took it into, while that thread is open. */
   startedThreadId: Schema.optional(ThreadId),
+  /** Its back and forth: the id that stays when a draft is replaced, and where it stands. */
+  talk: Schema.optional(
+    Schema.Struct({
+      id: TrimmedNonEmptyString,
+      waitingSince: Schema.optional(IsoDateTime),
+      news: Schema.optional(TrimmedNonEmptyString),
+    }),
+  ),
 });
 export type ForkInboxRow = typeof ForkInboxRow.Type;
 
@@ -73,6 +82,10 @@ export const ForkInboxItemResult = Schema.Struct({
   responseCapability: Schema.optional(Schema.Literals(["live", "message", "not_resumable"])),
   /** What the bot said before a question that carries no context of its own. */
   context: Schema.optional(Schema.Array(Schema.String)),
+  /** The run a waiting item is with. */
+  talkRun: Schema.optional(ForkInboxTalkRun),
+  /** This server keeps the exchange. Without it, typing answers the question, as it always did. */
+  talks: Schema.optional(Schema.Literal(true)),
 });
 export type ForkInboxItemResult = typeof ForkInboxItemResult.Type;
 

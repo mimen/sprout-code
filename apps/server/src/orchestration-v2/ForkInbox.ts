@@ -26,6 +26,13 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { duplicateInboxQuestion } from "./ForkInboxDecisions.ts";
+import {
+  answerDraftTalk,
+  findTalkItem,
+  isDraftKey,
+  settlingWords,
+  withBotWord,
+} from "./ForkInboxTalk.ts";
 import { taskGate } from "./ForkTaskGate.ts";
 import type { ProviderSessionManagerV2Shape } from "./ProviderSessionManager.ts";
 import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
@@ -159,6 +166,17 @@ export const snoozeInbox = Effect.fn("ForkInbox.snooze")(function* (
   };
 });
 
+const named = (value: string | undefined) => value?.trim().toLowerCase();
+const GENERIC_HEADER = /^(?:question|decision|option|answer|follow-?up)(?:\s+\d+)?$/i;
+/** The same decision in other words: its question, its title, or a header that says something. */
+const sameSubject = (
+  asked: OrchestrationV2UserInputQuestion,
+  input: typeof ForkInboxQuestion.Type,
+) =>
+  named(asked.question) === named(input.question) ||
+  (input.title !== undefined && named(asked.forkFacts?.title) === named(input.title)) ||
+  (!GENERIC_HEADER.test(input.header.trim()) && named(asked.header) === named(input.header));
+
 type Ask = Extract<ForkInboxCommand["change"], { type: "ask" }>;
 
 // Key each question as if submitted alone. Reordering or retrying a subset must
@@ -220,6 +238,7 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
     | "getRunningTurnContext"
     | "getRuntimeResponseContext"
     | "getNextTurnItemOrdinal"
+    | "getMessagesById"
   >,
   sessions: Pick<ProviderSessionManagerV2Shape, "ownsMcpCredential">,
 ) {
@@ -257,6 +276,37 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
       { ...base, type: "runtime-request.updated", payload: request },
     );
   }
+  if (change.type === "update" && isDraftKey(change.requestId)) {
+    const { replacement, settledAs, reply, withdrawReason, work } = change;
+    if (
+      withdrawReason ||
+      work ||
+      (replacement && settledAs) ||
+      !(replacement || settledAs || reply)
+    )
+      return yield* Effect.fail(
+        "On a draft, pass reply, settledAs, or replacement to ask about it. Change its text with t3_comma_draft.",
+      );
+    const { due: _due, ...asked } = replacement ?? {};
+    const thread = yield* store.getThread(threadId);
+    const draft = yield* findTalkItem(threadId, change, store);
+    return yield* answerDraftTalk(draft?.type === "comma_draft" ? draft : undefined, {
+      reply,
+      settledAs,
+      ...(replacement
+        ? {
+            question: {
+              ...(yield* question(
+                { ...(asked as Omit<typeof replacement, "due">), task: false },
+                1,
+                taskGate(store, thread),
+              )),
+              forkAuthor,
+            },
+          }
+        : {}),
+    });
+  }
   if (change.type === "update") {
     const { request, node, item } = yield* store.getRuntimeResponseContext(
       threadId,
@@ -266,6 +316,8 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
       if (
         change.replacement ||
         change.withdrawReason ||
+        change.settledAs ||
+        change.reply ||
         item?.type !== "user_input_request" ||
         item.threadId !== threadId ||
         item.requestId !== change.requestId ||
@@ -311,6 +363,50 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
       item.questions[0]?.forkRevision !== change.revision
     ) {
       return yield* Effect.fail("Question changed or closed. List open requests before updating.");
+    }
+    const { settledAs, reply, withdrawReason, replacement } = change;
+    const kinds = [settledAs, withdrawReason, replacement].filter(Boolean).length;
+    if (kinds > 1 || (kinds === 0 && !reply))
+      return yield* Effect.fail(
+        "Pass one of replacement, settledAs or withdrawReason, or a reply.",
+      );
+    if (settledAs || kinds === 0) {
+      const words = settlingWords(item);
+      if (!words)
+        return yield* Effect.fail(
+          "The user has not written about this request. Use replacement or withdrawReason.",
+        );
+      if (!settledAs) {
+        events.push({
+          type: "turn-item.updated",
+          threadId,
+          nodeId: node.id,
+          ...(node.runId ? { runId: node.runId } : {}),
+          occurredAt: now,
+          payload: { ...withBotWord(item, { reply, news: "replied" }, now), updatedAt: now },
+        });
+        return events;
+      }
+      const { id } = item.questions[0];
+      record(
+        { ...node, status: "completed", completedAt: now },
+        // The reading is the bot's. What the user typed never counts as a pressed answer.
+        { ...request, status: "resolved", resolvedAt: now },
+        {
+          ...withBotWord(item, { reply, news: null }, now),
+          forkSettledAs: settledAs,
+          questionAnswer: {
+            requestId: item.requestId,
+            answers: { [id]: words.text },
+            attachmentsByQuestionId: {},
+          },
+          status: "completed",
+          forkResolvedBy: "agent",
+          updatedAt: now,
+          completedAt: now,
+        },
+      );
+      return events;
     }
     if (change.replacement && !change.withdrawReason) {
       const previous = item.questions[0];
@@ -366,43 +462,47 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
         nodeId: node.id,
         ...(node.runId ? { runId: node.runId } : {}),
         occurredAt: now,
-        payload: {
-          ...item,
-          forkPriorQuestions: [...(item.forkPriorQuestions ?? []), item.questions[0]],
-          questions: [
-            {
-              ...(yield* question(
-                { ...replacementFields, ...(replacementDue ? { due: replacementDue } : {}) },
-                change.revision + 1,
-                gate,
-                {
-                  title: previous.question,
-                  task: previous.forkTask,
-                  manualAuth: previous.forkManualAuth,
-                  claim: previous.forkTaskClaim,
-                  due: reportDue,
-                  // Without its date there is nothing left to happen after it.
-                  facts: reportDue
-                    ? previous.forkFacts
-                    : { ...previous.forkFacts, afterDue: undefined },
-                },
-              )),
-              forkAuthor,
-              ...(reportItemId ? { forkReportItemId: reportItemId } : {}),
-              ...(snoozedUntil ? { forkSnoozedUntil: snoozedUntil } : {}),
-              ...(previous.forkThreadId ? { forkThreadId: previous.forkThreadId } : {}),
-              ...(reportDue ? { forkReportDue: reportDue } : {}),
-            },
-          ],
-          updatedAt: now,
-        },
+        payload: withBotWord(
+          {
+            ...item,
+            forkPriorQuestions: [...(item.forkPriorQuestions ?? []), item.questions[0]],
+            questions: [
+              {
+                ...(yield* question(
+                  { ...replacementFields, ...(replacementDue ? { due: replacementDue } : {}) },
+                  change.revision + 1,
+                  gate,
+                  {
+                    title: previous.question,
+                    task: previous.forkTask,
+                    manualAuth: previous.forkManualAuth,
+                    claim: previous.forkTaskClaim,
+                    due: reportDue,
+                    // Without its date there is nothing left to happen after it.
+                    facts: reportDue
+                      ? previous.forkFacts
+                      : { ...previous.forkFacts, afterDue: undefined },
+                  },
+                )),
+                forkAuthor,
+                ...(reportItemId ? { forkReportItemId: reportItemId } : {}),
+                ...(snoozedUntil ? { forkSnoozedUntil: snoozedUntil } : {}),
+                ...(previous.forkThreadId ? { forkThreadId: previous.forkThreadId } : {}),
+                ...(reportDue ? { forkReportDue: reportDue } : {}),
+              },
+            ],
+            updatedAt: now,
+          },
+          { reply, news: "changed" },
+          now,
+        ),
       });
     } else if (change.withdrawReason && !change.replacement) {
       record(
         { ...node, status: "cancelled", completedAt: now },
         { ...request, status: "cancelled", resolvedAt: now },
         {
-          ...item,
+          ...withBotWord(item, { reply, news: null }, now),
           status: "cancelled",
           title: change.withdrawReason,
           forkResolvedBy: "agent",
@@ -456,6 +556,19 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
     turnItemTypes: ["user_input_request"],
   });
   const candidates = [...turnItems];
+  // What the user wrote about an open request is answered on that request, never beside it.
+  const talked = turnItems.flatMap((item) =>
+    item.type === "user_input_request" && item.status === "waiting" && item.forkTalk?.awaiting
+      ? [item]
+      : [],
+  );
+  for (const { input } of fresh) {
+    const same = talked.find(({ questions: [asked] }) => asked && sameSubject(asked, input));
+    if (same)
+      return yield* Effect.fail(
+        `The user just replied to this in ${same.requestId}. Revise that request with t3_update_request.`,
+      );
+  }
   const ordinal = yield* store.getNextTurnItemOrdinal(threadId);
   for (const [index, { input, requestId }] of fresh.entries()) {
     const source = input.reportItemId ? promoted.get(input.reportItemId) : undefined;

@@ -26,6 +26,7 @@ import {
 } from "../../../orchestration-v2/ForkInboxDecisions.ts";
 import { availableTaskCommitments } from "../../../orchestration-v2/ForkTaskGate.ts";
 import { inboxRequestIds, inboxEvidence } from "../../../orchestration-v2/ForkInbox.ts";
+import { unansweredWords } from "../../../orchestration-v2/ForkInboxTalk.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
@@ -117,7 +118,17 @@ export const inboxTools = [
           snoozedUntil: Schema.optional(Schema.String),
           reportItemId: Schema.optional(Schema.String),
           facts: Schema.optional(ForkInboxFacts),
+          unanswered: Schema.optional(Schema.String),
         }),
+      ),
+      drafts: Schema.optional(
+        Schema.Array(
+          Schema.Struct({
+            requestId: Schema.String,
+            to: Schema.String,
+            unanswered: Schema.String,
+          }),
+        ),
       ),
     }),
   })
@@ -129,7 +140,7 @@ export const inboxTools = [
     ...common,
     parameters: ForkInboxUpdate,
     description:
-      "Use replacement (keeps task, due and facts you omit; due null clears it) or withdrawReason while open. After an answer, link work once via work {itemId from t3_list_requests, summary}. Public summaries only, no logs or secrets.",
+      "Use replacement (keeps task, due and facts you omit; due null clears it) or withdrawReason while open. After an [Inbox reply], do one: replacement rewrites the request, or asks the user something back on it; settledAs closes it when their words settle it, saying in one plain sentence how you read them; reply alone answers and leaves it open. Add a one-sentence reply to the first two. requestId may be a comma-draft id. Its text changes via t3_comma_draft. After an answer, link work once via work {itemId from t3_list_requests, summary}. Public summaries only, no logs or secrets.",
     success: Schema.Struct({ requestId: RuntimeRequestId, open: Schema.Boolean }),
   })
     .annotate(Tool.Destructive, false)
@@ -193,7 +204,7 @@ export const inboxHandlers = {
         const { projection, threads } = yield* readThread(
           undefined,
           ["turnItems", "runtimeRequests"],
-          { turnItemTypes: ["user_input_request", "user_message"] },
+          { turnItemTypes: ["user_input_request", "user_message", "comma_draft"] },
         );
         const commitments = availableTaskCommitments(projection).filter(
           (c) => !input.requestId || c.itemId === "item:" + input.requestId,
@@ -257,8 +268,15 @@ export const inboxHandlers = {
         const recentMessages = input.requestId
           ? []
           : recentUserMessages(projection.thread.id, projection.turnItems);
+        const drafts = projection.turnItems.flatMap((item) => {
+          const unanswered = item.type === "comma_draft" ? unansweredWords(item) : undefined;
+          return item.type === "comma_draft" && item.draftStatus === "open" && unanswered
+            ? [{ requestId: item.id, to: item.recipientName, unanswered }]
+            : [];
+        });
         return {
           ...available,
+          ...(drafts.length ? { drafts } : {}),
           ...(recentMessages.length ? { recentMessages } : {}),
           ...(reported.length ? { reported } : {}),
           requests: projection.turnItems.flatMap((item) => {
@@ -289,6 +307,7 @@ export const inboxHandlers = {
                     ...(q.forkTask ? { task: true } : {}),
                     ...(q.forkReportItemId ? { reportItemId: q.forkReportItemId } : {}),
                     ...(q.forkFacts ? { facts: q.forkFacts } : {}),
+                    ...(unansweredWords(item) ? { unanswered: unansweredWords(item)! } : {}),
                   },
                 ]
               : [];
@@ -299,7 +318,10 @@ export const inboxHandlers = {
   t3_update_request: McpToolAccess.actsAsCaller((input: typeof ForkInboxUpdate.Type) =>
     Effect.gen(function* () {
       yield* record({ ...input, type: "update" });
-      return { requestId: input.requestId, open: input.replacement !== undefined };
+      return {
+        requestId: input.requestId,
+        open: input.withdrawReason === undefined && input.settledAs === undefined && !input.work,
+      };
     }),
   ),
 };

@@ -1,6 +1,7 @@
 import * as ForkBotLimits from "./ForkBotLimits.ts"; // fork: bots
 import { checkedBotReport } from "./ForkTaskGate.ts"; // fork: inbox
 import { actOnInbox, inboxPromotion } from "./ForkInboxAct.ts"; // fork: inbox
+import { carriedInboxTalk, sendInboxTalk } from "./ForkInboxTalk.ts"; // fork: inbox
 import { inboxReplyLabel, recordInbox, settleBotReply, snoozeInbox } from "./ForkInbox.ts"; // fork: inbox
 import { graphemeSegmenter } from "@t3tools/shared/graphemes";
 
@@ -13605,6 +13606,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           updatedAt: now,
           type: "comma_draft",
           ...fields,
+          ...carriedInboxTalk(fields, existing, projection.turnItems, now), // fork: inbox
         },
       });
     },
@@ -19505,13 +19507,20 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             command,
           )(yield* settleBotReply(command, thread).pipe(mapDispatchError(command)));
         }
+        // fork: inbox. The item and the message about it change in one commit.
+        const talk =
+          command.forkInboxTalk &&
+          (yield* sendInboxTalk(command, command.forkInboxTalk, projectionStore).pipe(
+            mapDispatchError(command),
+          ));
+        for (const event of talk?.events ?? []) yield* emit(events, command)(event);
         const guestSend =
           command.guestMessageId === undefined
             ? undefined
             : yield* emitGuestMessageSent(command, command.guestMessageId, thread, events);
         const dispatched =
           guestSend === undefined
-            ? withoutGuestAttribution(command)
+            ? withoutGuestAttribution(talk ? { ...command, text: talk.text } : command) // fork: inbox
             : {
                 ...command,
                 text: guestSend.text,

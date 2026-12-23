@@ -3,6 +3,7 @@ import { translatableMessage } from "../errors/translatable.ts";
 import { remapComposerContextAttachments } from "@t3tools/shared/composerContextReferences";
 import {
   type ForkBotResolution, // fork: inbox
+  type ForkInboxTalkSend, // fork: inbox
   type ForkInboxAct, // fork: inbox
   type ThreadLinkedPullRequest,
   CommandId,
@@ -211,6 +212,7 @@ interface StartThreadBootstrap {
 }
 
 export interface StartThreadTurnInput extends ThreadCommandInput {
+  readonly forkInboxTalk?: ForkInboxTalkSend | undefined; // fork: inbox
   readonly forkBotResolutions?: readonly ForkBotResolution[] | undefined; // fork: inbox
   readonly manualContinuationOfRunId?: RunId;
   readonly message: {
@@ -1003,6 +1005,7 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
       {
         type: "message.dispatch",
         ...(input.forkBotResolutions ? { forkBotResolutions: input.forkBotResolutions } : {}), // fork: inbox
+        ...(input.forkInboxTalk ? { forkInboxTalk: input.forkInboxTalk } : {}), // fork: inbox
         commandId,
         createdBy: "user",
         creationSource: input.creationSource ?? "web",
@@ -1042,6 +1045,7 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
     {
       type: "message.dispatch",
       ...(input.forkBotResolutions ? { forkBotResolutions: input.forkBotResolutions } : {}), // fork: inbox
+      ...(input.forkInboxTalk ? { forkInboxTalk: input.forkInboxTalk } : {}), // fork: inbox
       commandId,
       createdBy: "user",
       creationSource: input.creationSource ?? "web",

@@ -10,10 +10,14 @@ import {
   forkInboxItemRequestId,
   type ForkInboxListResult,
   ForkInboxReadError,
+  type ForkInboxTalkRun,
   type ForkInboxRow,
   isForkInboxItemRequest,
+  MessageId,
+  OrchestrationV2RunJson,
   OrchestrationV2TurnItemJson,
   OrchestrationV2UserInputQuestion,
+  RunId,
   ThreadId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
@@ -23,6 +27,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { reportItemRequest } from "./ForkInboxAct.ts";
+import { talkRunOf } from "./ForkInboxTalk.ts";
 import {
   inboxCategory,
   inboxDraftTitle,
@@ -44,6 +49,26 @@ const decodeItem = Schema.decodeUnknownEffect(Schema.fromJsonString(Orchestratio
 const decodeStrings = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Array(Schema.String)),
 );
+
+const RowTalk = Schema.fromJsonString(
+  Schema.Struct({
+    id: Schema.String,
+    waitingSince: Schema.NullOr(Schema.String),
+    news: Schema.NullOr(Schema.String),
+  }),
+);
+const decodeTalk = Schema.decodeUnknownOption(RowTalk);
+const decodeRun = Schema.decodeUnknownOption(Schema.fromJsonString(OrchestrationV2RunJson));
+
+const LIVE = new Set(["preparing", "queued", "starting", "running", "waiting"]);
+
+/** What a line says of its exchange. The words load with the item. */
+function rowTalk(json: string | null): Pick<ForkInboxRow, "talk"> {
+  const talk = json === null ? undefined : Option.getOrUndefined(decodeTalk(json));
+  if (!talk) return {};
+  const { id, waitingSince, news } = talk;
+  return { talk: { id, ...(waitingSince ? { waitingSince } : {}), ...(news ? { news } : {}) } };
+}
 
 const categoryOf = (question: OrchestrationV2UserInputQuestion, title: string) =>
   inboxCategory({
@@ -98,6 +123,10 @@ export const makeForkInboxIndex = Effect.gen(function* () {
   const questionLine = sql`json_set(
     json_remove(json_extract(i.payload_json, '$.questions[0]'), '$.forkContext', '$.forkFacts.facts'),
     '$.options', json('[]'))`;
+  const talkColumn = sql`CASE WHEN json_type(i.payload_json, '$.forkTalk') = 'object'
+    THEN json_object('id', json_extract(i.payload_json, '$.forkTalk.id'),
+      'waitingSince', json_extract(i.payload_json, '$.forkTalk.waitingSince'),
+      'news', json_extract(i.payload_json, '$.forkTalk.news')) END`;
   const draftColumns = sql`
     i.turn_item_id AS key, i.thread_id AS "threadId",
     json_extract(t.payload_json, '$.botId') AS "botId",
@@ -150,10 +179,10 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         WHERE ${botThread}
         ORDER BY json_extract(t.payload_json, '$.settledOverride') IS 'settled',
           json_extract(t.payload_json, '$.botReport.reportedAt') DESC`,
-      sql<QuestionRow & { readonly reportItemId: string | null }>`
+      sql<QuestionRow & { readonly reportItemId: string | null; readonly talk: string | null }>`
         SELECT r.runtime_request_id AS key, r.thread_id AS "threadId",
           json_extract(t.payload_json, '$.botId') AS "botId", r.created_at AS at,
-          ${questionLine} AS question,
+          ${questionLine} AS question, ${talkColumn} AS talk,
           json_extract(i.payload_json, '$.questions[0].forkReportItemId') AS "reportItemId"
         FROM orchestration_v2_projection_runtime_requests r
         JOIN orchestration_v2_projection_threads t ON t.thread_id = r.thread_id
@@ -163,15 +192,22 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         WHERE r.status = 'pending' AND r.kind = 'user_input' AND ${botThread}
         ORDER BY r.created_at, r.runtime_request_id LIMIT ${LIMIT + 1}`,
       sql<
-        DraftRow & { readonly snoozedUntil: string | null; readonly startedThreadId: string | null }
+        DraftRow & {
+          readonly snoozedUntil: string | null;
+          readonly startedThreadId: string | null;
+          readonly talk: string | null;
+          readonly question: string | null;
+        }
       >`
         SELECT ${draftColumns}, json_extract(i.payload_json, '$.startedAt') AS at,
+          ${talkColumn} AS talk, json_extract(i.payload_json, '$.forkQuestion') AS question,
           json_extract(i.payload_json, '$.forkSnoozedUntil') AS "snoozedUntil",
           json_extract(i.payload_json, '$.forkThreadId') AS "startedThreadId"
         FROM orchestration_v2_projection_turn_items i
         JOIN orchestration_v2_projection_threads t ON t.thread_id = i.thread_id
         WHERE i.turn_item_id GLOB 'comma-draft:*' AND i.type = 'comma_draft' AND ${botThread}
           AND json_extract(i.payload_json, '$.draftStatus') = 'open' AND ${notRolledBack}
+          AND json_extract(i.payload_json, '$.forkSettledAs') IS NULL
         ORDER BY at, i.turn_item_id LIMIT ${LIMIT + 1}`,
       sql<Omit<QuestionRow, "question"> & { readonly label: string }>`
         SELECT i.turn_item_id AS key, i.thread_id AS "threadId",
@@ -206,6 +242,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         ...(question.forkFacts?.quick ? { quick: true as const } : {}),
         ...(question.forkThreadId ? { startedThreadId: question.forkThreadId } : {}),
         ...awake(question.forkSnoozedUntil, nowMs),
+        ...rowTalk(row.talk),
       });
     }
     const seen = new Set<string>();
@@ -246,11 +283,15 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         ? ThreadId.make(draft.startedThreadId)
         : undefined;
       if (startedThreadId) started.add(startedThreadId);
+      const asks = Option.getOrUndefined(decodeQuestion(draft.question ?? "null"));
       rows.push({
         ...describeDraft(draft),
+        // Its bot has to know something first, so it is a question until that is answered.
+        ...(asks ? { category: categoryOf(asks, inboxQuestionTitle(asks)), via: undefined } : {}),
         createdAt: draft.at,
         ...(startedThreadId ? { startedThreadId } : {}),
         ...awake(draft.snoozedUntil, nowMs),
+        ...rowTalk(draft.talk),
       });
     }
     for (const secret of secrets.slice(0, LIMIT))
@@ -314,6 +355,48 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       ),
     );
 
+  const talkRun = Effect.fn("ForkInboxIndex.talkRun")(function* (
+    threadId: ThreadId,
+    messageId: string,
+  ) {
+    const rows = yield* sql<{ readonly payload: string; readonly messageRunId: string | null }>`
+      SELECT run.payload_json AS payload,
+        (SELECT m.run_id FROM orchestration_v2_projection_messages m
+          WHERE m.message_id = ${messageId}) AS "messageRunId"
+      FROM orchestration_v2_projection_runs run WHERE run.thread_id = ${threadId}
+      ORDER BY run.ordinal DESC LIMIT 40`;
+    const runs = rows
+      .flatMap(({ payload }) =>
+        Option.getOrElse(
+          Option.map(decodeRun(payload), (run) => [run]),
+          () => [],
+        ),
+      )
+      .toReversed();
+    const run = talkRunOf(
+      { id: MessageId.make(messageId), runId: RunId.make(rows[0]?.messageRunId ?? "none") },
+      runs,
+    );
+    if (!run || !LIVE.has(run.status)) return undefined;
+    // Only a bot's own words for what it is doing. A bare command would say nothing to the user.
+    const [step] = yield* sql<{ readonly step: string | null }>`
+      SELECT coalesce(
+          json_extract(c.payload_json, '$.description'),
+          (SELECT json_extract(todo.value, '$.text')
+            FROM json_each(c.payload_json, '$.steps') todo
+            WHERE json_extract(todo.value, '$.status') = 'running' LIMIT 1)) AS step
+      FROM orchestration_v2_projection_turn_items c
+      WHERE c.thread_id = ${threadId} AND c.run_id = ${run.id}
+        AND (c.type = 'todo_list'
+          OR (c.type = 'command_execution' AND c.status IN ('pending', 'running')))
+      ORDER BY c.ordinal DESC LIMIT 1`;
+    return {
+      runId: run.id,
+      started: run.status !== "queued",
+      ...(step?.step?.trim() ? { step: step.step.trim() } : {}),
+    } satisfies ForkInboxTalkRun;
+  });
+
   const item = Effect.fn("ForkInboxIndex.item")(function* (input: typeof ForkInboxItemInput.Type) {
     const { threadId, key } = input;
     const [row] = yield* sql<{ readonly payload: string; readonly capability: string | null }>`
@@ -334,9 +417,18 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         row.capability === "live" || row.capability === "message"
           ? row.capability
           : "not_resumable";
-      if (found.type !== "user_input_request") return { item: found } satisfies ForkInboxItemResult;
+      const talk =
+        found.type === "user_input_request" || found.type === "comma_draft"
+          ? found.forkTalk
+          : undefined;
+      const run =
+        talk?.waitingSince && talk.awaiting ? yield* talkRun(threadId, talk.awaiting) : undefined;
+      const about = { ...(run ? { talkRun: run } : {}), talks: true as const };
+      if (found.type !== "user_input_request")
+        return { item: found, ...about } satisfies ForkInboxItemResult;
       return {
         item: found,
+        ...about,
         responseCapability,
         ...(found.questions[0]?.forkRevision
           ? {}
@@ -352,6 +444,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
     return {
       item: reportItemRequest({ id: threadId, botReport }, key)?.item ?? null,
       responseCapability: "message",
+      talks: true,
     } satisfies ForkInboxItemResult;
   });
 
@@ -362,6 +455,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           readonly status: string;
           readonly by: string | null;
           readonly expired: number | null;
+          readonly settledAs: string | null;
           readonly reason: string | null;
           readonly answer: string | null;
         }
@@ -373,6 +467,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           json_extract(i.payload_json, '$.forkResolvedBy') AS by,
           json_extract(i.payload_json, '$.forkExpired') AS expired,
           json_extract(i.payload_json, '$.title') AS reason,
+          json_extract(i.payload_json, '$.forkSettledAs') AS "settledAs",
           (SELECT group_concat(atom, ', ')
             FROM json_tree(i.payload_json, '$.questionAnswer.answers') WHERE type = 'text') AS answer
         FROM orchestration_v2_projection_runtime_requests r
@@ -387,11 +482,14 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           readonly draftStatus: ForkCommaDraftStatus;
           readonly delivery: string | null;
           readonly repliedAt: number | null;
+          readonly settledAs: string | null;
         }
       >`
-        SELECT ${draftColumns},
-          coalesce(json_extract(i.payload_json, '$.completedAt'),
-            json_extract(i.payload_json, '$.updatedAt')) AS at,
+        SELECT ${draftColumns}, json_extract(i.payload_json, '$.forkSettledAs') AS "settledAs",
+          CASE WHEN json_extract(i.payload_json, '$.draftStatus') = 'open'
+            THEN json_extract(i.payload_json, '$.updatedAt')
+            ELSE coalesce(json_extract(i.payload_json, '$.completedAt'),
+              json_extract(i.payload_json, '$.updatedAt')) END AS at,
           json_extract(i.payload_json, '$.draftStatus') AS "draftStatus",
           json_extract(i.payload_json, '$.draftDelivery') AS delivery,
           json_extract(i.payload_json, '$.repliedAt') AS "repliedAt"
@@ -399,7 +497,9 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         JOIN orchestration_v2_projection_threads t ON t.thread_id = i.thread_id
         WHERE i.turn_item_id GLOB 'comma-draft:*' AND i.type = 'comma_draft' AND ${botThread}
           -- A replaced draft lives on in the newer one.
-          AND json_extract(i.payload_json, '$.draftStatus') IN ('sent', 'discarded')
+          AND (json_extract(i.payload_json, '$.draftStatus') IN ('sent', 'discarded')
+            OR (json_extract(i.payload_json, '$.draftStatus') = 'open'
+              AND json_extract(i.payload_json, '$.forkSettledAs') IS NOT NULL))
           AND ${notRolledBack}
         ORDER BY at DESC LIMIT ${HISTORY_LIMIT}`,
     ]);
@@ -407,21 +507,23 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       ...questions.flatMap((row): ForkInboxHistoryRow[] => {
         const question = Option.getOrUndefined(decodeQuestion(row.question));
         if (!question) return [];
-        const answer = row.answer?.trim();
+        const answer = (row.settledAs ?? row.answer)?.trim();
         return [
           {
             ...describeQuestion(row, question),
-            outcome: row.expired
-              ? "expired"
-              : row.status === "cancelled"
-                ? row.by === "agent"
-                  ? "withdrawn"
-                  : "dismissed"
-                : question.forkTask
-                  ? /^done\b/i.test(answer ?? "")
-                    ? "done"
-                    : "handed_back"
-                  : "answered",
+            outcome: row.settledAs
+              ? "settled"
+              : row.expired
+                ? "expired"
+                : row.status === "cancelled"
+                  ? row.by === "agent"
+                    ? "withdrawn"
+                    : "dismissed"
+                  : question.forkTask
+                    ? /^done\b/i.test(answer ?? "")
+                      ? "done"
+                      : "handed_back"
+                    : "answered",
             ...(answer ? { answer: answer.slice(0, ANSWER_PREVIEW) } : {}),
             closedAt: row.at,
           },
@@ -432,11 +534,15 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           ? [
               {
                 ...describeDraft(row),
-                outcome: forkCommaDraftState({
-                  draftStatus: row.draftStatus,
-                  draftDelivery: Option.getOrUndefined(decodeDelivery(row.delivery)),
-                  ...(row.repliedAt === null ? {} : { repliedAt: row.repliedAt }),
-                }),
+                ...(row.settledAs && row.draftStatus === "open"
+                  ? { outcome: "settled", answer: row.settledAs }
+                  : {
+                      outcome: forkCommaDraftState({
+                        draftStatus: row.draftStatus,
+                        draftDelivery: Option.getOrUndefined(decodeDelivery(row.delivery)),
+                        ...(row.repliedAt === null ? {} : { repliedAt: row.repliedAt }),
+                      }),
+                    }),
                 closedAt: row.at,
               },
             ]

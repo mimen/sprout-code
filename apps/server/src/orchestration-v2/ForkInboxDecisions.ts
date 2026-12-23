@@ -11,6 +11,17 @@ type Request = Extract<OrchestrationV2TurnItem, { type: "user_input_request" }>;
 
 function humanAnswer(item: Request) {
   const q = item.questions[0];
+  // The user's typed words closed it, as its bot read them.
+  if (item.forkSettledAs && q?.forkRevision && item.completedAt)
+    return {
+      requestId: item.requestId,
+      ...(q.forkReportItemId ? { reportItemId: q.forkReportItemId } : {}),
+      revision: q.forkRevision,
+      question: q.question,
+      answer: item.forkSettledAs,
+      answeredAt: DateTime.formatIso(item.completedAt),
+      ...(item.forkWork ? { work: item.forkWork } : {}),
+    };
   if (
     item.status !== "completed" ||
     !item.completedAt ||

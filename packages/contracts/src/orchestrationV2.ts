@@ -79,6 +79,7 @@ import {
   isForkHereCommand,
 } from "./forkBots.ts"; // fork: bots
 import { ForkBotUpdateInputs, ForkInboxFacts } from "./forkInboxFacts.ts"; // fork: inbox
+import { ForkInboxTalkFields, ForkInboxTalkSend } from "./forkInboxTalk.ts"; // fork: inbox
 import { ThreadTitleRegenerationOutcome } from "./threadTitle.ts";
 import { ThreadToolOverrides } from "./agentTools.ts";
 import {
@@ -2364,6 +2365,7 @@ function turnItemSchema<T extends Schema.DateTimeUtc | Schema.DateTimeUtcFromStr
       forkWork: Schema.optional(ForkInboxWork), // fork: inbox
       forkResolvedBy: Schema.optional(OrchestrationV2Actor), // fork: inbox
       forkExpired: Schema.optional(Schema.Literal(true)), // fork: inbox
+      ...ForkInboxTalkFields, // fork: inbox
       forkReopenedAs: Schema.optional(RuntimeRequestId), // fork: inbox
       forkPriorQuestions: Schema.optional(Schema.Array(OrchestrationV2UserInputQuestion)), // fork: inbox
       questions: Schema.Array(OrchestrationV2UserInputQuestion),
@@ -2527,7 +2529,12 @@ function turnItemSchema<T extends Schema.DateTimeUtc | Schema.DateTimeUtcFromStr
       ...base,
       ...OrchestrationV2HandoffRequestFields,
     }),
-    Schema.Struct({ ...base, ...ForkCommaDraftFields }), // fork: comma-drafts
+    Schema.Struct({
+      ...base,
+      ...ForkCommaDraftFields,
+      ...ForkInboxTalkFields,
+      forkQuestion: Schema.optional(OrchestrationV2UserInputQuestion),
+    }), // fork: comma-drafts
     Schema.Struct({
       ...base,
       type: Schema.Literal("subagent"),
@@ -4073,6 +4080,7 @@ export const OrchestrationV2Command = Schema.Union([
   }),
   Schema.Struct({
     type: Schema.Literal("message.dispatch"),
+    forkInboxTalk: Schema.optional(ForkInboxTalkSend), // fork: inbox
     forkBotResolutions: Schema.optional(ForkBotResolutions), // fork: inbox
     notification: Schema.optional(OrchestrationV2Notification),
     /** Sends this pending guest message; the server uses the guest's text, not `text`. */

@@ -7,6 +7,7 @@ import type * as SqlClient from "effect/sql/SqlClient";
 
 import * as ForkBotLimits from "../../src/orchestration-v2/ForkBotLimits.ts";
 import * as ForkBotRetryReactor from "../../src/orchestration-v2/ForkBotRetryReactor.ts";
+import * as ForkInboxTalkReactor from "../../src/orchestration-v2/ForkInboxTalkReactor.ts";
 import type * as Orchestrator from "../../src/orchestration-v2/Orchestrator.ts";
 import type * as ProjectionStore from "../../src/orchestration-v2/ProjectionStore.ts";
 import type * as ThreadManagementService from "../../src/orchestration-v2/ThreadManagementService.ts";
@@ -19,7 +20,7 @@ type Services =
   | ServerSettings.ServerSettingsService
   | SqlClient.SqlClient;
 
-/** Runs the reactor that keeps bots going, rebuilt from nothing when a story restarts the server. */
+/** Runs the reactors that keep bots and their Inbox items going, rebuilt from nothing when a story restarts the server. */
 export const make = Effect.fn("Story.ForkBotsRuntime.make")(function* (
   runtime: Context.Context<Services>,
 ) {
@@ -27,7 +28,7 @@ export const make = Effect.fn("Story.ForkBotsRuntime.make")(function* (
   let current:
     | {
         readonly scope: Scope.Closeable;
-        readonly reactor: ForkBotRetryReactor.ForkBotRetryReactor["Service"];
+        readonly drain: Effect.Effect<void>;
       }
     | undefined;
   const stop = Effect.suspend(() => {
@@ -39,12 +40,17 @@ export const make = Effect.fn("Story.ForkBotsRuntime.make")(function* (
     const scope = yield* Scope.fork(storyScope);
     yield* Effect.gen(function* () {
       const reactor = yield* ForkBotRetryReactor.ForkBotRetryReactor;
+      const talk = yield* ForkInboxTalkReactor.ForkInboxTalkReactor;
       yield* reactor.start();
-      current = { scope, reactor };
+      yield* talk.start();
+      current = { scope, drain: Effect.andThen(reactor.drain, talk.drain) };
     }).pipe(
       Effect.provide(
         yield* Layer.buildWithScope(
-          ForkBotRetryReactor.makeLayer().pipe(Layer.provide(ForkBotLimits.layer)),
+          Layer.merge(
+            ForkBotRetryReactor.makeLayer().pipe(Layer.provide(ForkBotLimits.layer)),
+            ForkInboxTalkReactor.layer,
+          ),
           scope,
         ).pipe(Effect.provide(runtime)),
       ),
@@ -55,6 +61,6 @@ export const make = Effect.fn("Story.ForkBotsRuntime.make")(function* (
   return {
     stop,
     start,
-    drain: Effect.suspend(() => current?.reactor.drain ?? Effect.void),
+    drain: Effect.suspend(() => current?.drain ?? Effect.void),
   };
 });
