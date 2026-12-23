@@ -7,6 +7,8 @@ import {
   type ForkCommaDraftActResult,
   type ForkInboxAct,
   type ForkInboxItemResult,
+  type ForkInboxTalkRun,
+  type ForkInboxTalkSend,
   forkInboxReply,
   MessageId,
   type ModelSelection,
@@ -29,7 +31,9 @@ import type { M } from "gt-i18n";
 import { thrownErrorMessage } from "../errors/index.ts";
 import { scopeThreadRef } from "../environment/scoped.ts";
 import type {
+  CancelQueuedRunInput,
   DismissThreadUserInputInput,
+  InterruptThreadTurnInput,
   RespondToThreadUserInputInput,
   StartThreadTurnInput,
   ThreadCommandInput,
@@ -37,12 +41,15 @@ import type {
 import { EnvironmentRpcUnavailableError } from "../rpc/client.ts";
 import { commaDraftMovedLine, FORK_BOT_DISMISS_TEXT } from "./forkBots.ts";
 import { forkInboxUpdateId } from "./forkInboxAtoms.ts";
+import type { ForkInboxTalkItem } from "./forkInboxExchange.ts";
 import {
   type ForkInboxEntry,
+  forkInboxTalkId,
   type ForkInboxUpdateEntry,
   forkInboxVersionId,
 } from "./forkInboxList.ts";
 import type {
+  ForkInboxMessage,
   ForkInboxOutcome,
   ForkInboxSession,
   ForkInboxSubmissionKind,
@@ -68,6 +75,8 @@ interface MessageJob extends Target {
   readonly commandId: CommandId;
   readonly messageId: MessageId;
   readonly text: string;
+  /** The item these words are about, which they leave open. */
+  readonly talk?: ForkInboxTalkSend | undefined;
   readonly attachments: readonly ChatAttachment[];
   readonly runtimeMode: RuntimeMode;
   readonly interactionMode: ProviderInteractionMode;
@@ -149,6 +158,8 @@ export interface ForkInboxClient {
   >;
   readonly actOnDraft: Run<ForkCommaDraftActInput, ForkCommaDraftActResult>;
   readonly answerSecret: Run<SecretRequestAnswerInput>;
+  readonly interruptTurn: Run<InterruptThreadTurnInput>;
+  readonly cancelQueuedRun: Run<CancelQueuedRunInput>;
   readonly scheduleTask: Run<ScheduledTaskUpsertInput>;
   readonly readThread: (ref: ScopedThreadRef) => EnvironmentThreadShell | null;
   readonly refresh: (environmentId: EnvironmentId) => Promise<void>;
@@ -162,6 +173,9 @@ export interface ForkInboxClient {
   /** The session keeps what finds no connection, so there is nothing to report about it yet. */
   readonly holds?: boolean;
 }
+
+const TAKE_BACK =
+  "I take back what I chose here. Stop acting on it and undo what you can. Tell me about anything you can't undo. The question is open again in my Inbox, so don't ask it a second time.";
 
 const isUnavailable = Schema.is(EnvironmentRpcUnavailableError);
 
@@ -238,6 +252,7 @@ async function runForkInboxJob(
             },
             runtimeMode: job.runtimeMode,
             interactionMode: job.interactionMode,
+            ...(job.talk ? { forkInboxTalk: job.talk } : {}),
             dispatchMode: "auto",
           },
         }),
@@ -363,20 +378,25 @@ export function createForkInboxActions(
     kind: ForkInboxSubmissionKind,
     ready: Ready<ForkInboxJob>,
     options: {
+      readonly message?: ForkInboxMessage;
       readonly staysOpen?: boolean;
       readonly onSent?: (() => void) | undefined;
       readonly settled?: (outcome: ForkInboxOutcome) => Promise<void>;
     } = {},
-  ) =>
-    session.submit({
+  ) => {
+    // A second try sends the very same command, so what was prepared once stays prepared.
+    let prepared = typeof ready === "function" ? null : ready;
+    return session.submit({
       ...subject,
       kind,
       staysOpen: options.staysOpen,
-      ...(typeof ready === "function" ? {} : { job: ready }),
+      message: options.message,
+      ...(prepared ? { job: prepared } : {}),
       dispatch: async () => {
         let outcome: ForkInboxOutcome;
         try {
-          const job = typeof ready === "function" ? await ready() : ready;
+          const job = prepared ?? (typeof ready === "function" ? await ready() : ready);
+          if (!("error" in job)) prepared = job;
           outcome = "error" in job ? refused(job.error) : await runForkInboxJob(client, job);
           if (outcome.type === "sent" && !("error" in job)) {
             options.onSent?.();
@@ -389,14 +409,16 @@ export function createForkInboxActions(
         return outcome;
       },
     });
+  };
 
   const submitEntry = (
     entry: ForkInboxSubject,
     kind: ForkInboxSubmissionKind,
     ready: Ready<ForkInboxJob>,
-    options?: Pick<NonNullable<Parameters<typeof submit>[3]>, "staysOpen" | "onSent">,
-  ) =>
-    submit({ label: entry.title, closes: [forkInboxVersionId(entry)] }, kind, ready, {
+    options?: Pick<NonNullable<Parameters<typeof submit>[3]>, "staysOpen" | "onSent" | "message">,
+  ) => {
+    const closes = options?.message ? [] : [forkInboxVersionId(entry)];
+    submit({ label: entry.title, closes }, kind, ready, {
       ...options,
       settled: async (outcome) => {
         if (client.holds && (outcome.type === "unreached" || outcome.type === "unknown")) return;
@@ -411,6 +433,7 @@ export function createForkInboxActions(
           });
       },
     });
+  };
 
   const then =
     <T extends object>(ready: Ready<T>, make: (value: T) => ForkInboxJob | { error: string }) =>
@@ -432,6 +455,7 @@ export function createForkInboxActions(
     entry: Target,
     text: string,
     attachments: readonly ChatAttachment[] = [],
+    messageId = MessageId.make(client.newId()),
   ): MessageJob | { readonly error: string } => {
     const thread = client.readThread(refOf(entry));
     if (!thread) return { error: m(msg("Thread unavailable")) };
@@ -440,7 +464,7 @@ export function createForkInboxActions(
       environmentId: entry.environmentId,
       threadId: entry.threadId,
       commandId: commandId(),
-      messageId: MessageId.make(client.newId()),
+      messageId,
       text,
       attachments,
       runtimeMode: thread.runtimeMode,
@@ -523,7 +547,109 @@ export function createForkInboxActions(
       : null;
   };
 
+  const talkOf = (
+    entry: ForkInboxSubject,
+    item: ForkInboxTalkItem,
+  ): Omit<ForkInboxTalkSend, "text"> => {
+    const revision =
+      item.type === "comma_draft"
+        ? (item.forkTalk?.drafts?.length ?? 0) + 1
+        : item.questions[0]?.forkRevision;
+    const reported = item.type === "comma_draft" ? undefined : item.questions[0]?.forkReportItemId;
+    return {
+      requestId: RuntimeRequestId.make(item.type === "comma_draft" ? item.id : entry.key),
+      ...(revision ? { revision } : {}),
+      ...(reported ? { itemId: reported } : {}),
+    };
+  };
+
   const actions = {
+    /**
+     * Sends the user's words about an item to its bot. The item stays open, and is with the bot
+     * until it did something with them.
+     */
+    say(
+      entry: ForkInboxSubject & Pick<ForkInboxEntry, "talk">,
+      item: ForkInboxTalkItem,
+      text: string,
+      ready: Ready<ForkInboxPreparedReply>,
+    ) {
+      const messageId = MessageId.make(client.newId());
+      const talk = talkOf(entry, item);
+      const attachments = typeof ready === "function" ? undefined : ready.attachments;
+      submitEntry(
+        entry,
+        "reply",
+        map(ready, (prepared) => {
+          const job = message(
+            entry,
+            forkInboxReply(entry.title, prepared.text),
+            prepared.attachments,
+            messageId,
+          );
+          return "error" in job ? job : { ...job, talk: { ...talk, text: prepared.text } };
+        }),
+        {
+          message: {
+            about: forkInboxTalkId(entry),
+            messageId,
+            text: text.trim(),
+            // oxlint-disable-next-line effecttsgo/global-date -- a client stamps what it shows, outside Effect
+            at: new Date().toISOString(),
+            ...(attachments?.length ? { attachments } : {}),
+          },
+        },
+      );
+    },
+
+    /** Stops the bot's work on an item, which then comes back as it was. */
+    async stop(entry: ForkInboxSubject, run: ForkInboxTalkRun) {
+      const { environmentId, threadId } = entry;
+      const { runId } = run;
+      const error = failure(
+        run.started
+          ? await client.interruptTurn({ environmentId, input: { threadId, runId } })
+          : await client.cancelQueuedRun({ environmentId, input: { threadId, runId } }),
+      );
+      if (error !== null)
+        client.notify({ type: "error", title: m(msg("Could not stop it")), description: error });
+      void client.refresh(environmentId);
+    },
+
+    /** The user has the item in front of them, so it is no longer marked in the list. */
+    async seen(entry: ForkInboxEntry) {
+      const { environmentId, threadId } = entry;
+      await client.actOnInbox({
+        environmentId,
+        input: {
+          threadId,
+          change: { type: "seen", requestId: RuntimeRequestId.make(entry.key) },
+        },
+      });
+      void client.refresh(environmentId);
+    },
+
+    /** Opens an item again that its bot settled from what the user typed, and stops the bot. */
+    async undoSettled(entry: ForkInboxSubject, item: ForkInboxTalkItem) {
+      const job = message(entry, forkInboxReply(entry.title, TAKE_BACK));
+      const error =
+        "error" in job
+          ? job.error
+          : failureOf(
+              await runForkInboxJob(client, {
+                ...job,
+                talk: { ...talkOf(entry, item), text: "", undo: true },
+              }),
+            );
+      await client.refresh(entry.environmentId);
+      client.notify(
+        error === null
+          ? { type: "success", title: m(msg("Back in your Inbox")), description: entry.title }
+          : { type: "error", title: m(msg("Could not take it back")), description: error },
+      );
+      return error === null;
+    },
+
     answer(
       entry: ForkInboxEntry,
       requestId: RuntimeRequestId,
@@ -717,13 +843,7 @@ export function createForkInboxActions(
             input: { threadId, change: { type: "reopen", requestId: item.requestId } },
           }),
         ) ??
-        (await say(
-          entry,
-          forkInboxReply(
-            item.questions[0]?.question ?? entry.title,
-            "I take back what I chose here. Stop acting on it and undo what you can. Tell me about anything you can't undo. The question is open again in my Inbox, so don't ask it a second time.",
-          ),
-        ));
+        (await say(entry, forkInboxReply(item.questions[0]?.question ?? entry.title, TAKE_BACK)));
       await client.refresh(environmentId);
       client.notify(
         error === null

@@ -18,6 +18,7 @@ import {
 } from "./forkInboxActions.ts";
 import {
   forkInboxEntryOfVersion,
+  forkInboxHeld,
   type ForkInboxListAtoms,
   forkInboxUpdateId,
   type ForkInboxView,
@@ -96,8 +97,8 @@ export function createForkInboxPhone(input: {
     },
   });
   const openAtom = Atom.make((get) => {
-    const { closed } = get(session.stateAtom);
-    return viewForkInbox(get(list.inboxAtom), closed, Date.now()).open;
+    const state = get(session.stateAtom);
+    return viewForkInbox(get(list.inboxAtom), state.closed, Date.now(), forkInboxHeld(state)).open;
   });
   const connectedAtom = Atom.make((get) =>
     get(machinesAtom)
@@ -179,7 +180,7 @@ export type ForkInboxPhoneLine =
   | { readonly type: "more"; readonly id: string; readonly count: number }
   | {
       readonly type: "aside";
-      readonly id: "snoozed" | "waiting";
+      readonly id: "bots" | "snoozed" | "waiting";
       readonly count: number;
       readonly open: boolean;
       readonly first: boolean;
@@ -216,7 +217,9 @@ export function forkInboxPhoneLines(
   const { nowMs } = inbox;
   const plain = !options.searching && !options.quickOnly;
   const [first, ...rest] = plain ? inbox.updates : [];
-  const asides = (["snoozed", "waiting"] as const).filter((id) => plain && inbox[id].length > 0);
+  const asides = (["bots", "snoozed", "waiting"] as const).filter(
+    (id) => plain && inbox[id].length > 0,
+  );
   return [
     ...unreachedLine(inbox.reach.unreached),
     ...(first

@@ -152,6 +152,7 @@
     "./state/fork-inbox-list": "./src/state/forkInboxList.ts",
     "./state/fork-inbox-actions": "./src/state/forkInboxActions.ts",
     "./state/fork-inbox-atoms": "./src/state/forkInboxAtoms.ts",
+    "./state/fork-inbox-exchange": "./src/state/forkInboxExchange.ts",
     "./state/fork-inbox-phone": "./src/state/forkInboxPhone.ts",
     "./state/fork-inbox-session": "./src/state/forkInboxSession.ts",
     "./state/fork-inbox-text": "./src/state/forkInboxText.ts",

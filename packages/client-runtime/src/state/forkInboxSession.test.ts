@@ -96,6 +96,16 @@ function phone() {
           dispatch: () => dispatch(job),
         });
       },
+      type: (job: string) =>
+        session.submit({
+          kind: "reply",
+          label: job,
+          closes: [],
+          job,
+          message: { about: "item", messageId: job, text: job, at: "2027-01-01T12:00:00.000Z" },
+          dispatch: () => dispatch(job),
+        }),
+      words: () => registry.get(session.stateAtom).outgoing.map(({ text, phase }) => [text, phase]),
       /** The system ends the app: nothing it had in memory happens any more. */
       kill: () => {
         alive = false;
@@ -162,4 +172,57 @@ it("repeats an answer whose reply was lost as the same command, and never offers
   expect(device.done).toEqual(["a"]);
   expect(device.disk()).toEqual([]);
   expect(app.state().errors.size).toBe(0);
+});
+
+it("sends typed words once however the connection and the app behave, and shows them all along", async () => {
+  const device = phone();
+  const first = device.start();
+  device.network.up = false;
+  first.type("offer another show");
+  expect(first.words()).toEqual([["offer another show", "held"]]);
+  // Nothing about the item closes, and the answer's Undo stays with answers.
+  expect(first.state()).toMatchObject({ closed: new Set(), pending: [] });
+  expect(first.session.undoLatest()).toBe(false);
+  await vi.advanceTimersByTimeAsync(0);
+  first.kill();
+
+  const second = device.start();
+  second.session.restore(device.disk());
+  expect(second.words()).toEqual([["offer another show", "held"]]);
+  device.network.up = true;
+  device.network.drops = true;
+  second.session.resume();
+  await vi.advanceTimersByTimeAsync(0);
+  // The server has it, and the phone does not know. It may only repeat the same command.
+  expect(second.state().outgoing[0]?.editable).toBe(false);
+  device.network.drops = false;
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(device.attempts).toEqual(["offer another show", "offer another show"]);
+  expect(device.done).toEqual(["offer another show"]);
+  expect(second.words()).toEqual([["offer another show", "sent"]]);
+  expect(device.disk()).toEqual([]);
+});
+
+it("keeps words that were refused for the user to send again or take back", async () => {
+  const registry = AtomRegistry.make();
+  const session = createForkInboxSession({ registry });
+  const outcomes: ForkInboxOutcome[] = [
+    { type: "refused", error: "Not allowed." },
+    { type: "refused", error: "Not allowed." },
+  ];
+  const read = () => registry.get(session.stateAtom).outgoing;
+  session.submit({
+    kind: "reply",
+    label: "a",
+    closes: [],
+    message: { about: "item", messageId: "a", text: "a", at: "2027-01-01T12:00:00.000Z" },
+    dispatch: async () => outcomes.shift() ?? SENT,
+  });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(read()).toMatchObject([{ phase: "failed", error: "Not allowed.", editable: true }]);
+  session.retry(read()[0]!.id);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(read()).toMatchObject([{ phase: "failed" }]);
+  expect(session.recall(read()[0]!.id)).toBe("a");
+  expect(read()).toEqual([]);
 });

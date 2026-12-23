@@ -79,6 +79,7 @@ export function forkInboxOutcomeLabels(m: M) {
   ): ForkInboxOutcomeLabel => ({ label, icon, tone });
   const outcomes: Record<string, ForkInboxOutcomeLabel> = {
     answered: row(m(msg("Answered")), "check", "done"),
+    settled: row(m(msg({ context: "an inbox item the bot closed" })`Settled`), "check", "done"),
     done: row(m(msg({ context: "a task the user finished" })`Done`), "check", "done"),
     handed_back: row(m(msg("Handed back")), "minus", "quiet"),
     dismissed: row(m(msg("Dismissed")), "minus", "quiet"),
@@ -219,6 +220,12 @@ export function forkInboxThreadBrief(
               "Never ask for the value in chat. I enter it on the bot's own card.",
             ]
           : [];
+  const talk =
+    item.type === "user_input_request" || item.type === "comma_draft" ? item.forkTalk : undefined;
+  const exchange = (talk?.messages ?? []).flatMap(({ from, text }) =>
+    text.trim() && from !== "t3" ? [`${from === "user" ? "Me" : bot}: ${text}`] : [],
+  );
+  const drafts = (talk?.drafts ?? []).map(({ text }, index) => `Draft ${index + 1}:\n${text}`);
   return [
     `I'm taking this over from the ${bot} bot: ${entry.title}`,
     `Get the whole story first. Below is only the last thing ${bot} wrote. Search its thread for everything about this, back to where it started (t3_thread_search and t3_thread_read, thread ${entry.threadId}). Read the messages, files, notes and links it used, and check what has changed since.`,
@@ -232,6 +239,8 @@ export function forkInboxThreadBrief(
     "I should be able to finish this without opening the other thread. After that, wait for me before you send, change or spend anything.",
     `From ${bot}:`,
     ...said,
+    ...(exchange.length ? [`What ${bot} and I said about it in my Inbox:`, ...exchange] : []),
+    ...(drafts.length ? ["How the message read before:", ...drafts] : []),
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -245,14 +254,24 @@ export function forkInboxClosing(
   const { bot, m } = options;
   const question = item.questions[0];
   const raw = question && item.questionAnswer?.answers[question.id];
-  const chosen = typeof raw === "string" ? [raw] : Array.isArray(raw) ? raw.map(String) : [];
-  const ending = item.forkExpired
-    ? m(msg("Expired. Nothing was done"))
-    : item.status === "cancelled"
-      ? item.forkResolvedBy === "agent"
-        ? m(msg`Withdrawn: ${{ reason: item.title ?? "" }}`)
-        : m(msg("Dismissed"))
-      : m(msg`Answered: ${{ answer: chosen.join(", ") }}`);
+  const settledAs = item.forkSettledAs;
+  // What was typed is in the exchange. The reading says what it came to.
+  const chosen = settledAs
+    ? []
+    : typeof raw === "string"
+      ? [raw]
+      : Array.isArray(raw)
+        ? raw.map(String)
+        : [];
+  const ending = settledAs
+    ? m(msg`Settled as: ${{ reading: settledAs }}`)
+    : item.forkExpired
+      ? m(msg("Expired. Nothing was done"))
+      : item.status === "cancelled"
+        ? item.forkResolvedBy === "agent"
+          ? m(msg`Withdrawn: ${{ reason: item.title ?? "" }}`)
+          : m(msg("Dismissed"))
+        : m(msg`Answered: ${{ answer: chosen.join(", ") }}`);
   const by =
     item.forkResolvedBy === "agent"
       ? bot
@@ -264,6 +283,8 @@ export function forkInboxClosing(
     ending: item.completedAt
       ? { at: DateTime.formatIso(item.completedAt), by, text: ending }
       : undefined,
+    /** Its bot read the user's words, so the item itself can come back as it was. */
+    settledAs,
     canTakeBack:
       options.fromHistory &&
       question?.forkRevision !== undefined &&

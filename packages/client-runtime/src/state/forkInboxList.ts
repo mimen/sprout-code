@@ -30,6 +30,11 @@ export const forkInboxVersionId = (
   },
 ) => `${forkInboxEntryId(entry)}\n${entry.version ?? ""}`;
 
+/** The item behind an entry, which stays the same when its bot replaces a draft with another. */
+export const forkInboxTalkId = (
+  entry: Parameters<typeof forkInboxEntryId>[0] & Pick<ForkInboxRow, "talk">,
+) => forkInboxEntryId({ ...entry, key: entry.talk?.id ?? entry.key });
+
 const FORK_INBOX_SECTIONS = ["today", "week", "whenever"] as const;
 export type ForkInboxSection = (typeof FORK_INBOX_SECTIONS)[number];
 export type ForkInboxGrouping = "priority" | "kind" | "bot";
@@ -97,18 +102,38 @@ function orderForkInbox<T extends ForkInboxEntry>(entries: readonly T[], nowMs: 
     .map(({ entry }) => entry);
 }
 
-/** What is open now, what is put off, and what the user took into a thread of their own. */
-export function splitForkInbox<T extends ForkInboxEntry>(entries: readonly T[], nowMs: number) {
+/** What this device knows about entries before its server does. */
+export interface ForkInboxHeld {
+  /** Items with words of the user on their way to the bot, by `forkInboxTalkId`. */
+  readonly sending: ReadonlySet<string>;
+  /** The item on screen, which keeps its place while its bot has it. */
+  readonly staying: string | null;
+}
+const NOTHING_HELD: ForkInboxHeld = { sending: new Set(), staying: null };
+
+/** What is open now, with a bot, put off, or taken by the user into a thread of their own. */
+export function splitForkInbox<T extends ForkInboxEntry>(
+  entries: readonly T[],
+  nowMs: number,
+  held: ForkInboxHeld = NOTHING_HELD,
+) {
   const open: T[] = [];
+  const bots: T[] = [];
   const snoozed: T[] = [];
   const waiting: T[] = [];
   for (const entry of entries) {
     if (entry.snoozedUntil && Date.parse(entry.snoozedUntil) > nowMs) snoozed.push(entry);
     else if (entry.startedThreadId) waiting.push(entry);
+    else if (
+      (entry.talk?.waitingSince || held.sending.has(forkInboxTalkId(entry))) &&
+      held.staying !== forkInboxTalkId(entry)
+    )
+      bots.push(entry);
     else open.push(entry);
   }
   return {
     open: orderForkInbox(open, nowMs),
+    bots: orderForkInbox(bots, nowMs),
     snoozed: snoozed.sort((a, b) => a.snoozedUntil!.localeCompare(b.snoozedUntil!)),
     waiting: orderForkInbox(waiting, nowMs),
   };
@@ -253,14 +278,13 @@ export const forkInboxSuccessor = <T extends ForkInboxEntry>(
   entries: readonly T[],
   previous: ForkInboxEntry,
 ) =>
-  previous.itemId === undefined
-    ? undefined
-    : entries.find(
-        (entry) =>
-          entry.itemId === previous.itemId &&
-          entry.threadId === previous.threadId &&
-          entry.environmentId === previous.environmentId,
-      );
+  entries.find(
+    (entry) =>
+      entry.threadId === previous.threadId &&
+      entry.environmentId === previous.environmentId &&
+      ((previous.itemId !== undefined && entry.itemId === previous.itemId) ||
+        (entry.talk !== undefined && entry.talk.id === (previous.talk?.id ?? previous.key))),
+  );
 
 /** Whether a queue entry supports snoozing (reported items, drafts, secrets, and async questions). */
 export function canSnoozeForkInboxEntry(entry: ForkInboxEntry): boolean {

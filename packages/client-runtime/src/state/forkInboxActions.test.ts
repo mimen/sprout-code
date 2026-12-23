@@ -63,6 +63,8 @@ function app(holds: boolean) {
     actOnDraft: command("actOnDraft"),
     answerSecret: command("answerSecret"),
     scheduleTask: command("scheduleTask"),
+    interruptTurn: command("interruptTurn"),
+    cancelQueuedRun: command("cancelQueuedRun"),
     readThread: () => ({ runtimeMode: "full-access", interactionMode: "default" }) as never,
     refresh: async () => {},
     readItem: async () => null,
@@ -215,4 +217,27 @@ it("a phone closed on an answer sends it once at the next start, when its machin
   after.tell("active");
   await vi.advanceTimersByTimeAsync(60_000);
   expect(sent).toMatchObject([{ commandId: "answer-1", requestId: "q", answers: { q: "Yes" } }]);
+});
+
+it("sends typed words at once, about the version on screen, and again as the same message", async () => {
+  const { actions, sent, results, state } = app(true);
+  results.startTurn = [lost(true)];
+  const item = {
+    type: "comma_draft",
+    id: TurnItemId.make("comma-draft:two"),
+    forkTalk: { id: "comma-draft:one", messages: [], drafts: [{}] },
+  } as unknown as Parameters<typeof actions.say>[1];
+  const draft = { ...entry, key: "comma-draft:two", talk: { id: "comma-draft:one" } };
+  actions.say(draft, item, "shorter", { text: "shorter", attachments: [] });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sent).toHaveLength(1);
+  expect(state().closed.size).toBe(0);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(sent).toHaveLength(2);
+  expect(sent[1]).toEqual(sent[0]);
+  expect(sent[0]!.input).toMatchObject({
+    message: { text: "[Inbox reply · Restart the Mac Mini]\nshorter" },
+    forkInboxTalk: { requestId: "comma-draft:two", revision: 2, text: "shorter" },
+  });
+  expect(state().outgoing).toMatchObject([{ about: "mini\nbot\ncomma-draft:one", phase: "sent" }]);
 });

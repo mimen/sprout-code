@@ -55,6 +55,8 @@ const commands: Parameters<typeof createForkInboxPhone>[0]["commands"] = {
   snoozeItem: run(threadEnvironment.snoozeBotItem),
   startTurn: run(threadEnvironment.startTurn),
   actOnInbox: run(threadEnvironment.actOnInbox),
+  interruptTurn: run(threadEnvironment.interruptTurn),
+  cancelQueuedRun: run(threadEnvironment.cancelQueuedRun),
   actOnDraft: run(serverEnvironment.actOnCommaDraft),
   answerSecret: run(serverEnvironment.answerSecretRequest, { reportDefect: false }),
   scheduleTask: run(serverEnvironment.upsertScheduledTask),

@@ -6,6 +6,7 @@ import { Atom, AsyncResult, AtomRegistry } from "effect/reactivity";
 import { type createForkInboxAtoms, forkBackgroundActions } from "./forkBots.ts";
 import {
   type ForkInboxEntry,
+  type ForkInboxHeld,
   forkInboxEntryId,
   type ForkInboxHistoryEntry,
   forkInboxReach,
@@ -13,6 +14,7 @@ import {
   forkInboxVersionId,
   splitForkInbox,
 } from "./forkInboxList.ts";
+import type { ForkInboxSessionState } from "./forkInboxSession.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import type { EnvironmentConnectionSummary } from "./presentation.ts";
 
@@ -135,17 +137,31 @@ export type ForkInboxData = Atom.Type<ForkInboxListAtoms["inboxAtom"]>;
 export const forkInboxUpdateId = (update: ForkInboxUpdateEntry) =>
   forkInboxVersionId({ ...update, key: update.id });
 
+/** What this client's own unsent words say about where items belong. */
+export const forkInboxHeld = (
+  { outgoing }: Pick<ForkInboxSessionState, "outgoing">,
+  staying: string | null = null,
+): ForkInboxHeld => ({
+  sending: new Set(
+    outgoing.flatMap(({ about, phase }) =>
+      phase === "sending" || phase === "held" ? [about] : [],
+    ),
+  ),
+  staying,
+});
+
 /** The Inbox as this client shows it: without what it has already closed. */
 export function viewForkInbox(
   { entries, updates, more, reach }: ForkInboxData,
   closed: ReadonlySet<string>,
   nowMs: number,
+  held?: ForkInboxHeld,
 ) {
   const kept = closed.size
     ? entries.filter((entry) => !closed.has(forkInboxVersionId(entry)))
     : entries;
   return {
-    ...splitForkInbox(kept, nowMs),
+    ...splitForkInbox(kept, nowMs, held),
     updates: closed.size
       ? updates.filter((update) => !closed.has(forkInboxUpdateId(update)))
       : updates,

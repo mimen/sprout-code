@@ -54,6 +54,11 @@ export function useInboxActions(): InboxActions {
       snoozeItem: useOrchestrationCommand(threadEnvironment.snoozeBotItem),
       startTurn: useOrchestrationCommand(threadEnvironment.startTurn, QUIET),
       actOnInbox: useOrchestrationCommand(threadEnvironment.actOnInbox, QUIET),
+      interruptTurn: useOrchestrationCommand(threadEnvironment.interruptTurn, QUIET),
+      cancelQueuedRun: useAtomCommand(threadEnvironment.cancelQueuedRun, {
+        label: "stop a bot's queued work",
+        reportFailure: false,
+      }),
       actOnDraft: useAtomCommand(serverEnvironment.actOnCommaDraft, {
         label: "act on comma draft",
         reportFailure: false,
