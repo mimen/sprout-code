@@ -19,6 +19,7 @@ import * as ForkBotLimits from "./orchestration-v2/ForkBotLimits.ts"; // fork: b
 import * as ForkStalePickerReactor from "./orchestration-v2/ForkStalePickerReactor.ts"; // fork: stale-picker
 import * as ForkInboxWakeReactor from "./orchestration-v2/ForkInboxWakeReactor.ts"; // fork: inbox
 import * as ForkInboxExpiryReactor from "./orchestration-v2/ForkInboxExpiryReactor.ts"; // fork: inbox
+import * as ForkInboxPullRequestReactor from "./orchestration-v2/ForkInboxPullRequestReactor.ts"; // fork: inbox
 import * as ForkNewThreadReactor from "./orchestration-v2/ForkNewThreadReactor.ts"; // fork: new-thread-notify
 import * as ForkBots from "./orchestration-v2/ForkBots.ts"; // fork: bots
 import * as ForkThreadOwners from "./mcp/forkThreadOwners.ts"; // fork: bots
@@ -886,6 +887,11 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
       Effect.flatMap((service) => service.start()),
     ),
   ).pipe(Layer.provide(ForkInboxExpiryReactor.layer)),
+  Layer.effectDiscard(
+    ForkInboxPullRequestReactor.ForkInboxPullRequestReactor.pipe(
+      Effect.flatMap((service) => service.start()),
+    ),
+  ).pipe(Layer.provide(ForkInboxPullRequestReactor.layer), Layer.provide(layerPullRequestService)),
   // fork: comma-drafts
   Layer.effectDiscard(CommaDrafts.CommaDrafts.pipe(Effect.flatMap((service) => service.start()))),
   // fork: new-thread-notify

@@ -10,7 +10,11 @@ import {
   ForkTaskCommitment,
 } from "./forkBots.ts";
 import { canonicalJsonDigest } from "./canonicalDigest.ts";
-import { ForkInboxRequestFactFields, ForkInboxTaskFactFields } from "./forkInboxFacts.ts";
+import {
+  ForkInboxPullRequestField,
+  ForkInboxRequestFactFields,
+  ForkInboxTaskFactFields,
+} from "./forkInboxFacts.ts";
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 import * as Schema from "effect/Schema";
 import {
@@ -86,6 +90,7 @@ export const ForkInboxQuestion = Schema.Struct({
   due: Schema.optional(ForkBotReportedDue),
   ...ForkInboxRequestFactFields,
   ...ForkInboxTaskFactFields,
+  ...ForkInboxPullRequestField,
 });
 
 export const ForkInboxEvidence = Schema.Struct({

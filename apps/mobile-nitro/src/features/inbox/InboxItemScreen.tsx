@@ -20,6 +20,7 @@ import {
   type ForkInboxSecretItem,
   splitForkInboxPicture,
 } from "@t3tools/client-runtime/state/fork-inbox-text";
+import { forkInboxPullRequestLink } from "@t3tools/client-runtime/state/fork-inbox-pull-request";
 import { isPendingUserInputOptionSelected } from "@t3tools/client-runtime/state/pending-user-input";
 import { recommendedOption } from "@t3tools/client-runtime/work-log/thread-feed";
 import {
@@ -62,7 +63,7 @@ import { ForkPriorDrafts } from "../thread/ForkPriorDrafts.tsx";
 import { AnswerButton, QuestionBody } from "../thread/ForkQuestionCard.tsx";
 import { MessageMarkdown } from "../thread/MessageMarkdown.tsx";
 import { InboxCard, InboxCardTitle } from "./InboxCard.tsx";
-import { InboxClosedCard, InboxEarlierVersions } from "./InboxClosedCard.tsx";
+import { InboxClosedCard, InboxEarlierVersions, InboxUnseenOptions } from "./InboxClosedCard.tsx";
 import { InboxFactLine, InboxKindIcon, useInboxKinds } from "./InboxFacts.tsx";
 import { InboxOptionPicture, optionPicture } from "./InboxOptionPicture.tsx";
 import {
@@ -72,6 +73,12 @@ import {
   InboxPage,
   useOptionsBelow,
 } from "./InboxPage.tsx";
+import {
+  InboxPullRequestCard,
+  InboxPullRequestMerge,
+  useInboxPullRequest,
+  useSettleInboxPullRequest,
+} from "./InboxPullRequest.tsx";
 import { InboxReplyBox } from "./InboxReplyBox.tsx";
 import { inboxGroupingAtom } from "./InboxScreen.tsx";
 import { InboxTaskCard } from "./InboxTaskCard.tsx";
@@ -329,14 +336,18 @@ function QuestionItem(
       ? withoutForkFacts(single.forkContext, facts?.facts)
       : single.forkContext
     : (detail.context ?? []).join("\n\n");
-  const { text, picture } = splitForkInboxPicture(context);
+  const review = useInboxPullRequest(entry, item);
+  useSettleInboxPullRequest({ entry, item, review, onClosed: props.onClosed });
+  const { text, picture } = review
+    ? { text: context, picture: null }
+    : splitForkInboxPicture(context + forkInboxPullRequestLink(item));
   const markdown = (value: string) => (
     <MessageMarkdown threadRef={threadRef} text={value} workspaceRoot={workspaceRoot} />
   );
   const cardWidth = useThreadContentInsets().contentWidth - 32;
   // An option that is one picture shows it as wide as the card, and the pictures open as a set.
   const pictures = new Map(
-    (single && !task ? single.options : []).flatMap((option) => {
+    (single && !task && !review ? single.options : []).flatMap((option) => {
       const shown = option.preview
         ? optionPicture(option.preview, recommendedOption(option).label, {
             environmentId,
@@ -388,7 +399,9 @@ function QuestionItem(
         />
       }
       pinned={
-        pictures.size > 0 ? (
+        review?.pr ? (
+          <InboxPullRequestMerge pr={review.pr} params={review.params} />
+        ) : pictures.size > 0 ? (
           <View
             layout={{
               height: 60,
@@ -426,7 +439,13 @@ function QuestionItem(
       {text ? <View key="context">{markdown(text)}</View> : null}
       {picture ? <View key="picture">{markdown(picture)}</View> : null}
       <InboxItemError key="error" entry={entry} />
-      {task && single?.forkPreparedAction ? (
+      {/* Its bot wrote these without knowing T3 shows the pull request and its Merge. */}
+      {review && single && !review.target.named ? (
+        <InboxUnseenOptions key="unseen" bot={bot} options={single.options} />
+      ) : null}
+      {review ? (
+        <InboxPullRequestCard key="options" review={review} />
+      ) : task && single?.forkPreparedAction ? (
         <ForkPreparedAction
           key="options"
           threadRef={threadRef}
@@ -520,7 +539,7 @@ function QuestionItem(
           ) : null}
         </View>
       )}
-      {(single?.forkRevision ?? 0) > 1 && answerable ? (
+      {(single?.forkRevision ?? 0) > 1 && answerable && !review ? (
         <ForkPriorDrafts key="prior" threadRef={threadRef} request={request} />
       ) : null}
       <InboxEarlierVersions key="versions" item={item} bot={bot} nowMs={nowMs} />
@@ -633,6 +652,7 @@ function ClosedQuestion(
   const { workspaceRoot } = useWorkspaceRoot({ environmentId, threadId });
   const bot = bots.name(forkInboxBotKey(entry));
   const question = item.questions[0];
+  const review = useInboxPullRequest(entry, item);
   return (
     <Framed
       {...props}
@@ -663,6 +683,7 @@ function ClosedQuestion(
         nowMs={nowMs}
         onShowInChat={(itemId) => go.showInChat({ ...entry, startedThreadId: undefined }, itemId)}
       />
+      {review ? <InboxPullRequestCard key="pull-request" review={review} /> : null}
     </Framed>
   );
 }

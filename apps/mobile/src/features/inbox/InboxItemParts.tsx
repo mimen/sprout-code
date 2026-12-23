@@ -70,15 +70,8 @@ function Versions(props: {
   ));
 }
 
-/** The wordings a request had before this one. */
-export function InboxEarlierVersions(props: {
-  readonly item: ForkInboxQuestionItem;
-  readonly bot: string;
-  readonly nowMs: number;
-}) {
-  const gt = useGT();
+function Fold(props: { readonly label: string; readonly children: ReactNode }) {
   const [open, setOpen] = useState(false);
-  if (!props.item.forkPriorQuestions?.length) return null;
   return (
     <View className="px-1">
       <Pressable
@@ -94,11 +87,49 @@ export function InboxEarlierVersions(props: {
           tintColorClassName="accent-foreground-muted"
         />
         <AppText textRole="footnote" className="text-foreground-muted">
-          {gt`Earlier versions`}
+          {props.label}
         </AppText>
       </Pressable>
-      {open ? <Versions {...props} /> : null}
+      {open ? props.children : null}
     </View>
+  );
+}
+
+/** The wordings a request had before this one. */
+export function InboxEarlierVersions(props: {
+  readonly item: ForkInboxQuestionItem;
+  readonly bot: string;
+  readonly nowMs: number;
+}) {
+  const gt = useGT();
+  if (!props.item.forkPriorQuestions?.length) return null;
+  return (
+    <Fold label={gt`Earlier versions`}>
+      <Versions {...props} />
+    </Fold>
+  );
+}
+
+/** What a bot offered to pick from, where the page has its own way to do it. */
+export function InboxUnseenOptions(props: {
+  readonly bot: string;
+  readonly options: ForkInboxQuestionItem["questions"][number]["options"];
+}) {
+  const gt = useGT();
+  if (props.options.length === 0) return null;
+  return (
+    <Fold label={gt`Options from ${{ bot: props.bot }}`}>
+      {props.options.map((option) => (
+        <View key={option.label} className="pb-2">
+          <AppText selectable textRole="footnote">
+            {option.label}
+          </AppText>
+          <AppText selectable textRole="footnote" className="text-foreground-muted">
+            {option.description}
+          </AppText>
+        </View>
+      ))}
+    </Fold>
   );
 }
 

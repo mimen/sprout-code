@@ -15,6 +15,7 @@ import {
   forkBotResolution,
   forkInboxItemRequestId,
   forkInboxRequestId,
+  forkPullRequestEnding,
   ForkPreparedAction,
   ForkInboxUpdate,
   forkPreparedActionData,
@@ -150,6 +151,17 @@ it("lists only recent human decisions and looks up older revisions by request ID
     ]),
     [],
   );
+  // A merge closes the question for the user. Nothing else that closed by itself is their answer.
+  const closedBySystem = (answer: string) =>
+    recentInboxAnswers(threadId, [
+      {
+        ...first,
+        forkResolvedBy: "system",
+        questionAnswer: { ...first.questionAnswer, answers: { "decision-2": answer } },
+      },
+    ]);
+  assert.lengthOf(closedBySystem(forkPullRequestEnding({ state: "merged", number: 42 })), 1);
+  assert.isEmpty(closedBySystem("Signed in."));
   assert.ok(
     duplicateInboxQuestion(threadId, history, {
       ...q,

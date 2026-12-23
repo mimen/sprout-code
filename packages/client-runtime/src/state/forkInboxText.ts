@@ -4,6 +4,7 @@ import {
   forkBotItemDueMs,
   type ForkInboxFacts,
   type OrchestrationV2TurnItem,
+  readForkPullRequestEnding,
   type ThreadId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
@@ -84,6 +85,7 @@ export function forkInboxOutcomeLabels(m: M) {
     dismissed: row(m(msg("Dismissed")), "minus", "quiet"),
     withdrawn: row(m(msg("Withdrawn")), "minus", "quiet"),
     expired: row(m(msg("Expired")), "hourglass", "late"),
+    merged: row(m(msg({ context: "pull request state" })`Merged`), "check", "done"),
     sending: row(m(msg("Sending")), "send", "quiet"),
     sent: row(m(msg("Sent")), "send", "done"),
     delivered: row(m(msg("Delivered")), "send", "done"),
@@ -246,13 +248,18 @@ export function forkInboxClosing(
   const question = item.questions[0];
   const raw = question && item.questionAnswer?.answers[question.id];
   const chosen = typeof raw === "string" ? [raw] : Array.isArray(raw) ? raw.map(String) : [];
+  const pullRequest = chosen.length === 1 ? readForkPullRequestEnding(chosen[0]) : null;
   const ending = item.forkExpired
     ? m(msg("Expired. Nothing was done"))
     : item.status === "cancelled"
       ? item.forkResolvedBy === "agent"
         ? m(msg`Withdrawn: ${{ reason: item.title ?? "" }}`)
         : m(msg("Dismissed"))
-      : m(msg`Answered: ${{ answer: chosen.join(", ") }}`);
+      : pullRequest
+        ? pullRequest.state === "merged"
+          ? m(msg`Merged #${{ number: String(pullRequest.number) }}`)
+          : m(msg`Closed #${{ number: String(pullRequest.number) }} without merging`)
+        : m(msg`Answered: ${{ answer: chosen.join(", ") }}`);
   const by =
     item.forkResolvedBy === "agent"
       ? bot
@@ -270,12 +277,16 @@ export function forkInboxClosing(
       !question.forkSignInInstanceId &&
       !item.forkExpired &&
       !item.forkReopenedAs &&
+      !pullRequest &&
       item.forkResolvedBy !== "agent" &&
       item.forkResolvedBy !== "system",
     /** Answers that were typed rather than picked. */
-    typed: chosen.filter(
-      (answer) => !question?.options.some((option) => (option.value ?? option.label) === answer),
-    ),
+    typed: pullRequest
+      ? []
+      : chosen.filter(
+          (answer) =>
+            !question?.options.some((option) => (option.value ?? option.label) === answer),
+        ),
   };
 }
 

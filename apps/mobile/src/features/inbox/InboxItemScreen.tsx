@@ -23,6 +23,7 @@ import {
   type ForkInboxSecretItem,
   splitForkInboxPicture,
 } from "@t3tools/client-runtime/state/fork-inbox-text";
+import { forkInboxPullRequestLink } from "@t3tools/client-runtime/state/fork-inbox-pull-request";
 import {
   AuthOrchestrationOperateScope,
   type ForkInboxItemResult,
@@ -85,9 +86,20 @@ import {
 } from "../threads/ForkQuestionCard";
 import { SecretRequestCard } from "../threads/SecretRequestCard";
 import { InboxFactLine, InboxKindIcon, useInboxKinds } from "./InboxFacts";
-import { InboxClosedCard, InboxEarlierVersions, InboxItemError } from "./InboxItemParts";
+import {
+  InboxClosedCard,
+  InboxEarlierVersions,
+  InboxItemError,
+  InboxUnseenOptions,
+} from "./InboxItemParts";
 import { inboxGroupingAtom } from "./InboxList";
 import { InboxPageFrame } from "./InboxPageFrame";
+import {
+  InboxPullRequestCard,
+  InboxPullRequestMerge,
+  useInboxPullRequest,
+  useSettleInboxPullRequest,
+} from "./InboxPullRequest";
 import { InboxReplyBox } from "./InboxReplyBox";
 import { InboxTaskCard } from "./InboxTaskCard";
 import { InboxToast } from "./InboxToast";
@@ -521,7 +533,11 @@ function QuestionItem(
       ? withoutForkFacts(single.forkContext, facts?.facts)
       : single.forkContext
     : (detail.context ?? []).join("\n\n");
-  const { text, picture } = splitForkInboxPicture(context);
+  const review = useInboxPullRequest(entry, item);
+  useSettleInboxPullRequest({ entry, item, review, onClosed: props.onClosed });
+  const { text, picture } = review
+    ? { text: context, picture: null }
+    : splitForkInboxPicture(context + forkInboxPullRequestLink(item));
   const markdown = (value: string) => (
     <QuestionMarkdown
       value={value}
@@ -536,7 +552,7 @@ function QuestionItem(
   const { width } = useWindowDimensions();
   // An option that is one picture shows it as wide as the card, and the pictures open as a set.
   const pictures = new Map(
-    (single && !task ? single.options : []).flatMap((option) => {
+    (single && !task && !review ? single.options : []).flatMap((option) => {
       const picture = option.preview ? questionPicture(option.preview, place) : null;
       const label = recommendedOption(option).label;
       return picture
@@ -578,7 +594,9 @@ function QuestionItem(
       scroll={options.scroll}
       // The card runs on under the page, and its last row stays in view above the reply box.
       pinned={
-        pictures.size > 0 ? (
+        review?.pr ? (
+          <InboxPullRequestMerge pr={review.pr} params={review.params} />
+        ) : pictures.size > 0 ? (
           <View className="h-[60px] flex-row items-center gap-3 rounded-b-[20px] border border-border bg-subtle pl-4 pr-2.5">
             <AppText textRole="body" numberOfLines={1} className="min-w-0 flex-1">
               {picked?.map((option) => recommendedOption(option).label).join(", ")}
@@ -617,7 +635,16 @@ function QuestionItem(
         <View className="mb-3.5 overflow-hidden rounded-2xl">{markdown(picture)}</View>
       ) : null}
       <InboxItemError entry={entry} />
-      {task && single?.forkPreparedAction ? (
+      {review ? (
+        <>
+          {/* Its bot wrote these without knowing T3 shows the pull request and its Merge. */}
+          {single && !review.target.named ? (
+            <InboxUnseenOptions bot={bot} options={single.options} />
+          ) : null}
+          <InboxEarlierVersions item={item} bot={bot} nowMs={nowMs} />
+          <InboxPullRequestCard review={review} open={review.pr !== null} />
+        </>
+      ) : task && single?.forkPreparedAction ? (
         <ForkPreparedAction
           threadRef={threadRef}
           requestId={item.requestId}
@@ -707,7 +734,7 @@ function QuestionItem(
           ) : null}
         </View>
       )}
-      {(single?.forkRevision ?? 0) > 1 ? (
+      {(single?.forkRevision ?? 0) > 1 && !review ? (
         <View className="px-1 pt-2">
           <ForkPriorAnswers
             disabled={!answerable}
@@ -717,7 +744,7 @@ function QuestionItem(
           />
         </View>
       ) : null}
-      <InboxEarlierVersions item={item} bot={bot} nowMs={nowMs} />
+      {review ? null : <InboxEarlierVersions item={item} bot={bot} nowMs={nowMs} />}
       {stopped ? (
         <AppText textRole="footnote" className="px-1 pt-3 text-foreground-muted">
           {gt`This question can no longer be answered here. Open the thread.`}
@@ -836,6 +863,7 @@ function ClosedQuestion(
   const kinds = useInboxKinds();
   const bot = bots.name(forkInboxBotKey(entry));
   const question = item.questions[0];
+  const review = useInboxPullRequest(entry, item);
   return (
     <InboxPageFrame
       bot={bot}
@@ -875,6 +903,11 @@ function ClosedQuestion(
         nowMs={nowMs}
         onShowInChat={(itemId) => go.showInChat({ ...entry, startedThreadId: undefined }, itemId)}
       />
+      {review ? (
+        <View className="pt-3.5">
+          <InboxPullRequestCard review={review} open={false} />
+        </View>
+      ) : null}
     </InboxPageFrame>
   );
 }

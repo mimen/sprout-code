@@ -55,16 +55,9 @@ function Versions(props: {
   ));
 }
 
-/** The wordings a request had before this one. */
-export function InboxEarlierVersions(props: {
-  readonly item: ForkInboxQuestionItem;
-  readonly bot: string;
-  readonly nowMs: number;
-}) {
-  const m = useMessages();
+function Fold(props: { readonly label: string; readonly children: ReactNode }) {
   const theme = useTheme();
   const [open, setOpen] = useState(false);
-  if (!props.item.forkPriorQuestions?.length) return null;
   return (
     <View>
       <Pressable
@@ -73,11 +66,50 @@ export function InboxEarlierVersions(props: {
       >
         <Icon name={open ? "chevron.down" : "chevron.right"} size={10} color={theme.muted} />
         <Text fontSize={14} color={theme.muted}>
-          {m(msg("Earlier versions"))}
+          {props.label}
         </Text>
       </Pressable>
-      {open ? <Versions {...props} /> : null}
+      {open ? props.children : null}
     </View>
+  );
+}
+
+/** The wordings a request had before this one. */
+export function InboxEarlierVersions(props: {
+  readonly item: ForkInboxQuestionItem;
+  readonly bot: string;
+  readonly nowMs: number;
+}) {
+  const m = useMessages();
+  if (!props.item.forkPriorQuestions?.length) return null;
+  return (
+    <Fold label={m(msg("Earlier versions"))}>
+      <Versions {...props} />
+    </Fold>
+  );
+}
+
+/** What a bot offered to pick from, where the page has its own way to do it. */
+export function InboxUnseenOptions(props: {
+  readonly bot: string;
+  readonly options: ForkInboxQuestionItem["questions"][number]["options"];
+}) {
+  const m = useMessages();
+  const theme = useTheme();
+  if (props.options.length === 0) return null;
+  return (
+    <Fold label={m(msg`Options from ${{ bot: props.bot }}`)}>
+      {props.options.map((option) => (
+        <View key={option.label} layout={{ paddingBottom: 8 }}>
+          <Text fontSize={14} lineHeight={20} color={theme.foreground} numberOfLines={0}>
+            {option.label}
+          </Text>
+          <Text fontSize={14} lineHeight={20} color={theme.muted} numberOfLines={0}>
+            {option.description}
+          </Text>
+        </View>
+      ))}
+    </Fold>
   );
 }
 

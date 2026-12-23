@@ -8,6 +8,9 @@ import {
   type ForkInboxAct,
   type ForkInboxItemResult,
   forkInboxReply,
+  type ForkPullRequestState,
+  forkPullRequestEnding,
+  forkPullRequestEnds,
   MessageId,
   type ModelSelection,
   type OrchestrationV2TurnItem,
@@ -39,6 +42,7 @@ import { commaDraftMovedLine, FORK_BOT_DISMISS_TEXT } from "./forkBots.ts";
 import { forkInboxUpdateId } from "./forkInboxAtoms.ts";
 import {
   type ForkInboxEntry,
+  forkInboxEntryId,
   type ForkInboxUpdateEntry,
   forkInboxVersionId,
 } from "./forkInboxList.ts";
@@ -333,6 +337,9 @@ export type ForkInboxSubject = Pick<
   "environmentId" | "threadId" | "key" | "version" | "title"
 >;
 
+/** Requests this app closed for their pull request, which a page sees end from several reads. */
+const settled = new Set<string>();
+
 type OpenItem = ForkInboxQuestionItem | ForkInboxDraftItem | ForkInboxSecretItem;
 
 /**
@@ -541,6 +548,54 @@ export function createForkInboxActions(
           ...prepared,
         })),
       );
+    },
+
+    /**
+     * Closes a request whose pull request is merged or closed. That cannot be undone, so it leaves
+     * at once. The server closes a request one time, so a repeat, or its own check, tells the bot
+     * nothing twice. Resolves whether the request is over.
+     */
+    async settlePullRequest(
+      entry: ForkInboxEntry,
+      item: ForkInboxQuestionItem,
+      pullRequest: ForkPullRequestState,
+      /** `watched` when it was open on this page, so the user is told how it ended. */
+      seen: { readonly named: boolean; readonly watched: boolean },
+    ): Promise<boolean> {
+      const question = item.questions[0];
+      const id = forkInboxEntryId(entry);
+      if (
+        !question ||
+        item.status !== "waiting" ||
+        settled.has(id) ||
+        !forkPullRequestEnds(pullRequest, { named: seen.named, askedAt: entry.createdAt })
+      )
+        return false;
+      settled.add(id);
+      const outcome = await runForkInboxJob(client, {
+        type: "answer",
+        environmentId: entry.environmentId,
+        threadId: entry.threadId,
+        commandId: commandId(),
+        requestId: item.requestId,
+        answers: { [question.id]: forkPullRequestEnding(pullRequest) },
+      });
+      const over = outcome.type === "sent" || outcome.type === "refused";
+      // Out of reach, the bot's own machine or the next look does it.
+      if (!over) settled.delete(id);
+      await client.refresh(entry.environmentId);
+      if (over && seen.watched) {
+        const number = String(pullRequest.number);
+        client.notify({
+          type: "success",
+          title:
+            pullRequest.state === "merged"
+              ? m(msg`Merged #${{ number }}`)
+              : m(msg`Closed #${{ number }} without merging`),
+          description: entry.title,
+        });
+      }
+      return over;
     },
 
     /** Sends a message about an entry that is not a question. The draft or secret stays open. */
