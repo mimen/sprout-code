@@ -333,6 +333,8 @@ export function forkInboxClosing(
         : m(msg("You"));
   return {
     chosen,
+    /** What could be picked. Times that were offered stand on their own, whatever was suggested. */
+    options: item.forkOffered ? [] : (question?.options ?? []),
     ending: item.completedAt
       ? { at: DateTime.formatIso(item.completedAt), by, text: ending }
       : undefined,

@@ -156,8 +156,8 @@ function OpenCard(props: {
       }
     >
       <InboxItemError entry={entry} />
-      {single.forkFacts?.pullRequest ? (
-        // T3 shows the pull request itself, with its own way to merge or approve it.
+      {single.forkFacts?.pullRequest || single.forkCalendar ? (
+        // Its own page shows the pull request, or the week, with what can be done there.
         <View className={cn(QUESTION_CARD, "flex-row items-center gap-3 px-4 py-3")}>
           <AppText textRole="body" className="min-w-0 flex-1">
             {single.question}

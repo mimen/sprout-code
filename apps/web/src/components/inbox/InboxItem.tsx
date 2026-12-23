@@ -1254,7 +1254,8 @@ export function ClosedCard(props: {
           </span>
         </h3>
         <ul className="mt-2 flex flex-col">
-          {(question?.options ?? []).map((option) => {
+          {/* Times that were offered stand on their own, whatever was suggested. */}
+          {(item.forkOffered ? [] : (question?.options ?? [])).map((option) => {
             const picked = chosen.includes(option.value ?? option.label);
             return (
               <li

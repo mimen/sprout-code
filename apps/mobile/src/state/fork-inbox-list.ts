@@ -32,6 +32,7 @@ import { writeFileAtomically } from "../lib/atomic-file";
 import { uuidv4 } from "../lib/uuid";
 import { appAtomRegistry } from "./atom-registry";
 import { forkInbox } from "./fork-inbox";
+import { readForkTimes } from "./fork-times";
 import { questionReplies } from "./fork-question-replies";
 import { environmentSummariesAtom } from "./presentation";
 import { serverEnvironment } from "./server";
@@ -70,6 +71,10 @@ const commands: Parameters<typeof createForkInboxPhone>[0]["commands"] = {
   answerSecret: run(serverEnvironment.answerSecretRequest, { reportDefect: false }),
   scheduleTask: run(serverEnvironment.upsertScheduledTask),
   readThread: (ref) => appAtomRegistry.get(environmentThreadShells.threadShellAtom(ref)),
+  readTimes: (target, item) => {
+    const { changed, windows } = readForkTimes(target, item);
+    return changed ? windows : undefined;
+  },
   newId: uuidv4,
   get messages() {
     return messages;
