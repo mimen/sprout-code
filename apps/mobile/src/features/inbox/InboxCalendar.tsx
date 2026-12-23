@@ -27,7 +27,7 @@ import {
 } from "@t3tools/contracts";
 import { DateTimePicker } from "@expo/ui/community/datetime-picker";
 import { useGT, useLocale, useMessages } from "gt-react-native";
-import { useRef, useState } from "react";
+import { use, useRef, useState } from "react";
 import {
   Platform,
   Pressable,
@@ -42,19 +42,21 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { IconButton } from "../../components/ui/IconButton";
+import { useBarInset } from "../../components/ui/useBarInset";
 import { useControlTheme } from "../../components/ui/useControlTheme";
 import { cn } from "../../lib/cn";
 import { QUESTION_CARD } from "../threads/ForkQuestionCard";
 import { InboxCalendarDays } from "./InboxCalendarDays";
 import { useInboxTime } from "./InboxFacts";
+import { InboxCovered } from "./InboxPageFrame";
 
 /** From here a whole week's columns are wide enough for "10:30 AM". */
 const WEEK_WIDTH = 620;
-/** The bar above the page and the reply box under it, which the card leaves free. */
-const CHROME = 52 + 92;
 const HEAD = 48;
 const FOOT = 68;
 const LEAST = 340;
+/** Between the card and the reply box, and the card's own border. */
+const GAP = 12 + 2;
 
 const sizeOf = (width: number) => (width >= WEEK_WIDTH ? 7 : 3);
 
@@ -82,7 +84,8 @@ export function InboxCalendar(props: {
   const gt = useGT();
   const words = useCalendarWords();
   const formatTime = useInboxTime();
-  const insets = useSafeAreaInsets();
+  const barInset = useBarInset();
+  const covered = use(InboxCovered);
   const window = useWindowDimensions();
   const pager = useRef<ScrollViewInstance>(null);
   const { calendar, times, nowMs, disabled, selected, onSelect } = props;
@@ -95,9 +98,9 @@ export function InboxCalendar(props: {
   const page = forkPageOf(pages, shownDay);
   const now = forkCalendarNow(calendar.timeZone, nowMs);
   const elsewhere = forkTimesElsewhere(pages, page, windows, words);
-  const room = window.height - insets.top - insets.bottom - CHROME - box.top - HEAD;
-  // An open time has its own sheet, which takes the button's place and a little more.
-  const height = Math.max(LEAST, room - FOOT) - (selected ? 24 : 0);
+  // An open time has its own sheet, which takes the place of the button and the reply box.
+  const foot = selected ? 0 : FOOT;
+  const height = Math.max(LEAST, window.height - barInset - box.top - covered - GAP - HEAD - foot);
 
   const open = (index: number) => {
     setShownDay(pages[index]![0]!);

@@ -64,6 +64,12 @@ const FIXED = { allowFontScaling: false } as const;
 const minutesAt = (y: number) => (y / HOUR) * 60;
 const topOf = (minutes: number) => (minutes / 60) * HOUR;
 
+/** Where in its day's column an offered time goes. Beside events it laps over them, or "12:30 PM" would not fit. */
+const acrossOf = ({ lane, lanes }: ForkPlacedOffer) => {
+  const width = Math.max(1 / lanes, lanes > 1 ? 0.58 : 0);
+  return { left: Math.min(lane / lanes, 1 - width), width };
+};
+
 function EventText(props: { event: ForkCalendarEvent; color: string; lines: number }) {
   return (
     <AppText
@@ -161,7 +167,8 @@ function OfferedTime(props: {
 }) {
   const gt = useGT();
   const { placed, calendar, words, best, selected } = props;
-  const { window, from, to, lane, lanes } = placed;
+  const { window, from, to, lanes } = placed;
+  const across = acrossOf(placed);
   const beside = lanes > 1;
   const over = forkWindowClash(window, calendar.events);
   const actions = {
@@ -172,7 +179,7 @@ function OfferedTime(props: {
     previousDay: gt`Day before`,
     nextDay: gt`Day after`,
   } as const;
-  return (
+  const block = (
     <View
       accessible
       accessibilityRole="button"
@@ -199,18 +206,18 @@ function OfferedTime(props: {
           props.onChange(nudgeForkWindow(calendar, window, actionName as keyof typeof actions));
       }}
       className={cn(
-        "absolute flex-row overflow-hidden rounded-md border bg-card",
+        "absolute z-10 flex-row overflow-hidden rounded-md border bg-card",
         over ? "border-warning-foreground" : "border-primary",
         selected && "border-2",
       )}
       style={{
         top: topOf(from),
         height: topOf(to - from),
-        left: `${(lane / lanes) * 100}%`,
-        width: `${100 / lanes - 3}%`,
+        left: `${across.left * 100}%`,
+        width: `${across.width * 100 - 3}%`,
       }}
     >
-      {beside && !over ? null : (
+      {beside ? null : (
         <View className="w-3.5 items-center bg-primary/10 pt-1">
           {over ? (
             <SymbolView
@@ -249,6 +256,26 @@ function OfferedTime(props: {
       </View>
     </View>
   );
+  if (!beside || !over) return block;
+  // No room for the strip there, so its sign sits on the corner.
+  return (
+    <>
+      {block}
+      <View
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        className="absolute z-20 size-4 items-center justify-center rounded-full bg-card"
+        style={{ top: topOf(from) - 9, left: `${(across.left + across.width) * 100 - 14}%` }}
+      >
+        <SymbolView
+          name="exclamationmark.triangle"
+          size={11}
+          tintColorClassName="accent-warning-foreground"
+        />
+      </View>
+    </>
+  );
 }
 
 // React Compiler takes a capitalized call for a component, and would leave the whole page unoptimized.
@@ -283,6 +310,8 @@ export function InboxCalendarDays(props: {
   const gt = useGT();
   const { calendar, days, windows, selected, now, words, disabled } = props;
   const [drag, setDrag] = useState<Drag | null>(null);
+  // From touch-down on a handle. A hold under the same finger would otherwise draw a new time.
+  const [gripped, setGripped] = useState(false);
   const column = (props.width - GUTTER) / days.length;
   const shown = drag
     ? [
@@ -311,10 +340,22 @@ export function InboxCalendarDays(props: {
         placed.type === "offer" &&
         minutes >= placed.from &&
         minutes < placed.to &&
-        Math.floor(across * placed.lanes) === placed.lane,
+        across >= acrossOf(placed).left &&
+        across < acrossOf(placed).left + acrossOf(placed).width,
     )?.window;
   };
+  /** The block a held time is drawn as, for the handles over it. */
+  const handleBox = (window: ForkTimeWindow) => {
+    const index = days.indexOf(forkWallDay(window.start));
+    const placed = placedOf[index]?.find(
+      (one): one is ForkPlacedOffer => one.type === "offer" && sameForkWindow(one.window, window),
+    );
+    const across = placed ? acrossOf(placed) : { left: 0, width: 1 };
+    return { left: (index + across.left) * column, width: across.width * column };
+  };
   const commit = (previous: ForkTimeWindow | null, next: ForkTimeWindow) => {
+    // Together with the change, or the dragged time is drawn beside the one it became.
+    setDrag(null);
     const placed = placeForkWindow(windows, previous, next);
     props.onChange(
       placed,
@@ -362,12 +403,16 @@ export function InboxCalendarDays(props: {
       .runOnJS(true)
       .enabled(!disabled && selected !== null)
       .maxPointers(1)
+      .onBegin(() => setGripped(true))
       .onStart(() => selected && begin(selected, selected))
       .onUpdate(({ translationX, translationY }) => follow(next(translationX, translationY)))
       .onEnd(({ translationX, translationY }, finished) => {
         if (finished && selected) commit(selected, next(translationX, translationY));
       })
-      .onFinalize(release);
+      .onFinalize(() => {
+        setGripped(false);
+        release();
+      });
 
   const tap = newTap()
     .runOnJS(true)
@@ -392,10 +437,11 @@ export function InboxCalendarDays(props: {
   /** A finger that rests first moves the time it is on, or draws a new one. */
   const hold = newPan()
     .runOnJS(true)
-    .enabled(!disabled)
+    .enabled(!disabled && !gripped)
     .maxPointers(1)
     .activateAfterLongPress(HOLD_MS)
     .onStart(({ x, y }) => {
+      if (gripped) return;
       const window = timeAt(x, y);
       if (window) begin(window, window);
       else if (canChange(days[columnAt(x)]!)) begin(null, drawn(x, y, 0));
@@ -583,10 +629,10 @@ export function InboxCalendarDays(props: {
                   {day === now.day ? (
                     <View
                       pointerEvents="none"
-                      className="absolute left-0 right-0 h-0.5 bg-adaptive-red-600-400"
+                      className="absolute left-0 right-0 h-0.5 bg-red-500"
                       style={{ top: topOf(now.minutes) - 1 }}
                     >
-                      <View className="absolute -left-1.5 -top-[5px] size-3 rounded-full bg-adaptive-red-600-400" />
+                      <View className="absolute -left-1.5 -top-[5px] size-3 rounded-full bg-red-500" />
                     </View>
                   ) : null}
                 </View>
@@ -594,8 +640,7 @@ export function InboxCalendarDays(props: {
               {held && days.includes(forkWallDay(held.start)) && (selected || drag) ? (
                 <Handles
                   window={held}
-                  left={days.indexOf(forkWallDay(held.start)) * column}
-                  width={column}
+                  {...handleBox(held)}
                   body={dragOf(panFrom(4), (x, y) => moved(selected!, x, y))}
                   start={dragOf(panFrom(1), (_x, y) => stretched(selected!, "start", y))}
                   end={dragOf(panFrom(1), (_x, y) => stretched(selected!, "end", y))}
@@ -638,7 +683,7 @@ function Handles(props: {
       pointerEvents="box-none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      className="absolute inset-y-0"
+      className="absolute inset-y-0 z-30"
       style={{ left: props.left, width: props.width }}
     >
       <GestureDetector gesture={props.body}>
@@ -648,8 +693,8 @@ function Handles(props: {
           style={{ top: from, height: to - from }}
         />
       </GestureDetector>
-      {dot(props.start, { top: from, left: 14 })}
-      {dot(props.end, { top: to, left: props.width - 20 })}
+      {dot(props.start, { top: from, left: Math.min(14, props.width / 8) })}
+      {dot(props.end, { top: to, left: props.width - Math.min(20, props.width / 6) })}
     </View>
   );
 }
