@@ -15,6 +15,12 @@ import {
   type ForkInboxUpdateEntry,
   forkInboxVersionId,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
+import {
+  forkInboxBriefingHas,
+  forkInboxBriefingOf,
+  forkInboxBriefingOpen,
+  forkInboxUndoesIn,
+} from "@t3tools/client-runtime/state/fork-inbox-requests";
 import type { EnvironmentId } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { useGT } from "gt-react";
@@ -54,7 +60,7 @@ import { SidebarInset } from "../ui/sidebar";
 import { Spinner } from "../ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
-import { ClosedDraft, ClosedItem, InboxItem } from "./InboxItem";
+import { ClosedDraft, ClosedItem, InboxItem, InboxReportLink } from "./InboxItem";
 import { InboxHistoryList } from "./InboxHistoryList";
 import { InboxList } from "./InboxList";
 import { InboxPastReports, InboxReport, InboxReports } from "./InboxReports";
@@ -97,10 +103,15 @@ function useInboxUndoKeys() {
   }, []);
 }
 
-function UndoStatus() {
+function UndoStatus({ reading }: { reading: ForkInboxBriefingEntry | null }) {
   const gt = useGT();
   const latest = useAtomValue(inboxSession.stateAtom, (state) => state.pending.at(-1));
-  if (!latest) return null;
+  // The report that is open says it itself, beside the question.
+  const said = useAtomValue(
+    inboxSession.stateAtom,
+    (state) => reading !== null && forkInboxUndoesIn(reading, state),
+  );
+  if (!latest || said) return null;
   const text = {
     answer: gt`Answered`,
     dismiss: gt`Dismissed`,
@@ -173,14 +184,6 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
     setOpened(undefined);
     show(linked);
   }
-  // What was undone is on screen again.
-  if (returned !== seenReturn) {
-    setSeenReturn(returned);
-    const entry = returned && all.find((candidate) => forkInboxVersionId(candidate) === returned);
-    const report = inbox.briefings.find((entry) => forkInboxBriefingId(entry) === returned);
-    if (entry) show(entry);
-    else if (report) setSelection({ type: "report", briefing: report });
-  }
   // The most urgent one is open to begin with, where there is room beside the list.
   if (!selection && !narrow && opened === undefined && inbox.open[0]) show(inbox.open[0]);
 
@@ -214,23 +217,48 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
   if (selection?.type === "updates" && updates.length === 0)
     show(narrow ? undefined : inbox.open[0]);
 
-  const report = selection?.type === "report" ? selection.briefing : null;
+  const latestOf = (known: readonly ForkInboxBriefingEntry[], briefing: ForkInboxBriefingEntry) =>
+    known.find((other) => forkInboxBriefingId(other) === forkInboxBriefingId(briefing));
+  const selected = selection?.type === "report" ? selection.briefing : null;
   // One finished elsewhere, or followed by a newer issue, stays open to read.
-  const unread =
-    report !== null &&
-    inbox.briefings.some((other) => forkInboxBriefingId(other) === forkInboxBriefingId(report));
+  const unread = selected && latestOf(inbox.briefings, selected);
+  const report = unread ?? selected;
   const pastRead = useForkPastReports(pastReports && pastReports.of);
   // The newest of the same report is open to begin with, where there is room beside the list.
   const pastReport =
-    pastReports?.open ??
+    (pastReports?.open && (latestOf(pastRead.briefings, pastReports.open) ?? pastReports.open)) ??
     (pastReports && !narrow
       ? (pastRead.briefings.find((issue) => issue.report === pastReports.of.report) ??
         pastRead.briefings[0])
       : null) ??
     null;
-  const showPastReports = (of: ForkInboxBriefingEntry, from: PastReports["from"]) => {
-    setPastReports({ of, open: null, from });
+  const reading = view === "history" ? pastReport : report;
+  // What was undone is on screen again. A question answered in a report comes back in the report.
+  if (returned !== seenReturn) {
+    setSeenReturn(returned);
+    const entry = returned && all.find((candidate) => forkInboxVersionId(candidate) === returned);
+    const back = inbox.briefings.find((entry) => forkInboxBriefingId(entry) === returned);
+    if (entry && !(reading && forkInboxBriefingHas(reading, entry))) show(entry);
+    else if (back) setSelection({ type: "report", briefing: back });
+  }
+  const showPastReports = (
+    of: ForkInboxBriefingEntry,
+    from: PastReports["from"],
+    open: ForkInboxBriefingEntry | null = null,
+  ) => {
+    setPastReports({ of, open, from });
     setView("history");
+  };
+  /** From a question to the report that names it, wherever that report is by now. */
+  const reportLink = (item: typeof detail.data, of: Pick<ForkInboxEntry, "environmentId">) => {
+    const named = forkInboxBriefingOf(item, of);
+    if (!named) return undefined;
+    const open = () => {
+      if (!latestOf(inbox.briefings, named)) return showPastReports(named, view, named);
+      setView("queue");
+      setSelection({ type: "report", briefing: named });
+    };
+    return <InboxReportLink report={named.report} onOpen={open} />;
   };
   const finishReport = (briefing: ForkInboxBriefingEntry) => {
     actions.finishBriefing(briefing);
@@ -273,6 +301,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
         <InboxReport
           key={forkInboxBriefingId(pastReport)}
           briefing={pastReport}
+          openRequests={forkInboxBriefingOpen(pastReport, inbox.open)}
           bots={bots}
           nowMs={inbox.nowMs}
           actions={actions}
@@ -289,6 +318,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
           bots={bots}
           actions={actions}
           nowMs={inbox.nowMs}
+          report={reportLink(pastDetail.data, past)}
           onBack={narrow ? () => setPast(null) : undefined}
         />
       );
@@ -307,6 +337,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
       <InboxReport
         key={forkInboxBriefingId(report)}
         briefing={report}
+        openRequests={forkInboxBriefingOpen(report, inbox.open)}
         bots={bots}
         nowMs={inbox.nowMs}
         actions={actions}
@@ -328,6 +359,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
         actions={actions}
         onBack={onBack}
         onClosed={afterClosing}
+        report={reportLink(detail.data, entry)}
         notice={
           successor && (
             <p role="status" className="text-sm text-muted-foreground">
@@ -389,6 +421,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
   const reports = (
     <InboxReports
       briefings={inbox.briefings}
+      requests={inbox.open}
       bots={bots}
       search={search.trim()}
       selected={report && forkInboxBriefingId(report)}
@@ -431,7 +464,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
             </ToggleGroupItem>
           </ToggleGroup>
           <div className="flex min-w-0 flex-1 items-center justify-end gap-2 [-webkit-app-region:no-drag]">
-            <UndoStatus />
+            <UndoStatus reading={reading} />
             {searching ? (
               <div className="flex w-56 min-w-0 items-center gap-1">
                 <Input

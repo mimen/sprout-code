@@ -1,5 +1,4 @@
 import { useAtomValue } from "@effect/atom-react";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import {
   forkInboxBotKey,
   type ForkInboxEntry,
@@ -16,26 +15,13 @@ import {
   forkInboxVersions,
   splitForkInboxPicture,
 } from "@t3tools/client-runtime/state/fork-inbox-text";
-import {
-  forkBotDraftClarificationMessage,
-  forkTaskAnswer,
-} from "@t3tools/client-runtime/state/fork-bots";
-import {
-  buildPendingUserInputAnswers,
-  setPendingUserInputCustomAnswer,
-  togglePendingUserInputOptionSelection,
-} from "@t3tools/client-runtime/state/pending-user-input";
-import {
-  seedUserInputDraftAnswers,
-  takesReply,
-  userInputDraftKey,
-} from "@t3tools/client-runtime/state/thread-requests";
+import { forkBotDraftClarificationMessage } from "@t3tools/client-runtime/state/fork-bots";
+import { takesReply } from "@t3tools/client-runtime/state/thread-requests";
 import {
   AuthOrchestrationOperateScope,
   type ForkInboxFacts,
   type ForkInboxItemResult,
   forkInboxReply,
-  type OrchestrationV2UserInputQuestion,
   RuntimeRequestId,
   type ScopedThreadRef,
   withoutForkFacts,
@@ -51,6 +37,7 @@ import {
   ChevronRightIcon,
   CircleCheckIcon,
   CircleMinusIcon,
+  FileTextIcon,
   MessageSquarePlusIcon,
   Undo2Icon,
   XIcon,
@@ -59,11 +46,9 @@ import { type ReactNode, useState } from "react";
 import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
 import { recommendedOption } from "@t3tools/client-runtime/work-log/thread-feed";
 
-import { useProject, useThreadShell, useThreadWorkspace } from "../../state/entities";
+import { useThreadShell } from "../../state/entities";
 import { inboxThreadRef, type useInboxBots } from "../../state/forkInbox";
-import { useEnvironment } from "../../state/environments";
 import { useEnvironmentScope } from "../../state/session";
-import type { PendingUserInput } from "../../session-logic";
 import { usePendingUserInputAnswers } from "../../questionAttachments";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { useClientSettings } from "../../hooks/useSettings";
@@ -89,6 +74,8 @@ import { InboxReply } from "./InboxReply";
 import { inboxSession, useInboxOutcomes } from "./inboxSession";
 import { InboxTaskCard } from "./InboxTaskCard";
 import type { InboxActions } from "./useInboxActions";
+import { useInboxQuestion } from "./useInboxQuestion";
+import { useThreadCwd } from "./useThreadCwd";
 
 type Bots = ReturnType<typeof useInboxBots>;
 const NO_DRAFTS = {};
@@ -102,6 +89,8 @@ function Frame(props: {
   onBack: (() => void) | undefined;
   actions?: ReactNode;
   facts?: ReactNode;
+  /** The way to the report it belongs to. */
+  report?: ReactNode;
   children: ReactNode;
   reply?: ReactNode;
 }) {
@@ -124,6 +113,7 @@ function Frame(props: {
           {props.bots.name(forkInboxBotKey(entry))}
         </Link>
         <ChevronRightIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+        {props.report}
         <span className="min-w-0 truncate text-muted-foreground">
           {useInboxKinds()(entry.category).one}
         </span>
@@ -146,7 +136,7 @@ function Frame(props: {
   );
 }
 
-function Facts(props: {
+export function InboxItemFacts(props: {
   due: string | undefined;
   facts: Pick<ForkInboxFacts, "afterDue" | "waiting" | "quick"> | undefined;
   nowMs: number;
@@ -180,14 +170,6 @@ function Facts(props: {
   );
 }
 
-function useThreadCwd(threadRef: ScopedThreadRef) {
-  const workspace = useThreadWorkspace(threadRef);
-  const project = useProject(
-    workspace?.projectId ? scopeProjectRef(threadRef.environmentId, workspace.projectId) : null,
-  );
-  return workspace?.worktreePath ?? project?.workspaceRoot;
-}
-
 function Prose(props: { text: string; threadRef: ScopedThreadRef }) {
   const cwd = useThreadCwd(props.threadRef);
   return (
@@ -203,7 +185,7 @@ function Prose(props: { text: string; threadRef: ScopedThreadRef }) {
 }
 
 /** Opens the bot's thread where this was asked, or at `itemId`, what the bot did about it. */
-function ShowInChat(props: {
+export function ShowInChat(props: {
   entry: ForkInboxEntry | ForkInboxHistoryEntry;
   itemId: string;
   children?: ReactNode;
@@ -278,6 +260,26 @@ export interface InboxItemProps {
   /** The entry left the list by the user's hand. */
   onClosed: (entry: ForkInboxEntry) => void;
   notice?: ReactNode;
+  report?: ReactNode;
+}
+
+/** Leads from a question to the report that names it, between its bot and what it is. */
+export function InboxReportLink(props: { report: string; onOpen: () => void }) {
+  return (
+    <>
+      <button
+        type="button"
+        onClick={props.onOpen}
+        className="flex min-w-0 items-center gap-1.5 rounded font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      >
+        <FileTextIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+        <span dir="auto" className="min-w-0 truncate">
+          {props.report}
+        </span>
+      </button>
+      <ChevronRightIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+    </>
+  );
 }
 
 export function InboxItem(props: InboxItemProps) {
@@ -385,7 +387,7 @@ function ItemActions(props: {
   );
 }
 
-function ItemError({ entry }: { entry: ForkInboxEntry }) {
+export function ItemError({ entry }: { entry: ForkInboxEntry }) {
   const error = useAtomValue(inboxSession.stateAtom, (state) =>
     state.errors.get(forkInboxVersionId(entry)),
   );
@@ -405,78 +407,11 @@ function QuestionItem(
   const threadRef = inboxThreadRef(entry);
   const { environmentId, threadId } = threadRef;
   const bot = bots.name(forkInboxBotKey(entry));
-  const single = item.questions.length === 1 ? item.questions[0]! : null;
-  const facts = single?.forkFacts;
   const { requestId } = item;
-
-  const draftKey = userInputDraftKey(environmentId, threadId, requestId);
-  const stored = usePendingUserInputAnswers((state) => state[draftKey] ?? NO_DRAFTS);
-  const drafts = seedUserInputDraftAnswers(item.questions, stored);
-  const files = useForkAnswerFiles(
-    threadRef,
-    requestId,
-    item.questions.map(({ id }) => id),
-  );
-  const outcome = useInboxOutcomes((state) => state[draftKey] ?? "");
-  const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
-  const supportsAttachments = (useEnvironment(environmentId)?.serverConfig ?? null) !== null;
-  const cwd = useThreadCwd(threadRef);
   const thread = useThreadShell(threadRef);
-  const request: PendingUserInput = {
-    requestId,
-    createdAt: entry.createdAt,
-    questions: item.questions.map((question) => ({
-      ...question,
-      multiSelect: question.multiSelect ?? false,
-    })),
-    ...(item.responseMode ? { responseMode: item.responseMode } : {}),
-    responseCapability: detail.responseCapability ?? "message",
-    // Dismissing sits with the page's own actions.
-    dismissible: false,
-  };
-  const answerable = canOperate && request.responseCapability !== "not_resumable";
-
-  const setDraft = (
-    id: string,
-    next: Parameters<typeof togglePendingUserInputOptionSelection>[1],
-  ) =>
-    usePendingUserInputAnswers.setState((state) => ({
-      [draftKey]: { ...state[draftKey], [id]: next ?? {} },
-    }));
-  const select = (question: OrchestrationV2UserInputQuestion, value: string) => {
-    setDraft(
-      question.id,
-      togglePendingUserInputOptionSelection(question, drafts[question.id], value),
-    );
-    return true;
-  };
-  const type = (question: OrchestrationV2UserInputQuestion, value: string) =>
-    setDraft(question.id, setPendingUserInputCustomAnswer(question, drafts[question.id], value));
-
-  const answers = buildPendingUserInputAnswers(
-    item.questions,
-    Object.fromEntries(
-      item.questions.map(({ id }) => [
-        id,
-        { ...drafts[id], attachmentCount: files.counts[id] ?? 0 },
-      ]),
-    ),
-  );
-  const ready = answerable && answers !== null && !files.blocked;
-  const send = (values: NonNullable<typeof answers>) => {
-    actions.answer(entry, requestId, () => files.prepare(draftKey, stored, values));
-    props.onClosed(entry);
-  };
-  const typed = single ? (drafts[single.id]?.customAnswer?.trim() ?? "") : "";
-  const typedFiles = single ? (files.counts[single.id] ?? 0) : 0;
-  /** A task takes its outcome with whatever closes it. */
-  const finish = (done: boolean) => {
-    if (!single || !answerable || files.blocked) return;
-    const words = [outcome.trim(), typed].filter(Boolean).join("\n\n");
-    send({
-      [single.id]: forkTaskAnswer(words || (done ? "" : gt`Handing this back to you.`), done),
-    });
-  };
+  const question = useInboxQuestion({ entry, item, detail, actions, onClosed: props.onClosed });
+  const { single, facts, request, cwd, drafts, files, typed, typedFiles, outcome } = question;
+  const { answerable, answers, ready, select, type, send, finish, draftKey } = question;
   const task = single?.forkTask === true && !single.forkSignInInstanceId;
   const context = single?.forkContext
     ? task
@@ -491,7 +426,8 @@ function QuestionItem(
       entry={entry}
       bots={bots}
       onBack={props.onBack}
-      facts={<Facts due={single?.forkReportDue} facts={facts} nowMs={nowMs} />}
+      report={props.report}
+      facts={<InboxItemFacts due={single?.forkReportDue} facts={facts} nowMs={nowMs} />}
       actions={
         <ItemActions
           entry={entry}
@@ -589,7 +525,7 @@ function QuestionItem(
                 questions={{
                   threadRef,
                   cwd,
-                  supportsAttachments,
+                  supportsAttachments: question.supportsAttachments,
                   sending: new Set(),
                   conflict: null,
                   onSelect: (_, id, value) => id === single.id && select(single, value),
@@ -759,7 +695,7 @@ function OtherItem(
       entry={entry}
       bots={bots}
       onBack={props.onBack}
-      facts={<Facts due={entry.due} facts={entry} nowMs={props.nowMs} />}
+      facts={<InboxItemFacts due={entry.due} facts={entry} nowMs={props.nowMs} />}
       actions={
         subject && (
           <ItemActions
@@ -835,6 +771,62 @@ function OtherItem(
   );
 }
 
+/** What was asked, with what was chosen marked. */
+export function ClosedCard(props: {
+  entry: ForkInboxEntry | ForkInboxHistoryEntry;
+  item: ForkInboxQuestionItem;
+  chosen: readonly string[];
+  /** Answers that were typed rather than picked. */
+  typed: readonly string[];
+  children?: ReactNode;
+}) {
+  const { entry, item, chosen, typed } = props;
+  const question = item.questions[0];
+  return (
+    <div className="min-w-0 rounded-2xl border bg-card px-4 py-3 text-sm shadow-xs">
+      <h3 className="flex items-start gap-2 font-medium">
+        {item.status === "completed" ? (
+          <CircleCheckIcon className="mt-0.5 size-4 shrink-0 text-success-foreground" />
+        ) : (
+          <CircleMinusIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+        )}
+        <span dir="auto" className="wrap-anywhere">
+          {question?.question}
+        </span>
+      </h3>
+      <ul className="mt-2 flex flex-col">
+        {(question?.options ?? []).map((option) => {
+          const picked = chosen.includes(option.value ?? option.label);
+          return (
+            <li
+              key={option.label}
+              className={
+                picked
+                  ? "-mx-1.5 flex items-center gap-2 rounded-lg bg-success/10 px-1.5 py-1.5 font-medium"
+                  : "py-1.5 ps-6 text-muted-foreground"
+              }
+            >
+              {picked && (
+                <CheckIcon aria-hidden className="size-4 shrink-0 text-success-foreground" />
+              )}
+              {recommendedOption(option).label}
+            </li>
+          );
+        })}
+        {typed.map((answer) => (
+          <li key={answer} className="py-1.5 ps-6 font-medium whitespace-pre-wrap wrap-anywhere">
+            {answer}
+          </li>
+        ))}
+      </ul>
+      {props.children}
+      <div className="-mx-4 mt-3 -mb-3 border-t bg-muted/40 px-3 py-1.5">
+        <ShowInChat entry={entry} itemId={item.id} />
+      </div>
+    </div>
+  );
+}
+
 /** A request that is over: how it ended, what was chosen, and every version it went through. */
 export function ClosedItem(props: {
   entry: ForkInboxEntry | ForkInboxHistoryEntry;
@@ -843,6 +835,7 @@ export function ClosedItem(props: {
   nowMs: number;
   actions: InboxActions;
   onBack: (() => void) | undefined;
+  report?: ReactNode;
 }) {
   const { entry, item, bots } = props;
   const gt = useGT();
@@ -863,6 +856,7 @@ export function ClosedItem(props: {
       entry={entry}
       bots={bots}
       onBack={props.onBack}
+      report={props.report}
       actions={
         canTakeBack && (
           <Button
@@ -882,7 +876,7 @@ export function ClosedItem(props: {
       reply={<MessageReply entry={entry} actions={props.actions} bot={bot} />}
       facts={
         item.forkExpired ? (
-          <Facts
+          <InboxItemFacts
             due={question?.forkReportDue}
             facts={question?.forkFacts}
             nowMs={props.nowMs}
@@ -892,42 +886,7 @@ export function ClosedItem(props: {
       }
     >
       {question?.forkContext && <Prose text={question.forkContext} threadRef={threadRef} />}
-      <div className="min-w-0 rounded-2xl border bg-card px-4 py-3 text-sm shadow-xs">
-        <h3 className="flex items-start gap-2 font-medium">
-          {item.status === "completed" ? (
-            <CircleCheckIcon className="mt-0.5 size-4 shrink-0 text-success-foreground" />
-          ) : (
-            <CircleMinusIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-          )}
-          <span dir="auto" className="wrap-anywhere">
-            {question?.question}
-          </span>
-        </h3>
-        <ul className="mt-2 flex flex-col">
-          {(question?.options ?? []).map((option) => {
-            const picked = chosen.includes(option.value ?? option.label);
-            return (
-              <li
-                key={option.label}
-                className={
-                  picked
-                    ? "-mx-1.5 flex items-center gap-2 rounded-lg bg-success/10 px-1.5 py-1.5 font-medium"
-                    : "py-1.5 ps-6 text-muted-foreground"
-                }
-              >
-                {picked && (
-                  <CheckIcon aria-hidden className="size-4 shrink-0 text-success-foreground" />
-                )}
-                {recommendedOption(option).label}
-              </li>
-            );
-          })}
-          {typed.map((answer) => (
-            <li key={answer} className="py-1.5 ps-6 font-medium whitespace-pre-wrap wrap-anywhere">
-              {answer}
-            </li>
-          ))}
-        </ul>
+      <ClosedCard entry={entry} item={item} chosen={chosen} typed={typed}>
         <div className="mt-2 border-t pt-2.5">
           <h4 className="pb-1 text-xs font-medium text-muted-foreground">{gt`History`}</h4>
           <Versions item={item} bot={bot}>
@@ -956,10 +915,7 @@ export function ClosedItem(props: {
             )}
           </Versions>
         </div>
-        <div className="-mx-4 mt-3 -mb-3 border-t bg-muted/40 px-3 py-1.5">
-          <ShowInChat entry={entry} itemId={item.id} />
-        </div>
-      </div>
+      </ClosedCard>
     </Frame>
   );
 }

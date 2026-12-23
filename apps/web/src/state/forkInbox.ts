@@ -10,6 +10,7 @@ import type {
   ForkInboxHistoryEntry,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
 import type { ForkInboxBriefingEntry } from "@t3tools/client-runtime/state/fork-inbox-briefings";
+import { forkInboxBriefingRequests } from "@t3tools/client-runtime/state/fork-inbox-requests";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
@@ -46,6 +47,17 @@ export function useForkInboxItem(entry: ForkInboxEntry | ForkInboxHistoryEntry |
     entry === null || ("createdAt" in entry && entry.type === "wait")
       ? null
       : atoms.itemAtom(entry),
+  );
+}
+
+/** A report's questions as they stand, read while the report is on screen. */
+export function useForkReportRequests(briefing: ForkInboxBriefingEntry) {
+  const { open, snoozed, waiting } = useForkInbox();
+  return forkInboxBriefingRequests(
+    briefing,
+    [...open, ...snoozed, ...waiting],
+    useAtomValue(atoms.briefingItemsAtom(briefing)),
+    useAtomValue(inboxSession.stateAtom),
   );
 }
 
