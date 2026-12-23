@@ -60,7 +60,7 @@ export const CommaDraftToolkit = Toolkit.make(
       ThreadManagementService.ThreadManagementService,
     ],
     description:
-      "Prepare an iMessage, Gmail or Slack draft in Comma for the user to edit and send. Include context so they can review it independently in T3 Inbox. Without a thread card it waits in Comma Drafts. Nothing is sent.",
+      "Prepare an iMessage, Gmail or Slack draft in Comma for the user to edit and send. to takes the conversation id if you have one, never a bare name. Include context so they can review it independently in T3 Inbox. Without a thread card it waits in Comma Drafts. Nothing is sent.",
     parameters: CommaDraftInput,
     success: CommaDraftResult,
   }).annotate(Tool.Destructive, false),
