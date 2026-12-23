@@ -39,7 +39,12 @@ import type {
   ThreadCommandInput,
 } from "../operations/commands.ts";
 import { EnvironmentRpcUnavailableError } from "../rpc/client.ts";
-import { commaDraftMovedLine, FORK_BOT_DISMISS_TEXT } from "./forkBots.ts";
+import {
+  type CommaDraftEdit,
+  commaDraftFields,
+  commaDraftMovedLine,
+  FORK_BOT_DISMISS_TEXT,
+} from "./forkBots.ts";
 import { forkInboxUpdateId } from "./forkInboxAtoms.ts";
 import type { ForkInboxTalkItem } from "./forkInboxExchange.ts";
 import {
@@ -158,6 +163,10 @@ export interface ForkInboxClient {
   >;
   readonly actOnDraft: Run<ForkCommaDraftActInput, ForkCommaDraftActResult>;
   readonly answerSecret: Run<SecretRequestAnswerInput>;
+  /** An edit to a draft that Comma does not have yet, in an app that keeps one. */
+  readonly readDraftEdit?:
+    | ((environmentId: EnvironmentId, item: ForkInboxDraftItem) => CommaDraftEdit | null)
+    | undefined;
   readonly interruptTurn: Run<InterruptThreadTurnInput>;
   readonly cancelQueuedRun: Run<CancelQueuedRunInput>;
   readonly scheduleTask: Run<ScheduledTaskUpsertInput>;
@@ -547,6 +556,12 @@ export function createForkInboxActions(
       : null;
   };
 
+  /** What a phone still holds of an edit, which it saves to Comma only when the page closes. */
+  const unsavedDraftText = (environmentId: EnvironmentId, item: ForkInboxDraftItem) => {
+    const { text } = commaDraftFields(item, client.readDraftEdit?.(environmentId, item) ?? null);
+    return text.trim() && text !== item.text ? text : undefined;
+  };
+
   const talkOf = (
     entry: ForkInboxSubject,
     item: ForkInboxTalkItem,
@@ -575,7 +590,12 @@ export function createForkInboxActions(
       ready: Ready<ForkInboxPreparedReply>,
     ) {
       const messageId = MessageId.make(client.newId());
-      const talk = talkOf(entry, item);
+      const edited =
+        item.type === "comma_draft" ? unsavedDraftText(entry.environmentId, item) : undefined;
+      const talk = {
+        ...talkOf(entry, item),
+        ...(edited === undefined ? {} : { draftText: edited }),
+      };
       const attachments = typeof ready === "function" ? undefined : ready.attachments;
       submitEntry(
         entry,

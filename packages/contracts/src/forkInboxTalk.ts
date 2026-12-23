@@ -71,6 +71,8 @@ export const ForkInboxTalkSend = Schema.Struct({
   revision: Schema.optional(PositiveInt),
   /** What the user typed. The message's own text also says what it is about, for older servers. */
   text: Schema.String,
+  /** The draft as the user has edited it, where Comma does not have the edit yet. */
+  draftText: Schema.optional(Schema.String),
   /** Takes back a settlement the bot read out of the user's words. */
   undo: Schema.optional(Schema.Literal(true)),
 });

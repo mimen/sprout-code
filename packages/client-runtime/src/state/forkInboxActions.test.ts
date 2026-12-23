@@ -225,6 +225,7 @@ it("sends typed words at once, about the version on screen, and again as the sam
   const item = {
     type: "comma_draft",
     id: TurnItemId.make("comma-draft:two"),
+    text: "Hi",
     forkTalk: { id: "comma-draft:one", messages: [], drafts: [{}] },
   } as unknown as Parameters<typeof actions.say>[1];
   const draft = { ...entry, key: "comma-draft:two", talk: { id: "comma-draft:one" } };

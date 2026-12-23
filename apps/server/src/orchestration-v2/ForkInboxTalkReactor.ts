@@ -34,6 +34,8 @@ const movesTalk = (run: OrchestrationV2Run) => {
     case "cancelled":
     case "rolled_back":
       return true;
+    case "queued":
+      return run.queueHeld === true;
     case "running":
       return (
         run.restartContinuationOfRunId !== undefined ||

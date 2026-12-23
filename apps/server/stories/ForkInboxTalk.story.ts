@@ -76,7 +76,14 @@ const update = (
 const types = (
   id: string,
   text: string,
-  about: { revision?: number; requestId?: RuntimeRequestId; itemId?: string; undo?: true } = {},
+  about: {
+    revision?: number;
+    requestId?: RuntimeRequestId;
+    itemId?: string;
+    draftText?: string;
+    undo?: true;
+  } = {},
+  queued = false,
 ): CommandBuilder => ({
   _tag: "CommandBuilder",
   threadId: bot,
@@ -91,9 +98,11 @@ const types = (
       messageId: MessageId.make(`typed:${id}`),
       text: `[Inbox reply · old label]\n${text}`,
       attachments: [],
-      dispatchMode: run
-        ? { type: "steer_active" as const, targetRunId: run.id }
-        : { type: "start_immediately" as const },
+      dispatchMode: queued
+        ? { type: "queue_after_active" as const }
+        : run
+          ? { type: "steer_active" as const, targetRunId: run.id }
+          : { type: "start_immediately" as const },
       createdBy: "user" as const,
       creationSource: "web" as const,
       forkInboxTalk: { requestId: key, revision: 1, text, ...about },
@@ -325,6 +334,26 @@ it.effect("brings the item back and says so when the user stops the bot", () =>
   ),
 );
 
+it.effect("brings back words that wait in a queue the user stopped, and answers them later", () =>
+  story(
+    ...opened,
+    Story.when(Thread.send(bot, "Sort my mail")),
+    Story.turnStarts(bot),
+    Story.when(types("why", "why March?", {}, true)),
+    withBot,
+    Story.when(Thread.stop(bot)),
+    ...Story.turnInterrupts(bot),
+    back("unfinished"),
+    said("user: why March?", "t3: stopped"),
+    Story.when(Thread.resumeQueue(bot)),
+    Story.turnStarts(bot, /why March\?$/),
+    Story.emit(Provider.assistantMessage(bot, "He is in New York on the 19th.")),
+    Story.emit(Provider.turnCompleted(bot)),
+    back("replied"),
+    talk(({ messages }) => assert.equal(messages.at(-1)?.text, "He is in New York on the 19th.")),
+  ),
+);
+
 it.effect.each([
   ["provider_error", "failed"],
   ["usage_limit", "limited"],
@@ -338,6 +367,43 @@ it.effect.each([
     said("user: why March?", `t3: ${note}`),
   ),
 );
+
+it.effect("gives the item back to a bot whose failed run is tried again", () => {
+  const retry: CommandBuilder = {
+    _tag: "CommandBuilder",
+    threadId: bot,
+    label: "retry",
+    build: Effect.fn("ForkInboxTalk.retry")(function* (ctx, threadId) {
+      const failed = (yield* projectionOf(ctx.orchestrator, threadId)).runs.at(-1)!;
+      return {
+        type: "message.dispatch" as const,
+        commandId: ctx.nextCommandId("retry"),
+        threadId,
+        messageId: MessageId.make(`fork-bot-retry:${failed.id}:1`),
+        text: "Try again",
+        attachments: [],
+        dispatchMode: { type: "start_immediately" as const },
+        createdBy: "agent" as const,
+        creationSource: "server" as const,
+      };
+    }),
+  };
+  return story(
+    ...opened,
+    Story.when(types("why", "why March?")),
+    Story.turnStarts(bot),
+    Story.emit(Provider.turnFailed(bot, { message: "Overloaded" })),
+    back("unfinished"),
+    Story.when(retry),
+    Story.turnStarts(bot),
+    withBot,
+    said("user: why March?"),
+    Story.emit(Provider.assistantMessage(bot, "He is in New York on the 19th.")),
+    Story.emit(Provider.turnCompleted(bot)),
+    back("replied"),
+    said("user: why March?", "bot: He is in New York on the 19th."),
+  );
+});
 
 it.effect("does not leave an item with a bot that a restart cut off", () =>
   story(
@@ -502,9 +568,14 @@ it.effect("carries the exchange from a draft to the one that replaces it", () =>
         ["offer another show", "Two are announced.", "Yes", "It names October 30."],
       ),
     ),
-    // A phone that still shows the first card reaches the second.
-    Story.when(types("call", "hold off, I'll call", { requestId: draftKey("one") })),
-    Story.turnStarts(bot, /v2 · comma-draft:two · written about v1 · still open/),
+    // A phone that still shows the first card reaches the second, with an edit it had not saved.
+    Story.when(
+      types("call", "hold off, I'll call", { requestId: draftKey("one"), draftText: "Hey B" }),
+    ),
+    Story.turnStarts(
+      bot,
+      /v2 · comma-draft:two · written about v1 · still open\]\nhold off, I'll call\n\n\[T3 Code: the user edited the draft\..+\]\nHey B$/,
+    ),
     Story.when(update("settle", { revision: 2, settledAs: "You'll call him" }, draftKey("two"))),
     card("two", (found) => {
       assert.equal(found.forkSettledAs, "You'll call him");

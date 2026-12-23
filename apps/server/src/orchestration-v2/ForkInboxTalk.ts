@@ -41,7 +41,9 @@ const MAX_BOT_WORDS = 4_000;
 const DRAFT = "comma-draft:";
 
 export const isDraftKey = (key: string) => key.startsWith(DRAFT);
+/** Nobody is at work on it any more. A held run starts only when the user resumes the queue. */
 const isOver = (run: OrchestrationV2Run) =>
+  (run.status === "queued" && run.queueHeld === true) ||
   run.status === "completed" ||
   run.status === "interrupted" ||
   run.status === "failed" ||
@@ -138,7 +140,13 @@ function messageText(item: TalkItem, send: ForkInboxTalkSend, open: boolean) {
     ...(seen < revision ? [`written about v${seen}`] : []),
     open ? "still open" : "already closed",
   ];
-  return `[${parts.join(" · ")}]\n${send.text.trim()}`;
+  const words = `[${parts.join(" · ")}]\n${send.text.trim()}`;
+  if (item.type !== "comma_draft" || send.undo) return words;
+  // The bot wrote the draft and never sees what the user made of it, so it would undo their edits.
+  const edited = send.draftText ?? (item.kept === "edited" ? item.text : undefined);
+  return edited === undefined
+    ? words
+    : `${words}\n\n[T3 Code: the user edited the draft. Keep their wording. It now reads:]\n${edited.trim()}`;
 }
 
 const UNDO_TEXT =

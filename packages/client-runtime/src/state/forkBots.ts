@@ -313,6 +313,7 @@ type DraftEdit = {
   readonly subject: string;
   readonly originalSubject: string | undefined;
 };
+export type CommaDraftEdit = DraftEdit;
 const draftEdits = Atom.family((_key: string) =>
   Atom.make<DraftEdit | null>(null).pipe(Atom.setIdleTTL(30 * 60_000)),
 );

@@ -6,6 +6,7 @@ import { msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 import { scopedThreadKey, scopeThreadRef } from "../environment/scoped.ts";
+import { commaDraftEdits } from "./forkBots.ts";
 import { countInboxByThread } from "./forkBotsSection.ts";
 import {
   createForkInboxActions,
@@ -73,6 +74,7 @@ export function createForkInboxPhone(input: {
     },
     refresh: (environmentId) => list.refresh(registry, environmentId),
     readItem: (entry) => list.readItem(registry, entry),
+    readDraftEdit: (environmentId, item) => registry.get(commaDraftEdits(environmentId, item)),
     notify: (notice) => registry.set(noticeAtom, notice),
     holds: true,
   };
