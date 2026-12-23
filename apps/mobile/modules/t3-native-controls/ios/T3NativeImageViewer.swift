@@ -596,7 +596,9 @@ final class T3ImageViewerController: UIViewController, UIScrollViewDelegate, UIG
     configuration.title = choice.title
     configuration.cornerStyle = .capsule
     configuration.baseBackgroundColor = choice.color
-    configuration.baseForegroundColor = choice.textColor
+    // iOS 26's bars tint a pure white label with what is behind it; a hair off white stays white.
+    configuration.baseForegroundColor = choice.textColor == UIColor(red: 1, green: 1, blue: 1, alpha: 1)
+      ? UIColor(red: 1, green: 1, blue: 0.999, alpha: 1) : choice.textColor
     let button = UIButton(configuration: configuration, primaryAction: UIAction { [weak self] _ in
       guard let self, !transitioning, !closing else { return }
       choice.choose(currentIndex)
