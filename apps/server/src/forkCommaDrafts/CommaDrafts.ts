@@ -16,6 +16,7 @@ import {
   MessageId,
   type NodeId,
   type RunId,
+  type RuntimeRequestId,
   type ThreadId,
   TurnItemId,
 } from "@t3tools/contracts";
@@ -59,6 +60,7 @@ type CardFields = Pick<
   | "recipientName"
   | "recipientAddress"
   | "forkContext"
+  | "forkFollows"
   | "forkTitle"
   | "subject"
   | "text"
@@ -91,6 +93,7 @@ export interface PrepareDraftInput {
   readonly text: string;
   readonly context?: string | undefined;
   readonly title?: string | undefined;
+  readonly requestId?: RuntimeRequestId | undefined;
   readonly note?: string | undefined;
   readonly attachments?: ReadonlyArray<string> | undefined;
   readonly force?: boolean | undefined;
@@ -482,6 +485,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
         if (target !== undefined) {
           yield* record(target, TurnItemId.make(`comma-draft:${yield* random.uuidV7()}`), {
             ...cardFields(prepared, input.text, appOrigin, "open"),
+            ...(input.requestId ? { forkFollows: input.requestId } : {}),
             ...(input.context ? { forkContext: input.context } : {}),
             ...(input.title ? { forkTitle: input.title } : {}),
           });

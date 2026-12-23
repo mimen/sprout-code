@@ -9,6 +9,7 @@ import {
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
 import { ChatAttachment } from "./chatAttachment.ts";
+import { ForkTimeWindow } from "./forkCalendar.ts";
 import { ForkBotItemId } from "./forkBots.ts";
 
 /**
@@ -73,6 +74,8 @@ export const ForkInboxTalkSend = Schema.Struct({
   text: Schema.String,
   /** The draft as the user has edited it, where Comma does not have the edit yet. */
   draftText: Schema.optional(Schema.String),
+  /** The times as the user has changed them on the calendar, which its bot has not seen. */
+  times: Schema.optional(Schema.Array(ForkTimeWindow)),
   /** Takes back a settlement the bot read out of the user's words. */
   undo: Schema.optional(Schema.Literal(true)),
 });

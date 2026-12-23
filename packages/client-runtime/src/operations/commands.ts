@@ -261,6 +261,7 @@ export interface RespondToThreadUserInputInput extends ThreadCommandInput {
   readonly modelSelection?: ModelSelection;
   readonly attachmentsByQuestionId?: import("@t3tools/contracts").UserInputAttachments;
   readonly forkLand?: import("@t3tools/contracts").ForkInboxLand; // fork: inbox
+  readonly forkOffer?: import("@t3tools/contracts").ForkOfferTimes; // fork: inbox
 }
 
 export interface DismissThreadUserInputInput extends ThreadCommandInput {
@@ -1193,6 +1194,7 @@ export const respondToThreadUserInput = Effect.fn("EnvironmentCommands.respondTo
       requestId: input.requestId,
       answers: input.answers,
       ...(input.forkLand ? { forkLand: input.forkLand } : {}), // fork: inbox
+      ...(input.forkOffer ? { forkOffer: input.forkOffer } : {}), // fork: inbox
       ...(input.modelSelection === undefined ? {} : { modelSelection: input.modelSelection }),
       ...(input.attachmentsByQuestionId === undefined
         ? {}
