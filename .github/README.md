@@ -181,7 +181,7 @@ A bot writes a short briefing around your schedule. See what needs a decision, w
 
 Answer in the Inbox or in the conversation on desktop, web and mobile. The agent can keep working on anything independent of your answer. <!-- features: inbox -->
 
-- Switch to **Quick** for short decisions. Snooze an item, revisit it in History or undo an answer.
+- Switch to **Quick** for short decisions. Snooze an item (including natural-language times on desktop and web), revisit it in History or undo an answer. <!-- features: natural-snooze -->
 - Rate a bot's reports to help it decide what to send next.
 - When a bot links a question to Messages or Slack, replying there prompts it to check what you settled. An unclear reply leaves the question open.
 - Most questions stay out of phone notifications. On a bot's thread, a question left unanswered for an hour stops holding up its other work. <!-- features: urgent-picker-push stale-picker -->

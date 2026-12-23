@@ -26,6 +26,7 @@ import { observeResize } from "~/lib/observeResize";
 import { useUiStateStore } from "../../uiStateStore";
 import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "../Sidebar.snooze";
 import { requestCustomSnooze } from "../customSnoozeDialogStore";
+import { ForkSnoozeField } from "../ForkSnoozeField"; // fork: natural-snooze
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import type { ProjectIconColor } from "@t3tools/contracts/project";
@@ -567,6 +568,17 @@ export function SidebarThreadGroup(props: {
                 <T>Snooze group</T>
               </MenuSubTrigger>
               <MenuSubPopup>
+                {/* fork: natural-snooze */}
+                <ForkSnoozeField
+                  variant="menu"
+                  environmentId={environmentId}
+                  timestampFormat={props.timestampFormat}
+                  onSnooze={(snoozedUntil) => {
+                    setMenuOpen(false);
+                    props.onSnooze({ snoozedUntil });
+                  }}
+                />
+                <MenuSeparator />
                 {presets.map((preset) => (
                   <MenuItem
                     key={preset.id}

@@ -12,6 +12,7 @@ import { formatWorktreePathForDisplay } from "../../worktreeCleanup";
 import { projectIconTintClassName } from "../../projectIconColors";
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import { requestCustomSnooze } from "../customSnoozeDialogStore";
+import { ForkSnoozeField } from "../ForkSnoozeField"; // fork: natural-snooze
 import { useSupportsMultiplePullRequests } from "~/hooks/useSupportsMultiplePullRequests";
 import { useDeadlinePassed } from "~/hooks/useDeadline";
 import { resolveThreadCurrentPullRequestLink } from "@t3tools/client-runtime/thread-pull-requests";
@@ -564,6 +565,18 @@ function SnoozeMenuButton(props: {
             <MenuSeparator />
           </>
         ) : null}
+        {/* fork: natural-snooze */}
+        <ForkSnoozeField
+          variant="menu"
+          autoFocus
+          environmentId={environmentId}
+          timestampFormat={timestampFormat}
+          onSnooze={(snoozedUntil) => {
+            onOpenChange(false);
+            onSnooze({ snoozedUntil });
+          }}
+        />
+        <MenuSeparator />
         {presets.map((preset) => (
           <MenuItem
             key={preset.id}
