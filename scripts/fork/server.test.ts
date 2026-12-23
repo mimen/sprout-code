@@ -32,10 +32,11 @@ describe("the fork's jobs run in a real server", () => {
       server.agents().find((pid) => !before.has(pid)),
     );
     process.kill(agent, "SIGKILL");
-    const resumed = await until("the thread to resume", async () => {
-      const { texts } = await server.show(thread);
-      return texts.find((text) => text.includes("process stopped unexpectedly"));
+    const resumed = await until("the thread to resume", () => {
+      const runs = server.runs(thread);
+      return runs[1]?.status === "running" ? runs : undefined;
     });
-    expect(resumed).toContain("(1 of 3)");
+    expect(resumed.map((run) => run.status)).toEqual(["failed", "running"]);
+    expect(resumed[1]!.prompt).toContain("process stopped unexpectedly");
   }, 90_000);
 });

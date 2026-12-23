@@ -5,6 +5,7 @@ import * as NodeFS from "node:fs";
 import * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import * as NodeSqlite from "node:sqlite";
 import * as NodeTimersPromises from "node:timers/promises";
 import * as NodeURL from "node:url";
 
@@ -19,7 +20,15 @@ export interface ThreadView {
   readonly texts: ReadonlyArray<string>;
 }
 
+export interface RunView {
+  readonly status: string;
+  /** What the agent was told, system notes included. `thread show` leaves those out. */
+  readonly prompt: string;
+}
+
 export interface TestServer {
+  /** The thread's runs, oldest first, from this server's own database. */
+  readonly runs: (threadId: string) => ReadonlyArray<RunView>;
   readonly project: (title: string) => string;
   /** Starts a thread and returns its id without waiting for the agent. */
   readonly start: (project: string, text: string, model?: string) => Promise<string>;
@@ -170,6 +179,25 @@ export async function startTestServer(): Promise<TestServer> {
   return {
     stop,
     cli,
+    runs: (threadId) => {
+      const db = new NodeSqlite.DatabaseSync(NodePath.join(base, "userdata/statev2.sqlite"), {
+        readOnly: true,
+      });
+      try {
+        return db
+          .prepare(
+            `SELECT r.status AS status, json_extract(m.payload_json, '$.text') AS prompt
+             FROM orchestration_v2_projection_runs r
+             JOIN orchestration_v2_projection_messages m
+               ON m.message_id = json_extract(r.payload_json, '$.userMessageId')
+             WHERE r.thread_id = ? ORDER BY r.ordinal`,
+          )
+          .all(threadId)
+          .map((row) => ({ status: String(row.status), prompt: String(row.prompt) }));
+      } finally {
+        db.close();
+      }
+    },
     project: (title) => {
       const folder = NodePath.join(home, title);
       NodeFS.mkdirSync(folder);
