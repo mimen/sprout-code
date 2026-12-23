@@ -13,6 +13,8 @@ export interface Feature {
   readonly labels: ReadonlyArray<string>;
   /** Narrows a label that covers several features. The first feature that matches an edit owns it. */
   readonly paths?: RegExp;
+  /** Marks on edits it shares with other features, such as the one line that starts every fork job. */
+  readonly shared?: ReadonlyArray<string>;
   /** Tests that must fail once every one of those edits is gone. */
   readonly tests: ReadonlyArray<string>;
 }
@@ -21,6 +23,8 @@ const server = "apps/server/src";
 const v2 = `${server}/orchestration-v2`;
 const web = "apps/web/src/components";
 const runtime = "packages/client-runtime/src";
+/** Boots the real server, so it notices when a job is no longer started. */
+const realServer = "scripts/fork/server.test.ts";
 
 export const FEATURES: ReadonlyArray<Feature> = [
   // Inbox
@@ -36,7 +40,11 @@ export const FEATURES: ReadonlyArray<Feature> = [
     does: "A pull request can be read and approved from the Inbox.",
     labels: ["inbox"],
     paths: /pull-?request/i,
-    tests: [`${web}/pullRequest/ForkInboxPullRequest.browser.test.tsx`],
+    shared: ["server"],
+    tests: [
+      `${v2}/ForkInboxPullRequestReactor.test.ts`,
+      `${web}/pullRequest/ForkInboxPullRequest.browser.test.tsx`,
+    ],
   },
   {
     id: "inbox-search",
@@ -100,6 +108,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "inbox",
     does: "Agents and bots put questions in the Inbox, and an answer goes back to the thread that asked.",
     labels: ["inbox", "true", "request", "ask", "wait", "async", "only", "null", "false", "number"],
+    shared: ["server"],
     tests: ["apps/server/stories/ForkInbox.story.ts", "apps/server/stories/ForkInboxTalk.story.ts"],
   },
 
@@ -110,6 +119,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     labels: ["bots"],
     paths:
       /ProviderRuntimeRecovery|ProviderTurnStart|RunExecution|UsageLimit|contextBoundary|testkit/,
+    shared: ["server"],
     tests: ["apps/server/stories/ForkBotLimits.story.ts"],
   },
   {
@@ -131,7 +141,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     tests: [
       `${web}/Sidebar.forkBots.logic.test.ts`,
       `${web}/threadActionMenu.forkBots.test.ts`,
-      `${web}/ForkBotsSidebar.browser.test.tsx`,
+      `${web}/Sidebar.forkRows.browser.test.tsx`,
     ],
   },
   {
@@ -145,6 +155,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "bots",
     does: "A thread can be a bot: it reports its queue, owns threads, and keeps its place.",
     labels: ["bots"],
+    shared: ["server"],
     tests: [
       `${v2}/ForkBots.test.ts`,
       `${server}/mcp/forkBotInbox.test.ts`,
@@ -173,6 +184,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "comma-drafts",
     does: "A message an agent drafts in Comma shows as a card to edit and send.",
     labels: ["comma-drafts"],
+    shared: ["server"],
     tests: [
       `${server}/forkCommaDrafts/CommaDraftCards.test.ts`,
       `${server}/forkCommaDrafts/CommaDrafts.test.ts`,
@@ -189,12 +201,13 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "no-project-label",
     does: "A thread without a project shows no project name or icon.",
     labels: ["no-project-label"],
-    tests: [`${web}/ForkNoProject.browser.test.tsx`],
+    tests: [`${web}/Sidebar.forkRows.browser.test.tsx`],
   },
   {
     id: "one-shot",
     does: "A one-shot thread settles by itself when its work is done.",
     labels: ["one-shot"],
+    shared: ["server"],
     tests: [
       "packages/shared/src/forkOneShot.test.ts",
       `${v2}/ForkOneShotSettleReactor.test.ts`,
@@ -211,13 +224,13 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "compact-status",
     does: "Row statuses can show as icons without words.",
     labels: ["compact-status"],
-    tests: [`${runtime}/forkCompactStatus.test.ts`],
+    tests: [`${web}/Sidebar.forkRows.browser.test.tsx`],
   },
   {
     id: "scratch-machine",
     does: "A new scratch thread remembers which Mac it was last started on.",
     labels: ["scratch-machine"],
-    tests: [`${web}/ForkScratchMachine.browser.test.tsx`],
+    tests: ["apps/web/src/hooks/useScratchProject.test.ts"],
   },
   {
     id: "cross-project-delegate",
@@ -235,13 +248,13 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "thread-project-move",
     does: "A thread can move to another project.",
     labels: ["thread-project-move"],
-    tests: [`${v2}/ForkThreadProjectMove.test.ts`],
+    tests: [`${v2}/runtimeLayer.test.ts`],
   },
   {
     id: "mobile-channel",
     does: "The fork's iPhone app installs beside the original and gets its own updates.",
     labels: ["mobile-channel"],
-    tests: ["scripts/lib/forkIdentity.test.ts"],
+    tests: ["scripts/fork/mobileIdentity.test.ts"],
   },
   {
     id: "scheduled-task-model",
@@ -253,7 +266,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "pin-chip",
     does: "A pinned thread shows a pin.",
     labels: ["pin-chip"],
-    tests: [`${runtime}/forkPinChip.test.ts`],
+    tests: [`${web}/Sidebar.forkRows.browser.test.tsx`],
   },
   {
     id: "audio-seek",
@@ -277,13 +290,17 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "identity",
     does: "The app is T3 Code (Fork), with its own data, icon and update feed.",
     labels: ["identity"],
-    tests: ["scripts/build-desktop-artifact.test.ts", "scripts/lib/forkIdentity.test.ts"],
+    tests: [
+      "scripts/build-desktop-artifact.test.ts",
+      "apps/desktop/src/app/DesktopEnvironment.test.ts",
+      "apps/desktop/src/app/DesktopUserData.test.ts",
+    ],
   },
   {
     id: "questions-button",
     does: "The open questions of a thread are one tap from its header.",
     labels: ["questions-button"],
-    tests: [`${web}/ForkBotsSidebar.browser.test.tsx`],
+    tests: [`${web}/ChatView.forkQuestions.browser.test.tsx`],
   },
   {
     id: "cli-send-mode",
@@ -301,40 +318,41 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "antigravity-env-strip",
     does: "Antigravity never sees this Mac's credentials.",
     labels: ["antigravity-env-strip"],
-    tests: [`${server}/provider/acp/AntigravitySupport.test.ts`],
+    tests: [`${server}/provider/antigravityAuthSupport.test.ts`],
   },
   {
     id: "new-thread-notify",
     does: "The assigner bot hears about every new thread.",
     labels: ["new-thread-notify"],
-    tests: [`${v2}/ForkNewThreadReactor.test.ts`, "apps/server/src/forkServerWiring.test.ts"],
+    shared: ["server"],
+    tests: [`${v2}/ForkNewThreadReactor.test.ts`, realServer],
   },
   {
     id: "stale-picker",
     does: "A question whose agent is gone turns into one that can still be answered.",
     labels: ["stale-picker"],
-    tests: [`${v2}/ForkStalePickerReactor.test.ts`, "apps/server/src/forkServerWiring.test.ts"],
+    shared: ["server"],
+    tests: [`${v2}/ForkStalePickerReactor.test.ts`, realServer],
   },
   {
     id: "crash-resume",
     does: "An agent whose process dies carries on by itself, up to three times.",
     labels: ["crash-resume"],
-    tests: [
-      "apps/server/stories/ForkCrashResume.story.ts",
-      "apps/server/src/forkServerWiring.test.ts",
-    ],
+    shared: ["server"],
+    tests: ["apps/server/stories/ForkCrashResume.story.ts", realServer],
   },
   {
     id: "env-name",
     does: "This Mac keeps the name it was given.",
     labels: ["env-name"],
+    shared: ["server"],
     tests: [`${server}/environment/forkEnvironmentName.test.ts`],
   },
   {
     id: "pairing-hash",
     does: "A pairing link opens in the fork's app.",
     labels: ["pairing-hash"],
-    tests: ["apps/web/src/forkPairingHash.test.ts"],
+    tests: [`${web}/auth/ForkPairingHash.browser.test.tsx`],
   },
   {
     id: "fork-default-origin",
@@ -371,14 +389,14 @@ const rowLabels = (reasons: ReadonlyMap<string, string>, path: string) => {
 };
 
 /**
- * Which feature owns each edit: the mark on its own lines, else the only label its `FORK.md` row
+ * Which features need each edit: the mark on its own lines, else the only label its `FORK.md` row
  * names, else the mark last seen above it in the file.
  */
 export function featureOfEdits(
   edits: ReadonlyArray<Edit>,
   reasons: ReadonlyMap<string, string>,
-): ReadonlyMap<Edit, Feature | "build" | undefined> {
-  const owners = new Map<Edit, Feature | "build" | undefined>();
+): ReadonlyMap<Edit, ReadonlyArray<Feature> | "build" | undefined> {
+  const owners = new Map<Edit, ReadonlyArray<Feature> | "build" | undefined>();
   let path = "";
   let above: string | undefined;
   for (const edit of edits) {
@@ -386,24 +404,23 @@ export function featureOfEdits(
       path = edit.path;
       above = undefined;
     }
-    const own = edit.added
+    const marked = edit.added
       .map((line) => LABEL.exec(line)?.[1])
       .find((label) => label !== undefined);
     const listed = rowLabels(reasons, path);
-    const label = own ?? (listed.length === 1 ? listed[0] : (above ?? listed[0]));
-    if (own !== undefined) above = own;
-    owners.set(
-      edit,
-      label === undefined
-        ? undefined
-        : BUILD_LABELS.has(label)
-          ? "build"
-          : FEATURES.find(
-              (feature) =>
-                feature.labels.includes(label) &&
-                (feature.paths === undefined || feature.paths.test(path)),
-            ),
-    );
+    const label = marked ?? (listed.length === 1 ? listed[0] : (above ?? listed[0]));
+    if (marked !== undefined) above = marked;
+    if (label === undefined) owners.set(edit, undefined);
+    else if (BUILD_LABELS.has(label)) owners.set(edit, "build");
+    else {
+      const sharing = FEATURES.filter((feature) => feature.shared?.includes(label));
+      const own = FEATURES.find(
+        (feature) =>
+          feature.labels.includes(label) &&
+          (feature.paths === undefined || feature.paths.test(path)),
+      );
+      owners.set(edit, sharing.length > 0 ? sharing : own === undefined ? undefined : [own]);
+    }
   }
   return owners;
 }

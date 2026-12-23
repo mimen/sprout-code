@@ -28,6 +28,7 @@ import { isRestartContinuationDisabled } from "../forkLiveTurnGuard.ts";
 import * as HostResources from "../resourceTelemetry/HostResources.ts";
 import { forkParked, withoutParentSpan } from "../serverActivation.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { isNativeMaintenanceCommand } from "./CommandPolicy.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import { restartContinuationBlockReason } from "./RestartBackgroundNote.ts";
@@ -57,18 +58,26 @@ export function crashResumeSource(run: Pick<OrchestrationV2Run, "id" | "userMess
     : { originRunId: RunId.make(match[2]!), resumes: Number(match[1]) };
 }
 
-/** Whether the run failed because its agent's process went away, rather than for something it said. */
-export function isAgentCrash(turnItems: ReadonlyArray<OrchestrationV2TurnItem>, runId: RunId) {
+/**
+ * Whether the run failed because its agent's process went away, rather than for something it said.
+ * An agent can lose its connection before its exit is seen, which leaves a failure without a code.
+ * Codex reports a broken stream the same way, so such a run counts only once its session died too.
+ */
+export function agentCrash(
+  turnItems: ReadonlyArray<OrchestrationV2TurnItem>,
+  runId: RunId,
+): "yes" | "no" | "if-session-died" {
   let latest: Extract<OrchestrationV2TurnItem, { type: "error" }> | undefined;
   for (const item of turnItems) {
     if (item.runId !== runId || item.type !== "error") continue;
     if (latest === undefined || item.ordinal >= latest.ordinal) latest = item;
   }
-  if (latest === undefined) return false;
+  if (latest === undefined) return "no";
   const { failure } = latest;
-  if (failure.code !== null) return PROVIDER_PROCESS_EXIT_CODES.has(failure.code);
-  // An ACP agent whose connection closed under it has no code. A network fault always has one.
-  return failure.class === "transport_error" && failure.retryable !== false;
+  if (failure.code !== null) return PROVIDER_PROCESS_EXIT_CODES.has(failure.code) ? "yes" : "no";
+  return failure.class === "usage_limit" || failure.class === "permission_error"
+    ? "no"
+    : "if-session-died";
 }
 
 /** A request this close to the run's end was closed by the crash, not answered or dismissed. */
@@ -149,7 +158,7 @@ function resumePrompt(attempt: number, actions: ReadonlyArray<string>) {
   return [
     opening,
     "",
-    "Still under way when it stopped, so nobody knows whether they took effect:",
+    "Still under way when an agent stopped, so nobody knows whether they took effect:",
     ...actions.slice(0, LISTED_ACTIONS).map((action) => `- ${action}`),
     ...(more > 0 ? [`- and ${more} more`] : []),
     "",
@@ -202,25 +211,16 @@ export const layer = Layer.effect(
     const plan = Effect.fn("ForkCrashResumeReactor.plan")(function* (
       threadId: ThreadId,
       runId: RunId,
+      when: "at-crash" | "at-resume",
     ) {
-      const projection = yield* projections.getThreadRecords(
-        threadId,
-        ["runs", "turnItems", "runtimeRequests", "providerTurns"],
-        {
-          turnItemRunIds: [runId],
-          turnItemTypes: [
-            "error",
-            "secret_request",
-            "command_execution",
-            "dynamic_tool",
-            "file_change",
-          ],
-        },
-      );
-      const { thread, runs, turnItems } = projection;
+      const { thread, runs, providerThreads, providerSessions } =
+        yield* projections.getThreadRecords(threadId, [
+          "runs",
+          "providerThreads",
+          "providerSessions",
+        ]);
       const run = runs.find((candidate) => candidate.id === runId);
       if (run === undefined || run.status !== "failed") return "not-failed";
-      if (!isAgentCrash(turnItems, runId)) return "not-a-crash";
       // Whoever delegated the work hears that it failed, and decides.
       if (thread.lineage.relationshipToParent === "subagent") return "delegated";
       if (thread.providerInstanceId !== run.providerInstanceId) return "provider-changed";
@@ -228,10 +228,47 @@ export const layer = Layer.effect(
         return "newer-run";
       const { originRunId, resumes } = crashResumeSource(run);
       if (resumes >= MAX_RESUMES) return "limit";
-      const blocked = restartContinuationBlockReason(projection, run, yield* DateTime.now, true);
+
+      // A resumed run that dies early may never have read what the runs before it left unfinished.
+      const chain = runs.filter(
+        (candidate) => crashResumeSource(candidate).originRunId === originRunId,
+      );
+      const origin = chain.find((candidate) => candidate.id === originRunId);
+      const { turnItems, runtimeRequests, providerTurns, messages } =
+        yield* projections.getThreadRecords(
+          threadId,
+          ["turnItems", "runtimeRequests", "providerTurns", "messages"],
+          {
+            turnItemRunIds: chain.map((candidate) => candidate.id),
+            turnItemTypes: [
+              "error",
+              "secret_request",
+              "command_execution",
+              "dynamic_tool",
+              "file_change",
+            ],
+            messageIds: origin === undefined ? [] : [origin.userMessageId],
+          },
+        );
+      const crash = agentCrash(turnItems, runId);
+      if (crash === "no") return "not-a-crash";
+      // The session's end is recorded just after the run's, so it is only asked for at the end.
+      if (crash === "if-session-died" && when === "at-resume") {
+        const sessionId = providerThreads.find(
+          (candidate) => candidate.id === run.providerThreadId,
+        )?.providerSessionId;
+        if (providerSessions.find((session) => session.id === sessionId)?.status !== "error")
+          return "not-a-crash";
+      }
+      if (messages.some(isNativeMaintenanceCommand)) return "maintenance-command";
+      const blocked = restartContinuationBlockReason(
+        { thread, runtimeRequests, providerTurns, turnItems },
+        run,
+        yield* DateTime.now,
+        true,
+      );
       if (blocked !== undefined) return blocked;
-      if (wasWaitingForUser(run, projection.providerTurns, projection.runtimeRequests))
-        return "runtime-request";
+      if (wasWaitingForUser(run, providerTurns, runtimeRequests)) return "runtime-request";
       if (yield* restartStopRequested(projections.getThreadRecords, thread, run))
         return "stop-requested";
       const current = yield* settings.getSettings;
@@ -243,7 +280,9 @@ export const layer = Layer.effect(
         run,
         originRunId,
         attempt: resumes + 1,
-        actions: unfinishedActions(run, turnItems),
+        actions: [
+          ...new Set(chain.flatMap((candidate) => unfinishedActions(candidate, turnItems))),
+        ],
       };
     });
 
@@ -269,7 +308,7 @@ export const layer = Layer.effect(
           reason: "busy",
         });
       // The user may have stopped, settled or written to the thread while it waited its turn.
-      const next = yield* plan(threadId, runId);
+      const next = yield* plan(threadId, runId, "at-resume");
       if (typeof next === "string")
         return yield* Effect.logInfo("crash resume skipped", { threadId, runId, reason: next });
       const { run, originRunId, attempt, actions } = next;
@@ -304,7 +343,7 @@ export const layer = Layer.effect(
         Effect.gen(function* () {
           if (scope === undefined || isRestartContinuationDisabled(serverConfig)) return;
           if (queued.has(runId)) return;
-          if (typeof (yield* plan(threadId, runId)) === "string") return;
+          if (typeof (yield* plan(threadId, runId, "at-crash")) === "string") return;
           queued.add(runId);
           const now = yield* Clock.currentTimeMillis;
           const slot = Math.max(now + FIRST_RESUME_MS, nextSlotMs);

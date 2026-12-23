@@ -12,32 +12,42 @@ import { featureOfEdits, forkReasons } from "./features.ts";
 
 const root = NodePath.resolve(NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)), "../..");
 
-const isAncestor = (cwd: string, ancestor: string, ref: string) => {
-  try {
-    git(cwd, "merge-base", "--is-ancestor", ancestor, ref);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
 /** The newest fork release that HEAD builds on. Upstream's own tags match the same pattern. */
 export function lastRelease(cwd: string, upstream: string): string {
   const head = git(cwd, "rev-parse", "HEAD").trim();
-  const tags = git(
-    cwd,
-    "for-each-ref",
-    "--merged=HEAD",
-    "--sort=-creatordate",
-    "--count=60",
-    "--format=%(refname:short) %(objectname) %(*objectname)",
-    "refs/tags/v*-nightly.*",
+  const tags = (merged: string) =>
+    git(
+      cwd,
+      "for-each-ref",
+      `--merged=${merged}`,
+      "--sort=-creatordate",
+      "--format=%(refname:short) %(objectname) %(*objectname)",
+      "refs/tags/v*-nightly.*",
+    )
+      .split("\n")
+      .filter(Boolean)
+      .map((row) => row.split(" "));
+  const theirs = new Set(tags(upstream).map(([name]) => name));
+  const release = tags("HEAD").find(
+    ([name, object, peeled]) => !theirs.has(name) && (peeled || object) !== head,
   );
-  for (const row of tags.split("\n").filter(Boolean)) {
-    const [name, object, peeled] = row.split(" ");
-    if ((peeled || object) !== head && !isAncestor(cwd, name!, upstream)) return name!;
-  }
-  return "origin/main";
+  // Comparing with nothing would pass every update, so it has to stop the release instead.
+  if (release === undefined)
+    throw new Error(
+      "There is no earlier fork release to compare this update with. Fetch the tags, or name one with --before.",
+    );
+  return release[0]!;
+}
+
+/** The fork as it was just before the first upstream update that `release` doesn't have. */
+function beforeUpdate(cwd: string, release: string, upstream: string): string {
+  const base = (ref: string) => git(cwd, "merge-base", ref, upstream).trim();
+  const start = base(release);
+  const commits = git(cwd, "rev-list", "--first-parent", "--reverse", `${release}..HEAD`)
+    .split("\n")
+    .filter(Boolean);
+  const update = commits.find((commit) => base(commit) !== start);
+  return update === undefined ? release : git(cwd, "rev-parse", `${update}^1`).trim();
 }
 
 export interface GuardResult {
@@ -52,10 +62,12 @@ export function guard(
   options: { readonly upstream?: string | undefined; readonly before?: string | undefined } = {},
 ): GuardResult {
   const upstream = options.upstream ?? "upstream/main";
-  const before = options.before ?? lastRelease(cwd, upstream);
+  const release = options.before ?? lastRelease(cwd, upstream);
+  const before = options.before ?? beforeUpdate(cwd, release, upstream);
   const oldUpstream = git(cwd, "merge-base", before, upstream).trim();
   const newUpstream = git(cwd, "merge-base", "HEAD", upstream).trim();
-  if (oldUpstream === newUpstream) return { before, lost: undefined, explained: new Map() };
+  if (oldUpstream === newUpstream)
+    return { before: release, lost: undefined, explained: new Map() };
   const reasons = explained(cwd, before, "HEAD");
   const lost = lostEdits(cwd, { before, after: "HEAD", oldUpstream, newUpstream });
   return { before, lost: lost.filter(({ edit }) => !reasons.has(edit.id)), explained: reasons };
@@ -86,7 +98,10 @@ function main() {
   );
   for (const { edit, reason, lost: gone } of lost) {
     const owner = owners.get(edit);
-    const name = owner === undefined ? "" : ` (${owner === "build" ? "build" : owner.id})`;
+    const name =
+      owner === undefined
+        ? ""
+        : ` (${owner === "build" ? "build" : owner.map(({ id }) => id).join(", ")})`;
     console.error(`\n${edit.id} ${edit.path}${name}: this edit ${WHY[reason]}`);
     for (const line of gone.slice(0, 6)) console.error(`    ${line.trim()}`);
     if (gone.length > 6) console.error(`    and ${gone.length - 6} more lines`);

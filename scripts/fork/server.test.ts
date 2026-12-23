@@ -27,7 +27,10 @@ describe("the fork's jobs run in a real server", () => {
 
   it("brings back an agent whose process is killed mid-turn", async () => {
     const before = new Set(server.agents());
-    const thread = await server.start(project, "A long answer", "bench-stream");
+    const thread = await server.start(project, "A long answer", {
+      provider: "devReplay",
+      model: "bench-stream",
+    });
     const agent = await until("the agent to start", () =>
       server.agents().find((pid) => !before.has(pid)),
     );

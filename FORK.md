@@ -79,19 +79,19 @@ Releases are built from `main` on the Mac Mini; installed fork apps download eac
 | `apps/mobile-nitro/src/features/thread/RequestCards.tsx` | inbox: display question context, sign-ins and option pictures in a form of several questions |
 | `apps/mobile-nitro/src/features/thread/Composer.tsx` | inbox: `run.reply` makes the draft, its dictation and its files an answer to a question |
 | `apps/mobile-nitro/src/features/thread/composerLocalCommands.ts` | inbox: a question in the conversation does not block `/fork` |
-| `apps/desktop/src/app/DesktopStatePaths.ts` | default state directory from `FORK_IDENTITY` |
-| `apps/desktop/src/app/DesktopUserData.ts` | Electron profile directory from `FORK_IDENTITY` |
-| `apps/desktop/src/app/DesktopEnvironment.ts` | packaged app display name from `FORK_IDENTITY` |
+| `apps/desktop/src/app/DesktopStatePaths.ts` | identity: default state directory from `FORK_IDENTITY` |
+| `apps/desktop/src/app/DesktopUserData.ts` | identity: Electron profile directory from `FORK_IDENTITY` |
+| `apps/desktop/src/app/DesktopEnvironment.ts` | identity: packaged app display name from `FORK_IDENTITY` |
 | `apps/desktop/src/updates/DesktopUpdates.ts` | auto-update: install a background download on quit, so an unclicked button never strands a Mac |
 | `apps/desktop/src/updates/DesktopUpdates.test.ts` | auto-update: background download only offers an update the selected track accepts |
 | `apps/desktop/src/updates/updatesTestHarness.ts` | auto-update: harness records setAutoDownload so tests can assert it |
-| `apps/desktop/src/app/DesktopEnvironment.test.ts` | expects the fork's paths and name |
-| `apps/desktop/src/app/DesktopUserData.test.ts` | expects the fork's profile directory |
+| `apps/desktop/src/app/DesktopEnvironment.test.ts` | identity: expects the fork's paths and name |
+| `apps/desktop/src/app/DesktopUserData.test.ts` | identity: expects the fork's profile directory |
 | `scripts/i18n-check.ts` | upstream-catalogs: checks only desktop's catalogs; web and mobile stay identical to upstream's, and fork copy renders its English source |
 | `scripts/build-desktop-artifact.ts` | bundle id and nightly product name from `FORK_IDENTITY`; apple-speech-skip: skipped on a pre-26 SDK |
-| `scripts/build-desktop-artifact.test.ts` | expects the fork's bundle id |
-| `apps/desktop/src/app/DesktopAppIdentity.test.ts` | expects the fork's profile and name |
-| `apps/desktop/src/app/DesktopClerk.test.ts` | expects the fork's profile directory |
+| `scripts/build-desktop-artifact.test.ts` | identity: expects the fork's bundle id |
+| `apps/desktop/src/app/DesktopAppIdentity.test.ts` | identity: expects the fork's profile and name |
+| `apps/desktop/src/app/DesktopClerk.test.ts` | identity: expects the fork's profile directory |
 | `packages/shared/package.json` | one-shot: `./forkOneShot` subpath export |
 | `apps/server/src/orchestration-v2/ProviderTurnStartService.ts` | one-shot: prepends the hidden instruction to the provider text; device-sender: carried upstream #20112, drop on merge; bots: recovery handoff passes the bot thread so scheduled fresh runs bound history |
 | `apps/server/src/server.ts` | server: starts the fork's jobs and provides its services, both listed in `forkServer.ts` |

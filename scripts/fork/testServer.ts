@@ -1,5 +1,6 @@
 // oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-date, effecttsgo/global-fetch -- Starts and stops real processes outside Effect.
-// A real server from this checkout, on its own folder and port, whose only agent is the free Replay one.
+// A real server from this checkout, on its own folder and port. Its only agent is the free Replay one,
+// unless a test that is started by hand asks for Claude.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeNet from "node:net";
@@ -26,12 +27,17 @@ export interface RunView {
   readonly prompt: string;
 }
 
+export interface Agent {
+  readonly provider: "devReplay" | "claudeAgent";
+  readonly model: string;
+}
+
 export interface TestServer {
   /** The thread's runs, oldest first, from this server's own database. */
   readonly runs: (threadId: string) => ReadonlyArray<RunView>;
   readonly project: (title: string) => string;
   /** Starts a thread and returns its id without waiting for the agent. */
-  readonly start: (project: string, text: string, model?: string) => Promise<string>;
+  readonly start: (project: string, text: string, agent?: Agent) => Promise<string>;
   readonly show: (threadId: string) => Promise<ThreadView>;
   readonly cli: (args: ReadonlyArray<string>) => Promise<string>;
   readonly updateSettings: (patch: Record<string, unknown>) => void;
@@ -99,7 +105,10 @@ function descendants(
   return found;
 }
 
-export async function startTestServer(): Promise<TestServer> {
+export async function startTestServer(
+  options: { readonly claudeBinary?: string } = {},
+): Promise<TestServer> {
+  const { claudeBinary } = options;
   const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "fork-server-"));
   const base = NodePath.join(home, "t3");
   const settingsPath = NodePath.join(base, "userdata/settings.json");
@@ -109,14 +118,21 @@ export async function startTestServer(): Promise<TestServer> {
     JSON.stringify({
       defaultModelSelection: { instanceId: "devReplay", model: "multi-turn" },
       providerInstances: Object.fromEntries(
-        REAL_PROVIDERS.map((driver) => [driver, { driver, enabled: false }]),
+        REAL_PROVIDERS.map((driver) => [
+          driver,
+          driver === "claudeAgent" && claudeBinary !== undefined
+            ? { driver, enabled: true, config: { binaryPath: claudeBinary } }
+            : { driver, enabled: false },
+        ]),
       ),
     }),
   );
   // Only what a process needs: this shell's own T3 variables point at the live server.
   const env = {
     PATH: process.env.PATH ?? "",
-    HOME: home,
+    // Claude finds its sign-in through the real home. Everything T3 keeps stays under `base`.
+    HOME: claudeBinary === undefined ? home : NodeOS.homedir(),
+    USER: NodeOS.userInfo().username,
     TMPDIR: NodeOS.tmpdir(),
     T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD: "0",
     T3CODE_ENVIRONMENT_LABEL: "Fork test",
@@ -203,20 +219,20 @@ export async function startTestServer(): Promise<TestServer> {
       NodeFS.mkdirSync(folder);
       return folder;
     },
-    start: (project, text, model = "multi-turn") =>
-      // Until its first probe finishes, the Replay agent doesn't list its models.
-      until("the Replay agent to take a thread", async () => {
+    start: (project, text, agent = { provider: "devReplay", model: "multi-turn" }) =>
+      // Until its first probe finishes, an agent doesn't list its models.
+      until("the agent to take a thread", async () => {
         const out = await cli([
           "thread",
           "start",
           project,
           text,
           "--title",
-          text,
+          text.slice(0, 60),
           "--provider",
-          "devReplay",
+          agent.provider,
           "--model",
-          model,
+          agent.model,
           "--json",
         ]);
         return (JSON.parse(out) as { readonly threadId: string }).threadId;
@@ -243,7 +259,11 @@ export async function startTestServer(): Promise<TestServer> {
     },
     agents: () =>
       descendants(serverPid)
-        .filter(({ command }) => command.includes("dev-replay-agent"))
+        .filter(
+          ({ command }) =>
+            command.includes("dev-replay-agent") ||
+            (claudeBinary !== undefined && command.startsWith(`${claudeBinary} `)),
+        )
         .map(({ pid }) => pid),
   };
 }

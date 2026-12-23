@@ -121,6 +121,7 @@ const lineCounts = (source: string): Counts => {
 };
 
 const isScript = (path: string) => /\.[cm]?[jt]sx?$/.test(path);
+const isTest = (path: string) => /\.(test|story|e2e)\.[jt]sx?$|\/testkit\//.test(path);
 
 interface Token {
   readonly kind: "word" | "other";
@@ -237,9 +238,9 @@ interface Versions {
   readonly after: Version;
 }
 
-/** How many there should still be, given how many upstream itself took away. */
+/** How many there should be now: the fork's own, on top of however many upstream has today. */
 const expected = (count: (version: Version) => number, at: Versions) =>
-  count(at.before) - Math.max(0, count(at.oldUpstream) - count(at.newUpstream));
+  count(at.before) - count(at.oldUpstream) + count(at.newUpstream);
 
 const survives = (count: (version: Version) => number, at: Versions) =>
   count(at.after) >= Math.max(1, expected(count, at));
@@ -278,15 +279,8 @@ function lineSurvives(line: ForkLine, at: Versions): boolean {
   const tokens = tokensOf(line, at);
   // A later line of a multi-line string has no token of its own, so only its text can match.
   if (tokens.length === 0) return false;
-  const named = tokens.filter((token) => token.kind === "word");
-  if (named.length === 0) return true;
+  if (!tokens.some((token) => token.kind === "word")) return true;
   const { locals } = at.before.script;
-  if (named.every((token) => locals.has(token.text))) {
-    // Only local names: gone everywhere means renamed, and fewer than before means this use was lost.
-    return named.every(
-      (token) => wordCount(token.text)(at.after) === 0 || survives(wordCount(token.text), at),
-    );
-  }
   const shape = shapeOf(tokens, locals);
   return survives((v) => (v.script === undefined ? 0 : occurrences(v.script.shape, shape)), at);
 }
@@ -367,32 +361,54 @@ export function lostEdits(cwd: string, merge: Merge): ReadonlyArray<LostEdit> {
     const back = returned(edit, at);
     if (back.length > 0) suspects.push({ edit, lost: back, reason: "old-lines-back" });
   }
-  const totals = new Map<string, number>();
-  const total = (ref: string, word: string) => {
-    const key = `${ref}:${word}`;
-    const known = totals.get(key);
-    if (known !== undefined) return known;
-    const found = NodeChildProcess.spawnSync(
-      "git",
-      ["grep", "-hoFw", "-e", word, ref, "--", ".", ":!.repos", ":!docs", ":!FORK.md"],
-      { cwd, encoding: "utf8", maxBuffer: 1024 * 1024 * 1024 },
+  let upstreamFiles: ReadonlySet<string> | undefined;
+  /** Upstream's own files that use a word now. The fork's files and tests can't hold a moved edit. */
+  const filesUsing = (word: string) => {
+    upstreamFiles ??= new Set(
+      lines(git(cwd, "ls-tree", "-r", "--name-only", merge.newUpstream)).filter(
+        (path) => isScript(path) && !isTest(path),
+      ),
     );
-    const count = lines(found.stdout ?? "").length;
-    totals.set(key, count);
-    return count;
+    const found = NodeChildProcess.spawnSync("git", ["grep", "-lFw", "-e", word, merge.after], {
+      cwd,
+      encoding: "utf8",
+      maxBuffer: 1024 * 1024 * 1024,
+    });
+    return lines(found.stdout ?? "")
+      .map((line) => line.slice(line.indexOf(":") + 1))
+      .filter((path) => upstreamFiles!.has(path));
+  };
+  const elsewhere = new Map<string, Versions>();
+  const at = (path: string): Versions => {
+    const known = elsewhere.get(path);
+    if (known !== undefined) return known;
+    const read = (ref: string) => version(path, readFiles(cwd, ref, [path]).get(path));
+    const made: Versions = {
+      oldUpstream: read(merge.oldUpstream),
+      before: read(merge.before),
+      newUpstream: read(merge.newUpstream),
+      after: read(merge.after),
+    };
+    elsewhere.set(path, made);
+    return made;
   };
   /** Upstream often splits a file, and the edit follows its code into another one. */
   const moved = ({ edit, reason }: LostEdit): boolean => {
     if (reason === "old-lines-back") return false;
-    const at = versions(edit.path);
+    const here = versions(edit.path);
     return forkLines(edit)
-      .filter((line) => !lineSurvives(line, at))
+      .filter((line) => !lineSurvives(line, here))
       .every((line) => {
-        const words = forkWords(line, at);
-        // A line without a word of the fork's own could match anywhere, so it can't prove a move.
-        return (
-          words.length > 0 &&
-          words.every((word) => total(merge.after, word) >= Math.max(1, total(merge.before, word)))
+        const words = forkWords(line, here);
+        // Without a word of the fork's own, a line could match anywhere and proves no move.
+        if (words.length === 0) return false;
+        return words.every((word) =>
+          filesUsing(word).some((path) => {
+            if (path === nowAt(edit.path)) return false;
+            const count = (version: Version) => version.script?.words.get(word) ?? 0;
+            // More than upstream's own use and the fork's earlier edits there account for.
+            return count(at(path).after) > Math.max(0, expected(count, at(path)));
+          }),
         );
       });
   };

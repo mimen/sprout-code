@@ -91,6 +91,58 @@ describe("Spec: an agent whose process dies carries on by itself", () => {
     );
   });
 
+  it.effect("still names it when the resumed agent dies before doing anything", () => {
+    const t1 = Thread.ref("crash-twice-mid-action");
+    const named = /took effect:\n- command: curl -X POST https:\/\/example\.com\/pay\n/;
+    return story(
+      Story.runningTurn(t1, "Pay the invoice"),
+      Story.emit(
+        Provider.commandItem(t1, { id: "pay", command: "curl -X POST https://example.com/pay" }),
+      ),
+      crash(t1),
+      Story.advance("5 seconds"),
+      Story.turnStarts(t1, named),
+      crash(t1),
+      Story.advance("5 seconds"),
+      Story.turnStarts(t1, named),
+      crash(t1),
+      Story.advance("5 seconds"),
+      Story.turnStarts(t1, named),
+    );
+  });
+
+  it.effect("tells a lost connection from a dead agent by its session", () => {
+    const alive = Thread.ref("crash-stream-only");
+    const dead = Thread.ref("crash-session-died");
+    return story(
+      Story.runningTurn(alive, "Codex gave up on its stream"),
+      Story.emit(
+        Provider.turnFailed(alive, { message: "Stream disconnected.", class: "transport_error" }),
+      ),
+      ...staysDown(alive, ["failed"]),
+      Story.runningTurn(dead, "The connection closed with the agent"),
+      Story.emit(Provider.streamFailed(dead, { cause: "connection closed" })),
+      Story.call(Provider.interruptTurn, { threadId: dead }),
+      Story.fail(Provider.interruptTurn, Provider.interruptError("the agent is gone")),
+      Story.advance("5 seconds"),
+      Story.turnStarts(dead, RESUMED),
+    );
+  });
+
+  it.effect("does not turn /compact into work", () => {
+    const t1 = Thread.ref("crash-compact");
+    return story(
+      Story.runningTurn(t1, "Start"),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.when(Thread.send(t1, "/compact")),
+      Story.call(Provider.compactThread, { threadId: t1, text: "/compact" }),
+      Story.succeed(Provider.compactThread),
+      Story.emit(Provider.turnRunning(t1)),
+      crash(t1),
+      ...staysDown(t1, ["completed", "failed"]),
+    );
+  });
+
   it.effect("waits while the machine is out of memory or swamped", () =>
     Effect.gen(function* () {
       const pressure = yield* Ref.make<Pick<HostPressure, "memory" | "cpu">>({
