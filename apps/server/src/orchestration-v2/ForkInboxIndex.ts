@@ -15,6 +15,7 @@ import {
   ForkInboxLanding,
   type ForkInboxListResult,
   ForkInboxReadError,
+  ForkOffered,
   type ForkInboxTalkRun,
   type ForkInboxRow,
   isForkInboxItemRequest,
@@ -36,6 +37,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 
+import { offerLabel } from "./ForkInboxCalendar.ts";
 import { reportItemRequest, withdrawnItemRequest } from "./ForkInboxAct.ts";
 import { talkRunOf } from "./ForkInboxTalk.ts";
 import {
@@ -56,6 +58,7 @@ const decodeQuestion = Schema.decodeUnknownOption(
   Schema.fromJsonString(OrchestrationV2UserInputQuestion),
 );
 const decodeLanding = Schema.decodeUnknownOption(Schema.fromJsonString(ForkInboxLanding));
+const decodeOffered = Schema.decodeUnknownOption(Schema.fromJsonString(ForkOffered));
 const decodeDelivery = Schema.decodeUnknownOption(Schema.fromJsonString(ForkCommaDraftDelivery));
 const decodeItem = Schema.decodeUnknownEffect(Schema.fromJsonString(OrchestrationV2TurnItemJson));
 const decodeStrings = Schema.decodeUnknownOption(
@@ -134,7 +137,8 @@ export const makeForkInboxIndex = Effect.gen(function* () {
     WHERE run.run_id = i.run_id AND run.status = 'rolled_back')`;
   // A line needs the wording. What the person reads and picks from loads with the item.
   const questionLine = sql`json_set(
-    json_remove(json_extract(i.payload_json, '$.questions[0]'), '$.forkContext', '$.forkFacts.facts'),
+    json_remove(json_extract(i.payload_json, '$.questions[0]'), '$.forkContext',
+      '$.forkCalendar', '$.forkFacts.facts'),
     '$.options', json('[]'))`;
   const talkColumn = sql`CASE WHEN json_type(i.payload_json, '$.forkTalk') = 'object'
     THEN json_object('id', json_extract(i.payload_json, '$.forkTalk.id'),
@@ -529,6 +533,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           readonly expired: number | null;
           readonly settledAs: string | null;
           readonly landing: string | null;
+          readonly offered: string | null;
           readonly reason: string | null;
           readonly answer: string | null;
         }
@@ -542,6 +547,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           json_extract(i.payload_json, '$.title') AS reason,
           json_extract(i.payload_json, '$.forkSettledAs') AS "settledAs",
           json_extract(i.payload_json, '$.forkLanding') AS landing,
+          json_extract(i.payload_json, '$.forkOffered') AS offered,
           (SELECT group_concat(atom, ', ')
             FROM json_tree(i.payload_json, '$.questionAnswer.answers') WHERE type = 'text') AS answer
         FROM orchestration_v2_projection_runtime_requests r
@@ -584,7 +590,12 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       ...questions.flatMap((row): ForkInboxHistoryRow[] => {
         const question = Option.getOrUndefined(decodeQuestion(row.question));
         if (!question) return [];
-        const answer = (row.settledAs ?? row.answer)?.trim();
+        const offered = Option.getOrUndefined(decodeOffered(row.offered));
+        const answer = (
+          row.settledAs ??
+          offered?.windows.map(offerLabel).join("; ") ??
+          row.answer
+        )?.trim();
         const landing = Option.getOrUndefined(decodeLanding(row.landing));
         const ended = row.settledAs
           ? null

@@ -380,6 +380,28 @@ it("approves the version on screen to land, and says when it was refused", async
   expect(state().pending).toEqual([]);
 });
 
+it("hands over the times on screen once, also after the connection was gone", async () => {
+  const { actions, sent, results, state, disk } = app(true);
+  const windows = [{ start: "2040-01-03T14:00", end: "2040-01-03T16:00" }];
+  const item = {
+    requestId: RuntimeRequestId.make("q"),
+    questions: [{ id: "decision-2", forkRevision: 2 }],
+  } as unknown as Parameters<typeof actions.offerTimes>[1];
+  actions.offerTimes(entry, item, [], []);
+  expect(state().pending).toEqual([]);
+  results.respond = [lost()];
+  actions.offerTimes(entry, item, windows, ["Tue, Jan 3, 2 to 4 PM"]);
+  expect(state().pending).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(0);
+  // It is data, so the phone finds it again after a restart.
+  expect(disk()[0]?.job).toMatchObject({ forkOffer: { revision: 2, windows } });
+  await vi.advanceTimersByTimeAsync(2_500);
+  expect(sent).toHaveLength(2);
+  expect(sent[1]).toEqual(sent[0]);
+  expect(sent[0]?.input).toMatchObject({ answers: {}, forkOffer: { revision: 2, windows } });
+  expect(state().pending).toEqual([]);
+});
+
 it("offers an approval only for a version it can name", () => {
   const pr = {
     state: "open",
