@@ -7,6 +7,7 @@ import type { M } from "gt-i18n";
 
 import { scopedThreadKey, scopeThreadRef } from "../environment/scoped.ts";
 import { countInboxByThread } from "./forkBotsSection.ts";
+import { forkInboxBriefingId } from "./forkInboxBriefings.ts";
 import {
   createForkInboxActions,
   type ForkInboxActions,
@@ -89,10 +90,13 @@ export function createForkInboxPhone(input: {
         );
       },
       replay: (job, submission) => replayForkInboxJob(client, job, submission),
-      stillOpen: (closes) =>
-        registry
-          .get(list.inboxAtom)
-          .entries.some((entry) => closes.includes(forkInboxVersionId(entry))),
+      stillOpen: (closes) => {
+        const { entries, briefings } = registry.get(list.inboxAtom);
+        return (
+          entries.some((entry) => closes.includes(forkInboxVersionId(entry))) ||
+          briefings.some((briefing) => closes.includes(forkInboxBriefingId(briefing)))
+        );
+      },
     },
   });
   const openAtom = Atom.make((get) => {
@@ -145,11 +149,13 @@ export function createForkInboxPhone(input: {
         for (const stop of stops) stop();
       };
     },
-    /** Takes back the last answer. Resolves the entry it brings back, for the page to open again. */
+    /** Takes back the last answer. Resolves what it brings back, for its page to open again. */
     undo(): string | null {
       if (!session.undoLatest()) return null;
       const { returned } = registry.get(session.stateAtom);
-      const entry = forkInboxEntryOfVersion(registry.get(list.inboxAtom).entries, returned);
+      const { entries, briefings } = registry.get(list.inboxAtom);
+      if (briefings.some((briefing) => forkInboxBriefingId(briefing) === returned)) return returned;
+      const entry = forkInboxEntryOfVersion(entries, returned);
       return entry ? forkInboxEntryId(entry) : null;
     },
   };
