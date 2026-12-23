@@ -15,8 +15,8 @@ public final class T3NativeControlsModule: Module {
   /// The last file preview that closed. Written on main, read synchronously from JS.
   private let filePreviewActivity = NSLock()
   private var finishedFilePreview: String?
-  // fork: inbox. The label of the Choose button a preview was offered, by preview.
-  private var fileChoices: [String: String] = [:]
+  // fork: inbox. The Choose button a preview was offered, by preview.
+  private var fileChoices: [String: (title: String, color: UIColor, textColor: UIColor)] = [:]
 
   public func definition() -> ModuleDefinition {
     Events("videoPlaybackChange", "filePreviewChoose") // fork: inbox
@@ -112,17 +112,17 @@ public final class T3NativeControlsModule: Module {
       )
       self.imageViewer = viewer
       // fork: inbox
-      if let title = self.filePreviewActivity.withLock({ self.fileChoices.removeValue(forKey: identifier) }) {
-        viewer.choice = (title, { [weak self] index in
+      if let choice = self.filePreviewActivity.withLock({ self.fileChoices.removeValue(forKey: identifier) }) {
+        viewer.choice = T3ImageChoice(title: choice.title, color: choice.color, textColor: choice.textColor) { [weak self] index in
           self?.sendEvent("filePreviewChoose", ["identifier": identifier, "index": index])
-        })
+        }
       }
       viewer.present(urls: urls, titles: titles, selectedIndex: selectedIndex, from: presenter)
     }.runOnQueue(.main)
 
     // fork: inbox. The next preview with this identifier can be chosen from.
-    Function("offerFileChoice") { (identifier: String, title: String) in
-      self.filePreviewActivity.withLock { self.fileChoices[identifier] = title }
+    Function("offerFileChoice") { (identifier: String, title: String, color: UIColor, textColor: UIColor) in
+      self.filePreviewActivity.withLock { self.fileChoices[identifier] = (title, color, textColor) }
     }
 
     // A tap can reach JS before the old viewer's close does; this tells it whether that viewer is gone.

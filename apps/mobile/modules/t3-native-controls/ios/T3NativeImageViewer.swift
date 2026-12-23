@@ -2,6 +2,14 @@ import ImageIO
 import Photos
 import UIKit
 
+/// fork: inbox. A button that picks the picture on screen.
+struct T3ImageChoice {
+  let title: String
+  let color: UIColor
+  let textColor: UIColor
+  let choose: (Int) -> Void
+}
+
 /// Full-screen image gallery modelled on Messages. It opens at once from the tapped thumbnail's
 /// own pixels and sharpens when the original arrives, so a slow or failed load never holds it back.
 final class T3NativeImageViewer: NSObject {
@@ -24,8 +32,7 @@ final class T3NativeImageViewer: NSObject {
   private var currentIndex = 0
   private var controller: T3ImageViewerController?
   private var finished = false
-  /// fork: inbox. The label of a button that picks the picture on screen, and what it does.
-  var choice: (title: String, choose: (Int) -> Void)?
+  var choice: T3ImageChoice? // fork: inbox
 
   init(identifier: String, sources: T3PresentationSources, sourceIdentifiers: [String],
        onFinish: @escaping () -> Void, completion: @escaping (Error?) -> Void) {
@@ -480,7 +487,7 @@ final class T3ImageViewerController: UIViewController, UIScrollViewDelegate, UIG
   var onRetry: (Int) -> Void = { _ in }
   var onPageChange: (Int) -> Void = { _ in }
   var onDismissed: () -> Void = {}
-  var choice: (title: String, choose: (Int) -> Void)? // fork: inbox
+  var choice: T3ImageChoice? // fork: inbox
 
   private let titles: [String]
   private var currentIndex: Int
@@ -506,6 +513,7 @@ final class T3ImageViewerController: UIViewController, UIScrollViewDelegate, UIG
   private lazy var shareItem = UIBarButtonItem(
     systemItem: .action, primaryAction: UIAction { [weak self] _ in self?.share() })
   private static let pageGap: CGFloat = 20
+  private var chooseWidth: NSLayoutConstraint? // fork: inbox
 
   init(titles: [String], selectedIndex: Int) {
     self.titles = titles
@@ -561,16 +569,6 @@ final class T3ImageViewerController: UIViewController, UIScrollViewDelegate, UIG
   private func configureChrome() {
     navigationItem.leftBarButtonItem = UIBarButtonItem(
       systemItem: .close, primaryAction: UIAction { [weak self] _ in self?.close() })
-    // fork: inbox
-    if let choice {
-      navigationItem.rightBarButtonItem = UIBarButtonItem(
-        title: choice.title,
-        primaryAction: UIAction { [weak self] _ in
-          guard let self else { return }
-          choice.choose(currentIndex)
-          close()
-        })
-    }
     if #unavailable(iOS 26.0) {
       // Before iOS 26 a navigation item has no subtitle, so the count sits under the title by hand.
       titleLabel.font = .preferredFont(forTextStyle: .headline)
@@ -587,8 +585,33 @@ final class T3ImageViewerController: UIViewController, UIScrollViewDelegate, UIG
       navigationItem.titleView = titles
     }
     toolbarItems = [.flexibleSpace(), saveItem, shareItem]
+    if let choice { toolbarItems?.insert(chooseItem(choice), at: 0) } // fork: inbox
     setContentScrollView(pager, for: .top)
     setContentScrollView(pager, for: .bottom)
+  }
+
+  // fork: inbox
+  private func chooseItem(_ choice: T3ImageChoice) -> UIBarButtonItem {
+    var configuration = UIButton.Configuration.filled()
+    configuration.title = choice.title
+    configuration.cornerStyle = .capsule
+    configuration.baseBackgroundColor = choice.color
+    configuration.baseForegroundColor = choice.textColor
+    let button = UIButton(configuration: configuration, primaryAction: UIAction { [weak self] _ in
+      guard let self, !transitioning, !closing else { return }
+      choice.choose(currentIndex)
+      close()
+    })
+    // As wide as the bar leaves beside Save and Share.
+    let width = button.widthAnchor.constraint(equalToConstant: 0)
+    width.isActive = true
+    chooseWidth = width
+    let item = UIBarButtonItem(customView: button)
+    if #available(iOS 26.0, *) {
+      item.hidesSharedBackground = true
+      button.heightAnchor.constraint(equalToConstant: 48).isActive = true
+    }
+    return item
   }
 
   /// Shows or hides the bars through UIKit, which also moves them out of an iPhone Duo's side bar.
@@ -613,6 +636,7 @@ final class T3ImageViewerController: UIViewController, UIScrollViewDelegate, UIG
     backdrop.frame = view.bounds
     guard view.bounds.size != laidOutSize else { return }
     laidOutSize = view.bounds.size
+    chooseWidth?.constant = min(360, max(96, view.bounds.width - 154)) // fork: inbox
     // Resizing the pager scrolls it; that must not move the reader to another page.
     isLayingOut = true
     defer { isLayingOut = false }
