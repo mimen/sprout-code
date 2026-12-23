@@ -27,6 +27,8 @@ import type { useForkInbox, useInboxBots } from "../../state/forkInbox";
 import { ForkBotIcon } from "../Sidebar.forkBots";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
+import { Spinner } from "../ui/spinner";
+import { InboxNews } from "./InboxTalk";
 import { InboxDue, InboxKindIcon, InboxQuick, InboxWaiting, useInboxKinds } from "./InboxFacts";
 
 type Bots = ReturnType<typeof useInboxBots>;
@@ -93,6 +95,8 @@ function InboxEntryLine(props: {
   nowMs: number;
   selected: boolean;
   closed?: boolean | undefined;
+  /** Its bot has it, or is about to. */
+  working?: boolean;
   onSelect: (entry: ForkInboxEntry) => void;
   onContextMenu?:
     | ((entry: ForkInboxEntry, event: MouseEvent<HTMLButtonElement>) => void)
@@ -109,6 +113,10 @@ function InboxEntryLine(props: {
       end={
         props.closed ? (
           <CircleCheckIcon className="size-3.5 text-success-foreground" />
+        ) : props.working || entry.talk?.waitingSince ? (
+          <Spinner size="sm" tone="muted" />
+        ) : entry.talk?.news ? (
+          <InboxNews news={entry.talk.news} />
         ) : entry.due ? (
           <InboxDue due={entry.due} nowMs={nowMs} />
         ) : entry.waiting ? (
@@ -361,8 +369,15 @@ export function InboxList(props: {
         />
       </div>
       {props.notice}
-      {(inbox.snoozed.length > 0 || inbox.waiting.length > 0) && (
+      {(inbox.bots.length > 0 || inbox.snoozed.length > 0 || inbox.waiting.length > 0) && (
         <div className="shrink-0 border-t px-2 py-1.5">
+          <PutAside
+            label={gt`Waiting on bots`}
+            entries={inbox.bots}
+            working
+            onContextMenu={props.onEntryContextMenu}
+            {...{ bots, nowMs, selected: props.selected, onSelect: props.onSelect }}
+          />
           <PutAside
             label={gt({ context: "sidebar section" })`Snoozed`}
             entries={inbox.snoozed}
@@ -401,8 +416,9 @@ const sameLines = (left: readonly Line[], right: readonly Line[]) =>
 function PutAside(props: {
   label: string;
   entries: readonly ForkInboxEntry[];
-  action: string;
-  onAction: (entry: ForkInboxEntry) => void;
+  working?: boolean;
+  action?: string;
+  onAction?: (entry: ForkInboxEntry) => void;
   onContextMenu?:
     | ((entry: ForkInboxEntry, event: MouseEvent<HTMLButtonElement>) => void)
     | undefined;
@@ -436,15 +452,18 @@ function PutAside(props: {
                 <InboxEntryLine
                   entry={entry}
                   bots={props.bots}
+                  working={props.working === true}
                   nowMs={props.nowMs}
                   selected={forkInboxEntryId(entry) === props.selected}
                   onSelect={props.onSelect}
                   onContextMenu={props.onContextMenu}
                 />
               </div>
-              <Button size="xs" variant="ghost-muted" onClick={() => props.onAction(entry)}>
-                {props.action}
-              </Button>
+              {props.onAction && (
+                <Button size="xs" variant="ghost-muted" onClick={() => props.onAction!(entry)}>
+                  {props.action}
+                </Button>
+              )}
             </div>
           ))}
         </div>

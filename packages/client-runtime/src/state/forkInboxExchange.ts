@@ -1,3 +1,5 @@
+// oxlint-disable effecttsgo/global-date -- Labels follow the device's own calendar and language.
+
 import type {
   ChatAttachment,
   ForkInboxTalkMessage,
@@ -253,3 +255,21 @@ export const forkInboxOutgoingFor = (
   const about = forkInboxTalkId(entry);
   return outgoing.filter((message) => message.about === about);
 };
+
+/** "Just now", "2m ago", "Yesterday": when something was said, beside who said it. */
+export function forkInboxAgo(
+  iso: string,
+  options: { readonly nowMs: number; readonly locale: string | undefined; readonly m: M },
+): string {
+  const { nowMs, m } = options;
+  const at = new Date(iso);
+  const minutes = Math.floor((nowMs - at.getTime()) / 60_000);
+  if (minutes < 1) return m(msg("Just now"));
+  if (minutes < 60) return m(msg`${{ count: minutes }}m ago`);
+  const today = new Date(nowMs);
+  if (at.toDateString() === today.toDateString())
+    return m(msg`${{ count: Math.floor(minutes / 60) }}h ago`);
+  today.setDate(today.getDate() - 1);
+  if (at.toDateString() === today.toDateString()) return m(msg("Yesterday"));
+  return at.toLocaleDateString(options.locale, { month: "short", day: "numeric" });
+}

@@ -5,6 +5,7 @@ import {
   forkInboxEntryId,
   type ForkInboxHistoryEntry,
   forkInboxSuccessor,
+  forkInboxTalkId,
   type ForkInboxUpdateEntry,
   forkInboxVersionId,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
@@ -46,7 +47,7 @@ import { SidebarInset } from "../ui/sidebar";
 import { Spinner } from "../ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
-import { ClosedDraft, ClosedItem, InboxItem } from "./InboxItem";
+import { ClosedDraft, ClosedItem, InboxItem, SettledDraft } from "./InboxItem";
 import { InboxHistoryList } from "./InboxHistoryList";
 import { InboxList } from "./InboxList";
 import { inboxSession } from "./inboxSession";
@@ -123,7 +124,8 @@ function RetryMachine({ environmentId }: { environmentId: EnvironmentId }) {
 /** Fork: one list of everything bots need the user for. */
 export function InboxPage({ initial }: { initial?: string | undefined }) {
   const gt = useGT();
-  const inbox = useForkInbox();
+  const [staying, setStaying] = useState<string | null>(null);
+  const inbox = useForkInbox(staying);
   const bots = useInboxBots();
   const actions = useInboxActions();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
@@ -144,10 +146,13 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
   const [seenReturn, setSeenReturn] = useState(returned);
   useInboxUndoKeys();
 
-  const all = [...inbox.open, ...inbox.snoozed, ...inbox.waiting];
+  const all = [...inbox.open, ...inbox.bots, ...inbox.snoozed, ...inbox.waiting];
   const count = inbox.open.length;
-  const show = (entry: ForkInboxEntry | undefined) =>
+  const show = (entry: ForkInboxEntry | undefined) => {
     setSelection(entry ? { type: "entry", entry } : null);
+    // An item its bot still has leaves the list once the user moves on.
+    setStaying((item) => (item && entry && forkInboxTalkId(entry) === item ? item : null));
+  };
 
   // A link from a thread names the entry to open, which may still be loading.
   const linked = opened === undefined ? undefined : all.find((e) => forkInboxEntryId(e) === opened);
@@ -172,7 +177,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
   const pastDetail = useForkInboxItem(view === "history" ? past : null);
 
   const afterClosing = (closed: ForkInboxEntry) => {
-    if (narrow) setSelection(null);
+    if (narrow) show(undefined);
     else show(forkInboxNext(inbox.open, closed));
   };
   const closeIfSelected = (closed: ForkInboxEntry) => {
@@ -200,7 +205,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
   const { pending, unreached } = inbox.reach;
   const empty =
     all.length === 0 && inbox.updates.length === 0 && selection === null && view === "queue";
-  const onBack = narrow ? () => setSelection(null) : undefined;
+  const onBack = narrow ? () => show(undefined) : undefined;
   const unreachedNames = unreached.map(({ label }) => label).join(", ");
   const notice: ReactNode = (inbox.more > 0 || unreached.length > 0) && (
     <div className="flex shrink-0 flex-col gap-1 border-t px-4 py-2 text-xs text-muted-foreground">
@@ -230,6 +235,16 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
           onBack={narrow ? () => setPast(null) : undefined}
         />
       );
+    else if (past && item?.type === "comma_draft" && item.forkSettledAs)
+      pane = (
+        <SettledDraft
+          entry={past}
+          item={item}
+          bots={bots}
+          actions={actions}
+          onBack={narrow ? () => setPast(null) : undefined}
+        />
+      );
     else if (past && item?.type === "comma_draft")
       pane = (
         <ClosedDraft
@@ -245,7 +260,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
   else if (entry)
     pane = (
       <InboxItem
-        key={forkInboxEntryId(entry)}
+        key={forkInboxTalkId(entry)}
         entry={entry}
         detail={detail.data}
         bots={bots}
@@ -253,8 +268,10 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
         actions={actions}
         onBack={onBack}
         onClosed={afterClosing}
+        onSaid={(item) => setStaying(forkInboxTalkId(item))}
         notice={
-          successor && (
+          successor &&
+          !entry.talk && (
             <p role="status" className="text-sm text-muted-foreground">
               {gt`${{ bot: bots.name(`${entry.environmentId}\n${entry.botId}`) }} changed this while it was open. This is the current version.`}
             </p>
@@ -413,12 +430,13 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
                     onSelect={show}
                     updates={inbox.updates}
                     updatesOpen={selection?.type === "updates"}
-                    onUpdates={(update: ForkInboxUpdateEntry | null) =>
+                    onUpdates={(update: ForkInboxUpdateEntry | null) => {
+                      setStaying(null);
                       setSelection({
                         type: "updates",
                         only: update && forkInboxUpdateId(update),
-                      })
-                    }
+                      });
+                    }}
                     onWake={(sleeping) => void actions.wake(sleeping)}
                     onTakeBack={(taken) => void actions.takeBack(taken)}
                     onEntryContextMenu={entryMenu.openEntryMenu}

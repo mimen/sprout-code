@@ -3,6 +3,7 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   createForkInboxListAtoms,
   forkInboxBotNames,
+  forkInboxHeld,
   viewForkInbox,
 } from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import type {
@@ -26,11 +27,12 @@ const atoms = createForkInboxListAtoms({
 });
 
 /** Everything bots want from the user on every machine, without what this tab already answered. */
-export function useForkInbox() {
+export function useForkInbox(staying: string | null = null) {
   const data = useAtomValue(atoms.inboxAtom);
-  const closed = useAtomValue(inboxSession.stateAtom, (state) => state.closed);
+  const session = useAtomValue(inboxSession.stateAtom);
   // The minute tick is a UTC time with its `Z` cut off.
-  return viewForkInbox(data, closed, Date.parse(`${useNowMinute()}Z`));
+  const nowMs = Date.parse(`${useNowMinute()}Z`);
+  return viewForkInbox(data, session.closed, nowMs, forkInboxHeld(session, staying));
 }
 
 export function useForkInboxItem(entry: ForkInboxEntry | ForkInboxHistoryEntry | null) {

@@ -44,7 +44,7 @@ import { forkInboxUpdateId } from "./forkInboxAtoms.ts";
 import type { ForkInboxTalkItem } from "./forkInboxExchange.ts";
 import {
   type ForkInboxEntry,
-  forkInboxTalkId,
+  forkInboxEntryId,
   type ForkInboxUpdateEntry,
   forkInboxVersionId,
 } from "./forkInboxList.ts";
@@ -569,7 +569,7 @@ export function createForkInboxActions(
      * until it did something with them.
      */
     say(
-      entry: ForkInboxSubject & Pick<ForkInboxEntry, "talk">,
+      entry: ForkInboxSubject,
       item: ForkInboxTalkItem,
       text: string,
       ready: Ready<ForkInboxPreparedReply>,
@@ -591,7 +591,7 @@ export function createForkInboxActions(
         }),
         {
           message: {
-            about: forkInboxTalkId(entry),
+            about: forkInboxEntryId({ ...entry, key: item.forkTalk?.id ?? entry.key }),
             messageId,
             text: text.trim(),
             // oxlint-disable-next-line effecttsgo/global-date -- a client stamps what it shows, outside Effect

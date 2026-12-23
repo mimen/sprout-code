@@ -18,6 +18,8 @@ export function InboxReply(props: {
   ready: boolean;
   disabled: boolean;
   onSend: () => void;
+  /** Stops the bot, while it works on this and there is nothing to send. */
+  onStop?: (() => void) | undefined;
 }) {
   const gt = useGT();
   const formRef = useRef<HTMLFormElement>(null);
@@ -54,14 +56,26 @@ export function InboxReply(props: {
               onSubmit={send}
             />
           </div>
-          <button
-            type="submit"
-            aria-label={gt`Send reply`}
-            disabled={!ready || props.disabled}
-            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-message-action text-message-action-foreground outline-none hover:bg-message-action-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:bg-muted disabled:text-muted-foreground"
-          >
-            <ArrowUpIcon aria-hidden className="size-4" />
-          </button>
+          {props.onStop && !ready ? (
+            <button
+              type="button"
+              aria-label={gt`Stop ${{ bot: props.bot }}`}
+              disabled={props.disabled}
+              onClick={props.onStop}
+              className="flex size-8 shrink-0 items-center justify-center rounded-full bg-destructive/90 text-white shadow-xs shadow-destructive/24 inset-shadow-control-highlight outline-none hover:bg-destructive focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-64"
+            >
+              <span aria-hidden className="size-2.5 rounded-xs bg-current" />
+            </button>
+          ) : (
+            <button
+              type="submit"
+              aria-label={gt`Send reply`}
+              disabled={!ready || props.disabled}
+              className="flex size-8 shrink-0 items-center justify-center rounded-full bg-message-action text-message-action-foreground outline-none hover:bg-message-action-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:bg-muted disabled:text-muted-foreground"
+            >
+              <ArrowUpIcon aria-hidden className="size-4" />
+            </button>
+          )}
         </form>
       </ComposerSurface.Host>
     </ComposerSurface.Shell>

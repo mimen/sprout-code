@@ -5,6 +5,7 @@ import {
   commaDraftFailureLine,
   commaDraftMovedLine,
 } from "@t3tools/client-runtime/state/fork-bots";
+import { forkInboxTint } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -26,7 +27,7 @@ import {
   PaperclipIcon,
   SendIcon,
 } from "lucide-react";
-import { useRef, useState, type KeyboardEvent } from "react";
+import { type Ref, useRef, useState, type KeyboardEvent } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useClientSettings } from "../../hooks/useSettings";
@@ -98,6 +99,10 @@ export function CommaDraftCard(props: {
   readonly item: CommaDraftItem;
   /** Takes the send, for a page that lets the user undo it and has its own snooze and dismiss. */
   readonly onSend?: ((action: ForkCommaDraftAction) => void) | undefined;
+  /** What it said before its bot rewrote it. The new words are tinted until they are edited. */
+  readonly before?: string | null | undefined;
+  /** Its bot is rewriting it. */
+  readonly held?: boolean | undefined;
 }) {
   const { item, onSend } = props;
   const m = useMessages();
@@ -236,13 +241,42 @@ export function CommaDraftCard(props: {
       item={item}
       draft={draft}
       Icon={Icon}
-      busy={busy}
+      busy={busy || props.held === true}
+      before={props.before ?? null}
       canAct={canAct}
       error={error}
       editedInComma={editedInComma}
       onAction={run}
       onSend={onSend}
     />
+  );
+}
+
+/** The words of the text box again, unseen, with a tint under the new ones. A text box has no marks. */
+function DraftTint(props: { ref: Ref<HTMLDivElement>; before: string; text: string }) {
+  const parts = forkInboxTint(props.before, props.text);
+  return (
+    <div
+      ref={props.ref}
+      aria-hidden
+      dir="auto"
+      data-draft-tint
+      className="pointer-events-none absolute inset-0 z-10 overflow-hidden px-3 py-1.5 text-base whitespace-pre-wrap text-transparent wrap-anywhere sm:text-sm"
+    >
+      {parts.map(({ text, fresh }, index) => {
+        const key = `${index}:${text}`;
+        return fresh ? (
+          <mark
+            key={key}
+            className="rounded-xs bg-info/16 box-decoration-clone py-0.5 text-transparent dark:bg-info/28"
+          >
+            {text}
+          </mark>
+        ) : (
+          <span key={key}>{text}</span>
+        );
+      })}
+    </div>
   );
 }
 
@@ -259,6 +293,7 @@ function OpenDraft(props: {
   readonly draft: CommaDraftSource & ForkConversationDraft;
   readonly Icon: Icon;
   readonly busy: boolean;
+  readonly before: string | null;
   readonly canAct: boolean;
   readonly error: string | null;
   readonly editedInComma: boolean;
@@ -280,6 +315,7 @@ function OpenDraft(props: {
   const failed = item.draftDelivery?.state === "failed";
   const canSend = !disabled && text.trim().length > 0;
   const recipient = shortRecipient(item.recipientName);
+  const tint = useRef<HTMLDivElement>(null);
 
   const send = () => {
     if (!canSend) return;
@@ -337,19 +373,27 @@ function OpenDraft(props: {
             onChange={(event) => editCommaDraft(draft, { subject: event.currentTarget.value })}
           />
         ) : null}
-        <Textarea
-          aria-label={m(msg`Message to ${{ name: item.recipientName }}`)}
-          value={text}
-          disabled={disabled}
-          onChange={(event) => editCommaDraft(draft, { text: event.currentTarget.value })}
-          onBlur={(event) => {
-            if (event.currentTarget.closest("section")?.contains(event.relatedTarget)) return;
-            if (text !== item.text && text.trim().length > 0) {
-              void props.onAction({ type: "save", text });
-            }
-          }}
-          onKeyDown={onKeyDown}
-        />
+        <div className="relative flex">
+          {props.before !== null && text === item.text ? (
+            <DraftTint ref={tint} before={props.before} text={text} />
+          ) : null}
+          <Textarea
+            onScroll={(event) => {
+              if (tint.current) tint.current.scrollTop = event.currentTarget.scrollTop;
+            }}
+            aria-label={m(msg`Message to ${{ name: item.recipientName }}`)}
+            value={text}
+            disabled={disabled}
+            onChange={(event) => editCommaDraft(draft, { text: event.currentTarget.value })}
+            onBlur={(event) => {
+              if (event.currentTarget.closest("section")?.contains(event.relatedTarget)) return;
+              if (text !== item.text && text.trim().length > 0) {
+                void props.onAction({ type: "save", text });
+              }
+            }}
+            onKeyDown={onKeyDown}
+          />
+        </div>
         {item.attachments.length > 0 ? (
           <div className="flex flex-wrap gap-1.5">
             {item.attachments.map((name) => (
