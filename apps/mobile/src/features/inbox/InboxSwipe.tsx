@@ -44,6 +44,15 @@ interface Swipe {
 }
 /** The way the page was turned, until the next one is drawn. Only one finger turns pages. */
 let turned: ForkInboxSwipeWay | null = null;
+/** Out here because React Compiler reads a module variable where it is used, after it was cleared. */
+function takeTurn() {
+  const way = turned;
+  turned = null;
+  return way;
+}
+function leaveTurn(way: ForkInboxSwipeWay) {
+  turned = way;
+}
 
 const InboxSwipeContext = createContext<Swipe | null>(null);
 
@@ -78,8 +87,7 @@ export function InboxSwipe(props: {
   }, [room, next, previous, keyboard]);
 
   const arrive = useEffectEvent(() => {
-    const way = turned;
-    turned = null;
+    const way = takeTurn();
     if (!way) return;
     leaving.set(false);
     x.set((way === "next" ? 1 : -1) * (width.get() || window) * FORK_INBOX_SWIPE_ARRIVE);
@@ -100,7 +108,7 @@ export function InboxSwipe(props: {
   const open = useEffectEvent((way: ForkInboxSwipeWay) => {
     const entry = way === "next" ? next : previous;
     if (entry) {
-      turned = way;
+      leaveTurn(way);
       props.onOpen(entry);
       return;
     }
