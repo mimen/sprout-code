@@ -1,6 +1,6 @@
 import { EnvironmentId, RuntimeRequestId, ThreadId, TurnItemId } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
-import { AsyncResult, AtomRegistry } from "effect/reactivity";
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { mSource } from "gt-i18n";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
@@ -12,6 +12,7 @@ import {
   replayForkInboxJob,
 } from "./forkInboxActions.ts";
 import type { ForkInboxEntry } from "./forkInboxList.ts";
+import { createForkInboxPhone } from "./forkInboxPhone.ts";
 import { createForkInboxSession, type ForkInboxSavedSubmission } from "./forkInboxSession.ts";
 
 beforeEach(() => void vi.useFakeTimers());
@@ -160,4 +161,58 @@ it("without a store, brings back what found no connection, as the web app does",
   expect(sent).toHaveLength(1);
   expect([...state().errors.values()]).toEqual(["Connection lost."]);
   expect(notify).toHaveBeenCalledOnce();
+});
+
+it("a phone closed on an answer sends it once at the next start, when its machine is back", async () => {
+  const sent: unknown[] = [];
+  let disk: string | null = null;
+  const start = (connectionState: "connected" | "offline") => {
+    const registry = AtomRegistry.make();
+    const machines = Atom.make([{ environmentId, connectionState }] as never[]);
+    const phone = createForkInboxPhone({
+      registry,
+      machinesAtom: machines,
+      list: {
+        inboxAtom: Atom.make({
+          entries: [entry],
+          updates: [],
+          more: 0,
+          reach: { pending: false, unreached: [] },
+        }),
+        refresh: async () => {},
+      } as never,
+      commands: {
+        newId: () => "answer-1",
+        messages: mSource,
+        readThread: () => null,
+        respond: async (value: { readonly input: unknown }) => {
+          sent.push(value.input);
+          return AsyncResult.success({ sequence: 1 });
+        },
+      } as never,
+      read: async () => disk,
+      write: async (saved) => void (disk = saved),
+    });
+    let tell = (_state: string) => {};
+    phone.install((listener) => {
+      tell = listener;
+      return () => {};
+    });
+    return { registry, machines, phone, tell: (state: string) => tell(state) };
+  };
+  const before = start("offline");
+  const requestId = RuntimeRequestId.make("q");
+  before.phone.actions.answer(entry, requestId, { answers: { q: "Yes" } });
+  expect(before.registry.get(before.phone.countAtom)).toBe(0);
+  before.tell("background");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sent).toEqual([]);
+
+  const after = start("offline");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(after.registry.get(after.phone.countAtom)).toBe(0);
+  after.registry.set(after.machines, [{ environmentId, connectionState: "connected" }] as never[]);
+  after.tell("active");
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(sent).toMatchObject([{ commandId: "answer-1", requestId: "q", answers: { q: "Yes" } }]);
 });
