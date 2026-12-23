@@ -1,0 +1,166 @@
+import { createMemoryHistory } from "@tanstack/react-router";
+import { ThreadId, TurnItemId } from "@t3tools/contracts";
+import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@t3tools/contracts/settings";
+import type * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import { expect, it, vi } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
+
+import { AppRoot } from "~/AppRoot";
+import "~/components/ChatView";
+import { __setClientSettingsForTests } from "~/hooks/useSettings";
+import { getRouter } from "~/router";
+import {
+  ENVIRONMENT_ID,
+  PROJECT_ID,
+  installFakeEnvironment,
+  threadWithHistory,
+  type FakeDriver,
+  type FakeThread,
+} from "../../test/fakeEnvironment";
+import { render } from "../../test/render";
+
+vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (importOriginal) => {
+  const [actual, { fakeDriver }, Layer] = await Promise.all([
+    importOriginal<{ readonly ConnectionDriver: Context.Key<unknown, FakeDriver> }>(),
+    import("../../test/fakeEnvironment"),
+    import("effect/Layer"),
+  ]);
+  return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
+});
+
+const thread = (
+  name: string,
+  title: string,
+  forkShell: NonNullable<FakeThread["forkShell"]> = {},
+): FakeThread => ({ ...threadWithHistory(name, 1), title, forkShell: { title, ...forkShell } });
+
+/** The real app on these threads, opened at the first one. */
+async function openApp(
+  threads: ReadonlyArray<FakeThread>,
+  settings: Partial<ClientSettings> = {},
+  options: Parameters<typeof installFakeEnvironment>[1] = {},
+) {
+  const environment = installFakeEnvironment(threads, { acceptCommands: true, ...options });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    ...settings,
+  });
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${threads[0]!.id}`] }),
+  );
+  await router.load();
+  const app = await render(<AppRoot router={router} />, { router: false });
+  return {
+    async [Symbol.asyncDispose]() {
+      await app[Symbol.asyncDispose]();
+      environment[Symbol.dispose]();
+    },
+  };
+}
+
+const sidebar = () => page.getByRole("list", { name: /threads/i }).first();
+const rowOf = (title: string) =>
+  page
+    .getByText(title, { exact: true })
+    .first()
+    .element()
+    .closest<HTMLElement>("[data-thread-item], li")!;
+
+it("keeps bots in a section of their own, with the threads they own under them", async () => {
+  const bot = ThreadId.make("bot-labels");
+  await using _app = await openApp([
+    thread("plain", "Plan the trip"),
+    thread("bot-labels", "Label manager", { botId: "label-manager" }),
+    thread("owned", "Listen to demos", { ownerBotThreadId: bot }),
+  ]);
+  const heading = page.getByRole("button", { name: /^Bots/ }).first();
+  await expect.element(heading).toBeVisible();
+  await expect.element(page.getByText("Label manager").first()).toBeVisible();
+  const order = [heading.element(), rowOf("Label manager")];
+  expect(order[0]!.compareDocumentPosition(order[1]!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  // An ordinary thread stays in the ordinary list.
+  expect(rowOf("Plan the trip")).not.toBe(rowOf("Label manager"));
+});
+
+it("shows a pin where the row layout puts it", async () => {
+  await using _app = await openApp(
+    [
+      thread("pinned", "Pay the band", {
+        pinnedAt: DateTime.makeUnsafe("2026-03-17T19:12:28.000Z"),
+      }),
+    ],
+    { sidebarRowLayout: { top: ["pin", "projectName"], title: ["title"], bottom: [], hidden: [] } },
+  );
+  await expect.element(page.getByText("Pay the band").first()).toBeVisible();
+  expect(
+    rowOf("Pay the band").querySelector('[aria-label="Unpin thread"], [aria-label="Pinned"]'),
+  ).not.toBeNull();
+});
+
+it("names no project on a thread that has none", async () => {
+  await using _app = await openApp(
+    [thread("scratch", "Quick question")],
+    {},
+    {
+      extraProjects: [],
+      scratchWorkspaceRoot: "/workspace/render",
+    },
+  );
+  await expect.element(page.getByText("Quick question").first()).toBeVisible();
+  expect(rowOf("Quick question").textContent).not.toContain("render");
+});
+
+it("can show a row's status as its icon alone, and still says it to a screen reader", async () => {
+  const failed = threadWithHistory("failed", 1);
+  await using _app = await openApp(
+    [
+      {
+        ...failed,
+        title: "Broken build",
+        runs: [{ ...failed.runs[0]!, status: "failed" }],
+        forkShell: { title: "Broken build", status: "failed" },
+      },
+    ],
+    { sidebarRowLayout: { top: ["time:compact"], title: ["title"], bottom: [], hidden: [] } },
+  );
+  await expect.element(page.getByText("Broken build").first()).toBeVisible();
+  const words = rowOf("Broken build").querySelector("[data-status-text]");
+  expect(words?.textContent).toBeTruthy();
+  expect(words!.getBoundingClientRect().width).toBeLessThanOrEqual(1);
+});
+
+it("shows a message an agent drafted as a card that can be sent", async () => {
+  const base = threadWithHistory("draft", 1);
+  const [first] = base.items;
+  await using _app = await openApp([
+    {
+      ...base,
+      items: [
+        ...base.items,
+        {
+          ...(first as object),
+          id: TurnItemId.make("comma-draft:1"),
+          ordinal: 2,
+          type: "comma_draft",
+          conversationId: "conversation",
+          draftId: "draft",
+          draftUpdatedAt: 1,
+          platform: "imessage",
+          recipientName: "Sam Rivera",
+          recipientAddress: "",
+          text: "Soundcheck is at 4",
+          attachments: [],
+          url: "https://comma.test",
+          draftStatus: "open",
+        } as unknown as FakeThread["items"][number],
+      ],
+    },
+  ]);
+  await expect.element(page.getByText("Sam Rivera").first()).toBeVisible();
+  await expect.element(page.getByRole("button", { name: /^Send/ }).last()).toBeEnabled();
+});
+
+void PROJECT_ID;
+void sidebar;

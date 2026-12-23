@@ -95,7 +95,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     does: "Questions are cards on the iPhone, answered in place or from the composer.",
     labels: ["inbox"],
     paths: /^apps\/mobile\//,
-    tests: ["apps/mobile/src/state/fork-selected-thread-requests.test.ts"],
+    tests: ["apps/mobile/src/state/thread-task-permissions.test.ts"],
   },
   {
     id: "inbox-next-phone",
@@ -189,6 +189,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${server}/forkCommaDrafts/CommaDraftCards.test.ts`,
       `${server}/forkCommaDrafts/CommaDrafts.test.ts`,
       `${runtime}/work-log/forkCommaDraftRow.test.ts`,
+      `${web}/Sidebar.forkRows.browser.test.tsx`,
     ],
   },
   {
@@ -254,7 +255,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "mobile-channel",
     does: "The fork's iPhone app installs beside the original and gets its own updates.",
     labels: ["mobile-channel"],
-    tests: ["scripts/fork/mobileIdentity.test.ts"],
+    tests: ["apps/mobile/app.config.fork.test.ts"],
   },
   {
     id: "scheduled-task-model",

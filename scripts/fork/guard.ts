@@ -7,7 +7,7 @@ import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import * as NodeUtil from "node:util";
 
-import { explained, git, lostEdits, type LostEdit } from "./edits.ts";
+import { explained, git, isExplained, lostEdits, type LostEdit } from "./edits.ts";
 import { featureOfEdits, forkReasons } from "./features.ts";
 
 const root = NodePath.resolve(NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)), "../..");
@@ -70,7 +70,11 @@ export function guard(
     return { before: release, lost: undefined, explained: new Map() };
   const reasons = explained(cwd, before, "HEAD");
   const lost = lostEdits(cwd, { before, after: "HEAD", oldUpstream, newUpstream });
-  return { before, lost: lost.filter(({ edit }) => !reasons.has(edit.id)), explained: reasons };
+  return {
+    before,
+    lost: lost.filter(({ edit }) => !isExplained(reasons, edit)),
+    explained: reasons,
+  };
 }
 
 const WHY: Record<LostEdit["reason"], string> = {

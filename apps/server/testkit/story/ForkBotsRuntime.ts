@@ -11,6 +11,7 @@ import * as ForkBotLimits from "../../src/orchestration-v2/ForkBotLimits.ts";
 import * as ForkBotRetryReactor from "../../src/orchestration-v2/ForkBotRetryReactor.ts";
 import * as ForkCrashResumeReactor from "../../src/orchestration-v2/ForkCrashResumeReactor.ts";
 import * as ForkInboxTalkReactor from "../../src/orchestration-v2/ForkInboxTalkReactor.ts";
+import * as ForkOneShotSettleReactor from "../../src/orchestration-v2/ForkOneShotSettleReactor.ts";
 import type * as Orchestrator from "../../src/orchestration-v2/Orchestrator.ts";
 import type * as ProjectionStore from "../../src/orchestration-v2/ProjectionStore.ts";
 import type * as ThreadManagementService from "../../src/orchestration-v2/ThreadManagementService.ts";
@@ -24,7 +25,7 @@ type Services =
   | ServerSettings.ServerSettingsService
   | SqlClient.SqlClient;
 
-/** Runs the reactors that keep bots, their Inbox items and crashed runs going, rebuilt from nothing when a story restarts the server. */
+/** Runs the reactors that keep bots, their Inbox items, crashed runs and one-shot threads going, rebuilt from nothing when a story restarts the server. */
 export const make = Effect.fn("Story.ForkBotsRuntime.make")(function* (
   runtime: Context.Context<Services>,
 ) {
@@ -48,10 +49,14 @@ export const make = Effect.fn("Story.ForkBotsRuntime.make")(function* (
       const crashes = yield* ForkCrashResumeReactor.ForkCrashResumeReactor;
       yield* reactor.start();
       yield* talk.start();
+      const oneShots = yield* ForkOneShotSettleReactor.ForkOneShotSettleReactor;
       yield* crashes.start();
+      yield* oneShots.start();
       current = {
         scope,
-        drain: Effect.andThen(Effect.andThen(reactor.drain, talk.drain), crashes.drain),
+        drain: Effect.all([reactor.drain, talk.drain, crashes.drain, oneShots.drain], {
+          discard: true,
+        }),
       };
     }).pipe(
       Effect.provide(
@@ -59,6 +64,7 @@ export const make = Effect.fn("Story.ForkBotsRuntime.make")(function* (
           Layer.mergeAll(
             ForkBotRetryReactor.makeLayer().pipe(Layer.provide(ForkBotLimits.layer)),
             ForkInboxTalkReactor.layer,
+            ForkOneShotSettleReactor.layer,
             ForkCrashResumeReactor.layer.pipe(
               Layer.provide(
                 // The machine running the stories must not decide how long one waits.

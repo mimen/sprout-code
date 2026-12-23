@@ -112,7 +112,8 @@ const COMMENT_LINE = /^(\/\/|\/\*|\*|\{\/\*|<!--|#(?!!))/;
 /** A line as compared: without indentation, and without the `// fork: <feature>` mark at its end. */
 const plain = (line: string) => line.replace(/\s*\/\/ ?fork:.*$/, "").trim();
 /** Lines whose loss changes nothing: blank, only punctuation, or only a comment. */
-const isSignificant = (line: string) => /\w/.test(plain(line)) && !COMMENT_LINE.test(line.trim());
+export const isSignificant = (line: string) =>
+  /\w/.test(plain(line)) && !COMMENT_LINE.test(line.trim());
 
 const lineCounts = (source: string): Counts => {
   const counts: Counts = new Map();
@@ -415,13 +416,19 @@ export function lostEdits(cwd: string, merge: Merge): ReadonlyArray<LostEdit> {
   return suspects.filter((suspect) => !moved(suspect));
 }
 
-/** Edits a commit message says were dropped on purpose: `Fork-Dropped: <id> <why>`. */
+/**
+ * What commit messages say was dropped on purpose, by edit or by file:
+ * `Fork-Dropped: <edit id or path> <why>`.
+ */
 export function explained(cwd: string, before: string, after: string): ReadonlyMap<string, string> {
   const messages = git(cwd, "log", "--format=%B", `${before}..${after}`);
   return new Map(
-    [...messages.matchAll(/^Fork-Dropped: ([0-9a-f]{10}) (\S.{9,})$/gm)].map((match) => [
+    [...messages.matchAll(/^Fork-Dropped: (\S+) (\S.{9,})$/gm)].map((match) => [
       match[1]!,
       match[2]!,
     ]),
   );
 }
+
+export const isExplained = (reasons: ReadonlyMap<string, string>, edit: Edit) =>
+  reasons.has(edit.id) || reasons.has(edit.path);
