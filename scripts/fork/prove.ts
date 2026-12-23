@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// oxlint-disable effecttsgo/node-builtin-import -- A plain script that runs git and the test runner.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- A plain script that runs git and the test runner.
 // Proves that taking an upstream update is painless. Each test can be started by hand:
 //
 //   node scripts/fork/prove.ts lost-features [feature...]

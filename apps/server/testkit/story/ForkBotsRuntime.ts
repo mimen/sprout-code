@@ -1,8 +1,10 @@
+import { CALM_HOST_PRESSURE } from "@t3tools/contracts";
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
 import type * as SqlClient from "effect/sql/SqlClient";
 
 import * as ForkBotLimits from "../../src/orchestration-v2/ForkBotLimits.ts";
@@ -12,6 +14,7 @@ import * as ForkInboxTalkReactor from "../../src/orchestration-v2/ForkInboxTalkR
 import type * as Orchestrator from "../../src/orchestration-v2/Orchestrator.ts";
 import type * as ProjectionStore from "../../src/orchestration-v2/ProjectionStore.ts";
 import type * as ThreadManagementService from "../../src/orchestration-v2/ThreadManagementService.ts";
+import * as HostResources from "../../src/resourceTelemetry/HostResources.ts";
 import type * as ServerSettings from "../../src/serverSettings.ts";
 
 type Services =
@@ -56,7 +59,19 @@ export const make = Effect.fn("Story.ForkBotsRuntime.make")(function* (
           Layer.mergeAll(
             ForkBotRetryReactor.makeLayer().pipe(Layer.provide(ForkBotLimits.layer)),
             ForkInboxTalkReactor.layer,
-            ForkCrashResumeReactor.layer,
+            ForkCrashResumeReactor.layer.pipe(
+              Layer.provide(
+                // The machine running the stories must not decide how long one waits.
+                Layer.succeed(
+                  HostResources.HostResources,
+                  HostResources.HostResources.of({
+                    read: Effect.die("stories read no host resources"),
+                    pressure: Stream.make(CALM_HOST_PRESSURE),
+                    readPressure: Effect.succeed(CALM_HOST_PRESSURE),
+                  }),
+                ),
+              ),
+            ),
           ),
           scope,
         ).pipe(Effect.provide(runtime)),

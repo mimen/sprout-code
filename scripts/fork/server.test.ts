@@ -1,0 +1,41 @@
+// oxlint-disable t3code/no-test-timeout-or-unreasoned-skip -- A real server and its agents take longer than the unit ceiling to start.
+import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
+
+import { startTestServer, until, type TestServer } from "./testServer.ts";
+
+// One real server for the whole file: starting it is most of the time these take.
+describe("the fork's jobs run in a real server", () => {
+  let server: TestServer;
+  let project: string;
+  beforeAll(async () => {
+    server = await startTestServer();
+    project = server.project("work");
+    await server.cli(["project", "add", project]);
+  }, 90_000);
+  afterAll(() => server?.stop());
+
+  it("tells the assigner's thread about a new thread", async () => {
+    const assigner = await server.start(project, "Assign threads");
+    server.updateSettings({ forkNewThreadNotifyThreadId: assigner });
+    const created = await until("the new thread to be announced", async () => {
+      const id = await server.start(project, "Plan the trip");
+      const { texts } = await server.show(assigner);
+      return texts.some((text) => text.includes("Plan the trip")) ? id : undefined;
+    });
+    expect((await server.show(assigner)).texts.join("\n")).toContain(created);
+  }, 90_000);
+
+  it("brings back an agent whose process is killed mid-turn", async () => {
+    const before = new Set(server.agents());
+    const thread = await server.start(project, "A long answer", "bench-stream");
+    const agent = await until("the agent to start", () =>
+      server.agents().find((pid) => !before.has(pid)),
+    );
+    process.kill(agent, "SIGKILL");
+    const resumed = await until("the thread to resume", async () => {
+      const { texts } = await server.show(thread);
+      return texts.find((text) => text.includes("process stopped unexpectedly"));
+    });
+    expect(resumed).toContain("(1 of 3)");
+  }, 90_000);
+});

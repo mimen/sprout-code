@@ -1,5 +1,6 @@
 import {
   CommandId,
+  type HostPressure,
   MessageId,
   RunId,
   type OrchestrationV2ProviderTurn,
@@ -24,6 +25,7 @@ import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
 import { isRestartContinuationDisabled } from "../forkLiveTurnGuard.ts";
+import * as HostResources from "../resourceTelemetry/HostResources.ts";
 import { forkParked, withoutParentSpan } from "../serverActivation.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as Orchestrator from "./Orchestrator.ts";
@@ -104,8 +106,73 @@ const isUnderWay = (run: OrchestrationV2Run) =>
   run.status === "running" ||
   run.status === "waiting";
 
-const resumePrompt = (attempt: number) =>
-  `The agent's process stopped unexpectedly, and T3 Code started it again (${attempt} of ${MAX_RESUMES}). Continue where you left off. A command or other action from the last turn may have finished or may still be running. Before you repeat one that changes state, confirm it did not take effect and is not still running; if you cannot tell, say so instead of repeating it.`;
+const LISTED_ACTIONS = 6;
+const ACTION_MAX_CHARS = 300;
+
+const oneLine = (text: string) => {
+  const line = text.replace(/\s+/g, " ").trim();
+  return line.length > ACTION_MAX_CHARS ? `${line.slice(0, ACTION_MAX_CHARS)}…` : line;
+};
+
+/**
+ * Commands and tool calls the crash cut off. Their effect is unknown: a service may have accepted
+ * the request and only the reply was lost.
+ */
+export function unfinishedActions(
+  run: OrchestrationV2Run,
+  turnItems: ReadonlyArray<OrchestrationV2TurnItem>,
+): ReadonlyArray<string> {
+  const endedAt = DateTime.toEpochMillis(run.completedAt ?? run.requestedAt);
+  return turnItems.flatMap((item) => {
+    if (item.runId !== run.id || item.status === "completed") return [];
+    if (
+      item.completedAt !== null &&
+      Math.abs(DateTime.toEpochMillis(item.completedAt) - endedAt) > CLOSED_BY_CRASH_MS
+    )
+      return [];
+    if (item.type === "command_execution") return [`command: ${oneLine(item.input)}`];
+    if (item.type === "dynamic_tool")
+      return [
+        `tool: ${oneLine(`${item.toolName ?? "unnamed"} ${JSON.stringify(item.input) ?? ""}`)}`,
+      ];
+    if (item.type === "file_change") return [`file change: ${oneLine(item.fileName)}`];
+    return [];
+  });
+}
+
+function resumePrompt(attempt: number, actions: ReadonlyArray<string>) {
+  const opening = `The agent's process stopped unexpectedly, and T3 Code started it again (${attempt} of ${MAX_RESUMES}). Continue where you left off, but do nothing twice.`;
+  const rule =
+    "Anything that sends, posts, buys, books, changes or deletes something may already have happened even though you never saw a reply. Before you do such a thing again, find proof that it did not happen, from the place it would have happened. No reply, no local record and an error are not proof. If you cannot find proof, do not repeat it: stop, and tell the user what you cannot tell. Reading is always safe to repeat.";
+  if (actions.length === 0) return `${opening}\n\n${rule}`;
+  const more = actions.length - LISTED_ACTIONS;
+  return [
+    opening,
+    "",
+    "Still under way when it stopped, so nobody knows whether they took effect:",
+    ...actions.slice(0, LISTED_ACTIONS).map((action) => `- ${action}`),
+    ...(more > 0 ? [`- and ${more} more`] : []),
+    "",
+    rule,
+  ].join("\n");
+}
+
+const PRESSURE_RETRY = Duration.seconds(30);
+/** After this long the user has likely moved on, and a late resume would surprise them. */
+const MAX_PRESSURE_WAIT = Duration.hours(2);
+
+/** Waits while the machine is out of memory or swamped, which may be what killed the agent. */
+export const hostHasRoom = Effect.fn("ForkCrashResumeReactor.hostHasRoom")(function* (
+  readPressure: Effect.Effect<Pick<HostPressure, "memory" | "cpu">>,
+) {
+  const giveUpAt = (yield* Clock.currentTimeMillis) + Duration.toMillis(MAX_PRESSURE_WAIT);
+  while ((yield* Clock.currentTimeMillis) < giveUpAt) {
+    const { memory, cpu } = yield* readPressure;
+    if (memory !== "severe" && cpu !== "severe") return true;
+    yield* Effect.sleep(PRESSURE_RETRY);
+  }
+  return false;
+});
 
 /**
  * Fork: a run whose agent process died carries on by itself, up to three times. Stop, Settle,
@@ -126,6 +193,7 @@ export const layer = Layer.effect(
     const projections = yield* ProjectionStore.ProjectionStoreV2;
     const threads = yield* ThreadManagementService.ThreadManagementService;
     const settings = yield* ServerSettings.ServerSettingsService;
+    const host = yield* HostResources.HostResources;
     const serverConfig = Option.getOrUndefined(
       yield* Effect.serviceOption(ServerConfig.ServerConfig),
     );
@@ -138,7 +206,16 @@ export const layer = Layer.effect(
       const projection = yield* projections.getThreadRecords(
         threadId,
         ["runs", "turnItems", "runtimeRequests", "providerTurns"],
-        { turnItemRunIds: [runId], turnItemTypes: ["error", "secret_request"] },
+        {
+          turnItemRunIds: [runId],
+          turnItemTypes: [
+            "error",
+            "secret_request",
+            "command_execution",
+            "dynamic_tool",
+            "file_change",
+          ],
+        },
       );
       const { thread, runs, turnItems } = projection;
       const run = runs.find((candidate) => candidate.id === runId);
@@ -162,7 +239,12 @@ export const layer = Layer.effect(
         !resolveProjectSettings(current, thread.projectId).settings.continueThreadsAfterServerUpdate
       )
         return "disabled";
-      return { run, originRunId, attempt: resumes + 1 };
+      return {
+        run,
+        originRunId,
+        attempt: resumes + 1,
+        actions: unfinishedActions(run, turnItems),
+      };
     });
 
     const logged = (threadId: ThreadId, runId: RunId) =>
@@ -180,13 +262,19 @@ export const layer = Layer.effect(
       threadId: ThreadId,
       runId: RunId,
     ) {
+      if (!(yield* hostHasRoom(host.readPressure)))
+        return yield* Effect.logWarning("crash resume skipped", {
+          threadId,
+          runId,
+          reason: "busy",
+        });
       // The user may have stopped, settled or written to the thread while it waited its turn.
       const next = yield* plan(threadId, runId);
       if (typeof next === "string")
         return yield* Effect.logInfo("crash resume skipped", { threadId, runId, reason: next });
-      const { run, originRunId, attempt } = next;
+      const { run, originRunId, attempt, actions } = next;
       const messageId = resumeMessageId(originRunId, attempt);
-      const text = resumePrompt(attempt);
+      const text = resumePrompt(attempt, actions);
       yield* threads.dispatch({
         type: "message.dispatch",
         commandId: CommandId.make(`command:${messageId}`),

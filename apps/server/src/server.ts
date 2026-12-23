@@ -9,24 +9,7 @@ import * as StorageCleanup from "./storageCleanup.ts";
 import * as PullRequestSyncReactor from "./orchestration-v2/PullRequestSyncReactor.ts";
 import * as PullRequestWatchReactor from "./orchestration-v2/PullRequestWatchReactor.ts";
 import * as DelegatedTaskQuestionReactor from "./orchestration-v2/DelegatedTaskQuestionReactor.ts";
-import * as ForkOneShotSettleReactor from "./orchestration-v2/ForkOneShotSettleReactor.ts"; // fork: one-shot
-import * as CommaDrafts from "./forkCommaDrafts/CommaDrafts.ts"; // fork: comma-drafts
-import * as ForkBotInboxReactor from "./orchestration-v2/ForkBotInboxReactor.ts"; // fork: bots
-import * as ForkBotHubReporter from "./orchestration-v2/ForkBotHubReporter.ts"; // fork: bots
-import * as ForkBotReplyReactor from "./orchestration-v2/ForkBotReplyReactor.ts"; // fork: bots
-import * as ForkBotRetryReactor from "./orchestration-v2/ForkBotRetryReactor.ts"; // fork: bots
-import * as ForkCrashResumeReactor from "./orchestration-v2/ForkCrashResumeReactor.ts"; // fork: crash-resume
-import * as ForkBotLimits from "./orchestration-v2/ForkBotLimits.ts"; // fork: bots
-import * as ForkStalePickerReactor from "./orchestration-v2/ForkStalePickerReactor.ts"; // fork: stale-picker
-import * as ForkInboxWakeReactor from "./orchestration-v2/ForkInboxWakeReactor.ts"; // fork: inbox
-import * as ForkInboxTalkReactor from "./orchestration-v2/ForkInboxTalkReactor.ts"; // fork: inbox
-import * as ForkInboxExpiryReactor from "./orchestration-v2/ForkInboxExpiryReactor.ts"; // fork: inbox
-import * as ForkInboxPullRequestReactor from "./orchestration-v2/ForkInboxPullRequestReactor.ts"; // fork: inbox
-import * as ForkNewThreadReactor from "./orchestration-v2/ForkNewThreadReactor.ts"; // fork: new-thread-notify
-import * as ForkBots from "./orchestration-v2/ForkBots.ts"; // fork: bots
-import * as ForkThreadOwners from "./mcp/forkThreadOwners.ts"; // fork: bots
-import * as ForkUpdateRatings from "./mcp/forkUpdateRatings.ts"; // fork: inbox
-import * as ForkEnvironmentName from "./environment/forkEnvironmentName.ts"; // fork: env-name
+import * as ForkServer from "./forkServer.ts"; // fork: server
 import * as MilestoneHub from "./milestones/MilestoneHub.ts";
 import * as OrchestrationMilestones from "./milestones/OrchestrationMilestones.ts";
 // Effect wraps this raw Node HTTP server after its startup and write-error guards attach.
@@ -855,68 +838,7 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
       yield* service.start();
     }),
   ).pipe(Layer.provide(DelegatedTaskQuestionReactor.layer), Layer.provide(ProjectionStoreV2.layer)),
-  // fork: one-shot
-  Layer.effectDiscard(
-    ForkOneShotSettleReactor.ForkOneShotSettleReactor.pipe(
-      Effect.flatMap((service) => service.start()),
-    ),
-  ).pipe(Layer.provide(ForkOneShotSettleReactor.layer), Layer.provide(ProjectionStoreV2.layer)),
-  // fork: bots
-  Layer.effectDiscard(
-    ForkBotInboxReactor.ForkBotInboxReactor.pipe(Effect.flatMap((service) => service.start())),
-  ).pipe(Layer.provide(ForkBotInboxReactor.layer), Layer.provide(ProjectionStoreV2.layer)),
-  Layer.effectDiscard(
-    ForkBotReplyReactor.ForkBotReplyReactor.pipe(Effect.flatMap((service) => service.start())),
-  ).pipe(Layer.provide(ForkBotReplyReactor.layer), Layer.provide(ProjectionStoreV2.layer)),
-  Layer.effectDiscard(
-    ForkBotRetryReactor.ForkBotRetryReactor.pipe(Effect.flatMap((service) => service.start())),
-  ).pipe(
-    Layer.provide(ForkBotRetryReactor.layer),
-    Layer.provide(ForkBotLimits.layer),
-    Layer.provide(ProjectionStoreV2.layer),
-  ),
-  // fork: crash-resume
-  Layer.effectDiscard(
-    ForkCrashResumeReactor.ForkCrashResumeReactor.pipe(
-      Effect.flatMap((service) => service.start()),
-    ),
-  ).pipe(Layer.provide(ForkCrashResumeReactor.layer), Layer.provide(ProjectionStoreV2.layer)),
-  // fork: stale-picker
-  Layer.effectDiscard(
-    ForkStalePickerReactor.ForkStalePickerReactor.pipe(
-      Effect.flatMap((service) => service.start()),
-    ),
-  ).pipe(Layer.provide(ForkStalePickerReactor.layer), Layer.provide(ProjectionStoreV2.layer)),
-  // fork: inbox
-  Layer.effectDiscard(
-    ForkInboxWakeReactor.ForkInboxWakeReactor.pipe(Effect.flatMap((service) => service.start())),
-  ).pipe(Layer.provide(ForkInboxWakeReactor.layer), Layer.provide(ProjectionStoreV2.layer)),
-  Layer.effectDiscard(
-    ForkInboxExpiryReactor.ForkInboxExpiryReactor.pipe(
-      Effect.flatMap((service) => service.start()),
-    ),
-  ).pipe(Layer.provide(ForkInboxExpiryReactor.layer)),
-  Layer.effectDiscard(
-    ForkInboxTalkReactor.ForkInboxTalkReactor.pipe(Effect.flatMap((service) => service.start())),
-  ).pipe(Layer.provide(ForkInboxTalkReactor.layer)),
-  Layer.effectDiscard(
-    ForkInboxPullRequestReactor.ForkInboxPullRequestReactor.pipe(
-      Effect.flatMap((service) => service.start()),
-    ),
-  ).pipe(Layer.provide(ForkInboxPullRequestReactor.layer), Layer.provide(layerPullRequestService)),
-  // fork: comma-drafts
-  Layer.effectDiscard(CommaDrafts.CommaDrafts.pipe(Effect.flatMap((service) => service.start()))),
-  // fork: new-thread-notify
-  Layer.effectDiscard(
-    ForkNewThreadReactor.ForkNewThreadReactor.pipe(Effect.flatMap((service) => service.start())),
-  ).pipe(Layer.provide(ForkNewThreadReactor.layer), Layer.provide(ProjectionStoreV2.layer)),
-  Layer.effectDiscard(
-    ForkBotHubReporter.ForkBotHubReporter.pipe(Effect.flatMap((service) => service.start())),
-  ).pipe(
-    Layer.provide(ForkBotHubReporter.layer),
-    Layer.provide(ProjectionStoreV2.layer),
-    Layer.provide(ProcessRunner.layer),
-  ),
+  ForkServer.reactors.pipe(Layer.provide(layerPullRequestService)), // fork: server
   Layer.effectDiscard(
     Effect.gen(function* () {
       yield* (yield* OrchestrationMilestones.OrchestrationMilestones).start();
@@ -927,7 +849,6 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   ProviderInstallation.layer,
   ReplayMarkers.layer,
   Layer.effectDiscard(ProjectSettingsOverrideSweep.sweep),
-  Layer.effectDiscard(ForkEnvironmentName.migrateForkEnvironmentName), // fork: env-name
   Layer.effectDiscard(
     Effect.gen(function* () {
       const settings = yield* ServerSettings.ServerSettingsService;
@@ -958,14 +879,8 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   // One hub, which the feeders above and the workflow store inside the runtime publish to.
   Layer.provideMerge(MilestoneHub.layer),
   Layer.provideMerge(
-    Layer.mergeAll(
-      layerTaskFolders,
-      LayoutCommandApprovalWrites.layer,
-      ForkBots.layer,
-      ForkThreadOwners.layer, // fork: bots
-      ForkUpdateRatings.layer, // fork: inbox
-    ),
-  ), // fork: bots
+    Layer.mergeAll(layerTaskFolders, LayoutCommandApprovalWrites.layer, ForkServer.services), // fork: server
+  ),
   Layer.provideMerge(RuntimeLayer.layerEventInfrastructure),
   // Settlement registers queued settle scripts in PendingSettleScripts; storage cleanup reads them.
   Layer.provideMerge(

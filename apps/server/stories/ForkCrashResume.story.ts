@@ -1,12 +1,17 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { ThreadId } from "@t3tools/contracts";
+import type { HostPressure, ThreadId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Ref from "effect/Ref";
+import * as TestClock from "effect/testing/TestClock";
 
+import * as ForkCrashResumeReactor from "../src/orchestration-v2/ForkCrashResumeReactor.ts";
 import { Provider, Story, Thread } from "../testkit/story/Story.ts";
 import type { CommandBuilder } from "../testkit/story/ThreadCommands.ts";
 
 const RESUMED = /process stopped unexpectedly[\s\S]*Continue where you left off/;
+const CALM = { memory: "none", cpu: "none" } as const;
 
 const snooze = (threadId: ThreadId): CommandBuilder => ({
   _tag: "CommandBuilder",
@@ -69,6 +74,46 @@ describe("Spec: an agent whose process dies carries on by itself", () => {
       ...killed.flatMap((thread) => staysDown(thread, ["failed", "completed"])),
     );
   });
+
+  it.effect("names what was under way, so nothing outside is done twice", () => {
+    const t1 = Thread.ref("crash-mid-action");
+    return story(
+      Story.runningTurn(t1, "Send the invoice"),
+      Story.emit(
+        Provider.commandItem(t1, { id: "send", command: "curl -X POST https://example.com/send" }),
+      ),
+      crash(t1),
+      Story.advance("5 seconds"),
+      Story.turnStarts(
+        t1,
+        /nobody knows whether they took effect:\n- command: curl -X POST https:\/\/example\.com\/send\n[\s\S]*do not repeat it: stop/,
+      ),
+    );
+  });
+
+  it.effect("waits while the machine is out of memory or swamped", () =>
+    Effect.gen(function* () {
+      const pressure = yield* Ref.make<Pick<HostPressure, "memory" | "cpu">>({
+        ...CALM,
+        memory: "severe",
+      });
+      const waiting = yield* Effect.forkChild(
+        ForkCrashResumeReactor.hostHasRoom(Ref.get(pressure)),
+      );
+      yield* TestClock.adjust("10 minutes");
+      yield* Ref.set(pressure, { ...CALM, cpu: "severe" });
+      yield* TestClock.adjust("10 minutes");
+      assert.isUndefined(waiting.pollUnsafe());
+      yield* Ref.set(pressure, CALM);
+      yield* TestClock.adjust("30 seconds");
+      assert.isTrue(yield* Fiber.join(waiting));
+      assert.isFalse(
+        yield* Effect.forkChild(
+          ForkCrashResumeReactor.hostHasRoom(Effect.succeed({ ...CALM, memory: "severe" })),
+        ).pipe(Effect.tap(TestClock.adjust("3 hours")), Effect.flatMap(Fiber.join)),
+      );
+    }),
+  );
 
   it.effect("gives up after three tries", () => {
     const t1 = Thread.ref("crash-loop");
