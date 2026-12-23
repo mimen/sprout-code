@@ -49,7 +49,8 @@ import {
 } from "./InboxRow";
 import { InboxToast } from "./InboxToast";
 
-const groupingAtom = Atom.make<ForkInboxGrouping>("priority").pipe(Atom.keepAlive);
+/** How the list is grouped, which is also the order the arrows on an entry follow. */
+export const inboxGroupingAtom = Atom.make<ForkInboxGrouping>("priority").pipe(Atom.keepAlive);
 const ServerOff = withUniwind(IconServerOff);
 type Machine = ForkInboxReach["unreached"][number];
 
@@ -94,7 +95,7 @@ export function InboxList(props: {
   const inbox = useForkInbox();
   const bots = useInboxBots();
   const kinds = useInboxKinds();
-  const [grouping, setGrouping] = useAtom(groupingAtom);
+  const [grouping, setGrouping] = useAtom(inboxGroupingAtom);
   const [quickOnly, setQuickOnly] = useState(false);
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   const [openAsides, setOpenAsides] = useState<ReadonlySet<string>>(new Set());

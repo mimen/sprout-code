@@ -1,0 +1,38 @@
+import { StackActions, useNavigation } from "@react-navigation/native";
+import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
+import { MessageId, type ScopedThreadRef } from "@t3tools/contracts";
+
+import { scopedThreadKey } from "../../lib/scopedEntities";
+import { requestThreadMessageJump } from "../threads/threadMessageJump";
+
+type Place = Pick<ForkInboxEntry, "environmentId" | "threadId" | "key" | "type"> & {
+  readonly reported?: true | undefined;
+  readonly startedThreadId?: ForkInboxEntry["startedThreadId"];
+};
+
+export function useInboxNavigation() {
+  const navigation = useNavigation();
+  const openThread = ({ environmentId, threadId }: ScopedThreadRef) =>
+    navigation.dispatch(StackActions.push("Thread", { environmentId, threadId }));
+  return {
+    navigation,
+    openThread,
+    /** Updates the page when one is open already, so a list beside it does not stack pages. */
+    openEntry: (item: string) => navigation.navigate("ForkInboxItem", { item }),
+    openUpdates: (only: string | null) =>
+      navigation.navigate("ForkInboxUpdates", only === null ? {} : { only }),
+    /** Opens the bot's thread where this was asked, or at `itemId`, what the bot did about it. */
+    showInChat(entry: Place, itemId?: string) {
+      const { environmentId } = entry;
+      if (entry.startedThreadId && itemId === undefined)
+        return openThread({ environmentId, threadId: entry.startedThreadId });
+      // A reported item was never a message. Its thread opens where the bot last spoke.
+      if (!entry.reported && entry.type !== "wait")
+        requestThreadMessageJump(
+          scopedThreadKey(environmentId, entry.threadId),
+          MessageId.make(itemId ?? (entry.type === "question" ? `item:${entry.key}` : entry.key)),
+        );
+      openThread({ environmentId, threadId: entry.threadId });
+    },
+  };
+}

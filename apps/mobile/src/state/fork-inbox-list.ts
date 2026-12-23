@@ -7,6 +7,8 @@ import {
   type ForkInboxNotice,
   replayForkInboxJob,
 } from "@t3tools/client-runtime/state/fork-inbox-actions";
+import { countInboxByThread } from "@t3tools/client-runtime/state/fork-bots-section";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
   createForkInboxListAtoms,
   forkInboxBotNames,
@@ -34,6 +36,7 @@ import { getMessages, mSource } from "gt-react-native";
 import { AppState } from "react-native";
 import { useThreadListNow } from "../features/threads/use-thread-list-now";
 import { writeFileAtomically } from "../lib/atomic-file";
+import { scopedThreadKey } from "../lib/scopedEntities";
 import { uuidv4 } from "../lib/uuid";
 import { appAtomRegistry } from "./atom-registry";
 import { forkInbox } from "./fork-inbox";
@@ -172,10 +175,21 @@ export function useForkInbox() {
 }
 export type ForkInbox = ReturnType<typeof useForkInbox>;
 
-const countAtom = Atom.make((get) => {
+const openAtom = Atom.make((get) => {
   const { closed } = get(inboxSession.stateAtom);
-  return viewForkInbox(get(inboxAtoms.inboxAtom), closed, Date.now()).open.length;
+  return viewForkInbox(get(inboxAtoms.inboxAtom), closed, Date.now()).open;
 });
+const countAtom = Atom.map(openAtom, (open) => open.length);
+/** What is open now, by bot thread, under the same count as the Inbox. */
+export const inboxThreadCountsAtom = Atom.map(openAtom, (open) => {
+  const counts = countInboxByThread(
+    open.map(({ environmentId, threadId }) => ({ environmentId, threadId })),
+    Date.now(),
+  );
+  return (thread: Pick<EnvironmentThreadShell, "environmentId" | "id">) =>
+    counts.get(scopedThreadKey(thread.environmentId, thread.id))?.count ?? 0;
+});
+export const useForkInboxCounts = () => useAtomValue(inboxThreadCountsAtom);
 /** An atom, so the tab bar draws again when the number changes and not on every thread update. */
 export const useForkInboxCount = () => useAtomValue(countAtom);
 

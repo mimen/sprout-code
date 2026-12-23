@@ -6,6 +6,7 @@ import IconHelpCircle from "@tabler/icons-react-native/IconHelpCircle";
 import IconHistory from "@tabler/icons-react-native/IconHistory";
 import IconHourglass from "@tabler/icons-react-native/IconHourglass";
 import IconInbox from "@tabler/icons-react-native/IconInbox";
+import IconMessage from "@tabler/icons-react-native/IconMessage";
 import IconPhone from "@tabler/icons-react-native/IconPhone";
 import IconSend from "@tabler/icons-react-native/IconSend";
 import IconTerminal2 from "@tabler/icons-react-native/IconTerminal2";
@@ -24,5 +25,6 @@ export const FORK_INBOX_SYMBOLS = {
   paperplane: IconSend,
   person: IconUser,
   phone: IconPhone,
+  "text.bubble.fill": IconMessage,
   "tray.fill": IconInbox,
 };

@@ -208,7 +208,7 @@ export function ReplyBar({
 }
 
 /** Files go beside an answer rather than into its text, unlike a message's. */
-function useReplyFiles(
+export function useReplyFiles(
   draftKey: string | null,
   serverConfig: ComponentProps<typeof ThreadComposer>["serverConfig"],
 ) {

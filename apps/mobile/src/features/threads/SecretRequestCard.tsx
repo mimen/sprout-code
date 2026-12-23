@@ -28,7 +28,7 @@ import {
 } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { useGT, useMessages } from "gt-react-native";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactElement } from "react";
 import { Pressable, View, type ColorValue } from "react-native";
 
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
@@ -62,11 +62,18 @@ export function fillPendingSecretRequest(
 const NO_SOURCES: ReadonlyArray<SecretRequestSource> = [];
 const EMPTY_SECRET_PROVIDERS: ServerSettings["secretProviders"] = {};
 
+/** fork: inbox. A page says why above the card, and moves on once it is answered. */
+export interface ForkSecretPage {
+  readonly header: ReactElement;
+  readonly onAnswered: () => void;
+}
+
 export function SecretRequestCard(props: {
   readonly environmentId: EnvironmentId;
   readonly projectedItem: OrchestrationV2ProjectedTurnItem;
   readonly threadId: ThreadId; // fork: inbox
   readonly iconColor: ColorValue;
+  readonly forkPage?: ForkSecretPage; // fork: inbox
 }) {
   const m = useMessages();
   const { item, visibility } = props.projectedItem;
@@ -81,6 +88,7 @@ export function SecretRequestCard(props: {
         environmentId={props.environmentId}
         item={item}
         iconColor={props.iconColor}
+        forkPage={props.forkPage} // fork: inbox
       />
     );
   }
@@ -104,6 +112,7 @@ function PendingSecretRequestForm(props: {
   readonly environmentId: EnvironmentId;
   readonly item: SecretRequestItem;
   readonly iconColor: ColorValue;
+  readonly forkPage?: ForkSecretPage | undefined; // fork: inbox
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -180,6 +189,7 @@ function PendingSecretRequestForm(props: {
     });
     if (result._tag === "Success") {
       refreshForkWaiting(props.environmentId); // fork: inbox
+      props.forkPage?.onAnswered(); // fork: inbox
       setReference("");
       return;
     }
@@ -205,16 +215,18 @@ function PendingSecretRequestForm(props: {
 
   return (
     <View className="mb-3 gap-3 rounded-[20px] border border-border bg-card-alt p-4">
-      <View className="gap-1">
-        <Text className="font-t3-bold text-base text-foreground" numberOfLines={1}>
-          {item.label}
-        </Text>
-        {item.reason.trim() ? (
-          <Text className="font-sans text-sm leading-5 text-foreground-muted" selectable>
-            {item.reason}
+      {props.forkPage?.header /* fork: inbox */ ?? (
+        <View className="gap-1">
+          <Text className="font-t3-bold text-base text-foreground" numberOfLines={1}>
+            {item.label}
           </Text>
-        ) : null}
-      </View>
+          {item.reason.trim() ? (
+            <Text className="font-sans text-sm leading-5 text-foreground-muted" selectable>
+              {item.reason}
+            </Text>
+          ) : null}
+        </View>
+      )}
       {link !== null ? (
         <View className="gap-1.5">
           <Button

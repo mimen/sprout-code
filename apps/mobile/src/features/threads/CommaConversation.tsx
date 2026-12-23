@@ -37,7 +37,7 @@ export function CommaConversation(props: ConversationProps) {
   return (
     <View className="gap-1">
       <View className="flex-row items-center gap-4">
-        <Text className="flex-1 font-t3-bold text-sm text-foreground" numberOfLines={1}>
+        <Text className="flex-1 font-t3-medium text-sm text-foreground" numberOfLines={1}>
           {m(msg("Conversation"))}
         </Text>
         <Pressable
@@ -107,8 +107,8 @@ export function CommaConversation(props: ConversationProps) {
                 <Text
                   className={
                     message.isFromMe
-                      ? "shrink font-t3-bold text-xs text-primary-text"
-                      : "shrink font-t3-bold text-xs text-foreground"
+                      ? "shrink font-t3-medium text-xs text-primary-text"
+                      : "shrink font-t3-medium text-xs text-foreground"
                   }
                   numberOfLines={1}
                 >

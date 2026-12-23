@@ -150,6 +150,15 @@ export function forkInboxHistoryDays(
 }
 
 const PHONE = /^\+?[\d\s().-]{7,}(?:\s*(?:x|ext\.?)\s*\d+)?$/i;
+/** A North American number as people write it. Any other stays as it was given. */
+export function forkPhoneNumber(value: string): string {
+  if (!PHONE.test(value)) return value;
+  const digits = value.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
+  return digits.length === 10
+    ? `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`
+    : value;
+}
+
 const PLACE = /\b(?:address|where|location|place|venue|directions)\b/i;
 const LINK = /^https?:\/\/\S+$/i;
 

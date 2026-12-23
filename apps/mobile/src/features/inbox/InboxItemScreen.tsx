@@ -1,0 +1,791 @@
+import { useAtomValue } from "@effect/atom-react";
+import {
+  forkBotDraftClarificationMessage,
+  forkTaskAnswer,
+} from "@t3tools/client-runtime/state/fork-bots";
+import type { ForkInboxSubject } from "@t3tools/client-runtime/state/fork-inbox-actions";
+import { forkInboxNeighbors, forkInboxNext } from "@t3tools/client-runtime/state/fork-inbox-atoms";
+import {
+  forkInboxBotKey,
+  type ForkInboxEntry,
+  forkInboxEntryId,
+  type ForkInboxHistoryEntry,
+  forkInboxSuccessor,
+  forkInboxVersionId,
+  groupForkInbox,
+} from "@t3tools/client-runtime/state/fork-inbox-list";
+import {
+  forkInboxClosing,
+  type ForkInboxDraftItem,
+  type ForkInboxQuestionItem,
+  type ForkInboxSecretItem,
+} from "@t3tools/client-runtime/state/fork-inbox-text";
+import {
+  AuthOrchestrationOperateScope,
+  type ForkInboxItemResult,
+  forkInboxReply,
+  type OrchestrationV2ProjectedTurnItem,
+  type ProviderUserInputAnswers,
+  type ScopedThreadRef,
+  withoutForkFacts,
+} from "@t3tools/contracts";
+import type { StaticScreenProps } from "@react-navigation/native";
+import { useGT, useMessages } from "gt-react-native";
+import { type ReactElement, type ReactNode, useState } from "react";
+import { Keyboard, View } from "react-native";
+
+import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
+import type { AppBarAction, AppBarMenu, AppBarMenuItem } from "../../components/ui/AppBar.types";
+import { AppText, AppTextInput } from "../../components/ui/AppText";
+import { Button } from "../../components/ui/Button";
+import * as Dialog from "../../components/ui/Dialog";
+import { useControlTheme } from "../../components/ui/useControlTheme";
+import { appAtomRegistry } from "../../state/atom-registry";
+import { useProject, useThreadShell } from "../../state/entities";
+import {
+  inboxActions,
+  type InboxBots,
+  inboxMessageDraftKey,
+  useForkInbox,
+  useForkInboxHistory,
+  useForkInboxItem,
+  useInboxBots,
+} from "../../state/fork-inbox-list";
+import { useEnvironmentScope } from "../../state/session";
+import { useComposerDraft } from "../../state/use-composer-drafts";
+import { CommaDraftCard } from "../threads/CommaDraftCard";
+import { CustomSnoozeSheet } from "../threads/CustomSnoozeSheet";
+import { ForkInboxSignIn } from "../threads/ForkInboxSignIn";
+import { ForkPreparedAction } from "../threads/ForkPreparedAction";
+import { ForkPriorAnswers } from "../threads/ForkPriorAnswers";
+import {
+  AnswerButton,
+  QUESTION_CARD,
+  QuestionBody,
+  QuestionMarkdown,
+} from "../threads/ForkQuestionCard";
+import { SecretRequestCard } from "../threads/SecretRequestCard";
+import { InboxFactLine, InboxKindIcon, useInboxKinds } from "./InboxFacts";
+import { InboxClosedCard, InboxEarlierVersions, InboxItemError } from "./InboxItemParts";
+import { inboxGroupingAtom } from "./InboxList";
+import { InboxPageFrame } from "./InboxPageFrame";
+import { InboxReplyBox } from "./InboxReplyBox";
+import { InboxTaskCard } from "./InboxTaskCard";
+import { InboxToast } from "./InboxToast";
+import { inboxOutcomesAtom, uploadedFiles, useInboxAnswer } from "./useInboxAnswer";
+import { useInboxEntryMenu } from "./useInboxEntryMenu";
+import { useInboxNavigation } from "./useInboxNavigation";
+
+export type InboxItemParams = {
+  readonly item: string;
+  /** It is in the history rather than in the list. */
+  readonly past?: boolean;
+};
+
+type Go = ReturnType<typeof useInboxNavigation>;
+
+/** What the parts of a page need of the page. */
+interface Page {
+  readonly go: Go;
+  readonly bots: InboxBots;
+  readonly nowMs: number;
+  readonly onBack: () => void;
+  readonly toast: (bottom: number) => ReactNode;
+}
+interface OpenPage extends Page {
+  readonly entry: ForkInboxEntry;
+  readonly actions: readonly AppBarAction[];
+  readonly menus: readonly AppBarMenu[];
+  readonly version: string;
+  readonly notice: ReactNode;
+  readonly onClosed: () => void;
+}
+
+export function InboxItemScreen({ route }: StaticScreenProps<InboxItemParams>) {
+  return route.params.past ? (
+    <PastItem id={route.params.item} />
+  ) : (
+    <QueueItem id={route.params.item} />
+  );
+}
+
+function usePage(nowMs: number): Page {
+  const go = useInboxNavigation();
+  const bots = useInboxBots();
+  return {
+    go,
+    bots,
+    nowMs,
+    onBack: () =>
+      go.navigation.canGoBack() ? go.navigation.goBack() : go.navigation.navigate("Home"),
+    toast: (bottom) => (
+      <InboxToast bottom={bottom} onReturned={go.openEntry} onOpenThread={go.openThread} />
+    ),
+  };
+}
+
+function QueueItem({ id }: { readonly id: string }) {
+  const gt = useGT();
+  const inbox = useForkInbox();
+  const page = usePage(inbox.nowMs);
+  const grouping = useAtomValue(inboxGroupingAtom);
+  const [snoozing, setSnoozing] = useState(false);
+  // The entry stays readable once it left the list by someone else's hand.
+  const [seen, setSeen] = useState<ForkInboxEntry | null>(null);
+  const all = [...inbox.open, ...inbox.snoozed, ...inbox.waiting];
+  const live = all.find((entry) => forkInboxEntryId(entry) === id);
+  if (live && live !== seen) setSeen(live);
+  const last = seen && forkInboxEntryId(seen) === id ? seen : null;
+  const successor = !live && last ? forkInboxSuccessor(all, last) : undefined;
+  const entry = live ?? successor ?? last;
+  const { data: detail, failed } = useForkInboxItem(entry);
+  const { go, bots, nowMs } = page;
+  const order = groupForkInbox(inbox.open, grouping, nowMs).flatMap(({ entries }) => entries);
+  const around = entry
+    ? forkInboxNeighbors(order, entry)
+    : { previous: undefined, next: undefined };
+  const step = (
+    icon: "chevron.up" | "chevron.down",
+    accessibilityLabel: string,
+    to: ForkInboxEntry | undefined,
+  ): AppBarAction => ({
+    icon,
+    accessibilityLabel,
+    disabled: !to,
+    separateBackground: false,
+    onPress: () => {
+      if (!to) return;
+      Keyboard.dismiss();
+      go.openEntry(forkInboxEntryId(to));
+    },
+  });
+  /** The most urgent one left opens, wherever in the list this one was. */
+  const onClosed = () => {
+    Keyboard.dismiss();
+    const next = entry && forkInboxNext(inbox.open, entry);
+    if (next) go.openEntry(forkInboxEntryId(next));
+    else page.onBack();
+  };
+  if (!entry)
+    return (
+      <InboxPageFrame
+        bot={gt`Inbox`}
+        kind=""
+        title=""
+        version={id}
+        onBack={page.onBack}
+        renderFloating={page.toast}
+      >
+        {inbox.reach.pending ? (
+          <AppActivityIndicator className="my-12" colorClassName="accent-icon" />
+        ) : (
+          <AppText className="px-1 text-foreground-muted">{gt`This is no longer open.`}</AppText>
+        )}
+      </InboxPageFrame>
+    );
+  const bot = bots.name(forkInboxBotKey(entry));
+  return (
+    <WithMenu
+      key={forkInboxEntryId(entry)}
+      entry={entry}
+      page={page}
+      onClosed={onClosed}
+      onCustomSnooze={() => setSnoozing(true)}
+    >
+      {(menus, menuVersion) => (
+        <>
+          <OpenItem
+            {...page}
+            entry={entry}
+            detail={detail}
+            failed={failed}
+            actions={[
+              step("chevron.up", gt`Previous item`, around.previous),
+              step("chevron.down", gt`Next item`, around.next),
+            ]}
+            menus={menus}
+            version={JSON.stringify([
+              forkInboxVersionId(entry),
+              around.previous && forkInboxEntryId(around.previous),
+              around.next && forkInboxEntryId(around.next),
+              menuVersion,
+            ])}
+            onClosed={onClosed}
+            notice={
+              successor ? (
+                <AppText textRole="footnote" className="px-1 pb-3 text-foreground-muted">
+                  {gt`${{ bot }} changed this while it was open. This is the current version.`}
+                </AppText>
+              ) : null
+            }
+          />
+          {snoozing ? (
+            <CustomSnoozeSheet
+              onClose={() => setSnoozing(false)}
+              onSnooze={(until) => {
+                void inboxActions.snoozeEntry(entry, until);
+                onClosed();
+              }}
+            />
+          ) : null}
+        </>
+      )}
+    </WithMenu>
+  );
+}
+
+/** The same menu a row has, as the page's bar shows it. */
+function WithMenu(props: {
+  readonly entry: ForkInboxEntry;
+  readonly page: Page;
+  readonly onClosed: () => void;
+  readonly onCustomSnooze: () => void;
+  readonly children: (menus: readonly AppBarMenu[], version: string) => ReactElement;
+}) {
+  const gt = useGT();
+  const { entry, page } = props;
+  const menu = useInboxEntryMenu({
+    entry,
+    bots: page.bots,
+    nowMs: page.nowMs,
+    onShowInChat: page.go.showInChat,
+    onCustomSnooze: props.onCustomSnooze,
+    onClosed: props.onClosed,
+  });
+  const toItem = (action: (typeof menu.actions)[number]): AppBarMenuItem => {
+    const shared = {
+      id: action.id ?? action.title,
+      title: action.title,
+      ...(typeof action.image === "string" ? { icon: action.image } : {}),
+    };
+    return action.subactions?.length
+      ? { ...shared, items: action.subactions.map(toItem) }
+      : {
+          ...shared,
+          ...(action.subtitle ? { subtitle: action.subtitle } : {}),
+          disabled: action.attributes?.disabled === true,
+          onPress: () => menu.run(shared.id),
+        };
+  };
+  const items: AppBarMenuItem[] = [
+    ...menu.actions.map(toItem),
+    ...(menu.dismiss.length ? [{ id: "end", inline: true, items: menu.dismiss.map(toItem) }] : []),
+  ];
+  return props.children(
+    [{ title: gt`More actions`, icon: "ellipsis", separateBackground: true, items }],
+    JSON.stringify([menu.canOperate, menu.actions.map(({ id }) => id), menu.snooze.length]),
+  );
+}
+
+function OpenItem(
+  props: OpenPage & { readonly detail: ForkInboxItemResult | null; readonly failed: boolean },
+) {
+  const { entry, detail } = props;
+  const gt = useGT();
+  const item = detail?.item;
+  if (entry.type === "wait") return <OtherItem {...props} item={null} />;
+  if (!detail)
+    return (
+      <Framed {...props}>
+        {props.failed ? (
+          <AppText className="px-1 text-foreground-muted">{gt`Could not be reached`}</AppText>
+        ) : (
+          <AppActivityIndicator className="my-12" colorClassName="accent-icon" />
+        )}
+      </Framed>
+    );
+  if (item?.type === "user_input_request")
+    return item.status === "waiting" ? (
+      <QuestionItem key={item.requestId} {...props} detail={detail} item={item} />
+    ) : (
+      <ClosedQuestion {...props} entry={entry} item={item} />
+    );
+  if (item?.type === "comma_draft" || item?.type === "secret_request")
+    return <OtherItem key={item.id} {...props} item={item} />;
+  return (
+    <Framed {...props}>
+      <AppText className="px-1 text-foreground-muted">
+        {gt`This is no longer open. ${{ bot: props.bots.name(forkInboxBotKey(entry)) }} changed or closed it.`}
+      </AppText>
+    </Framed>
+  );
+}
+
+function Framed(
+  props: Pick<OpenPage, "entry" | "bots" | "onBack" | "toast" | "version" | "actions" | "menus"> & {
+    readonly children: ReactNode;
+    readonly facts?: ReactNode;
+    readonly renderReply?: ((onHeight: (height: number) => void) => ReactNode) | undefined;
+  },
+) {
+  const kinds = useInboxKinds();
+  return (
+    <InboxPageFrame
+      bot={props.bots.name(forkInboxBotKey(props.entry))}
+      kind={kinds(props.entry.category).one}
+      title={props.entry.title}
+      facts={props.facts}
+      actions={props.actions}
+      menus={props.menus}
+      version={props.version}
+      onBack={props.onBack}
+      renderReply={props.renderReply}
+      renderFloating={props.toast}
+    >
+      {props.children}
+    </InboxPageFrame>
+  );
+}
+
+function useWorkspaceRoot(ref: ScopedThreadRef) {
+  const thread = useThreadShell(ref);
+  const project = useProject(
+    thread ? { environmentId: ref.environmentId, projectId: thread.projectId } : null,
+  );
+  return { thread, workspaceRoot: thread?.worktreePath ?? project?.workspaceRoot ?? null };
+}
+
+/** The reply box where the entry is not itself a question: it writes to the bot about it. */
+function MessageReply(props: {
+  readonly entry: ForkInboxSubject;
+  readonly bot: string;
+  readonly onSent?: () => void;
+  /** How the message names what it is about. */
+  readonly write?: (reply: string) => string;
+  readonly onHeight: (height: number) => void;
+}) {
+  const { entry } = props;
+  const gt = useGT();
+  const thread = useThreadShell(entry);
+  const canOperate = useEnvironmentScope(entry.environmentId, AuthOrchestrationOperateScope);
+  const draftKey = inboxMessageDraftKey(forkInboxVersionId(entry));
+  const draft = useComposerDraft(draftKey);
+  if (!thread) return null;
+  return (
+    <InboxReplyBox
+      thread={thread}
+      bot={props.bot}
+      draftKey={draftKey}
+      ready={draft.text.trim() !== "" || draft.attachments.length > 0}
+      disabled={!canOperate}
+      onHeightChange={props.onHeight}
+      onSend={() => {
+        const attachments = uploadedFiles(draftKey, entry.environmentId);
+        if (attachments === null)
+          return Dialog.alert(
+            gt`Attachments are not ready`,
+            gt`Wait for uploads to finish, or retry failed uploads.`,
+          );
+        const text = props.write
+          ? props.write(draft.text)
+          : forkInboxReply(entry.title, draft.text);
+        inboxActions.reply(entry, { text, attachments });
+        props.onSent?.();
+      }}
+    />
+  );
+}
+
+/** A decision, a task or a sign-in: everything answered on a request. */
+function QuestionItem(
+  props: OpenPage & {
+    readonly detail: ForkInboxItemResult;
+    readonly item: ForkInboxQuestionItem;
+  },
+) {
+  const { entry, item, detail, bots, nowMs } = props;
+  const gt = useGT();
+  const { environmentId, threadId } = entry;
+  const threadRef = { environmentId, threadId };
+  const { thread, workspaceRoot } = useWorkspaceRoot(threadRef);
+  const bot = bots.name(forkInboxBotKey(entry));
+  const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const answer = useInboxAnswer({
+    item,
+    detail,
+    threadRef,
+    thread,
+    createdAt: entry.createdAt,
+    canOperate,
+  });
+  const { request, single, answers, answerable, blocked, typed, files, outcomeKey } = answer;
+  const outcome = useAtomValue(inboxOutcomesAtom, (outcomes) => outcomes[outcomeKey] ?? "");
+  const facts = item.questions[0]?.forkFacts;
+  const ready = answerable && answers !== null && !blocked;
+  const send = (values: ProviderUserInputAnswers) => {
+    const prepared = answer.prepare(values);
+    if (!prepared) return;
+    inboxActions.answer(entry, item.requestId, prepared);
+    props.onClosed();
+  };
+  /** A task takes its outcome with whatever closes it. */
+  const finish = (done: boolean) => {
+    if (!single || !answerable || blocked) return;
+    const words = [outcome.trim(), typed].filter(Boolean).join("\n\n");
+    send({
+      [single.id]: forkTaskAnswer(words || (done ? "" : gt`Handing this back to you.`), done),
+    });
+  };
+  const signIn = single?.forkSignInInstanceId;
+  const task = single?.forkTask === true && !signIn;
+  const context = single?.forkContext
+    ? task
+      ? withoutForkFacts(single.forkContext, facts?.facts)
+      : single.forkContext
+    : (detail.context ?? []).join("\n\n");
+  const markdown = (value: string) => (
+    <QuestionMarkdown
+      value={value}
+      environmentId={environmentId}
+      threadId={threadId}
+      workspaceRoot={workspaceRoot}
+    />
+  );
+  const stopped = request.responseCapability === "not_resumable";
+  return (
+    <Framed
+      {...props}
+      facts={
+        <InboxFactLine
+          due={single?.forkReportDue}
+          facts={single ? facts : undefined}
+          nowMs={nowMs}
+        />
+      }
+      renderReply={(onHeight) =>
+        answer.draftKey && thread ? (
+          <InboxReplyBox
+            thread={thread}
+            bot={bot}
+            draftKey={answer.draftKey}
+            ready={(typed !== "" || files > 0) && !blocked}
+            disabled={!answerable}
+            onHeightChange={onHeight}
+            onSend={() => (task ? finish(false) : answers && send(answers))}
+          />
+        ) : (
+          <MessageReply entry={entry} bot={bot} onSent={props.onClosed} onHeight={onHeight} />
+        )
+      }
+    >
+      {props.notice}
+      {context ? <View className="px-1 pb-3.5">{markdown(context)}</View> : null}
+      <InboxItemError entry={entry} />
+      {task && single?.forkPreparedAction ? (
+        <ForkPreparedAction
+          threadRef={threadRef}
+          requestId={item.requestId}
+          question={single}
+          page={{ disabled: !answerable, onDone: () => finish(true) }}
+        />
+      ) : task && single ? (
+        <InboxTaskCard
+          question={single}
+          outcome={outcome}
+          onOutcome={(value) =>
+            appAtomRegistry.update(inboxOutcomesAtom, (outcomes) => ({
+              ...outcomes,
+              [outcomeKey]: value,
+            }))
+          }
+          disabled={!answerable || blocked}
+          onDone={() => finish(true)}
+          onHandBack={() => finish(false)}
+        />
+      ) : (
+        <View className="gap-3">
+          {request.questions.map((question) => (
+            <View key={question.id} className={QUESTION_CARD}>
+              <QuestionBody
+                question={question}
+                draft={answer.drafts[question.id]}
+                disabled={!answerable}
+                stopped={stopped}
+                onSelect={(value) => answer.select(question, value)}
+                renderPreview={(value) => <View className="pb-2 pl-8">{markdown(value)}</View>}
+              />
+              {single === null && question.allowCustomAnswer !== false ? (
+                <View className="px-4 pb-3">
+                  <AppTextInput
+                    accessibilityLabel={gt`Other answer for ${{ header: question.header }}`}
+                    placeholder={gt`Write your own answer`}
+                    value={answer.drafts[question.id]?.customAnswer ?? ""}
+                    editable={answerable}
+                    onChangeText={(value) => answer.type(question.id, value)}
+                  />
+                </View>
+              ) : null}
+              {signIn ? (
+                <View className="px-4 pb-4 pt-2">
+                  <ForkInboxSignIn
+                    threadRef={threadRef}
+                    requestId={item.requestId}
+                    questionId={question.id}
+                    instanceId={signIn}
+                  />
+                </View>
+              ) : single ? (
+                <View className="mt-2 min-h-[60px] flex-row items-center justify-end border-t border-border bg-subtle px-2.5 py-2">
+                  <AnswerButton
+                    sending={false}
+                    answered={answers !== null}
+                    ready={ready}
+                    onPress={() => answers && send(answers)}
+                  />
+                </View>
+              ) : null}
+            </View>
+          ))}
+          {single === null ? (
+            <View className="items-end">
+              <Button
+                size="compact"
+                tone="primary"
+                label={gt`Submit answers`}
+                disabled={!ready}
+                onPress={() => answers && send(answers)}
+              />
+            </View>
+          ) : null}
+        </View>
+      )}
+      {(single?.forkRevision ?? 0) > 1 ? (
+        <View className="px-1 pt-2">
+          <ForkPriorAnswers
+            disabled={!answerable}
+            environmentId={environmentId}
+            threadId={threadId}
+            request={request}
+          />
+        </View>
+      ) : null}
+      <InboxEarlierVersions item={item} bot={bot} nowMs={nowMs} />
+      {stopped ? (
+        <AppText textRole="footnote" className="px-1 pt-3 text-foreground-muted">
+          {gt`This question can no longer be answered here. Open the thread.`}
+        </AppText>
+      ) : null}
+    </Framed>
+  );
+}
+
+const projected = (item: ForkInboxDraftItem | ForkInboxSecretItem) =>
+  ({
+    item,
+    visibility: "local",
+    sourceThreadId: item.threadId,
+  }) as OrchestrationV2ProjectedTurnItem;
+
+/** A message to send, a secret to enter, or work only the user can finish in the thread. */
+function OtherItem(
+  props: OpenPage & { readonly item: ForkInboxDraftItem | ForkInboxSecretItem | null },
+) {
+  const { entry, item, bots, nowMs } = props;
+  const gt = useGT();
+  const { environmentId, threadId } = entry;
+  const { workspaceRoot } = useWorkspaceRoot({ environmentId, threadId });
+  const { colors } = useControlTheme();
+  const bot = bots.name(forkInboxBotKey(entry));
+  const draft = item?.type === "comma_draft" ? item : null;
+  const secret = item?.type === "secret_request" ? item : null;
+  const context = draft?.forkContext ?? secret?.reason;
+  return (
+    <Framed
+      {...props}
+      facts={<InboxFactLine due={entry.due} facts={entry} nowMs={nowMs} />}
+      renderReply={(onHeight) => (
+        <MessageReply
+          entry={entry}
+          bot={bot}
+          onSent={props.onClosed}
+          onHeight={onHeight}
+          {...(draft
+            ? { write: (reply: string) => forkBotDraftClarificationMessage(draft, reply) }
+            : {})}
+        />
+      )}
+    >
+      {props.notice}
+      {context?.trim() ? (
+        <View className="px-1 pb-3.5">
+          <QuestionMarkdown
+            value={context}
+            environmentId={environmentId}
+            threadId={threadId}
+            workspaceRoot={workspaceRoot}
+          />
+        </View>
+      ) : null}
+      <InboxItemError entry={entry} />
+      {draft ? (
+        <CommaDraftCard
+          threadId={draft.threadId}
+          environmentId={environmentId}
+          projectedItem={projected(draft)}
+          page={{
+            onSend: (action) => {
+              inboxActions.sendDraft(entry, draft, action);
+              props.onClosed();
+            },
+          }}
+        />
+      ) : secret ? (
+        <SecretRequestCard
+          threadId={secret.threadId}
+          environmentId={environmentId}
+          projectedItem={projected(secret)}
+          iconColor={colors["--color-icon-subtle"]}
+          forkPage={{
+            onAnswered: props.onClosed,
+            header: (
+              <View className="flex-row items-center gap-2">
+                <InboxKindIcon category="access" />
+                <AppText textRole="body" className="min-w-0 flex-1 font-t3-medium">
+                  {secret.label}
+                </AppText>
+              </View>
+            ),
+          }}
+        />
+      ) : (
+        <View className={`${QUESTION_CARD} flex-row items-center gap-3 px-4 py-3`}>
+          <AppText textRole="body" className="min-w-0 flex-1">
+            {gt`This waits for you in the bot's thread.`}
+          </AppText>
+          <Button
+            size="compact"
+            tone="primary"
+            label={gt`Open thread`}
+            onPress={() => props.go.openThread({ environmentId, threadId })}
+          />
+        </View>
+      )}
+    </Framed>
+  );
+}
+
+function ClosedQuestion(
+  props: Omit<OpenPage, "entry" | "notice" | "onClosed"> & {
+    readonly entry: ForkInboxEntry | ForkInboxHistoryEntry;
+    readonly item: ForkInboxQuestionItem;
+  },
+) {
+  const { entry, item, bots, nowMs, go } = props;
+  const { environmentId, threadId } = entry;
+  const { workspaceRoot } = useWorkspaceRoot({ environmentId, threadId });
+  const kinds = useInboxKinds();
+  const bot = bots.name(forkInboxBotKey(entry));
+  const question = item.questions[0];
+  return (
+    <InboxPageFrame
+      bot={bot}
+      kind={kinds(entry.category).one}
+      title={entry.title}
+      actions={props.actions}
+      menus={props.menus}
+      version={props.version}
+      onBack={props.onBack}
+      renderReply={(onHeight) => <MessageReply entry={entry} bot={bot} onHeight={onHeight} />}
+      renderFloating={props.toast}
+      facts={
+        item.forkExpired ? (
+          <InboxFactLine
+            due={question?.forkReportDue}
+            facts={question?.forkFacts}
+            nowMs={nowMs}
+            expired
+          />
+        ) : null
+      }
+    >
+      {question?.forkContext ? (
+        <View className="px-1 pb-3.5">
+          <QuestionMarkdown
+            value={question.forkContext}
+            environmentId={environmentId}
+            threadId={threadId}
+            workspaceRoot={workspaceRoot}
+          />
+        </View>
+      ) : null}
+      <InboxClosedCard
+        item={item}
+        bot={bot}
+        nowMs={nowMs}
+        onShowInChat={(itemId) => go.showInChat({ ...entry, startedThreadId: undefined }, itemId)}
+      />
+    </InboxPageFrame>
+  );
+}
+
+/** An entry from the history, which can be taken back. */
+function PastItem({ id }: { readonly id: string }) {
+  const gt = useGT();
+  const m = useMessages();
+  const { nowMs } = useForkInbox();
+  const page = usePage(nowMs);
+  const { rows, pending } = useForkInboxHistory();
+  const [undoing, setUndoing] = useState(false);
+  const entry = rows.find((row) => forkInboxEntryId(row) === id) ?? null;
+  const { data: detail } = useForkInboxItem(entry);
+  const canOperate = useEnvironmentScope(
+    entry?.environmentId ?? null,
+    AuthOrchestrationOperateScope,
+  );
+  const kinds = useInboxKinds();
+  const item = detail?.item;
+  const bot = entry ? page.bots.name(forkInboxBotKey(entry)) : gt`History`;
+  if (entry && item?.type === "user_input_request") {
+    const { canTakeBack } = forkInboxClosing(item, { bot, fromHistory: true, m });
+    return (
+      <ClosedQuestion
+        {...page}
+        entry={entry}
+        item={item}
+        menus={[]}
+        actions={
+          canTakeBack
+            ? [
+                {
+                  icon: "arrow.uturn.backward",
+                  accessibilityLabel: gt`Undo`,
+                  disabled: !canOperate,
+                  loading: undoing,
+                  onPress: () => {
+                    setUndoing(true);
+                    void inboxActions.takeBackAnswer(entry, item).finally(() => setUndoing(false));
+                  },
+                },
+              ]
+            : []
+        }
+        version={JSON.stringify([id, canTakeBack, canOperate, undoing])}
+      />
+    );
+  }
+  return (
+    <InboxPageFrame
+      bot={bot}
+      kind={entry ? kinds(entry.category).one : ""}
+      title={entry?.title ?? ""}
+      version={id}
+      onBack={page.onBack}
+      renderFloating={page.toast}
+      renderReply={
+        entry
+          ? (onHeight) => <MessageReply entry={entry} bot={bot} onHeight={onHeight} />
+          : undefined
+      }
+    >
+      {entry && item?.type === "comma_draft" ? (
+        <CommaDraftCard
+          threadId={item.threadId}
+          environmentId={entry.environmentId}
+          projectedItem={projected(item)}
+        />
+      ) : pending || (entry && !detail) ? (
+        <AppActivityIndicator className="my-12" colorClassName="accent-icon" />
+      ) : null}
+    </InboxPageFrame>
+  );
+}
