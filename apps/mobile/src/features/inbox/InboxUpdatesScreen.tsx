@@ -139,7 +139,7 @@ export function InboxUpdatesScreen({
               );
             })}
             {updates.length > 1 ? (
-              <View className="items-end border-t border-border bg-subtle px-2.5 py-2">
+              <View className="flex-row justify-end border-t border-border bg-subtle px-2.5 py-2">
                 <Button
                   size="compact"
                   tone="primary"

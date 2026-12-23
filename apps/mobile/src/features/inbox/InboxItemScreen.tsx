@@ -695,7 +695,7 @@ function QuestionItem(
             </View>
           ))}
           {single === null ? (
-            <View className="items-end">
+            <View className="flex-row justify-end">
               <Button
                 size="compact"
                 tone="primary"
