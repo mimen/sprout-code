@@ -61,8 +61,10 @@ const checkLandingHead = Effect.fn("ForkInboxLanding.checkHead")(function* (land
   const url = landUrl(land);
   const reference = url && pullRequestReference(url, known);
   if (!reference) return;
+  // Not the summary: GitHub's leaves the head out. The held detail may be older than the push.
+  yield* pullRequests.invalidate({ reference });
   const { state, headSha } = yield* pullRequests
-    .summary(reference, { bypassCache: true, recoverTransientFailure: false })
+    .detail({ ...reference, allowStale: false })
     .pipe(Effect.mapError(() => unreadable));
   if (state !== "open")
     return yield* Effect.fail(`#${land.number} is already ${state}, so nothing was approved.`);

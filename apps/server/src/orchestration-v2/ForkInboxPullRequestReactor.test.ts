@@ -9,6 +9,7 @@ import {
   type OrchestrationV2UserInputQuestion,
   ProjectId,
   PullRequestOperationError,
+  type PullRequestDetail,
   type PullRequestSummary,
   RuntimeRequestId,
   SourceControlProviderKind,
@@ -113,20 +114,24 @@ const layerOrchestrator = Layer.effect(
   }),
 );
 
+const readFake = (number: number): Effect.Effect<PullRequestSummary, PullRequestOperationError> => {
+  const found = summaries.get(number);
+  return found
+    ? Effect.succeed(found)
+    : Effect.fail(new PullRequestOperationError({ operation: "summary", detail: "Not found." }));
+};
+
 const layerHost = Layer.mergeAll(
   Layer.succeed(ProjectService.ProjectService, {
     listShells: () => Effect.succeed([app]),
   } as unknown as ProjectService.ProjectService["Service"]),
   pullRequestServiceTestLayer({
     withSharedProjectReads: (effect) => effect,
-    summary: ({ number }) => {
-      const summary = summaries.get(number);
-      return summary
-        ? Effect.succeed(summary)
-        : Effect.fail(
-            new PullRequestOperationError({ operation: "summary", detail: "Not found." }),
-          );
-    },
+    // GitHub's summary has no head, only its detail does.
+    summary: ({ number }) =>
+      readFake(number).pipe(Effect.map(({ headSha: _head, ...summary }) => summary)),
+    detail: ({ number }) => readFake(number).pipe(Effect.map((pr) => pr as PullRequestDetail)),
+    invalidate: () => Effect.void,
   }),
 );
 const layer = ForkInboxPullRequestReactor.layer.pipe(
@@ -205,7 +210,7 @@ it.effect("a pull request that ended closes the request about it once, and no ot
     const ended = (requestId: string, question: string, number: number) => ({
       requestId,
       said: {
-        [question]: `Merged #${number} at 0d4b0f7. It is done, so do not merge it or ask about it again. Carry on with what waited on it.`,
+        [question]: `Merged #${number}. It is done, so do not merge it or ask about it again. Carry on with what waited on it.`,
       },
       by: "system" as const,
     });
