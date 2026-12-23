@@ -87,6 +87,7 @@ export function InboxReportLink({ report }: { readonly report: ForkInboxBriefing
   return (
     <Pressable
       accessibilityRole="link"
+      accessibilityLabel={report.report}
       hitSlop={12}
       className="ml-auto shrink flex-row items-center gap-1 active:opacity-60"
       onPress={() => (unread ? openReportOver(id) : openPastReports(report, id))}

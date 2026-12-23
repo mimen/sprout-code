@@ -12,7 +12,6 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
-import { useState } from "react";
 import { useGT } from "gt-react-native";
 import { useForkReviewCursor } from "./use-fork-review-cursor";
 import * as Dialog from "../components/ui/Dialog";
@@ -65,7 +64,6 @@ export function useForkQuestionSelection(
 ) {
   const gt = useGT();
   const scope = JSON.stringify([thread?.environmentId, thread?.id]);
-  const [waking, setWaking] = useState<{ scope: string; id: RuntimeRequestId } | null>(null);
   const busy = updating(scope);
   const updatingId = useAtomValue(busy);
   const canOperate = useEnvironmentScope(
@@ -100,7 +98,8 @@ export function useForkQuestionSelection(
   const available: ThreadPendingUserInput[] = [];
   for (const pending of requests) {
     const q = pending.questions[0];
-    if (q?.forkRevision && q.forkSnoozedUntil && Date.parse(q.forkSnoozedUntil) > nowMs)
+    // An Inbox page shows a snoozed question to be answered. A conversation folds it away.
+    if (!first && q?.forkRevision && q.forkSnoozedUntil && Date.parse(q.forkSnoozedUntil) > nowMs)
       snoozed.push(pending);
     else available.push(pending);
   }
@@ -109,13 +108,6 @@ export function useForkQuestionSelection(
   );
   const cursor = useForkReviewCursor(scope, available, first);
   const { choices, active } = forkInboxSelection(available, cursor.selected);
-  // A successful wake can arrive before the updated thread projection. In a thread the question
-  // comes back as a card in its conversation, so only the Inbox page turns to it.
-  if (waking && (waking.scope !== scope || !snoozed.some((r) => r.requestId === waking.id))) {
-    setWaking(null);
-    if (first && waking.scope === scope && choices.some((r) => r.requestId === waking.id))
-      cursor.select(waking.id);
-  }
   const request = active[0] ?? null;
   const change = async (target: ThreadPendingUserInput, until: string | null) => {
     const revision = target.questions[0]?.forkRevision;
@@ -138,7 +130,6 @@ export function useForkQuestionSelection(
       return;
     }
     refreshForkWaiting(environmentId);
-    if (until === null) setWaking({ scope, id: target.requestId });
   };
   return {
     request,
