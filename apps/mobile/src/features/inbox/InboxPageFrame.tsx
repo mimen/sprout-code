@@ -17,6 +17,7 @@ import { AppText } from "../../components/ui/AppText";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { ScreenHeaderButton } from "../../components/ui/ScreenHeaderButton";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
+import { InboxSwipeArea, InboxSwipedPage } from "./InboxSwipe";
 
 /** UIKit fills the right of the bar from the screen edge inward, so the menu has to come first. */
 const fromEdge = Platform.OS === "ios";
@@ -79,78 +80,82 @@ export function InboxPageFrame({
         }
       />
       <ScreenContent>
-        <NativeScrollView
-          ref={scrollRef}
-          className="flex-1 bg-screen"
-          contentInsetAdjustmentBehavior="automatic"
-          automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="interactive"
-          onScroll={props.onScroll}
-          scrollEventThrottle={32}
-          contentContainerStyle={{
-            width: "100%",
-            maxWidth: 720,
-            alignSelf: "center",
-            paddingHorizontal: 16,
-            paddingTop: 8,
-            paddingBottom: covered + (props.pinned ? 0 : 20),
-          }}
-        >
-          <View className="gap-1 px-1 pb-3.5">
-            <AppText accessibilityRole="header" textRole="title" className="font-t3-medium">
-              {props.title}
-            </AppText>
-            {props.facts}
-          </View>
-          {props.children}
-        </NativeScrollView>
-        <KeyboardStickyView
-          pointerEvents="box-none"
-          style={{ position: "absolute", bottom: 0, left: 0, right: 0, top: 0 }}
-          offset={{ closed: 0, opened: composerBottomInset }}
-        >
-          <View
+        <InboxSwipedPage>
+          <InboxSwipeArea>
+            <NativeScrollView
+              ref={scrollRef}
+              className="flex-1 bg-screen"
+              contentInsetAdjustmentBehavior="automatic"
+              automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="interactive"
+              onScroll={props.onScroll}
+              scrollEventThrottle={32}
+              contentContainerStyle={{
+                width: "100%",
+                maxWidth: 720,
+                alignSelf: "center",
+                paddingHorizontal: 16,
+                paddingTop: 8,
+                paddingBottom: covered + (props.pinned ? 0 : 20),
+              }}
+            >
+              <View className="gap-1 px-1 pb-3.5">
+                <AppText accessibilityRole="header" textRole="title" className="font-t3-medium">
+                  {props.title}
+                </AppText>
+                {props.facts}
+              </View>
+              {props.children}
+            </NativeScrollView>
+          </InboxSwipeArea>
+          <KeyboardStickyView
             pointerEvents="box-none"
-            // A pinned row is where the page ends, so nothing shows through under it.
-            className={
-              props.raised
-                ? "rounded-t-[32px] border-t border-border bg-screen shadow-lg"
-                : props.pinned
-                  ? "bg-screen"
-                  : undefined
-            }
-            style={{
-              position: "absolute",
-              bottom: 0,
-              left: 0,
-              right: 0,
-              maxWidth: 720,
-              alignSelf: "center",
-            }}
+            style={{ position: "absolute", bottom: 0, left: 0, right: 0, top: 0 }}
+            offset={{ closed: 0, opened: composerBottomInset }}
           >
-            {props.pinned && !props.raised ? (
-              <View
-                style={{ paddingHorizontal: 16 }}
-                onLayout={({ nativeEvent }: LayoutChangeEvent) =>
-                  setPinnedHeight(nativeEvent.layout.height)
-                }
-              >
-                {props.pinned}
-              </View>
-            ) : null}
-            {props.talk ? (
-              <View
-                onLayout={({ nativeEvent }: LayoutChangeEvent) =>
-                  setTalkHeight(nativeEvent.layout.height)
-                }
-              >
-                {props.talk}
-              </View>
-            ) : null}
-            {props.renderReply?.(setReplyHeight)}
-          </View>
-        </KeyboardStickyView>
+            <View
+              pointerEvents="box-none"
+              // A pinned row is where the page ends, so nothing shows through under it.
+              className={
+                props.raised
+                  ? "rounded-t-[32px] border-t border-border bg-screen shadow-lg"
+                  : props.pinned
+                    ? "bg-screen"
+                    : undefined
+              }
+              style={{
+                position: "absolute",
+                bottom: 0,
+                left: 0,
+                right: 0,
+                maxWidth: 720,
+                alignSelf: "center",
+              }}
+            >
+              {props.pinned && !props.raised ? (
+                <View
+                  style={{ paddingHorizontal: 16 }}
+                  onLayout={({ nativeEvent }: LayoutChangeEvent) =>
+                    setPinnedHeight(nativeEvent.layout.height)
+                  }
+                >
+                  {props.pinned}
+                </View>
+              ) : null}
+              {props.talk ? (
+                <View
+                  onLayout={({ nativeEvent }: LayoutChangeEvent) =>
+                    setTalkHeight(nativeEvent.layout.height)
+                  }
+                >
+                  {props.talk}
+                </View>
+              ) : null}
+              {props.renderReply?.(setReplyHeight)}
+            </View>
+          </KeyboardStickyView>
+        </InboxSwipedPage>
         {props.renderFloating?.(covered + 12)}
       </ScreenContent>
     </>

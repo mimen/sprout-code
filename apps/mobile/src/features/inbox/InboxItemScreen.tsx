@@ -117,6 +117,7 @@ import {
 } from "./InboxPullRequest";
 import { InboxReplyBox } from "./InboxReplyBox";
 import { InboxNews, InboxTalk, talkAbout, useInboxExchange } from "./InboxTalk";
+import { InboxSwipe } from "./InboxSwipe";
 import { InboxTaskCard } from "./InboxTaskCard";
 import { InboxTintedText, isPlainProse } from "./InboxTint";
 import { InboxToast } from "./InboxToast";
@@ -201,6 +202,10 @@ function QueueItem({ id }: { readonly id: string }) {
   const around = entry
     ? forkInboxNeighbors(order, entry, place)
     : { previous: undefined, next: undefined };
+  const turnTo = (to: ForkInboxEntry) => {
+    Keyboard.dismiss();
+    go.openEntry(forkInboxEntryId(to));
+  };
   const step = (
     icon: "chevron.up" | "chevron.down",
     accessibilityLabel: string,
@@ -210,11 +215,7 @@ function QueueItem({ id }: { readonly id: string }) {
     accessibilityLabel,
     disabled: !to,
     separateBackground: false,
-    onPress: () => {
-      if (!to) return;
-      Keyboard.dismiss();
-      go.openEntry(forkInboxEntryId(to));
-    },
+    onPress: () => to && turnTo(to),
   });
   /** The next one down opens. After the last one, the list. */
   const onClosed = () => {
@@ -241,52 +242,54 @@ function QueueItem({ id }: { readonly id: string }) {
     );
   const bot = bots.name(forkInboxBotKey(entry));
   return (
-    <WithMenu
-      key={forkInboxTalkId(entry)}
-      entry={entry}
-      page={page}
-      onClosed={onClosed}
-      onCustomSnooze={() => setSnoozing(true)}
-    >
-      {(menus, menuVersion) => (
-        <>
-          <OpenItem
-            {...page}
-            entry={entry}
-            detail={detail}
-            failed={failed}
-            actions={[
-              step("chevron.up", gt`Previous item`, around.previous),
-              step("chevron.down", gt`Next item`, around.next),
-            ]}
-            menus={menus}
-            version={JSON.stringify([
-              forkInboxVersionId(entry),
-              around.previous && forkInboxEntryId(around.previous),
-              around.next && forkInboxEntryId(around.next),
-              menuVersion,
-            ])}
-            onClosed={onClosed}
-            notice={
-              replaced ? (
-                <AppText textRole="footnote" className="px-1 pb-3 text-foreground-muted">
-                  {gt`${{ bot }} changed this while it was open. This is the current version.`}
-                </AppText>
-              ) : null
-            }
-          />
-          {snoozing ? (
-            <CustomSnoozeSheet
-              onClose={() => setSnoozing(false)}
-              onSnooze={(until) => {
-                void inboxActions.snoozeEntry(entry, until);
-                onClosed();
-              }}
+    <InboxSwipe id={id} previous={around.previous} next={around.next} onOpen={turnTo}>
+      <WithMenu
+        key={forkInboxTalkId(entry)}
+        entry={entry}
+        page={page}
+        onClosed={onClosed}
+        onCustomSnooze={() => setSnoozing(true)}
+      >
+        {(menus, menuVersion) => (
+          <>
+            <OpenItem
+              {...page}
+              entry={entry}
+              detail={detail}
+              failed={failed}
+              actions={[
+                step("chevron.up", gt`Previous item`, around.previous),
+                step("chevron.down", gt`Next item`, around.next),
+              ]}
+              menus={menus}
+              version={JSON.stringify([
+                forkInboxVersionId(entry),
+                around.previous && forkInboxEntryId(around.previous),
+                around.next && forkInboxEntryId(around.next),
+                menuVersion,
+              ])}
+              onClosed={onClosed}
+              notice={
+                replaced ? (
+                  <AppText textRole="footnote" className="px-1 pb-3 text-foreground-muted">
+                    {gt`${{ bot }} changed this while it was open. This is the current version.`}
+                  </AppText>
+                ) : null
+              }
             />
-          ) : null}
-        </>
-      )}
-    </WithMenu>
+            {snoozing ? (
+              <CustomSnoozeSheet
+                onClose={() => setSnoozing(false)}
+                onSnooze={(until) => {
+                  void inboxActions.snoozeEntry(entry, until);
+                  onClosed();
+                }}
+              />
+            ) : null}
+          </>
+        )}
+      </WithMenu>
+    </InboxSwipe>
   );
 }
 

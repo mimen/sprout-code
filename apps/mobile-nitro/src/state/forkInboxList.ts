@@ -180,6 +180,9 @@ export function useForkInboxItem(entry: ForkInboxEntry | ForkInboxHistoryEntry |
   };
 }
 
+export const warmForkInboxItem = (entry: ForkInboxEntry) =>
+  inboxAtoms.warmItem(appAtomRegistry, entry);
+
 export const useForkInboxHistory = () => useAtomValue(inboxAtoms.historyAtom);
 
 const botsAtom = forkInboxDirectory(forkInbox);

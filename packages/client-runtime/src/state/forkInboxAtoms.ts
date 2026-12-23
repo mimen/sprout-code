@@ -30,6 +30,8 @@ type Queries = Pick<
 >;
 
 const WORK_POLL_MS = 4_000;
+/** As long as a page takes to turn, and then some. */
+const WARM_MS = 5_000;
 
 /** The Inbox of every machine as one list, from one bounded read of each. */
 export function createForkInboxListAtoms(input: {
@@ -144,6 +146,12 @@ export function createForkInboxListAtoms(input: {
       if (!entry.talk?.waitingSince) return () => undefined;
       const timer = setInterval(() => registry.refresh(item), WORK_POLL_MS);
       return () => clearInterval(timer);
+    },
+    /** Reads an entry a finger is moving towards, so it is there when the page arrives. */
+    warmItem(registry: AtomRegistry.AtomRegistry, entry: ForkInboxEntry): void {
+      if (entry.type === "wait") return;
+      const release = registry.mount(itemAtom(entry));
+      setTimeout(release, WARM_MS);
     },
     /** An entry's content, for something done to it from the list. */
     readItem: (registry: AtomRegistry.AtomRegistry, entry: ForkInboxEntry) =>

@@ -66,6 +66,11 @@ public final class T3NativeControlsModule: Module {
       ViewName("ScrollEdgeBleed")
     }
 
+    // fork: inbox
+    View(T3ContentBackSwipeOffView.self) {
+      ViewName("ContentBackSwipeOff")
+    }
+
     AsyncFunction("generateDpopKey") { T3DpopKeys.generate() }
 
     AsyncFunction("dpopKeyMatches") { (privateKey: Data, publicKey: Data) in

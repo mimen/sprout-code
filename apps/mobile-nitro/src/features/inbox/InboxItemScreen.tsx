@@ -92,6 +92,7 @@ import {
 import { InboxReplyBox } from "./InboxReplyBox.tsx";
 import { inboxGroupingAtom } from "./InboxScreen.tsx";
 import { InboxNews, talkAbout, useInboxTalk } from "./InboxTalk.tsx";
+import { InboxSwipe } from "./InboxSwipe.tsx";
 import { InboxTaskCard } from "./InboxTaskCard.tsx";
 import { offerPictureChoice } from "./pictureChoice.ts";
 import { inboxOutcomesAtom, useInboxAnswer } from "./useInboxAnswer.ts";
@@ -148,6 +149,10 @@ function QueueItem({ id }: { readonly id: string }) {
       </InboxPage>
     );
   const around = forkInboxNeighbors(order, entry, place);
+  const turnTo = (to: ForkInboxEntry) => {
+    dismissKeyboard();
+    go.openEntry(forkInboxEntryId(to));
+  };
   const step = (stepId: string, title: string, icon: string, to: ForkInboxEntry | undefined) =>
     to
       ? [
@@ -155,41 +160,40 @@ function QueueItem({ id }: { readonly id: string }) {
             id: stepId,
             title,
             icon,
-            onPress: () => {
-              dismissKeyboard();
-              go.openEntry(forkInboxEntryId(to));
-            },
+            onPress: () => turnTo(to),
           },
         ]
       : [];
   const bot = bots.name(forkInboxBotKey(entry));
   return (
-    <OpenItem
-      key={forkInboxTalkId(entry)}
-      go={go}
-      bots={bots}
-      nowMs={inbox.nowMs}
-      entry={entry}
-      detail={detail}
-      failed={failed}
-      actions={[
-        ...step("previous", m(msg("Previous item")), "chevron.up", around.previous),
-        ...step("next", m(msg("Next item")), "chevron.down", around.next),
-      ]}
-      // The next one down opens. After the last one, the list.
-      onClosed={() => {
-        dismissKeyboard();
-        if (around.next) go.openEntry(forkInboxEntryId(around.next));
-        else go.navigation.goBack();
-      }}
-      notice={
-        replaced ? (
-          <InboxNote key="notice">
-            {m(msg`${{ bot }} changed this while it was open. This is the current version.`)}
-          </InboxNote>
-        ) : null
-      }
-    />
+    <InboxSwipe previous={around.previous} next={around.next} onOpen={turnTo}>
+      <OpenItem
+        key={forkInboxTalkId(entry)}
+        go={go}
+        bots={bots}
+        nowMs={inbox.nowMs}
+        entry={entry}
+        detail={detail}
+        failed={failed}
+        actions={[
+          ...step("previous", m(msg("Previous item")), "chevron.up", around.previous),
+          ...step("next", m(msg("Next item")), "chevron.down", around.next),
+        ]}
+        // The next one down opens. After the last one, the list.
+        onClosed={() => {
+          dismissKeyboard();
+          if (around.next) go.openEntry(forkInboxEntryId(around.next));
+          else go.navigation.goBack();
+        }}
+        notice={
+          replaced ? (
+            <InboxNote key="notice">
+              {m(msg`${{ bot }} changed this while it was open. This is the current version.`)}
+            </InboxNote>
+          ) : null
+        }
+      />
+    </InboxSwipe>
   );
 }
 

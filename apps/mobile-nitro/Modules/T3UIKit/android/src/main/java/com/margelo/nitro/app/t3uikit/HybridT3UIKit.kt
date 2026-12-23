@@ -74,6 +74,7 @@ import com.margelo.nitro.renderer.ActivityAttachment
 import com.margelo.nitro.renderer.AndroidHost
 import com.margelo.nitro.renderer.HybridViewController
 import com.margelo.nitro.renderer.HybridViewControllerSpec
+import com.margelo.nitro.renderer.HybridViewSpec
 import com.margelo.nitro.renderer.ListScrollActivity
 import com.margelo.nitro.renderer.TextInputColors
 import com.margelo.nitro.renderer.TextInputTheme
@@ -1334,6 +1335,12 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
   }
 
   override fun updateImageViewer(index: Double, url: String) {}
+
+  // fork: inbox
+  override fun setContentBackSwipe(view: HybridViewSpec, enabled: Boolean) {}
+
+  // fork: inbox
+  override fun prefersReducedMotion(): Boolean = false
 
   override fun impactHaptic() {
     mainHandler.post {

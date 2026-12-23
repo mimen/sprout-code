@@ -22,6 +22,7 @@ import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { useThreadContentInsets } from "../thread/embedWidth.ts";
 import { InboxReplyBox, inboxReplyFiles } from "./InboxReplyBox.tsx";
+import { InboxSwipedPage } from "./InboxSwipe.tsx";
 import type { InboxTalkState } from "./InboxTalk.tsx";
 
 type Measured = { getFrameInWindow(): { readonly y: number; readonly height: number } };
@@ -107,79 +108,83 @@ export function InboxPage(props: {
           : {})}
         {...(props.menus?.length ? { menus: props.menus } : {})}
       />
-      <View layout={{ flex: 1, paddingLeft: sides.left, paddingRight: sides.right }}>
-        <ScrollPage
-          lazy
-          gap={14}
-          paddingHorizontal={16}
-          paddingTop={8}
-          paddingBottom={props.pinned ? 0 : 16}
-          background={theme.screen}
-          safeArea={false}
-          forkAnchor={options?.anchor}
-          onForkScroll={options?.enabled ? options.onScroll : undefined}
-          bottomAccessory={
-            <View
-              ref={options?.footRef}
-              layout={{
-                position: "absolute",
-                left: 0,
-                right: 0,
-                bottom: 0,
-              }}
-              // A pinned row is where the page ends, so nothing shows through under it.
-              {...(props.pinned ? { style: { background: theme.screen } } : {})}
-            >
-              {options?.below ? (
-                <View
-                  layout={{
-                    position: "absolute",
-                    left: 0,
-                    right: 0,
-                    top: -56,
-                    flexDirection: "row",
-                    justifyContent: "center",
-                  }}
-                >
-                  <GlassSurface
-                    cornerRadius={22}
-                    interactive
+      <InboxSwipedPage>
+        <View layout={{ flex: 1, paddingLeft: sides.left, paddingRight: sides.right }}>
+          <ScrollPage
+            lazy
+            gap={14}
+            paddingHorizontal={16}
+            paddingTop={8}
+            paddingBottom={props.pinned ? 0 : 16}
+            background={theme.screen}
+            safeArea={false}
+            forkAnchor={options?.anchor}
+            onForkScroll={options?.enabled ? options.onScroll : undefined}
+            bottomAccessory={
+              <View
+                ref={options?.footRef}
+                layout={{
+                  position: "absolute",
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                }}
+                // A pinned row is where the page ends, so nothing shows through under it.
+                {...(props.pinned ? { style: { background: theme.screen } } : {})}
+              >
+                {options?.below ? (
+                  <View
                     layout={{
-                      height: 44,
+                      position: "absolute",
+                      left: 0,
+                      right: 0,
+                      top: -56,
                       flexDirection: "row",
-                      alignItems: "center",
-                      gap: 8,
-                      paddingHorizontal: 20,
+                      justifyContent: "center",
                     }}
                   >
-                    <Icon name="arrow.down" size={15} color={theme.foreground} />
-                    <Text fontSize={14} fontWeight="medium" color={theme.foreground}>
-                      {m(msg("Show options"))}
-                    </Text>
-                    <MenuOverlay
-                      items={[]}
-                      onSelect={() => {}}
-                      accessibilityTitle={m(msg("Show options"))}
-                      onPress={options.show}
-                    />
-                  </GlassSurface>
-                </View>
-              ) : null}
-              {props.pinned ? <View layout={{ paddingHorizontal: 16 }}>{props.pinned}</View> : null}
-              {props.talk}
-              {props.reply}
+                    <GlassSurface
+                      cornerRadius={22}
+                      interactive
+                      layout={{
+                        height: 44,
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 8,
+                        paddingHorizontal: 20,
+                      }}
+                    >
+                      <Icon name="arrow.down" size={15} color={theme.foreground} />
+                      <Text fontSize={14} fontWeight="medium" color={theme.foreground}>
+                        {m(msg("Show options"))}
+                      </Text>
+                      <MenuOverlay
+                        items={[]}
+                        onSelect={() => {}}
+                        accessibilityTitle={m(msg("Show options"))}
+                        onPress={options.show}
+                      />
+                    </GlassSurface>
+                  </View>
+                ) : null}
+                {props.pinned ? (
+                  <View layout={{ paddingHorizontal: 16 }}>{props.pinned}</View>
+                ) : null}
+                {props.talk}
+                {props.reply}
+              </View>
+            }
+          >
+            <View key="title" layout={{ gap: 4 }}>
+              <Text fontSize={20} lineHeight={27} fontWeight="medium" color={theme.foreground}>
+                {props.title}
+              </Text>
+              {props.facts}
             </View>
-          }
-        >
-          <View key="title" layout={{ gap: 4 }}>
-            <Text fontSize={20} lineHeight={27} fontWeight="medium" color={theme.foreground}>
-              {props.title}
-            </Text>
-            {props.facts}
-          </View>
-          {props.children}
-        </ScrollPage>
-      </View>
+            {props.children}
+          </ScrollPage>
+        </View>
+      </InboxSwipedPage>
     </View>
   );
 }
