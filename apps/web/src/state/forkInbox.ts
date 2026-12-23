@@ -6,13 +6,15 @@ import {
   forkInboxHeld,
   viewForkInbox,
 } from "@t3tools/client-runtime/state/fork-inbox-atoms";
-import type {
-  ForkInboxEntry,
-  ForkInboxHistoryEntry,
+import {
+  type ForkInboxEntry,
+  forkInboxEntryId,
+  type ForkInboxHistoryEntry,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
 import type { EnvironmentId } from "@t3tools/contracts";
+import { useEffect } from "react";
 
-import { inboxSession } from "../components/inbox/inboxSession";
+import { inboxSession, inboxStayingAtom } from "../components/inbox/inboxSession";
 import { useNowMinute } from "../hooks/useNowMinute";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { forkBotsEnvironment, useForkBotsByKey } from "./forkBots";
@@ -27,15 +29,24 @@ const atoms = createForkInboxListAtoms({
 });
 
 /** Everything bots want from the user on every machine, without what this tab already answered. */
-export function useForkInbox(staying: string | null = null) {
+export function useForkInbox() {
   const data = useAtomValue(atoms.inboxAtom);
   const session = useAtomValue(inboxSession.stateAtom);
+  const staying = useAtomValue(inboxStayingAtom);
   // The minute tick is a UTC time with its `Z` cut off.
   const nowMs = Date.parse(`${useNowMinute()}Z`);
   return viewForkInbox(data, session.closed, nowMs, forkInboxHeld(session, staying));
 }
 
 export function useForkInboxItem(entry: ForkInboxEntry | ForkInboxHistoryEntry | null) {
+  const open = entry && "createdAt" in entry && entry.talk ? entry : null;
+  const stage = open && [forkInboxEntryId(open), open.talk?.waitingSince, open.talk?.news].join();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls the server for the item on screen, for as long as its bot has it
+  useEffect(
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- the stage says when the entry moved, and a new object for the same one must not restart the watch
+    () => (open ? atoms.watchItem(appAtomRegistry, open) : undefined),
+    [stage],
+  );
   return useEnvironmentQuery(
     entry === null || ("createdAt" in entry && entry.type === "wait")
       ? null

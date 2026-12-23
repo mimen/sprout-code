@@ -1,4 +1,4 @@
-import { useAtomValue } from "@effect/atom-react";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { forkInboxNext, forkInboxUpdateId } from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import {
   type ForkInboxEntry,
@@ -37,6 +37,7 @@ import {
   useForkInboxItem,
   useInboxBots,
 } from "../../state/forkInbox";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { InboxFilePane, useInboxFilePanel } from "./InboxFilePane";
@@ -50,7 +51,7 @@ import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { ClosedDraft, ClosedItem, InboxItem, SettledDraft } from "./InboxItem";
 import { InboxHistoryList } from "./InboxHistoryList";
 import { InboxList } from "./InboxList";
-import { inboxSession } from "./inboxSession";
+import { inboxSession, inboxStayingAtom } from "./inboxSession";
 import { InboxUpdates } from "./InboxUpdates";
 import { useInboxActions } from "./useInboxActions";
 import { useInboxEntryMenu } from "./useInboxEntryMenu";
@@ -78,6 +79,7 @@ function useInboxUndoKeys() {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("pagehide", flush);
       flush();
+      appAtomRegistry.set(inboxStayingAtom, null);
     };
   }, []);
 }
@@ -124,8 +126,8 @@ function RetryMachine({ environmentId }: { environmentId: EnvironmentId }) {
 /** Fork: one list of everything bots need the user for. */
 export function InboxPage({ initial }: { initial?: string | undefined }) {
   const gt = useGT();
-  const [staying, setStaying] = useState<string | null>(null);
-  const inbox = useForkInbox(staying);
+  const inbox = useForkInbox();
+  const setStaying = useAtomSet(inboxStayingAtom);
   const bots = useInboxBots();
   const actions = useInboxActions();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);

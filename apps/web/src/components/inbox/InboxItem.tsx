@@ -196,7 +196,13 @@ function Facts(props: {
 
 /** The item changed since the user last wrote about it, until they act on it or write again. */
 function Changed({ before }: { before: ReturnType<typeof forkInboxBefore> }) {
-  return before && <InboxNews news="changed" />;
+  return (
+    before && (
+      <span className="text-sm">
+        <InboxNews news="changed" />
+      </span>
+    )
+  );
 }
 
 function useThreadCwd(threadRef: ScopedThreadRef) {
@@ -920,10 +926,14 @@ function OtherItem(
       }
     >
       {props.notice}
-      {draft?.forkContext && (
-        <InboxTint before={before?.context ?? null}>
-          <Prose text={draft.forkContext} threadRef={threadRef} />
-        </InboxTint>
+      {asks?.forkContext ? (
+        <Prose text={asks.forkContext} threadRef={threadRef} />
+      ) : (
+        draft?.forkContext && (
+          <InboxTint before={before?.context ?? null}>
+            <Prose text={draft.forkContext} threadRef={threadRef} />
+          </InboxTint>
+        )
       )}
       <ItemError entry={entry} />
       {draft && asks ? (
@@ -987,11 +997,6 @@ function DraftQuestion(props: {
   return (
     <ForkCardChromeContext value={false}>
       <div className="min-w-0 overflow-hidden rounded-2xl border bg-card shadow-xs">
-        {question.forkContext && (
-          <div className="px-4 pt-3 text-sm">
-            <Prose text={question.forkContext} threadRef={threadRef} />
-          </div>
-        )}
         <QuestionBody
           attached
           request={{

@@ -1,3 +1,5 @@
+// oxlint-disable effecttsgo/global-timers -- The watch belongs to a screen, outside an Effect runtime.
+
 import type { EnvironmentId, ForkBot } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -22,6 +24,8 @@ type Queries = Pick<
   ReturnType<typeof createForkInboxAtoms>,
   "inboxList" | "inboxItem" | "inboxHistory"
 >;
+
+const WORK_POLL_MS = 4_000;
 
 /** The Inbox of every machine as one list, from one bounded read of each. */
 export function createForkInboxListAtoms(input: {
@@ -125,6 +129,17 @@ export function createForkInboxListAtoms(input: {
       const list = listAtom(environmentId);
       registry.refresh(list);
       await settled(registry, list);
+    },
+    /**
+     * Reads an entry again now, and every few seconds while its bot has it: what the bot is doing
+     * changes without anything on the thread's own row changing. Only for the entry on screen.
+     */
+    watchItem(registry: AtomRegistry.AtomRegistry, entry: ForkInboxEntry): () => void {
+      const item = itemAtom(entry);
+      registry.refresh(item);
+      if (!entry.talk?.waitingSince) return () => undefined;
+      const timer = setInterval(() => registry.refresh(item), WORK_POLL_MS);
+      return () => clearInterval(timer);
     },
     /** An entry's content, for something done to it from the list. */
     readItem: (registry: AtomRegistry.AtomRegistry, entry: ForkInboxEntry) =>
