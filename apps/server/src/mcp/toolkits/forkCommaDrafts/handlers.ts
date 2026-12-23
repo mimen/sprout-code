@@ -47,7 +47,9 @@ export const layer = McpToolAccess.toLayer(CommaDraftToolkit, {
       return {
         ...result,
         note: result.card
-          ? "The draft is in Comma and on a card in this thread. The user sends it; you are told when it goes out."
+          ? input.wakeOnSend === true
+            ? "The draft is in Comma and on a card in this thread. The user sends it; a run will be queued with the sent text when it goes out."
+            : "The draft is in Comma and on a card in this thread. The user sends it; you are told when it goes out."
           : "The draft is waiting in Comma's Drafts for the user to send.",
       };
     }),

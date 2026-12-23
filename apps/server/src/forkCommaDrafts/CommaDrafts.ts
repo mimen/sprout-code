@@ -82,6 +82,7 @@ type CardFields = Pick<
   | "repliedAt"
   | "failureTold"
   | "refusedAt"
+  | "wakeOnSend"
 >;
 type CardTarget = { readonly threadId: ThreadId; readonly runId: RunId; readonly nodeId: NodeId };
 type SendAction = Extract<ForkCommaDraftAction, { readonly type: "send" }>;
@@ -103,6 +104,7 @@ export interface PrepareDraftInput {
   readonly note?: string | undefined;
   readonly attachments?: ReadonlyArray<string> | undefined;
   readonly force?: boolean | undefined;
+  readonly wakeOnSend?: boolean | undefined;
 }
 
 export interface RegisterDraftInput {
@@ -112,6 +114,7 @@ export interface RegisterDraftInput {
   readonly recipientAddress: string;
   readonly context?: string | undefined;
   readonly title?: string | undefined;
+  readonly wakeOnSend?: boolean | undefined;
 }
 
 export interface PrepareDraftResult {
@@ -500,6 +503,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
             ...(input.requestId ? { forkFollows: input.requestId } : {}),
             ...(input.context ? { forkContext: input.context } : {}),
             ...(input.title ? { forkTitle: input.title } : {}),
+            ...(input.wakeOnSend === true ? { wakeOnSend: true } : {}),
           });
         }
         return {
@@ -553,8 +557,16 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
             )
               return yield* failed("The matching card changed or closed.");
             registered = true;
-            if (input.title && input.title !== item.forkTitle)
-              yield* record(target, item.id, { ...cardOf(item), forkTitle: input.title });
+            const nextTitle =
+              input.title && input.title !== item.forkTitle ? input.title : undefined;
+            const nextWake = input.wakeOnSend === true && item.wakeOnSend !== true;
+            if (nextTitle !== undefined || nextWake) {
+              yield* record(target, item.id, {
+                ...cardOf(item),
+                ...(nextTitle === undefined ? {} : { forkTitle: nextTitle }),
+                ...(nextWake ? { wakeOnSend: true } : {}),
+              });
+            }
           } else if (item.draftStatus === "open") {
             return yield* failed("A different version is already open in this thread.");
           }
@@ -565,6 +577,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
             ...fields,
             ...(input.context ? { forkContext: input.context } : {}),
             ...(input.title ? { forkTitle: input.title } : {}),
+            ...(input.wakeOnSend === true ? { wakeOnSend: true } : {}),
           });
         }
         return {
@@ -579,17 +592,39 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
 
   /**
    * Leaves the thread's agent a note, once per id. An inbox note waits for the thread's next turn
-   * without starting one. Only a sent message may steer a running turn, and never a bot's.
+   * without starting one. When `wake` is set, queues a turn instead without interrupting an active
+   * run. Otherwise only a sent message may steer a running turn, and never a bot's.
    */
   const tellAgent = Effect.fn("CommaDrafts.tellAgent")(function* (
     item: CommaDraftItem,
-    note: { readonly id: string; readonly text: string; readonly steer?: boolean },
+    note: {
+      readonly id: string;
+      readonly text: string;
+      readonly steer?: boolean;
+      readonly wake?: boolean;
+    },
   ) {
     const messageId = `${note.id}:${item.id}:${item.draftId}`;
     const shell = yield* threads
       .getThreadShell(item.threadId)
       .pipe(Effect.orElseSucceed(() => null));
     if (shell === null) return;
+    if (note.wake === true) {
+      const woken = yield* threads
+        .sendToThread({
+          projectId: shell.projectId,
+          commandId: CommandId.make(`server:${messageId}`),
+          threadId: item.threadId,
+          messageId: MessageId.make(messageId),
+          text: note.text,
+          attachments: [],
+          mode: "queue",
+          createdBy: "agent",
+          creationSource: "server",
+        })
+        .pipe(Effect.option);
+      if (woken._tag === "Some") return;
+    }
     if (note.steer === true && shell.botId === null && shell.activeRunId !== null) {
       const steered = yield* threads
         .sendToThread({
@@ -624,8 +659,9 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
   const tellSent = (item: CommaDraftItem, delivery?: ForkCommaDraftDelivery) =>
     tellAgent(item, {
       id: `comma-draft-sent${attemptId(delivery)}`,
-      steer: true,
-      text: `[T3 Code: the user sent ${draftTo(item)} from its card${item.kept === "edited" ? ", after editing it" : ""}. Sent text follows.]\n\n${item.text}`,
+      wake: item.wakeOnSend === true,
+      steer: item.wakeOnSend !== true,
+      text: `[T3 Code: the user sent ${draftTo(item)}, conversation ${item.conversationId}, from its card${item.kept === "edited" ? ", after editing it" : ""}. Sent text follows.]\n\n${item.text}`,
     });
 
   const tellFailure = (item: CommaDraftItem, delivery: ForkCommaDraftDelivery, outcome: string) =>
@@ -653,6 +689,10 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
   ) {
     const wasSent = isConfirmed(item.draftDelivery);
     const isFailed = delivery.state === "failed";
+    if (isConfirmed(delivery) && !wasSent) {
+      // Wake before recording so a crash between the two replays the same commandId once.
+      yield* tellSent(item, delivery);
+    }
     yield* record(target, item.id, {
       ...withoutSnooze(cardOf(item)),
       draftStatus: isFailed ? "open" : "sent",
@@ -667,8 +707,6 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
         delivery,
         "Comma reported it as sent before. Its card is open again.",
       );
-    } else if (isConfirmed(delivery) && !wasSent) {
-      yield* tellSent(item, delivery);
     }
   });
 
@@ -1150,6 +1188,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
             ...(item.forkContext ? { forkContext: item.forkContext } : {}),
             ...(item.forkTitle ? { forkTitle: item.forkTitle } : {}),
             ...(item.subject === undefined ? {} : { subject: item.subject }),
+            ...(item.wakeOnSend === true ? { wakeOnSend: true } : {}),
           });
           return { outcome: "restored" as const };
         }
@@ -1267,6 +1306,7 @@ function cardOf(item: CommaDraftItem): CardFields {
     ...(item.repliedAt === undefined ? {} : { repliedAt: item.repliedAt }),
     ...(item.failureTold === undefined ? {} : { failureTold: item.failureTold }),
     ...(item.refusedAt === undefined ? {} : { refusedAt: item.refusedAt }),
+    ...(item.wakeOnSend === true ? { wakeOnSend: true } : {}),
   };
 }
 

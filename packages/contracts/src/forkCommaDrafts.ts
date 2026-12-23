@@ -83,6 +83,8 @@ export const ForkCommaDraftFields = {
   failureTold: Schema.optional(Schema.Boolean),
   /** An app that cannot show `moved` was refused a send over the message at this time. */
   refusedAt: Schema.optional(Schema.Number),
+  /** Start or queue one run on the owning thread once this draft is confirmed sent. */
+  wakeOnSend: Schema.optional(Schema.Boolean),
 } as const;
 
 export type ForkCommaDraftState =
