@@ -8,6 +8,7 @@ import {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { expect, it } from "vite-plus/test";
+import { recentUserMessages } from "./ForkInboxDecisions.ts";
 import { commitmentAction, taskCommitments } from "./ForkTaskCommitment.ts";
 
 const thread = { id: ThreadId.make("printing") };
@@ -113,6 +114,10 @@ it("ignores machine deliveries and invalidates earlier evidence on a newer human
     { ...message, messageId: MessageId.make("approval-feedback:earlier") },
   ];
   expect(taskCommitments({ thread, turnItems: automated })).toEqual([]);
+  // t3_list_requests shows these as the user's own words, so an agent's must never be among them.
+  expect(recentUserMessages(thread.id, [...automated, message])).toEqual([
+    { text: message.text, sentAt: DateTime.formatIso(now) },
+  ]);
   const correction = { ...message, ordinal: 2, text: "Never mind." };
   const later = { ...answer, completedAt: DateTime.makeUnsafe(101) };
   expect(taskCommitments({ thread, turnItems: [later, correction, message] })).toEqual([

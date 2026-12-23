@@ -20,7 +20,10 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { McpSchema, Tool } from "effect/ai";
-import { recentInboxAnswers } from "../../../orchestration-v2/ForkInboxDecisions.ts";
+import {
+  recentInboxAnswers,
+  recentUserMessages,
+} from "../../../orchestration-v2/ForkInboxDecisions.ts";
 import { availableTaskCommitments } from "../../../orchestration-v2/ForkTaskGate.ts";
 import { inboxRequestIds, inboxEvidence } from "../../../orchestration-v2/ForkInbox.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
@@ -85,6 +88,9 @@ export const inboxTools = [
             work: Schema.optional(ForkInboxWork),
           }),
         ),
+      ),
+      recentMessages: Schema.optional(
+        Schema.Array(Schema.Struct({ text: Schema.String, sentAt: Schema.String })),
       ),
       answered: Schema.optional(
         Schema.Struct({
@@ -248,8 +254,12 @@ export const inboxHandlers = {
                 }),
               )
             : [];
+        const recentMessages = input.requestId
+          ? []
+          : recentUserMessages(projection.thread.id, projection.turnItems);
         return {
           ...available,
+          ...(recentMessages.length ? { recentMessages } : {}),
           ...(reported.length ? { reported } : {}),
           requests: projection.turnItems.flatMap((item) => {
             if (
