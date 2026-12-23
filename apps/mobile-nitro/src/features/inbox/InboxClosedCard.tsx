@@ -1,21 +1,40 @@
+import type { ForkInboxTalkItem } from "@t3tools/client-runtime/state/fork-inbox-exchange";
+import type {
+  ForkInboxEntry,
+  ForkInboxHistoryEntry,
+} from "@t3tools/client-runtime/state/fork-inbox-list";
 import {
   forkInboxClosing,
+  type ForkInboxDraftItem,
   type ForkInboxQuestionItem,
   forkInboxStamp,
   forkInboxVersions,
 } from "@t3tools/client-runtime/state/fork-inbox-text";
+import {
+  buildPendingUserInputAnswers,
+  type PendingUserInputDraftAnswer,
+  togglePendingUserInputOptionSelection,
+} from "@t3tools/client-runtime/state/pending-user-input";
 import { recommendedOption } from "@t3tools/client-runtime/work-log/thread-feed";
+import {
+  AuthOrchestrationOperateScope,
+  type OrchestrationV2UserInputQuestion,
+} from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { msg } from "gt-i18n";
 import { type ReactNode, useState } from "react";
 import { Text, View } from "nitro-ui-renderer";
 
 import { useFormattingLocale, useMessages } from "../../i18n/messages.ts";
+import { inboxActions } from "../../state/forkInboxList.ts";
+import { useEnvironmentScope } from "../../state/server.ts";
+import { Button } from "../../ui/Button.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { InboxCard, InboxCardTitle, InboxFootAction } from "./InboxCard.tsx";
-import { useInboxTime } from "./InboxFacts.tsx";
+import { AnswerButton, QuestionBody } from "../thread/ForkQuestionCard.tsx";
+import { InboxKindIcon, useInboxTime } from "./InboxFacts.tsx";
 import { InboxPill } from "./InboxRow.tsx";
 
 function useStamp(nowMs: number) {
@@ -61,10 +80,36 @@ export function InboxEarlierVersions(props: {
   readonly bot: string;
   readonly nowMs: number;
 }) {
+  if (!props.item.forkPriorQuestions?.length) return null;
+  return (
+    <Earlier>
+      <Versions {...props} />
+    </Earlier>
+  );
+}
+
+/** How a message read before its bot rewrote it. */
+export function InboxEarlierDrafts(props: {
+  readonly item: ForkInboxDraftItem;
+  readonly bot: string;
+  readonly nowMs: number;
+}) {
+  const stamp = useStamp(props.nowMs);
+  const drafts = props.item.forkTalk?.drafts ?? [];
+  if (drafts.length === 0) return null;
+  return (
+    <Earlier>
+      {drafts.map((draft) => (
+        <HistoryLine key={draft.draftId} by={props.bot} at={stamp(draft.at)} text={draft.text} />
+      ))}
+    </Earlier>
+  );
+}
+
+function Earlier({ children }: { readonly children: ReactNode }) {
   const m = useMessages();
   const theme = useTheme();
   const [open, setOpen] = useState(false);
-  if (!props.item.forkPriorQuestions?.length) return null;
   return (
     <View>
       <Pressable
@@ -76,13 +121,133 @@ export function InboxEarlierVersions(props: {
           {m(msg("Earlier versions"))}
         </Text>
       </Pressable>
-      {open ? <Versions {...props} /> : null}
+      {open ? children : null}
     </View>
+  );
+}
+
+/** What a bot has to know before it can finish a draft. Its answer goes to the bot, not the draft. */
+export function InboxDraftQuestion(props: {
+  readonly question: OrchestrationV2UserInputQuestion;
+  readonly disabled: boolean;
+  readonly onAnswer: (words: string) => void;
+}) {
+  const question = { ...props.question, multiSelect: props.question.multiSelect ?? false };
+  const [draft, setDraft] = useState<PendingUserInputDraftAnswer | undefined>(undefined);
+  const answer = buildPendingUserInputAnswers([question], draft ? { [question.id]: draft } : {})?.[
+    question.id
+  ];
+  const words = Array.isArray(answer) ? answer.join(", ") : answer;
+  const ready = !props.disabled && typeof words === "string" && words.trim() !== "";
+  return (
+    <InboxCard
+      footerEnd
+      footer={
+        <AnswerButton
+          sending={false}
+          answered={ready}
+          ready={ready}
+          onPress={() => ready && props.onAnswer(words)}
+        />
+      }
+    >
+      <QuestionBody
+        question={question}
+        draft={draft}
+        disabled={props.disabled}
+        stopped={false}
+        onSelect={(value) =>
+          setDraft((current) => togglePendingUserInputOptionSelection(question, current, value))
+        }
+        renderPreview={() => null}
+      />
+    </InboxCard>
+  );
+}
+
+/** How its bot read the words that closed an item, and the way back. */
+function SettledAs(props: {
+  readonly entry: ForkInboxEntry | ForkInboxHistoryEntry;
+  readonly item: ForkInboxTalkItem;
+}) {
+  const { entry, item } = props;
+  const m = useMessages();
+  const theme = useTheme();
+  const [undoing, setUndoing] = useState(false);
+  const canOperate = useEnvironmentScope(entry.environmentId, AuthOrchestrationOperateScope);
+  return (
+    <View
+      layout={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        paddingLeft: 16,
+        paddingRight: 10,
+        paddingVertical: 10,
+      }}
+    >
+      <Icon name="checkmark.circle" size={18} color={theme.online} />
+      <View layout={{ flex: 1 }}>
+        <Text fontSize={14} color={theme.muted}>
+          {m(msg({ context: "followed by how the bot understood the user" })`Settled as`)}
+        </Text>
+        <Text
+          fontSize={16}
+          lineHeight={23}
+          fontWeight="medium"
+          color={theme.foreground}
+          numberOfLines={0}
+        >
+          {item.forkSettledAs ?? ""}
+        </Text>
+      </View>
+      <Button
+        compact
+        tone="secondary"
+        label={m(msg("Undo"))}
+        disabled={!canOperate || undoing}
+        onPress={() => {
+          setUndoing(true);
+          void inboxActions.undoSettled(entry, item).finally(() => setUndoing(false));
+        }}
+      />
+    </View>
+  );
+}
+
+/** A draft that was settled without sending it. It stays in Comma as it was. */
+export function InboxSettledDraftCard(props: {
+  readonly entry: ForkInboxEntry | ForkInboxHistoryEntry;
+  readonly item: ForkInboxDraftItem;
+}) {
+  const { item } = props;
+  const m = useMessages();
+  const theme = useTheme();
+  return (
+    <InboxCard>
+      <SettledAs {...props} />
+      <View layout={{ height: 1 }} style={{ background: theme.border }} />
+      <View layout={{ gap: 8, paddingHorizontal: 16, paddingVertical: 12 }}>
+        <View layout={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <InboxKindIcon category="message" via={item.platform} />
+          <Text fontSize={14} color={theme.muted} numberOfLines={1} layout={{ flex: 1 }}>
+            {item.recipientName}
+          </Text>
+          <Text fontSize={14} color={theme.muted}>
+            {m(msg("Not sent"))}
+          </Text>
+        </View>
+        <Text fontSize={16} lineHeight={23} color={theme.muted} numberOfLines={0}>
+          {item.text}
+        </Text>
+      </View>
+    </InboxCard>
   );
 }
 
 /** A request that is over: how it ended, what was chosen, and every version it went through. */
 export function InboxClosedCard(props: {
+  readonly entry: ForkInboxEntry | ForkInboxHistoryEntry;
   readonly item: ForkInboxQuestionItem;
   readonly bot: string;
   readonly nowMs: number;
@@ -148,6 +313,7 @@ export function InboxClosedCard(props: {
         </>
       }
     >
+      {item.forkSettledAs ? <SettledAs entry={props.entry} item={item} /> : null}
       <View layout={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 }}>
         <InboxCardTitle
           icon={

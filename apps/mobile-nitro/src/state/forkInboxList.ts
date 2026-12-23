@@ -2,11 +2,13 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   createForkInboxListAtoms,
   forkInboxBotNames,
+  forkInboxHeld,
   viewForkInbox,
 } from "@t3tools/client-runtime/state/fork-inbox-atoms";
-import type {
-  ForkInboxEntry,
-  ForkInboxHistoryEntry,
+import {
+  type ForkInboxEntry,
+  forkInboxEntryId,
+  type ForkInboxHistoryEntry,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { createForkInboxPhone } from "@t3tools/client-runtime/state/fork-inbox-phone";
 import {
@@ -17,6 +19,7 @@ import {
 import { forkInboxDirectory } from "@t3tools/client-runtime/state/thread-requests";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { msg } from "gt-i18n";
+import { useEffect } from "react";
 
 import { m } from "../i18n/messages.ts";
 import { openAppLink } from "../navigation/rootNavigation.ts";
@@ -145,8 +148,9 @@ export function installForkInbox(): () => void {
 /** Everything bots want from the user on every machine, without what this phone already answered. */
 export function useForkInboxView() {
   const data = useAtomValue(inboxAtoms.inboxAtom);
-  const closed = useAtomValue(inboxSession.stateAtom, (state) => state.closed);
-  return viewForkInbox(data, closed, Date.parse(useThreadListNow(data.entries)));
+  const session = useAtomValue(inboxSession.stateAtom);
+  const nowMs = Date.parse(useThreadListNow(data.entries));
+  return viewForkInbox(data, session.closed, nowMs, forkInboxHeld(session));
 }
 
 /** An atom, so Chats draws again when the number changes and not on every thread update. */
@@ -155,6 +159,14 @@ export const useForkInboxCount = () => useAtomValue(phone.countAtom);
 const noItemAtom = Atom.make(AsyncResult.initial<never, never>());
 /** What an entry shows once opened, or null while it loads. */
 export function useForkInboxItem(entry: ForkInboxEntry | ForkInboxHistoryEntry | null) {
+  const open = entry && "createdAt" in entry && entry.talk ? entry : null;
+  const stage = open && [forkInboxEntryId(open), open.talk?.waitingSince, open.talk?.news].join();
+  // The server is polled for the item on screen, for as long as its bot has it.
+  useEffect(
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- the stage says when the entry moved, and a new object for the same one must not restart the watch
+    () => (open ? inboxAtoms.watchItem(appAtomRegistry, open) : undefined),
+    [stage],
+  );
   const result = useAtomValue(
     entry === null || entry.type === "wait" ? noItemAtom : inboxAtoms.itemAtom(entry),
   );

@@ -72,6 +72,8 @@ export function ServiceIcon(props: {
 /** The Inbox gives a draft a page, whose bar holds everything but the message and its Send. */
 interface DraftPage {
   readonly onSend: (action: ForkCommaDraftAction) => void;
+  /** Its bot is rewriting it. */
+  readonly held?: boolean;
 }
 
 export function CommaDraftCard(props: {
@@ -254,7 +256,7 @@ function CommaDraft(props: {
       environmentId={props.environmentId}
       edits={edits}
       canAct={canAct}
-      busy={busy}
+      busy={busy || props.page?.held === true}
       error={error}
       editedInComma={editedInComma}
       canReply={canReply}

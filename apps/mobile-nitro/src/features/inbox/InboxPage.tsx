@@ -22,6 +22,7 @@ import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { useThreadContentInsets } from "../thread/embedWidth.ts";
 import { InboxReplyBox, inboxReplyFiles } from "./InboxReplyBox.tsx";
+import type { InboxTalkState } from "./InboxTalk.tsx";
 
 type Measured = { getFrameInWindow(): { readonly y: number; readonly height: number } };
 /** One line of the question is not enough to have seen it. */
@@ -82,6 +83,8 @@ export function InboxPage(props: {
   readonly menus?: ReadonlyArray<HeaderMenu>;
   readonly children: ReactNode;
   readonly reply?: ReactNode;
+  /** What was said about the entry, on the reply box. */
+  readonly talk?: ReactNode;
   /** Stays above the reply box while the page scrolls under it. */
   readonly pinned?: ReactNode;
   readonly options?: OptionsBelow;
@@ -163,6 +166,7 @@ export function InboxPage(props: {
                 </View>
               ) : null}
               {props.pinned ? <View layout={{ paddingHorizontal: 16 }}>{props.pinned}</View> : null}
+              {props.talk}
               {props.reply}
             </View>
           }
@@ -208,12 +212,15 @@ export function InboxMessageReply(props: {
   readonly onSent?: () => void;
   /** How the message names what it is about. */
   readonly write?: (reply: string) => string;
+  /** Keeps the item open and goes back and forth about it, where the server can. */
+  readonly talk?: InboxTalkState | null;
+  readonly draftKey?: string;
 }) {
-  const { entry } = props;
+  const { entry, talk } = props;
   const { environmentId, threadId } = entry;
   const thread = useAtomValue(environmentThreadShells.threadShellAtom({ environmentId, threadId }));
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
-  const draftKey = inboxMessageDraftKey(forkInboxVersionId(entry));
+  const draftKey = props.draftKey ?? inboxMessageDraftKey(forkInboxVersionId(entry));
   // A deleted thread has nobody left to write to.
   if (!thread) return null;
   return (
@@ -222,16 +229,19 @@ export function InboxMessageReply(props: {
       bot={props.bot}
       draftKey={draftKey}
       disabled={!canOperate}
+      onStop={talk?.onStop}
       onSend={() =>
-        void inboxReplyFiles(draftKey, environmentId).then((attachments) => {
-          if (attachments === null) return;
-          const { text } = readComposerDraft(draftKey);
-          inboxActions.reply(entry, {
-            text: props.write ? props.write(text) : forkInboxReply(entry.title, text),
-            attachments,
-          });
-          props.onSent?.();
-        })
+        void (talk
+          ? talk.say(draftKey, readComposerDraft(draftKey).text)
+          : inboxReplyFiles(draftKey, environmentId).then((attachments) => {
+              if (attachments === null) return;
+              const { text } = readComposerDraft(draftKey);
+              inboxActions.reply(entry, {
+                text: props.write ? props.write(text) : forkInboxReply(entry.title, text),
+                attachments,
+              });
+              props.onSent?.();
+            }))
       }
     />
   );

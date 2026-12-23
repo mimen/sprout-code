@@ -336,9 +336,11 @@ function Line({ line }: { readonly line: ForkInboxPhoneLine }) {
           <InboxFold
             leading
             label={
-              line.id === "snoozed"
-                ? m(msg({ context: "sidebar section" })`Snoozed`)
-                : m(msg("Waiting on others"))
+              line.id === "bots"
+                ? m(msg("Waiting on bots"))
+                : line.id === "snoozed"
+                  ? m(msg({ context: "sidebar section" })`Snoozed`)
+                  : m(msg("Waiting on others"))
             }
             count={line.count}
             icon={line.open ? "chevron.down" : "chevron.right"}

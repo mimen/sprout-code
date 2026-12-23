@@ -48,6 +48,8 @@ export function InboxReplyBox(props: {
   readonly draftKey: string;
   readonly disabled: boolean;
   readonly onSend: () => void;
+  /** Stops the bot, while it works on this and there is nothing to send. */
+  readonly onStop?: (() => void) | undefined;
 }) {
   const { draftKey, environmentId, disabled } = props;
   const theme = useTheme();
@@ -79,6 +81,7 @@ export function InboxReplyBox(props: {
   }, [text]);
   const written = text.trim() !== "" || attachments.length > 0;
   const ready = !disabled && !blocked && !importing && written;
+  const stop = written || disabled ? undefined : props.onStop;
   const send = () => {
     if (!ready) return;
     dismissKeyboard();
@@ -179,22 +182,22 @@ export function InboxReplyBox(props: {
           <View
             layout={{ width: 30, height: 30, alignItems: "center", justifyContent: "center" }}
             style={{
-              background: ready ? theme.primary : theme.composerSendDisabled,
+              background: stop ? theme.danger : ready ? theme.primary : theme.composerSendDisabled,
               cornerRadius: 15,
             }}
           >
             <Icon
-              name="arrow.up"
-              size={15}
-              color={ready ? theme.primaryForeground : theme.tertiary}
+              name={stop ? "stop.fill" : "arrow.up"}
+              size={stop ? 12 : 15}
+              color={stop ? "#ffffff" : ready ? theme.primaryForeground : theme.tertiary}
             />
           </View>
-          {ready ? (
+          {ready || stop ? (
             <MenuOverlay
               items={[]}
               onSelect={() => {}}
-              accessibilityTitle={m(msg("Send"))}
-              onPress={send}
+              accessibilityTitle={stop ? m(msg("Stop")) : m(msg("Send"))}
+              onPress={stop ?? send}
             />
           ) : null}
         </View>

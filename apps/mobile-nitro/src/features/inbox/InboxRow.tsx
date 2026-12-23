@@ -15,6 +15,8 @@ import { Pressable } from "../../ui/Pressable.tsx";
 import { SwipeActions } from "../../ui/SwipeActions.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { InboxDue, InboxKindIcon, InboxQuick, InboxWaiting } from "./InboxFacts.tsx";
+import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
+import { InboxNews } from "./InboxTalk.tsx";
 import { useInboxEntryMenu } from "./useInboxEntryMenu.ts";
 
 /** One line of the Inbox, the same for what is open, put off, or closed. */
@@ -68,6 +70,8 @@ export function InboxLine(props: {
 export function InboxEntryRow(props: {
   readonly entry: ForkInboxEntry;
   readonly bots: InboxBots;
+  /** Its bot has it, or is about to. */
+  readonly working?: boolean;
   readonly nowMs: number;
   readonly onOpen: (entry: ForkInboxEntry) => void;
   readonly onShowInChat: (entry: ForkInboxEntry) => void;
@@ -90,7 +94,11 @@ export function InboxEntryRow(props: {
           title={entry.title}
           subtitle={bots.name(forkInboxBotKey(entry))}
           end={
-            entry.due ? (
+            props.working || entry.talk?.waitingSince ? (
+              <ActivityIndicator layout={{ width: 20, height: 20 }} />
+            ) : entry.talk?.news ? (
+              <InboxNews news={entry.talk.news} />
+            ) : entry.due ? (
               <InboxDue due={entry.due} nowMs={nowMs} />
             ) : entry.waiting ? (
               <InboxWaiting waiting={entry.waiting} />
