@@ -219,7 +219,7 @@ export const calendarOptions = ({ offers }: ForkCalendar) =>
 const isoOf = (wall: string, timeZone: DateTime.TimeZone) =>
   DateTime.formatIsoOffset(instantOf(wall, timeZone)).replace(/:00\.000/, "");
 
-export function offeredLines({ windows, timeZone: name }: ForkOffered) {
+function offeredLines({ windows, timeZone: name }: ForkOffered) {
   const timeZone = DateTime.zoneMakeNamedUnsafe(name);
   return windows.map(
     (window) =>

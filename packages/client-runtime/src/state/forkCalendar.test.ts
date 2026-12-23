@@ -113,6 +113,8 @@ describe("where things lie", () => {
       "2040-01-10 2040-01-11 2040-01-12",
     ]);
     expect(forkPageOf(three, forkFirstDay(calendar))).toBe(1);
+    // Every page can be reached by its first day, also the last, which repeats one.
+    expect(three.map(([day]) => forkPageOf(three, day!))).toEqual([0, 1, 2, 3]);
     expect(forkTimesElsewhere(three, 1, offers, words)).toEqual({
       page: 0,
       way: "back",

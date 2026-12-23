@@ -53,11 +53,16 @@ export function forkCalendarPages(
   });
 }
 
-export const forkPageOf = (pages: readonly (readonly string[])[], day: string) =>
-  Math.max(
-    0,
-    pages.findIndex((days) => days.includes(day)),
-  );
+/** The page a day begins, or else the one it is on: the last page repeats days of the one before. */
+export const forkPageOf = (pages: readonly (readonly string[])[], day: string) => {
+  const begun = pages.findIndex(([first]) => first === day);
+  return begun >= 0
+    ? begun
+    : Math.max(
+        0,
+        pages.findIndex((days) => days.includes(day)),
+      );
+};
 
 /** The day to open on: the one with the best time, or else the first time. */
 export function forkFirstDay(calendar: Pick<ForkCalendar, "offers" | "from">) {
@@ -212,8 +217,7 @@ export const sameForkWindows = (a: ForkWindows, b: ForkWindows) =>
 
 const overlap = (a: ForkTimeWindow, b: ForkTimeWindow) => a.start < b.end && b.start < a.end;
 
-export const forkSnap = (minutes: number) =>
-  Math.round(minutes / FORK_CALENDAR_STEP) * FORK_CALENDAR_STEP;
+const forkSnap = (minutes: number) => Math.round(minutes / FORK_CALENDAR_STEP) * FORK_CALENDAR_STEP;
 const least = (minutes: number) => Math.ceil(minutes / FORK_CALENDAR_STEP) * FORK_CALENDAR_STEP;
 
 /**
@@ -267,7 +271,7 @@ export function placeForkWindow(
 }
 
 /** Another day for a window, inside the days that were read. */
-export function moveForkWindow(
+function moveForkWindow(
   calendar: Pick<ForkCalendar, "from" | "to">,
   window: ForkTimeWindow,
   days: number,

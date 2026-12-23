@@ -56,6 +56,8 @@ const HEAD = 48;
 const FOOT = 68;
 const LEAST = 340;
 
+const sizeOf = (width: number) => (width >= WEEK_WIDTH ? 7 : 3);
+
 export function useCalendarWords(): ForkCalendarWords {
   const m = useMessages();
   const locale = useLocale();
@@ -85,11 +87,11 @@ export function InboxCalendar(props: {
   const pager = useRef<ScrollViewInstance>(null);
   const { calendar, times, nowMs, disabled, selected, onSelect } = props;
   const { windows } = times;
-  const [box, setBox] = useState({ width: 0, top: 0 });
+  const [box, setBox] = useState({ width: 0, top: 0, x: 0 });
   const [dragging, setDragging] = useState(false);
   const [shownDay, setShownDay] = useState(() => forkFirstDay(calendar));
   const width = box.width;
-  const pages = forkCalendarPages(calendar, width >= WEEK_WIDTH ? 7 : 3);
+  const pages = forkCalendarPages(calendar, sizeOf(width));
   const page = forkPageOf(pages, shownDay);
   const now = forkCalendarNow(calendar.timeZone, nowMs);
   const elsewhere = forkTimesElsewhere(pages, page, windows, words);
@@ -114,7 +116,10 @@ export function InboxCalendar(props: {
       onLayout={({ nativeEvent: { layout } }) => {
         // The border is inside the measured width.
         const next = { width: Math.floor(layout.width) - 2, top: layout.y };
-        if (next.width !== box.width || next.top !== box.top) setBox(next);
+        if (next.width === box.width && next.top === box.top) return;
+        // Where the pager starts. Moving it later is a scroll, never a new start.
+        const start = forkPageOf(forkCalendarPages(calendar, sizeOf(next.width)), shownDay);
+        setBox({ ...next, x: next.width === box.width ? box.x : start * next.width });
       }}
     >
       <View className="flex-row items-center gap-2 pl-4 pr-2" style={{ minHeight: HEAD }}>
@@ -186,7 +191,7 @@ export function InboxCalendar(props: {
           directionalLockEnabled
           showsHorizontalScrollIndicator={false}
           scrollEnabled={!dragging}
-          contentOffset={{ x: page * width, y: 0 }}
+          contentOffset={{ x: box.x, y: 0 }}
           onMomentumScrollEnd={({ nativeEvent }) => {
             const index = Math.min(
               pages.length - 1,
