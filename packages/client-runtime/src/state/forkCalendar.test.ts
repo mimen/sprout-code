@@ -8,8 +8,10 @@ import {
   forkBestWindow,
   forkCalendarDay,
   forkCalendarPages,
-  forkFirstPage,
+  forkFirstDay,
+  forkFirstHour,
   forkFreeWindow,
+  forkPageOf,
   forkSlots,
   forkWindow,
   forkWindowClash,
@@ -110,12 +112,21 @@ describe("where things lie", () => {
       "2040-01-08 2040-01-09 2040-01-10",
       "2040-01-10 2040-01-11 2040-01-12",
     ]);
-    expect(forkFirstPage(three, calendar)).toBe(1);
+    expect(forkPageOf(three, forkFirstDay(calendar))).toBe(1);
     expect(forkTimesElsewhere(three, 1, offers, words)).toEqual({
       page: 0,
       way: "back",
       label: "1 more on Tue 3",
     });
+  });
+
+  it("opens on a morning, and where the first time can be seen", () => {
+    const days = ["2040-01-03"];
+    expect(forkFirstHour(days, [at(3, "10:00", "12:00")], 12)).toBe(8.75);
+    expect(forkFirstHour(days, [at(3, "07:30", "09:00")], 12)).toBe(5.75);
+    expect(forkFirstHour(days, [at(3, "14:00", "17:00")], 7)).toBe(10.25);
+    expect(forkFirstHour(days, [at(3, "14:00", "23:00")], 7)).toBe(12.75);
+    expect(forkFirstHour(days, [at(4, "06:00", "07:00")], 7)).toBe(8.75);
   });
 
   it("names a start for each meeting that fits", () => {

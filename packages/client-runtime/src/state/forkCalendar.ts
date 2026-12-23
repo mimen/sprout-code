@@ -59,14 +59,11 @@ export const forkPageOf = (pages: readonly (readonly string[])[], day: string) =
     pages.findIndex((days) => days.includes(day)),
   );
 
-/** The page to open on: the one with the best time, or else the first time. */
-export function forkFirstPage(
-  pages: readonly (readonly string[])[],
-  calendar: Pick<ForkCalendar, "offers">,
-) {
+/** The day to open on: the one with the best time, or else the first time. */
+export function forkFirstDay(calendar: Pick<ForkCalendar, "offers" | "from">) {
   const open = calendar.offers.filter(({ gone }) => !gone);
   const shown = open.find(({ best }) => best) ?? open[0];
-  return shown ? forkPageOf(pages, forkWallDay(shown.start)) : 0;
+  return shown ? forkWallDay(shown.start) : calendar.from;
 }
 
 export interface ForkPlaced {
@@ -128,7 +125,7 @@ export function forkCalendarDay(
           ]
         : [],
     ),
-  ].sort((a, b) => a.from - b.from || b.to - a.to || (a.type === "event" ? -1 : 1));
+  ].sort((a, b) => a.from - b.from || b.to - a.to || a.type.localeCompare(b.type));
   const placed: (ForkPlacedEvent | ForkPlacedOffer)[] = [];
   let cluster: { thing: (typeof things)[number]; lane: number }[] = [];
   let ends: number[] = [];
@@ -341,10 +338,19 @@ const OLD_MS = 6 * 60 * 60 * 1_000;
 export const isForkCalendarOld = (calendar: Pick<ForkCalendar, "readAt">, nowMs: number) =>
   nowMs - Date.parse(calendar.readAt) > OLD_MS;
 
-/** The hour to scroll to: a morning, unless a time is offered before it. */
-export function forkFirstHour(days: readonly string[], windows: ForkWindows) {
-  const starts = windows
+/**
+ * The hour to scroll to: a morning, unless a time is offered before it, or so late that the first
+ * one would start out of sight.
+ */
+export function forkFirstHour(days: readonly string[], windows: ForkWindows, visible: number) {
+  const [first] = windows
     .filter(({ start }) => days.includes(forkWallDay(start)))
-    .map(({ start }) => forkWallMinutes(start) / 60);
-  return Math.max(0, Math.min(9, ...starts.map((hour) => Math.floor(hour) - 1)) - 0.25);
+    .map(({ start, end }) => ({
+      from: forkWallMinutes(start) / 60,
+      to: forkWallMinutes(end) / 60,
+    }))
+    .sort((a, b) => a.from - b.from);
+  if (!first) return 8.75;
+  const above = Math.floor(first.from) - 1.25;
+  return Math.max(0, Math.min(above, Math.max(8.75, first.to + 0.25 - visible)));
 }

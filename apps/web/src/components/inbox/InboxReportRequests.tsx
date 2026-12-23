@@ -15,6 +15,7 @@ import { QuestionBody } from "../chat/ForkQuestionCard";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
+import { useCalendarWords } from "./InboxCalendar";
 import { Changed, ClosedCard, InboxItemFacts, ItemError, ShowInChat } from "./InboxItem";
 import { InboxReply } from "./InboxReply";
 import { inboxSession } from "./inboxSession";
@@ -185,14 +186,14 @@ function OpenCard(props: {
       }
     >
       <ItemError entry={entry} />
-      {single.forkFacts?.pullRequest ? (
-        // T3 shows the pull request itself, with its own way to merge or approve it.
+      {single.forkFacts?.pullRequest || single.forkCalendar ? (
+        // Its own page shows the pull request, or the week, with what can be done there.
         <div className="flex items-center gap-3 rounded-2xl border bg-card px-4 py-3 text-sm shadow-xs">
           <span dir="auto" className="min-w-0 flex-1 wrap-anywhere">
             {single.question}
           </span>
           <Button size="sm" onClick={props.onOpen}>
-            {gt`Open the PR review`}
+            {single.forkCalendar ? gt`Pick the times` : gt`Open the PR review`}
           </Button>
         </div>
       ) : (
@@ -253,7 +254,12 @@ function ClosedRequestCard(props: {
   const gt = useGT();
   const m = useMessages();
   const exchange = useInboxExchange(entry, item);
-  const { chosen, typed, ending, ended } = forkInboxClosing(item, { bot, fromHistory: false, m });
+  const { chosen, typed, ending, ended } = forkInboxClosing(item, {
+    bot,
+    fromHistory: false,
+    m,
+    clock: useCalendarWords(),
+  });
   return (
     <Request
       title={entry.title}
