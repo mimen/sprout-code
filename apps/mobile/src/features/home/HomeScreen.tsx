@@ -637,6 +637,9 @@ export function HomeScreen(homeProps: HomeScreenProps) {
   });
   // fork: bots-tab
   const forkBots = useForkBotsTab({
+    routeThreadKey: selectedThreadKey,
+    waitingElsewhere: needsYou.waiting,
+    projectFiltered: scopedProjectGroup !== null,
     inboxCount,
     threads: props.threads,
     environmentId: props.selectedEnvironmentId,
@@ -653,7 +656,9 @@ export function HomeScreen(homeProps: HomeScreenProps) {
   const spacedListItems = insertThreadListShelfSpacer(threadListItems);
   const homeListItems: ReadonlyArray<HomeListItem> =
     forkBots.items ?? // fork: bots-tab
-    (needsYou.header.length > 0 ? [...needsYou.header, ...spacedListItems] : spacedListItems); // fork: bots
+    (forkBots.inlineItems || needsYou.header.length > 0
+      ? [...(forkBots.inlineItems ?? []), ...needsYou.header, ...spacedListItems]
+      : spacedListItems); // fork: bots
   const hasAnyThreads =
     props.threads.some((thread) => thread.archivedAt === null) ||
     props.pendingTasks.length > 0 ||
@@ -1099,8 +1104,8 @@ export function HomeScreen(homeProps: HomeScreenProps) {
   const listHeader = (
     <>
       {topSpacer}
-      {forkBots.header /* fork: bots-tab */}
       {selectionMode ? null : <ForkInboxLink /> /* fork: inbox */}
+      {forkBots.header /* fork: bots-tab */}
       {Platform.OS === "ios" && workspace ? (
         <ThreadListFilters
           gutter={sidebarSurface ? 8 : 0}

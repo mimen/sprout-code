@@ -1,10 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
-import { forkBotSymbol } from "@t3tools/client-runtime/state/fork-bots-section";
+import { botSymbol } from "./forkBotPlatform";
 import { forkSampleOwner } from "@t3tools/client-runtime/thread-row-layout";
 import type { EnvironmentId, ForkBot, ThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
-import { Platform, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -15,15 +15,9 @@ export function ForkBotIcon(props: {
   readonly bot: Pick<ForkBot, "icon" | "color"> | null;
   readonly size?: number;
 }) {
-  const symbol = forkBotSymbol(props.bot?.icon);
   return (
     <SymbolView
-      // Android draws Tabler icons for a fixed set of names, so every bot is a robot there.
-      name={
-        symbol === undefined || Platform.OS === "android"
-          ? "robot"
-          : { ios: symbol, android: "build" }
-      }
+      name={botSymbol(props.bot?.icon)}
       size={props.size ?? 16}
       type="monochrome"
       {...(props.bot?.color === undefined
@@ -115,5 +109,16 @@ export function ForkThreadOwners(props: {
         </Text>
       ) : null}
     </Pressable>
+  );
+}
+
+export function ForkComposerBotMark(props: {
+  readonly environmentId: EnvironmentId;
+  readonly botId: string;
+}) {
+  return (
+    <View className="size-6 items-center justify-center rounded-full border border-subtle">
+      <ForkThreadBotMark {...props} />
+    </View>
   );
 }

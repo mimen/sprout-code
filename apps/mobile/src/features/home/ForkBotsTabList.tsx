@@ -1,6 +1,12 @@
+import { FORK_TABS_ELSEWHERE } from "../layout/workspace/forkInboxTabPlatform";
+import { useAtomValue } from "@effect/atom-react";
+import { changeBotChoice } from "@t3tools/client-runtime/state/fork-bots-phone";
+import { AsyncResult } from "effect/reactivity";
+import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { ForkInboxCount } from "./ForkInboxCount";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
-import { botReplied, regularBots } from "@t3tools/client-runtime/state/fork-bots-section";
+import { botReplied } from "@t3tools/client-runtime/state/fork-bots-section";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
   buildThreadListRowItems,
@@ -9,18 +15,22 @@ import {
 import { canSnooze, type SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
 import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
-import { activeForkBotLimit, type EnvironmentId } from "@t3tools/contracts";
+import {
+  activeForkBotLimit,
+  isForkBotChatting,
+  type EnvironmentId,
+  type ForkBot,
+} from "@t3tools/contracts";
 import { part, plural, useGT, useMessages } from "gt-react-native";
 import { useMemo, useSyncExternalStore, type ReactNode } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, TextInput, View } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
-import { Chip } from "../../components/ui/Chip";
 import { Menu } from "../../components/ui/Menu";
 import { cn } from "../../lib/cn";
 import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
-import { useForkBotRanking, useForkBotsLookup } from "../../state/forkBots";
+import { useForkBotRanking, useForkBots } from "../../state/forkBots";
 import { useWorkspaceTabsSelector } from "../layout/workspace/WorkspaceTabsContext";
 import { ForkBotIcon } from "../threads/forkBotIcon";
 import { useThreadRowLayout } from "../threads/thread-row-layout";
@@ -30,60 +40,61 @@ import type { ThreadListRowItem } from "../threads/threadList";
 import {
   type ForkBotsTabEntry,
   forkBotsTabTreeThreads,
-  forkBotsTabWaiting,
   resolveForkBotsTab,
 } from "./forkBotsTabTree";
 
 type Shell = EnvironmentThreadShell;
-type BotEntry = Extract<ForkBotsTabEntry<Shell>, { kind: "bot" }>;
-type QuietEntry = Extract<ForkBotsTabEntry<Shell>, { kind: "quiet" }>;
 
-export type ForkBotsTabItem =
-  | { readonly type: "list-fork-bot"; readonly key: string; readonly entry: BotEntry }
-  | { readonly type: "list-fork-bots-quiet"; readonly key: string; readonly entry: QuietEntry };
+type BotEntry = Extract<ForkBotsTabEntry, { kind: "bot" }>;
+export type ForkBotsTabItem = {
+  readonly type: "list-fork-bot";
+  readonly key: string;
+  readonly entry: Exclude<ForkBotsTabEntry, { kind: "owned" }>;
+};
 
 export function isForkBotsTabItem(item: { readonly type: string }): item is ForkBotsTabItem {
-  return item.type === "list-fork-bot" || item.type === "list-fork-bots-quiet";
+  return item.type === "list-fork-bot";
 }
 
 export function forkBotsTabItemsEqual(
   previous: { readonly type: string },
   item: { readonly type: string },
 ): boolean {
-  if (!isForkBotsTabItem(previous) || !isForkBotsTabItem(item)) return false;
-  if (previous.key !== item.key) return false;
+  if (!isForkBotsTabItem(previous) || !isForkBotsTabItem(item) || previous.key !== item.key)
+    return false;
   const { entry } = item;
   const before = previous.entry;
-  if (entry.kind === "quiet" || before.kind === "quiet")
+  if (entry.kind === "heading") return before.kind === "heading" && entry.label === before.label;
+  if (entry.kind === "team")
     return (
-      entry.kind === "quiet" &&
-      before.kind === "quiet" &&
-      entry.revealed === before.revealed &&
-      entry.divider === before.divider &&
-      entry.bots.length === before.bots.length &&
-      entry.bots.every((bot, index) => bot === before.bots[index])
+      before.kind === "team" &&
+      entry.name === before.name &&
+      entry.count === before.count &&
+      entry.expanded === before.expanded
     );
   return (
+    before.kind === "bot" &&
     entry.thread === before.thread &&
     entry.state === before.state &&
-    entry.depth === before.depth &&
+    entry.kept === before.kept &&
+    entry.dismissed === before.dismissed &&
+    entry.subtitle === before.subtitle &&
+    entry.source === before.source &&
     entry.expanded === before.expanded &&
-    entry.expandable === before.expandable &&
     entry.hiddenOwned === before.hiddenOwned &&
     entry.owned.length === before.owned.length &&
     entry.owned.every((thread, index) => thread === before.owned[index]) &&
     entry.inboxCount === before.inboxCount &&
-    entry.due === before.due &&
-    entry.away === before.away &&
-    entry.divider === before.divider
+    entry.due === before.due
   );
 }
 
 // ponytail: session-only like the Later shelf; bots start collapsed on each launch.
 let tabState = {
   open: new Set<string>() as ReadonlySet<string>,
-  revealed: new Set<string>() as ReadonlySet<string>,
-  showAll: false,
+  teams: new Set<string>() as ReadonlySet<string>,
+  directory: false,
+  query: "",
 };
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => {
@@ -100,21 +111,20 @@ const toggled = (keys: ReadonlySet<string>, key: string) => {
   return next;
 };
 const toggleOpen = (key: string) => update({ open: toggled(tabState.open, key) });
-const toggleRevealed = (key: string) => update({ revealed: toggled(tabState.revealed, key) });
+const toggleTeam = (key: string) => update({ teams: toggled(tabState.teams, key) });
 
 const DEPTH_SUFFIX = ":depth:";
 const keyOf = (thread: Pick<Shell, "environmentId" | "id">) =>
   `${thread.environmentId}:${thread.id}`;
 
-/**
- * fork: bots-tab. The Bots tab's tree, the user's usual bots above it, and the frame that indents owned rows
- * and leads search results with their bot's icon. Inert on every other tab.
- */
 export function useForkBotsTab(input: {
   readonly inboxCount: (thread: Shell) => number;
   readonly threads: ReadonlyArray<Shell>;
   readonly environmentId: EnvironmentId | null;
   readonly searching: boolean;
+  readonly routeThreadKey: string | null;
+  readonly waitingElsewhere: readonly Shell[];
+  readonly projectFiltered: boolean;
   readonly now: string;
   readonly queuedThreadKeys: ReadonlySet<string>;
   readonly resolvedSnoozePresets: ReadonlyMap<EnvironmentId, ReadonlyArray<SnoozePreset>>;
@@ -124,36 +134,63 @@ export function useForkBotsTab(input: {
   readonly onUnpinThread: (thread: Shell) => Promise<boolean>;
   readonly bulkActions: BulkThreadListHandlers;
 }) {
-  const active = useWorkspaceTabsSelector((state) => state.selectedTab === "bots") === true;
+  const tab = useWorkspaceTabsSelector((state) => state.selectedTab === "bots") === true;
+  const inline =
+    !tab && FORK_TABS_ELSEWHERE.includes("bots") && !input.projectFiltered && !input.searching;
+  const active = tab || inline;
   const state = useSyncExternalStore(subscribe, () => tabState);
-  const lookup = useForkBotsLookup(input.threads);
+  const files = useForkBots(active ? input.threads : []);
+  const lookup = (thread: Shell) => files.get(`${thread.environmentId}\n${thread.botId}`) ?? null;
+  const preferences = useAtomValue(mobilePreferencesAtom);
+  const choices = AsyncResult.isSuccess(preferences) ? preferences.value : undefined;
   const messages = useMessages();
   const rowLayout = useThreadRowLayout();
   // A bot's status line shows only while Thread rows puts something under the title.
   const showStatus = [...rowLayout.middle, ...rowLayout.bottom].some(
     (token) => token.id !== "spacer",
   );
-  const ranked = useForkBotRanking(input.threads, active);
-  const nowMs = Date.parse(input.now);
-  // The compiler leaves these unmemoized, and Home re-renders while scrolling; without this every
-  // scroll frame rebuilds the tree and the dock's chips.
-  const threads = useMemo(
-    () => (active ? forkBotsTabTreeThreads(input.threads, input.now, input.environmentId) : []),
-    [active, input.threads, input.now, input.environmentId],
+  const { ranked, lists } = useForkBotRanking(
+    active ? input.threads : [],
+    active && !state.directory,
   );
+  const nowMs = Date.parse(input.now);
+  // Home re-renders while scrolling. Keep the list stable across scroll frames.
+  const threads = useMemo(() => {
+    if (!active) return [];
+    const rows = forkBotsTabTreeThreads(input.threads, input.now, input.environmentId);
+    return inline ? rows.filter((thread) => thread.botId != null) : rows;
+  }, [active, inline, input.threads, input.now, input.environmentId]);
   const { inboxCount } = input;
   const tree = useMemo(
     () =>
       resolveForkBotsTab(threads, {
-        grouping: lookup,
+        files,
+        ...(choices && { choices }),
+        ranked,
+        lists,
+        resolve: messages,
+        routeThreadKey: input.routeThreadKey,
+        waitingElsewhere: input.waitingElsewhere,
         inboxCount,
         open: state.open,
-        revealed: state.revealed,
-        showAll: state.showAll,
+        teams: state.teams,
+        directory: state.directory,
+        query: state.query,
         nowMs,
-        waiting: forkBotsTabWaiting,
       }),
-    [threads, lookup, state, nowMs, inboxCount],
+    [
+      threads,
+      files,
+      choices,
+      ranked,
+      lists,
+      messages,
+      input.routeThreadKey,
+      input.waitingElsewhere,
+      state,
+      nowMs,
+      inboxCount,
+    ],
   );
   const searching = input.searching;
   const { queuedThreadKeys } = input;
@@ -177,10 +214,8 @@ export function useForkBotsTab(input: {
       }).map((item) => [item.key, item]),
     );
     return tree.entries.flatMap((entry): (ThreadListRowItem | ForkBotsTabItem)[] => {
-      if (entry.kind === "bot")
+      if (entry.kind !== "owned")
         return [{ type: "list-fork-bot", key: `list-fork-bot:${entry.key}`, entry }];
-      if (entry.kind === "quiet")
-        return [{ type: "list-fork-bots-quiet", key: `list-fork-bots-quiet:${entry.key}`, entry }];
       const item = ownedItems.get(`list-thread:${entry.key}`);
       // The depth rides on the key, so a row that moves level is a new cell.
       return item?.type === "list-thread"
@@ -200,23 +235,20 @@ export function useForkBotsTab(input: {
         : undefined;
 
   const header =
-    active && !input.searching ? (
+    active && !input.searching && tree.count > 0 ? (
       <ForkBotsHeader
-        bots={regularBots(
-          threads.filter((thread) => thread.botId !== null),
-          ranked,
-        )}
-        inboxCount={inboxCount}
-        lookup={lookup}
+        inline={inline}
+        count={tree.count}
+        hasDismissed={Boolean(choices?.forkDismissedBots?.length)}
         working={tree.working}
-        showAll={state.showAll}
         pane={input.pane}
-        onSelectThread={input.onSelectThread}
+        directory={state.directory}
+        query={state.query}
       />
     ) : null;
 
   const renderItem = (item: ForkBotsTabItem) =>
-    item.type === "list-fork-bot" ? (
+    item.entry.kind === "bot" ? (
       <ForkBotRow
         entry={item.entry}
         bot={lookup(item.entry.thread)}
@@ -231,7 +263,7 @@ export function useForkBotsTab(input: {
         bulkActions={input.bulkActions}
       />
     ) : (
-      <ForkBotsQuietRow entry={item.entry} lookup={lookup} pane={input.pane} />
+      <ForkBotsLabel entry={item.entry} pane={input.pane} />
     );
 
   const frame = (item: Extract<ThreadListRowItem, { type: "list-thread" }>, node: ReactNode) => {
@@ -262,62 +294,117 @@ export function useForkBotsTab(input: {
   };
 
   return {
-    items,
+    items: tab ? items : null,
+    inlineItems: inline && tree.count > 0 ? items : null,
     header,
     renderItem,
     frame,
     /** Rows read these through closures, so a change must reach recycled cells. */
-    extraData: active ? { lookup, searching: input.searching } : null,
+    extraData: active ? { files, searching: input.searching } : null,
   };
 }
 
-/** The bots the user types to most, one line each. The tree below holds every other one. */
 function ForkBotsHeader(props: {
-  readonly bots: readonly Shell[];
-  readonly inboxCount: (thread: Shell) => number;
-  readonly lookup: ReturnType<typeof useForkBotsLookup>;
+  readonly count: number;
+  readonly inline: boolean;
+  readonly hasDismissed: boolean;
   readonly working: boolean;
-  readonly showAll: boolean;
+  readonly directory: boolean;
+  readonly query: string;
   readonly pane: "screen" | "sidebar";
-  readonly onSelectThread: (thread: Shell) => void;
 }) {
   const gt = useGT();
+  const save = useAtomCommand(saveMobilePreferences);
   const gutter = props.pane === "sidebar" ? "px-3" : "px-5";
   return (
-    <View className="pb-2">
-      <View className={cn("min-h-11 flex-row items-center gap-2", gutter)}>
-        {props.bots.length > 0 ? (
-          <Text className="text-xs font-t3-medium text-foreground-muted">{gt`Usual bots`}</Text>
+    <View className={gutter}>
+      <View className="min-h-11 flex-row items-center gap-2">
+        {props.inline && !props.directory ? (
+          <Text className="font-t3-medium text-foreground">{gt`Bots`}</Text>
         ) : null}
         {props.working ? (
           <View accessible accessibilityLabel={gt`A bot is working`}>
             <AppActivityIndicator size="small" colorClassName="accent-icon-muted" />
           </View>
         ) : null}
-        <View className="flex-1" />
-        <Chip
-          label={gt`Show all`}
-          icon="eye"
-          selected={props.showAll}
-          onPress={() => update({ showAll: !props.showAll })}
-        />
-      </View>
-      {props.bots.map((bot) => (
+        {!props.directory ? <View className="flex-1" /> : null}
         <Pressable
-          key={keyOf(bot)}
           accessibilityRole="button"
-          className={cn("min-h-11 flex-row items-center gap-2.5", gutter)}
-          onPress={() => props.onSelectThread(bot)}
-          style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+          onPress={() => update({ directory: !props.directory, query: "" })}
+          className="min-h-11 flex-row items-center gap-2 active:opacity-60"
         >
-          <ForkBotIcon bot={props.lookup(bot)} size={20} />
-          <Text className="min-w-0 flex-1 text-base text-foreground" numberOfLines={1}>
-            {bot.title}
+          {props.directory ? (
+            <SymbolView name="chevron.left" size={13} tintColorClassName="accent-primary" />
+          ) : null}
+          <Text className="font-t3-medium text-primary">
+            {props.directory ? gt`Back to bots` : gt`All bots`}
           </Text>
-          {props.inboxCount(bot) > 0 ? <ForkInboxCount count={props.inboxCount(bot)} /> : null}
+          {!props.directory ? (
+            <SymbolView name="chevron.right" size={13} tintColorClassName="accent-primary" />
+          ) : null}
         </Pressable>
-      ))}
+      </View>
+      {props.directory && props.hasDismissed ? (
+        <Pressable
+          accessibilityRole="button"
+          className="min-h-11 justify-center active:opacity-60"
+          onPress={() => void save({ forkDismissedBots: [] })}
+        >
+          <Text className="text-sm text-primary">{gt`Restore dismissed suggestions`}</Text>
+        </Pressable>
+      ) : null}
+      {props.directory ? (
+        <View className="flex-row items-center gap-2 rounded-xl bg-subtle px-3">
+          <SymbolView
+            name="magnifyingglass"
+            size={15}
+            tintColorClassName="accent-foreground-muted"
+          />
+          <TextInput
+            accessibilityLabel={gt`Search bots`}
+            className="min-h-11 min-w-0 flex-1 text-base text-foreground"
+            placeholder={gt`Search ${{ count: props.count }} bots`}
+            value={props.query}
+            autoCapitalize="none"
+            autoCorrect={false}
+            clearButtonMode="while-editing"
+            onChangeText={(query) => update({ query })}
+          />
+        </View>
+      ) : null}
     </View>
+  );
+}
+
+function ForkBotsLabel(props: {
+  readonly entry: Exclude<ForkBotsTabItem["entry"], { kind: "bot" }>;
+  readonly pane: "screen" | "sidebar";
+}) {
+  const { entry } = props;
+  const gutter = props.pane === "sidebar" ? "px-3" : "px-5";
+  if (entry.kind === "heading")
+    return (
+      <Text
+        accessibilityRole="header"
+        className={cn("pb-1 pt-4 text-sm font-t3-medium text-foreground-muted", gutter)}
+      >
+        {entry.label}
+      </Text>
+    );
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ expanded: entry.expanded }}
+      onPress={() => toggleTeam(entry.key)}
+      className={cn(
+        "min-h-12 flex-row items-center gap-3 border-b border-subtle active:opacity-60",
+        gutter,
+      )}
+    >
+      <Text className="min-w-0 flex-1 text-base text-foreground">{entry.name}</Text>
+      <Text className="text-sm text-foreground-muted">{entry.count}</Text>
+      <Chevron open={entry.expanded} />
+    </Pressable>
   );
 }
 
@@ -335,7 +422,7 @@ function Chevron(props: { readonly open: boolean }) {
 
 function ForkBotRow(props: {
   readonly entry: BotEntry;
-  readonly bot: ReturnType<ReturnType<typeof useForkBotsLookup>>;
+  readonly bot: ForkBot | null;
   readonly nowMs: number;
   readonly now: string;
   readonly pane: "screen" | "sidebar";
@@ -350,22 +437,32 @@ function ForkBotRow(props: {
   const m = useMessages();
   const { entry } = props;
   const { thread } = entry;
+  const save = useAtomCommand(saveMobilePreferences);
   const status = resolveThreadListRowStatus(thread);
   const label =
-    entry.away || activeForkBotLimit(thread)?.on === null
+    activeForkBotLimit(thread)?.on === null
       ? undefined
       : threadRowStatusLabel(status, {
           goalActive: thread.goal?.status === "active",
           unread: status === "ready" && (threadHasUnseenCompletion(thread) || botReplied(thread)),
         });
-  const timestamp = resolveThreadActivityTimestamp(thread) ?? thread.createdAt;
+  const timestamp = thread.botChatAt ?? resolveThreadActivityTimestamp(thread) ?? thread.createdAt;
   const snoozable = entry.owned.filter((each) => canSnooze(each, { now: props.now }));
   const finished = entry.owned.filter((each) => resolveThreadListRowStatus(each) === "ready");
   const pinned = thread.pinnedAt != null;
   const sidebarPane = props.pane === "sidebar";
-  const quiet = entry.state === "quiet" && label === undefined;
+  const subtitle = entry.subtitle ?? (props.showStatus ? thread.botReport?.status : undefined);
   const actions = [
     { id: "open", title: gt({ context: "verb, open a thread" })`Open`, image: "arrow.up.right" },
+    ...(isForkBotChatting(thread)
+      ? [{ id: "settle-chat", title: gt`Settle chat`, image: "checkmark" }]
+      : []),
+    entry.kept
+      ? { id: "unkeep", title: gt`Stop keeping at the top`, image: "pin.slash" }
+      : { id: "keep", title: gt`Keep at the top`, image: "pin" },
+    entry.dismissed
+      ? { id: "restore", title: gt`Restore suggestion`, image: "arrow.uturn.backward" }
+      : { id: "dismiss", title: gt`Dismiss suggestion`, image: "xmark" },
     pinned
       ? { id: "unpin", title: gt({ context: "verb, thread action" })`Unpin`, image: "pin.slash" }
       : { id: "pin", title: gt({ context: "verb, thread action" })`Pin`, image: "pin" },
@@ -407,6 +504,9 @@ function ForkBotRow(props: {
   ];
   const handleAction = (id: string) => {
     if (id === "open") props.onSelectThread(thread);
+    else if (["keep", "unkeep", "restore", "dismiss"].includes(id))
+      void save({ transform: (current) => changeBotChoice(current, entry.key, id) });
+    else if (id === "settle-chat") void props.bulkActions.settleThreads([thread]);
     else if (id === "pin") void props.onPinThread(thread);
     else if (id === "unpin") void props.onUnpinThread(thread);
     else if (id === "settle") void props.bulkActions.settleThreads(finished);
@@ -416,7 +516,7 @@ function ForkBotRow(props: {
     }
   };
   return (
-    <View className={cn(entry.divider && "border-t border-subtle", entry.divider && "mt-1 pt-1")}>
+    <View>
       <Menu
         shouldOpenOnLongPress
         actions={actions}
@@ -426,15 +526,15 @@ function ForkBotRow(props: {
           accessibilityRole="button"
           accessibilityLabel={[
             props.bot?.name ?? thread.title,
-            thread.botReport?.status,
+            subtitle,
+            entry.source,
             entry.inboxCount > 0 ? gt`Inbox` + " " + entry.inboxCount : undefined,
             label?.label ? m(label.label) : undefined,
-            entry.away ? gt`In your chats` : undefined,
           ]
             .filter(Boolean)
             .join(", ")}
           // The chevron sits inside this button, so screen readers reach it as an action instead.
-          {...(entry.expandable
+          {...(entry.owned.length > 0
             ? {
                 accessibilityState: { expanded: entry.expanded },
                 accessibilityActions: [
@@ -452,10 +552,10 @@ function ForkBotRow(props: {
           onPress={() => props.onSelectThread(thread)}
           style={({ pressed }) => ({
             opacity: pressed ? 0.6 : 1,
-            paddingLeft: sidebarPane ? 8 + 24 * entry.depth : 12 + 28 * entry.depth,
+            paddingLeft: sidebarPane ? 12 : 20,
           })}
         >
-          {entry.expandable ? (
+          {entry.owned.length > 0 ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={entry.expanded ? gt`Collapse` : gt`Expand`}
@@ -466,25 +566,15 @@ function ForkBotRow(props: {
             >
               <Chevron open={entry.expanded} />
             </Pressable>
-          ) : (
-            <View className="w-5" />
-          )}
-          <View className={entry.away ? "opacity-50" : undefined}>
-            <ForkBotIcon bot={props.bot} size={20} />
-          </View>
-          <View className={cn("min-w-0 flex-1", entry.away && "opacity-50")}>
-            <Text
-              className={cn(
-                "text-base text-foreground",
-                quiet ? "text-foreground-muted" : "font-t3-medium",
-              )}
-              numberOfLines={1}
-            >
+          ) : null}
+          <ForkBotIcon bot={props.bot} size={20} />
+          <View className="min-w-0 flex-1 gap-0.5">
+            <Text className="text-base font-t3-medium text-foreground" numberOfLines={1}>
               {thread.title}
             </Text>
-            {props.showStatus && !entry.away && thread.botReport?.status ? (
+            {subtitle ? (
               <Text className="text-sm text-foreground-muted" numberOfLines={1}>
-                {thread.botReport.status}
+                {subtitle}
               </Text>
             ) : null}
           </View>
@@ -497,13 +587,10 @@ function ForkBotRow(props: {
               selected={false}
               value={{ kind: "run", label, timerStartedAt: null }}
             />
-          ) : entry.away ? (
-            <SymbolView
-              name="bubble.left"
-              size={13}
-              tintColorClassName="accent-foreground-muted"
-              type="monochrome"
-            />
+          ) : entry.source ? (
+            <Text className="max-w-[40%] text-xs text-foreground-muted" numberOfLines={1}>
+              {entry.source}
+            </Text>
           ) : entry.hiddenOwned > 0 ? (
             <View className="flex-row items-center gap-1">
               <SymbolView
@@ -516,71 +603,13 @@ function ForkBotRow(props: {
                 {entry.hiddenOwned}
               </Text>
             </View>
-          ) : (
+          ) : isForkBotChatting(thread) ? (
             <Text className="text-xs text-foreground-muted">
               {formatCompactRelativeTime(timestamp, m, props.nowMs)}
             </Text>
-          )}
+          ) : null}
         </Pressable>
       </Menu>
-    </View>
-  );
-}
-
-const QUIET_ICON_LIMIT = 6;
-
-function ForkBotsQuietRow(props: {
-  readonly entry: QuietEntry;
-  readonly lookup: ReturnType<typeof useForkBotsLookup>;
-  readonly pane: "screen" | "sidebar";
-}) {
-  const gt = useGT();
-  const { entry } = props;
-  const count = entry.bots.length;
-  const sidebarPane = props.pane === "sidebar";
-  return (
-    <View className={cn(entry.divider && "mt-1 border-t border-subtle pt-1")}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: entry.revealed }}
-        accessibilityLabel={
-          entry.revealed
-            ? gt`Hide quiet bots`
-            : gt`${plural(
-                { count },
-                {
-                  one: part`Show ${{ count }} quiet bot`,
-                  other: part`Show ${{ count }} quiet bots`,
-                },
-              )}`
-        }
-        className={cn("min-h-11 flex-row items-center gap-2 py-2", sidebarPane ? "pr-3" : "pr-5")}
-        onPress={() => toggleRevealed(entry.key)}
-        style={({ pressed }) => ({
-          opacity: pressed ? 0.6 : 1,
-          paddingLeft: sidebarPane ? 36 + 24 * entry.depth : 40 + 28 * entry.depth,
-        })}
-      >
-        {entry.bots.slice(0, QUIET_ICON_LIMIT).map((bot) => (
-          <View key={keyOf(bot)} style={{ opacity: 0.75 }}>
-            <ForkBotIcon bot={props.lookup(bot)} size={16} />
-          </View>
-        ))}
-        <Text className="min-w-0 flex-1 text-sm text-foreground-muted" numberOfLines={1}>
-          {entry.revealed
-            ? gt`Hide quiet`
-            : gt`${plural(
-                { count },
-                { one: part`${{ count }} quiet`, other: part`${{ count }} quiet` },
-              )}`}
-        </Text>
-        <SymbolView
-          name={entry.revealed ? "chevron.up" : "chevron.right"}
-          size={12}
-          tintColorClassName="accent-foreground-muted"
-          type="monochrome"
-        />
-      </Pressable>
     </View>
   );
 }

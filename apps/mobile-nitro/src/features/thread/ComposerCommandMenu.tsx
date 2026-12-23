@@ -1,3 +1,4 @@
+import { ForkComposerBotMark } from "../home/ForkBotIcon.tsx"; // fork: bots
 import { useAtomValue } from "@effect/atom-react";
 import { appThreadOpens } from "@t3tools/client-runtime/state/thread-search";
 import {
@@ -160,6 +161,7 @@ type CommandItem =
       readonly id: string;
       readonly type: "thread";
       readonly thread: ScopedThreadRef;
+      readonly botId?: string; // fork: bots
       readonly label: string;
       readonly description: string;
     }
@@ -628,6 +630,8 @@ function ItemIcon(props: { readonly item: CommandItem; readonly theme: Theme }) 
     const status = pullRequestStatus(item.pullRequest);
     return <Icon name={status.icon} size={14} color={toneColor(theme, status.tone)} />;
   }
+  if (item.type === "thread" && item.botId)
+    return <ForkComposerBotMark environmentId={item.thread.environmentId} botId={item.botId} />;
   if (item.type === "thread") return <Icon name="text.bubble" size={14} color={theme.iconSubtle} />;
   if (item.type === "environment") {
     return <Icon name={MACHINE_SYMBOLS[item.machine]} size={14} color={theme.iconSubtle} />;

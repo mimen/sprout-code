@@ -30,7 +30,11 @@ export function createForkInboxAtoms<R, E>(
     Atom.make((get) => {
       const ids = new Set<string>();
       for (const thread of get(shells)) {
-        if (thread.environmentId === environmentId && thread.botId) ids.add(thread.botId);
+        if (thread.environmentId === environmentId && thread.botId) {
+          // Recount when a conversation opens or closes, never on background run updates.
+          ids.add(thread.botId);
+          if (thread.botChatAt) ids.add("chat:" + thread.id);
+        }
       }
       return [...ids].sort().join(",");
     }),
@@ -99,6 +103,8 @@ export function createForkInboxAtoms<R, E>(
     list: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:fork-bots:list",
       tag: WS_METHODS.forkBotsList,
+      // An editor can change recommendations without changing any thread or bot id.
+      refreshIntervalMs: 30 * 60_000,
       refreshTrigger: ({ environmentId }) => refreshKeyAtom(environmentId),
     }),
     inboxList: createEnvironmentRpcQueryAtomFamily(runtime, {

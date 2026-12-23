@@ -1,3 +1,4 @@
+import { ForkComposerBotMark } from "./forkBotIcon"; // fork: bots
 import {
   resolveProviderSkillSourceKind,
   type ProviderSkillSourceKind,
@@ -47,6 +48,7 @@ export type ComposerCommandItem =
       readonly id: string;
       readonly type: "thread";
       readonly thread: ScopedThreadRef;
+      readonly botId?: string; // fork: bots
       readonly label: string;
       readonly description: string;
     }
@@ -208,6 +210,11 @@ const CommandRow = memo(function CommandRow(props: {
           iconUrl={props.item.option.providerIconUrl}
           provider={props.item.option.providerDriver}
           size={16}
+        />
+      ) : props.item.type === "thread" && props.item.botId ? (
+        <ForkComposerBotMark
+          environmentId={props.item.thread.environmentId}
+          botId={props.item.botId}
         />
       ) : iconName ? (
         <SymbolView

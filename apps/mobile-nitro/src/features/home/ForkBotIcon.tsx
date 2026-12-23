@@ -1,3 +1,5 @@
+import { androidBotSymbol } from "@t3tools/client-runtime/state/fork-bots-phone";
+import { pierreSymbolIcons } from "../../ui/icons/pierreSymbols.ts";
 import { forkBotSymbol } from "@t3tools/client-runtime/state/fork-bots-section";
 import { forkSampleOwner } from "@t3tools/client-runtime/thread-row-layout";
 import type { EnvironmentId, ForkBot, ThreadId } from "@t3tools/contracts";
@@ -18,11 +20,14 @@ export function ForkBotIcon(props: {
   readonly opacity?: number;
 }) {
   const theme = useTheme();
-  // Android maps a fixed set of symbols, so every bot is a robot there, as in apps/mobile.
-  const symbol = Platform.OS === "android" ? undefined : forkBotSymbol(props.bot?.icon);
+  const symbol = forkBotSymbol(props.bot?.icon);
   return (
     <Icon
-      name={symbol ?? "robot"}
+      name={
+        Platform.OS === "android"
+          ? androidBotSymbol(symbol, (name) => !!pierreSymbolIcons[name])
+          : (symbol ?? "robot")
+      }
       size={props.size ?? 16}
       color={props.bot?.color ?? theme.muted}
       opacity={props.opacity ?? 1}
@@ -145,5 +150,26 @@ export function ForkThreadOwners(props: {
         </View>
       ) : null}
     </Pressable>
+  );
+}
+
+export function ForkComposerBotMark(props: {
+  readonly environmentId: EnvironmentId;
+  readonly botId: string;
+}) {
+  const theme = useTheme();
+  return (
+    <View
+      layout={{
+        width: 24,
+        height: 24,
+        alignItems: "center",
+        justifyContent: "center",
+        borderWidth: 1,
+      }}
+      style={{ borderColor: theme.borderSubtle, cornerRadius: 12 }}
+    >
+      <ForkThreadBotMark {...props} />
+    </View>
   );
 }

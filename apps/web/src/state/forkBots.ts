@@ -215,37 +215,33 @@ export function useForkBotsLookup(
 }
 
 const botRankingAtom = Atom.family((environmentIds: string) =>
-  Atom.make((get) =>
-    rankTypedBots(
-      environmentIds
-        .split(",")
-        .filter(Boolean)
-        .map((id) => ({
-          environmentId: id as EnvironmentId,
-          typed: get(botsListCachedAtom(id as EnvironmentId))?.typed,
-        })),
-    ).join("\n"),
-  ),
+  Atom.make((get) => {
+    const lists = environmentIds
+      .split(",")
+      .filter(Boolean)
+      .map((id) => {
+        const environmentId = id as EnvironmentId;
+        const list = get(botsListCachedAtom(environmentId));
+        return { environmentId, typed: list?.typed, recommendations: list?.recommendations };
+      });
+    return { environmentIds, lists, ranked: rankTypedBots(lists) };
+  }),
 );
 
-/**
- * Thread keys of the bots the user types to most. While `held`, the order seen first stays, even
- * when that is the one this device cached last time, so the list never reorders under the pointer.
- */
+/** Hold the order while the pointer or keyboard is in the list. */
 export function useForkBotRanking(
   threads: readonly Pick<EnvironmentThreadShell, "environmentId">[],
   held: boolean,
-): readonly string[] {
+) {
   const environmentIds = [...new Set(threads.map((thread) => thread.environmentId))]
     .toSorted()
     .join(",");
   const latest = useAtomValue(botRankingAtom(environmentIds));
   const [shown, setShown] = useState(latest);
-  if (shown !== latest && (!held || shown === "")) setShown(latest);
-  return shown.split("\n").filter(Boolean);
+  if (shown !== latest && (!held || shown.environmentIds !== environmentIds)) setShown(latest);
+  return shown;
 }
 
-/** Counts again who the user types to, for the next time a closed Bots section takes its order. */
 export function refreshForkBotRanking(
   threads: readonly Pick<EnvironmentThreadShell, "environmentId">[],
 ) {

@@ -1,3 +1,6 @@
+import { forkPaletteBotIdentity } from "@t3tools/client-runtime/state/fork-bot-search"; // fork: bots
+import { useForkBots } from "../../state/forkBots"; // fork: bots
+import { ForkBotIcon } from "../threads/forkBotIcon"; // fork: bots
 import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 import { useAtomValue } from "@effect/atom-react";
 import { uuidv4 } from "../../lib/uuid";
@@ -177,7 +180,9 @@ function PaletteRow(props: {
       <View className="min-w-0 flex-1">
         <View className="flex-row items-center">
           <View className="w-10 shrink-0 items-center pe-3">
-            {props.item.project ? (
+            {props.item.botId ? (
+              <ForkBotIcon bot={props.item.bot ?? null} size={20} />
+            ) : props.item.project ? (
               <ProjectFavicon
                 environmentId={props.item.project.environmentId}
                 faviconPath={props.item.project.faviconPath}
@@ -209,6 +214,11 @@ function PaletteRow(props: {
                   ))
                 : props.item.title}
             </Text>
+            {props.item.botId ? (
+              <Text className={cn("shrink-0 text-sm", mutedForegroundClassName)}>
+                <T>Bot</T>
+              </Text>
+            ) : null}
             {/* The second line shows the snippet or hint, so keep where the thread
               lives, unless the hint already names it. */}
             {(props.searchMatch ||
@@ -302,7 +312,7 @@ export function CommandPalette(props: {
   );
   const search = useThreadSearch(
     searchEnvironmentIds,
-    query.startsWith(">") ? "" : query,
+    query.startsWith(">") || query.startsWith("@") ? "" : query,
     environmentLabels === undefined ? {} : { environmentLabels },
   );
   // Without providers, so a provider status push leaves the palette alone.
@@ -333,6 +343,7 @@ export function CommandPalette(props: {
       ),
     [search.matches],
   );
+  const botFiles = useForkBots(threads); // fork: bots
   const items = useMemo(() => {
     const actions: CommandPaletteItem[] = [
       {
@@ -554,15 +565,20 @@ export function CommandPalette(props: {
         };
       });
     const threadItems: CommandPaletteItem[] = filterSearchableThreads(threads).map((thread) => {
+      const identity = forkPaletteBotIdentity(thread, botFiles); // fork: bots
       const project = projectByKey.get(scopedProjectKey(thread.environmentId, thread.projectId));
       const environment =
         savedConnectionsById[thread.environmentId]?.environmentLabel ?? thread.environmentId;
       return {
         key: scopedThreadKey(thread.environmentId, thread.id),
         kind: "thread",
+        ...identity,
         title: thread.title || gt`Untitled thread`,
         // First-strong isolates keep right-to-left names from reordering across the dot.
-        detail: [project?.title, environment]
+        detail: [
+          thread.botId ? (identity.botParentName ?? identity.bot?.group) : project?.title,
+          environment,
+        ]
           .filter(Boolean)
           .map((label) => `\u2068${label}\u2069`)
           .join(" · "),
@@ -592,6 +608,7 @@ export function CommandPalette(props: {
     return [...actions, ...projectItems, ...threadItems];
   }, [
     selectTab,
+    botFiles,
     activeThread,
     activeThreadRef,
     boringSidebarEnabled,
@@ -798,8 +815,8 @@ export function CommandPalette(props: {
                   />
                   <TextInput
                     ref={inputRef}
-                    accessibilityLabel={gt`Search commands, projects, and threads`}
-                    placeholder={gt`Search commands, projects, and threads…`}
+                    accessibilityLabel={gt`Search commands, projects, threads, and bots`}
+                    placeholder={gt`Search or type @ for bots…`}
                     placeholderTextColorClassName="accent-placeholder"
                     autoCorrect={false}
                     autoCapitalize="none"

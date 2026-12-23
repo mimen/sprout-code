@@ -1,3 +1,4 @@
+import { useForkPaletteBotItem } from "./CommandPalette.forkBots"; // fork: bots
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { findForMessageMatch, openThreadFindOnQuery } from "./chat/threadFindStore";
 import {
@@ -155,6 +156,7 @@ function useThreadActionItems(input: {
   const messages = useMessages();
   const gt = useGT();
   const threads = usePaletteThreadShells();
+  const forkBotItem = useForkPaletteBotItem(runThread); // fork: bots
   const { projectEnvironmentLocationById } = useEnvironmentLookups();
   const providerEntryByEnvironmentAndInstanceId = useAtomValue(
     providerEntryByEnvironmentAndInstanceIdAtom,
@@ -163,6 +165,7 @@ function useThreadActionItems(input: {
   return buildThreadActionItems(
     {
       threads,
+      forkBotItem, // fork: bots
       ...(projectEnvironmentLocationById.size > 1
         ? {
             environmentLabelOf: (thread: (typeof threads)[number]) =>
@@ -228,7 +231,9 @@ export function useCommandPaletteThreadItems(input: {
   const { activeThread, threadSearchQuery, hasInteractedWithResults = false } = input;
   const messages = useMessages();
   const navigate = useNavigate();
-  const messageSearch = useConnectedThreadSearch(threadSearchQuery);
+  const messageSearch = useConnectedThreadSearch(
+    threadSearchQuery.startsWith("@") ? "" : threadSearchQuery,
+  ); // fork: bots
   const visitThread = useAtomCommand(threadEnvironment.visit, { reportFailure: false });
   // Ranking is relative to when the palette opened, so rows do not reorder as time passes.
   const [now] = useState(() => Date.now());

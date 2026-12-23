@@ -1,3 +1,4 @@
+import { useForkBotMentions } from "../../state/forkBots.ts"; // fork: bots
 import type { ForkComposerReply } from "./ForkReplyBar.tsx"; // fork: inbox
 import { reportComposerView } from "./ForkQuestionJump.tsx"; // fork: inbox
 import { useForkReplyReady } from "./useForkQuestions.tsx"; // fork: inbox
@@ -744,8 +745,10 @@ export const Composer = memo(function Composer(props: {
   const locale = useFormattingLocale();
   const inlineTokens = useRef<ReadonlyArray<ComposerInlineToken>>([]);
   const modelTokens = useRef<ReadonlyArray<ComposerModelMentionOccurrence>>([]);
+  const botMentions = useForkBotMentions(draftKey); // fork: bots
   const chipsFor = (text: string) => {
     const result = composerChips({
+      botMentions, // fork: bots
       text,
       records: readComposerDraft(draftKey).records,
       skillLabels,
@@ -776,7 +779,7 @@ export const Composer = memo(function Composer(props: {
     }
     editor.current?.setChips(text, latestChipsFor.current(text));
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- re-chips only when those change
-  }, [chipInputsKey, theme, m, locale]);
+  }, [chipInputsKey, theme, m, locale, botMentions]);
 
   const track = (text: string, range: Selection | null) => {
     selection.current = range;

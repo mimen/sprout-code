@@ -158,13 +158,7 @@ import { useClientSettings } from "../hooks/useSettings";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { SidebarInbox } from "./Sidebar.forkInbox"; // fork: inbox
-import {
-  BotChatPlace,
-  BotGroupHeader,
-  BotsEnd,
-  BotsHeader,
-  useBotsSection,
-} from "./Sidebar.forkBots"; // fork: bots
+import { BotGroupHeader, BotsEnd, BotsHeader, useBotsSection } from "./Sidebar.forkBots"; // fork: bots
 import { splitBotThreads } from "./Sidebar.forkBots.logic"; // fork: bots
 import { NeedsYouHeader, useNeedsYou } from "./Sidebar.forkNeedsYou"; // fork: bots
 import { readForkBotMenuState, useForkBotMenuHandler } from "../state/forkBots"; // fork: bots
@@ -853,7 +847,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     serverConfigs,
     connectedEnvironmentIds: input.connectedEnvironmentIds,
   });
-  // fork: bots. Bots the user is not chatting with leave the other sections for the Bots section.
+  // fork: bots. Keep chats eligible for Needs you and Snoozed before moving remaining conversations to Bots.
   const botThreads = splitBotThreads(partition.visibleThreads).bots;
   const withoutBots = (threads: readonly EnvironmentThreadShell[]) =>
     splitBotThreads(threads).others;
@@ -4431,28 +4425,27 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         );
                         continue;
                       }
-                      const botPlace = botsSection.places.get(item.marker); // fork: bots
-                      if (botPlace !== undefined) {
-                        items.push(
-                          <BotChatPlace
-                            key={item.marker}
-                            marker={item.marker}
-                            place={botPlace}
-                            onToggle={botsSection.toggleGroup}
-                            onOpenThread={navigateToThread}
-                          />,
-                        );
-                        continue;
-                      }
                       switch (item.marker) {
                         case "needs-header": // fork: bots
                           items.push(<NeedsYouHeader key="needs-header" section={needsYou} />);
                           break;
                         case "bots-header": // fork: bots
-                          items.push(<BotsHeader key="bots-header" section={botsSection} />);
+                          items.push(
+                            <BotsHeader
+                              key="bots-header"
+                              section={botsSection}
+                              onOpenThread={navigateToThread}
+                            />,
+                          );
                           break;
                         case "bots-end": // fork: bots
-                          items.push(<BotsEnd key="bots-end" />);
+                          items.push(
+                            <BotsEnd
+                              key="bots-end"
+                              section={botsSection}
+                              onOpenThread={navigateToThread}
+                            />,
+                          );
                           break;
                         case "pinned-header":
                           items.push(

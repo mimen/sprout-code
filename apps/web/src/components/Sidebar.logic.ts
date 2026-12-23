@@ -221,7 +221,6 @@ export type SidebarListMarker =
   | "bots-header" // fork: bots
   | "bots-end" // fork: bots
   | `bot-group:${string}` // fork: bots
-  | `bot-place:${string}` // fork: bots
   | "needs-header" // fork: bots
   | "pinned-header"
   | "active-placeholder"
