@@ -511,7 +511,7 @@ function QuestionItem(
                   const started = await actions.startThread(
                     entry,
                     item,
-                    forkInboxThreadBrief(entry.title, bot, item),
+                    forkInboxThreadBrief(entry, bot, item),
                   );
                   if (started) props.onClosed(entry);
                   return started;
@@ -775,7 +775,7 @@ function OtherItem(
                     const started = await actions.startThread(
                       entry,
                       subject,
-                      forkInboxThreadBrief(entry.title, bot, subject),
+                      forkInboxThreadBrief(entry, bot, subject),
                     );
                     if (started && draft) props.onClosed(entry);
                     return started;

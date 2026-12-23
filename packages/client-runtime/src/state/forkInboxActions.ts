@@ -792,7 +792,7 @@ export function createForkInboxActions(
     async startThreadForEntry(entry: ForkInboxEntry, botName: string) {
       const item = await openItem(entry);
       return item
-        ? actions.startThread(entry, item, forkInboxThreadBrief(entry.title, botName, item))
+        ? actions.startThread(entry, item, forkInboxThreadBrief(entry, botName, item))
         : false;
     },
     async wake(entry: ForkInboxEntry) {

@@ -4,6 +4,7 @@ import {
   forkBotItemDueMs,
   type ForkInboxFacts,
   type OrchestrationV2TurnItem,
+  type ThreadId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { msg } from "gt-i18n";
@@ -193,8 +194,15 @@ export function splitForkInboxPicture(context: string) {
     : { text: context, picture: null };
 }
 
-/** What a new thread needs to know, with the bot's words marked as the bot's. */
-export function forkInboxThreadBrief(title: string, bot: string, item: OrchestrationV2TurnItem) {
+/**
+ * What a new thread needs to know, with the bot's words marked as the bot's. The card holds only
+ * the last step, so the thread is sent to the bot's own history and has to pass all of it on.
+ */
+export function forkInboxThreadBrief(
+  entry: { readonly title: string; readonly threadId: ThreadId },
+  bot: string,
+  item: OrchestrationV2TurnItem,
+) {
   const said =
     item.type === "user_input_request"
       ? item.questions.flatMap((question) => [
@@ -212,8 +220,16 @@ export function forkInboxThreadBrief(title: string, bot: string, item: Orchestra
             ]
           : [];
   return [
-    `I'm taking this over from the ${bot} bot: ${title}`,
-    "Read what it wrote below and anything it links to. Tell me in a few lines where this stands, then wait for me before you do anything.",
+    `I'm taking this over from the ${bot} bot: ${entry.title}`,
+    `Get the whole story first. Below is only the last thing ${bot} wrote. Search its thread for everything about this, back to where it started (t3_thread_search and t3_thread_read, thread ${entry.threadId}). Read the messages, files, notes and links it used, and check what has changed since.`,
+    `Then hand it all over to me here. I have not read any of it, so give me the full detail and not a summary:
+- What this is, how it started, and everything done so far, with dates.
+- What I already said or decided about it, in my own words.
+- Every draft, message and piece of copy in full, as it stands now. Show pictures here.
+- Who is involved, what each person last said, and what they are waiting for.
+- The numbers, dates, links and files I need.
+- What is still open, what you could not confirm, and what you would do next.`,
+    "I should be able to finish this without opening the other thread. After that, wait for me before you send, change or spend anything.",
     `From ${bot}:`,
     ...said,
   ]
