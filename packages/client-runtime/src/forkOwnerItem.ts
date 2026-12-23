@@ -34,10 +34,7 @@ export function forkThreadOwnerIds(thread: OwnedThread): readonly ThreadId[] {
   return SAMPLE_THREAD_OWNERS.get(thread.id) ?? NO_OWNERS;
 }
 
-/**
- * A layout saved before owners could be arranged shows them first on the bottom line, not after
- * the provider icon that ends it. Only layouts whose defaults show the owner take it.
- */
+/** In older layouts, put owners before the other items on the bottom line. */
 export function forkOwnerStoredLayout(
   stored: StoredSidebarRowLayout,
   defaults: Readonly<Record<string, ReadonlyArray<string> | undefined>>,
@@ -46,5 +43,17 @@ export function forkOwnerStoredLayout(
     values.some((value) => value.split(":")[0] === "owner");
   const values = Object.values(stored).flat();
   if (values.length === 0 || has(values) || !has(defaults.bottom ?? [])) return stored;
+  // An explicitly empty bottom line would reserve a whole extra row on every fixed-height card.
+  if (stored.bottom?.length === 0) {
+    for (const line of ["top", "middle"] as const) {
+      const tokens = stored[line] ?? [];
+      const title = tokens.findIndex((token) => token.split(":")[0] === "title");
+      if (title >= 0) {
+        const items = [...tokens];
+        items.splice(title, 0, "owner:compact");
+        return { ...stored, [line]: items };
+      }
+    }
+  }
   return { ...stored, bottom: ["owner:compact", ...(stored.bottom ?? [])] };
 }
