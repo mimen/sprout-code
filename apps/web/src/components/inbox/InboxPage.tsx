@@ -9,7 +9,7 @@ import {
   type ForkInboxEntry,
   forkInboxEntryId,
   type ForkInboxHistoryEntry,
-  forkInboxSuccessor,
+  followForkInboxEntry,
   forkInboxTalkId,
   groupForkInbox,
   type ForkInboxUpdateEntry,
@@ -184,10 +184,18 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
   if (!selection && !narrow && opened === undefined && inbox.open[0]) show(inbox.open[0]);
 
   const chosen = selection?.type === "entry" ? selection.entry : null;
-  const live = chosen && all.find((e) => forkInboxEntryId(e) === forkInboxEntryId(chosen));
-  const successor = chosen && !live ? forkInboxSuccessor(all, chosen) : undefined;
-  const entry = live ?? successor ?? chosen;
+  const followed = chosen && followForkInboxEntry(all, forkInboxEntryId(chosen), chosen);
+  const entry = followed?.entry ?? null;
+  if (followed?.remember && followed.remember !== chosen)
+    setSelection({ type: "entry", entry: followed.remember });
   const detail = useForkInboxItem(view === "queue" ? entry : null);
+  const shownItem = detail.data?.item;
+  const settled =
+    entry &&
+    (shownItem?.type === "user_input_request" || shownItem?.type === "comma_draft") &&
+    shownItem.forkSettledAs !== undefined
+      ? entry
+      : null;
   const pastDetail = useForkInboxItem(view === "history" ? past : null);
 
   const afterClosing = (closed: ForkInboxEntry) => {
@@ -298,8 +306,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
         onClosed={afterClosing}
         onSaid={(item) => setStaying(forkInboxTalkId(item))}
         notice={
-          successor &&
-          !entry.talk && (
+          followed?.replaced && (
             <p role="status" className="text-sm text-muted-foreground">
               {gt`${{ bot: bots.name(`${entry.environmentId}\n${entry.botId}`) }} changed this while it was open. This is the current version.`}
             </p>
@@ -454,6 +461,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
                     onQuickOnly={setQuickOnly}
                     grouping={grouping}
                     onGrouping={setGrouping}
+                    settled={settled}
                     selected={selection?.type === "entry" && entry ? forkInboxEntryId(entry) : null}
                     onSelect={show}
                     updates={inbox.updates}

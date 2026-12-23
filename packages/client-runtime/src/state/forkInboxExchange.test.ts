@@ -8,7 +8,16 @@ import {
 import { expect, it } from "vite-plus/test";
 
 import { forkInboxBefore, forkInboxExchange, forkInboxTint } from "./forkInboxExchange.ts";
-import { type ForkInboxEntry, forkInboxTalkId, splitForkInbox } from "./forkInboxList.ts";
+import {
+  followForkInboxEntry,
+  type ForkInboxEntry,
+  forkInboxEntryId,
+  forkInboxLines,
+  forkInboxTalkId,
+  groupForkInbox,
+  splitForkInbox,
+  withClosedForkInboxEntry,
+} from "./forkInboxList.ts";
 import type { ForkInboxQuestionItem } from "./forkInboxText.ts";
 
 const tinted = (before: string, after: string) =>
@@ -117,4 +126,43 @@ it("shows words on their way once, and takes the item out of the list unless it 
   const replaced = { ...entry, key: "comma-draft:two", talk: { id: requestId, waitingSince: at } };
   expect(forkInboxTalkId(replaced)).toBe(about);
   expect(splitForkInbox([replaced], Date.parse(at)).bots).toHaveLength(1);
+});
+
+it("follows a draft through its rewrite to the settled card, which keeps its place in the list", () => {
+  const nowMs = Date.parse(at);
+  const entry = (key: string, more: Partial<ForkInboxEntry> = {}): ForkInboxEntry => ({
+    environmentId: EnvironmentId.make("mini"),
+    threadId: ThreadId.make("bot"),
+    botId: `bot-${key}`,
+    key,
+    type: "draft",
+    title: key,
+    category: "message",
+    createdAt: at,
+    ...more,
+  });
+  const first = entry("a");
+  const second = entry("b", { talk: { id: "a", news: "changed" } });
+  const others = [entry("0"), entry("c")];
+  const id = forkInboxEntryId(first);
+  const rewritten = followForkInboxEntry([...others, second], id, first);
+  expect(rewritten).toMatchObject({ entry: second, remember: second, replaced: false });
+  // Settled, it is in no list any more, and the page still has the card that replaced the first.
+  const settled = followForkInboxEntry(others, id, rewritten.remember);
+  expect(settled.entry).toBe(second);
+  const lines = forkInboxLines(
+    groupForkInbox(withClosedForkInboxEntry(others, second, nowMs), "priority", nowMs),
+    { nowMs, unfolded: new Set(), fold: true, closed: forkInboxEntryId(second) },
+  );
+  expect(lines).toMatchObject([
+    { type: "group", count: 2 },
+    { entry: { key: "0" } },
+    { entry: { key: "b" }, closed: true },
+    { entry: { key: "c" } },
+  ]);
+  // Asked anew by its bot alone, the page keeps saying that it changed.
+  const reported = entry("r1", { itemId: "mix", type: "question" });
+  const again = entry("r2", { itemId: "mix", type: "question" });
+  const asked = followForkInboxEntry([again], forkInboxEntryId(reported), reported);
+  expect(asked).toMatchObject({ entry: again, remember: reported, replaced: true });
 });

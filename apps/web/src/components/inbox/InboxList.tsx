@@ -10,6 +10,7 @@ import {
   groupForkInbox,
   holdForkInboxLines,
   matchesForkInboxSearch,
+  withClosedForkInboxEntry,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { useGT } from "gt-react";
 import {
@@ -176,6 +177,8 @@ export function InboxList(props: {
   grouping: ForkInboxGrouping;
   onGrouping: (grouping: ForkInboxGrouping) => void;
   selected: string | null;
+  /** The item on screen, when its bot settled it there. */
+  settled: ForkInboxEntry | null;
   onSelect: (entry: ForkInboxEntry) => void;
   updates: readonly ForkInboxUpdateEntry[];
   updatesOpen: boolean;
@@ -204,9 +207,15 @@ export function InboxList(props: {
   });
 
   const quick = inbox.open.filter((entry) => entry.quick);
-  const visible = filterInbox(inbox.open, bots, { quickOnly: props.quickOnly, search });
+  const { settled } = props;
+  const visible = filterInbox(
+    settled ? withClosedForkInboxEntry(inbox.open, settled, nowMs) : inbox.open,
+    bots,
+    { quickOnly: props.quickOnly, search },
+  );
   const fresh = forkInboxLines(groupForkInbox(visible, grouping, nowMs), {
     nowMs,
+    closed: settled ? forkInboxEntryId(settled) : undefined,
     unfolded,
     fold: search === "",
   });
@@ -416,7 +425,9 @@ const sameLines = (left: readonly Line[], right: readonly Line[]) =>
     return (
       line.id === other.id &&
       line.type === other.type &&
-      (line.type !== "entry" || line.entry === (other as typeof line).entry) &&
+      (line.type !== "entry" ||
+        (line.entry === (other as typeof line).entry &&
+          line.closed === (other as typeof line).closed)) &&
       (line.type === "entry" || line.count === (other as typeof line).count)
     );
   });

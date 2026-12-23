@@ -102,6 +102,16 @@ function orderForkInbox<T extends ForkInboxEntry>(entries: readonly T[], nowMs: 
     .map(({ entry }) => entry);
 }
 
+/** The open entries with one more in the place it had before it closed. */
+export const withClosedForkInboxEntry = <T extends ForkInboxEntry>(
+  open: readonly T[],
+  closed: T,
+  nowMs: number,
+): readonly T[] =>
+  open.some((entry) => forkInboxEntryId(entry) === forkInboxEntryId(closed))
+    ? open
+    : orderForkInbox([...open, closed], nowMs);
+
 /** What this device knows about entries before its server does. */
 export interface ForkInboxHeld {
   /** Items with words of the user on their way to the bot, by `forkInboxTalkId`. */
@@ -194,7 +204,12 @@ export function groupForkInbox<T extends ForkInboxEntry>(
 
 export type ForkInboxLine<T> =
   | { readonly type: "group"; readonly id: string; readonly key: string; readonly count: number }
-  | { readonly type: "entry"; readonly id: string; readonly entry: T; readonly closed?: true }
+  | {
+      readonly type: "entry";
+      readonly id: string;
+      readonly entry: T;
+      readonly closed?: true | undefined;
+    }
   | {
       readonly type: "fold";
       readonly id: string;
@@ -216,6 +231,8 @@ export function forkInboxLines<T extends ForkInboxEntry>(
     readonly unfolded: ReadonlySet<string>;
     /** False while searching: a match must not hide. */
     readonly fold: boolean;
+    /** Closed while its page stays open. It keeps its place, greyed, and is not counted. */
+    readonly closed?: string | undefined;
   },
 ): ForkInboxLine<T>[] {
   const lines: ForkInboxLine<T>[] = [];
@@ -224,7 +241,7 @@ export function forkInboxLines<T extends ForkInboxEntry>(
       type: "group",
       id: `group:${group.key}`,
       key: group.key,
-      count: group.entries.length,
+      count: group.entries.filter((entry) => forkInboxEntryId(entry) !== options.closed).length,
     });
     const shown = new Map<string, number>();
     const folded = new Map<string, T[]>();
@@ -232,7 +249,7 @@ export function forkInboxLines<T extends ForkInboxEntry>(
     for (const entry of group.entries) {
       const bot = forkInboxBotKey(entry);
       const count = shown.get(bot) ?? 0;
-      const due = isDueToday(entry, options.nowMs);
+      const due = isDueToday(entry, options.nowMs) || forkInboxEntryId(entry) === options.closed;
       if (options.fold && count >= SHOWN_PER_BOT && !due) {
         folded.set(bot, [...(folded.get(bot) ?? []), entry]);
         continue;
@@ -241,7 +258,11 @@ export function forkInboxLines<T extends ForkInboxEntry>(
       kept.push(entry);
     }
     const lastOf = new Map(kept.map((entry) => [forkInboxBotKey(entry), entry]));
-    const line = (entry: T) => ({ type: "entry" as const, id: forkInboxEntryId(entry), entry });
+    const line = (entry: T) => {
+      const id = forkInboxEntryId(entry);
+      const closed = id === options.closed ? { closed: true as const } : {};
+      return { type: "entry" as const, id, entry, ...closed };
+    };
     for (const entry of kept) {
       lines.push(line(entry));
       const bot = forkInboxBotKey(entry);
@@ -285,6 +306,29 @@ export const forkInboxSuccessor = <T extends ForkInboxEntry>(
       ((previous.itemId !== undefined && entry.itemId === previous.itemId) ||
         (entry.talk !== undefined && entry.talk.id === (previous.talk?.id ?? previous.key))),
   );
+
+/**
+ * The entry a page is on, through what its bot does to it. `known` is what the page last held, to be
+ * replaced by `remember`: an item can be rewritten under another key and then settled, and the page
+ * must still know the last card it had rather than the first.
+ */
+export function followForkInboxEntry<T extends ForkInboxEntry>(
+  entries: readonly T[],
+  id: string,
+  known: T | null,
+) {
+  const byId = (wanted: string) => entries.find((entry) => forkInboxEntryId(entry) === wanted);
+  const live = byId(id);
+  const later = live || !known ? undefined : byId(forkInboxEntryId(known));
+  const successor = live || later || !known ? undefined : forkInboxSuccessor(entries, known);
+  const entry = live ?? later ?? successor ?? known;
+  return {
+    entry,
+    /** It was asked anew with nothing the user wrote about it, so the page has to say so. */
+    replaced: successor !== undefined && !successor.talk,
+    remember: successor && !successor.talk ? known : entry,
+  };
+}
 
 /** Whether a queue entry supports snoozing (reported items, drafts, secrets, and async questions). */
 export function canSnoozeForkInboxEntry(entry: ForkInboxEntry): boolean {

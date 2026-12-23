@@ -10,7 +10,7 @@ import {
   type ForkInboxEntry,
   forkInboxEntryId,
   type ForkInboxHistoryEntry,
-  forkInboxSuccessor,
+  followForkInboxEntry,
   forkInboxTalkId,
   forkInboxVersionId,
   groupForkInbox,
@@ -122,17 +122,20 @@ function QueueItem({ id }: { readonly id: string }) {
   const bots = useInboxBots();
   const grouping = useAtomValue(inboxGroupingAtom);
   // The entry stays readable once it left the list by someone else's hand.
-  const [seen, setSeen] = useState<ForkInboxEntry | null>(null);
+  const [seen, setSeen] = useState<{
+    readonly id: string;
+    readonly entry: ForkInboxEntry;
+  } | null>(null);
   const [place, setPlace] = useState(0);
   const all = [...inbox.open, ...inbox.bots, ...inbox.snoozed, ...inbox.waiting];
-  const live = all.find((entry) => forkInboxEntryId(entry) === id);
-  if (live && live !== seen) setSeen(live);
-  const last = seen && forkInboxEntryId(seen) === id ? seen : null;
-  const successor = !live && last ? forkInboxSuccessor(all, last) : undefined;
-  const entry = live ?? successor ?? last;
+  const known = seen?.id === id ? seen.entry : null;
+  const { entry, replaced, remember } = followForkInboxEntry(all, id, known);
+  if (remember && remember !== known) setSeen({ id, entry: remember });
   const { data: detail, failed } = useForkInboxItem(entry);
   const order = groupForkInbox(inbox.open, grouping, inbox.nowMs).flatMap(({ entries }) => entries);
-  const at = order.findIndex((other) => forkInboxEntryId(other) === id);
+  const at = order.findIndex(
+    (other) => entry && forkInboxEntryId(other) === forkInboxEntryId(entry),
+  );
   if (at >= 0 && at !== place) setPlace(at);
   if (!entry)
     return (
@@ -180,7 +183,7 @@ function QueueItem({ id }: { readonly id: string }) {
         else go.navigation.goBack();
       }}
       notice={
-        successor && !successor.talk ? (
+        replaced ? (
           <InboxNote key="notice">
             {m(msg`${{ bot }} changed this while it was open. This is the current version.`)}
           </InboxNote>
