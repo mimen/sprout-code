@@ -782,8 +782,21 @@ function OtherItem(
               void actions.snooze(entry, subject, until);
               if (until) props.onClosed(entry);
             }}
-            onThread={() =>
-              actions.startThread(entry, subject, forkInboxThreadBrief(entry.title, bot, subject))
+            onTakeBack={
+              draft && entry.startedThreadId ? () => void actions.takeBack(entry) : undefined
+            }
+            onThread={
+              draft && entry.startedThreadId
+                ? undefined
+                : async () => {
+                    const started = await actions.startThread(
+                      entry,
+                      subject,
+                      forkInboxThreadBrief(entry.title, bot, subject),
+                    );
+                    if (started && draft) props.onClosed(entry);
+                    return started;
+                  }
             }
             onDismiss={() => {
               actions.dismiss(entry, subject);

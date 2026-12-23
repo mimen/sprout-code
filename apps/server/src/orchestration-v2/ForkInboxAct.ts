@@ -30,7 +30,11 @@ type Event = Omit<OrchestrationV2DomainEvent, "id">;
 type QuestionItem = Extract<OrchestrationV2TurnItem, { type: "user_input_request" }>;
 type Store = Pick<
   ProjectionStoreV2Shape,
-  "getThread" | "getThreadRecords" | "getRuntimeResponseContext" | "getNextTurnItemOrdinal"
+  | "getThread"
+  | "getThreadRecords"
+  | "getTurnItem"
+  | "getRuntimeResponseContext"
+  | "getNextTurnItemOrdinal"
 >;
 
 /** A reported item asked as the question it stands for. Its bot finds it again by the item's id. */
@@ -225,7 +229,7 @@ const openRequest = Effect.fn("ForkInboxAct.openRequest")(function* (
   return { node, item, request, question, base };
 });
 
-/** The user takes the request into a thread of their own. It stays open for them to answer. */
+/** The user takes the request or Comma draft into a thread of their own. */
 const handOff = Effect.fn("ForkInboxAct.handOff")(function* (
   threadId: ThreadId,
   change: Extract<ForkInboxAct["change"], { type: "hand_off" }>,
@@ -233,9 +237,50 @@ const handOff = Effect.fn("ForkInboxAct.handOff")(function* (
   store: Store,
   now: DateTime.Utc,
 ) {
+  const { startedThreadId } = change;
+  if (change.requestId.startsWith("comma-draft:")) {
+    const item = yield* store.getTurnItem({
+      threadId,
+      itemId: TurnItemId.make(change.requestId),
+    });
+    if (item?.type !== "comma_draft" || item.draftStatus !== "open") {
+      return yield* Effect.fail("This draft changed or closed. Open the current version.");
+    }
+    const { forkThreadId: _previous, ...rest } = item;
+    const events: Event[] = [
+      {
+        threadId,
+        ...(item.nodeId ? { nodeId: item.nodeId } : {}),
+        ...(item.runId ? { runId: item.runId } : {}),
+        type: "turn-item.updated",
+        occurredAt: now,
+        payload: {
+          ...rest,
+          ...(startedThreadId ? { forkThreadId: startedThreadId } : {}),
+          updatedAt: now,
+        },
+      },
+    ];
+    const thread = yield* store.getThread(threadId);
+    if (thread.botId && startedThreadId) {
+      const label = item.forkTitle ?? `Draft to ${item.recipientName}`;
+      events.unshift(
+        botSet(
+          tellBot(
+            thread,
+            commandId,
+            `[T3 Code: the user took "${label}" (${change.requestId}) into their own thread ${startedThreadId}. They own that work. Follow that thread, help it where you can, and do not re-draft or send this while it is open.]`,
+            now,
+          ),
+          now,
+        ),
+      );
+    }
+    return events;
+  }
+
   const { item, question, base } = yield* openRequest(threadId, change.requestId, store);
   const { forkThreadId: _previous, ...rest } = question;
-  const { startedThreadId } = change;
   const events: Event[] = [
     {
       ...base,
