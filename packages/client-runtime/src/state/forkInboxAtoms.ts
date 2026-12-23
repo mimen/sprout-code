@@ -131,6 +131,18 @@ export function createForkInboxListAtoms(input: {
     });
   });
 
+  /** The reads of a report's questions, by the ids it names them with. */
+  const briefingItemsAtom = Atom.family((key: string) => {
+    const [environmentId, threadId, ids] = JSON.parse(key) as [
+      EnvironmentId,
+      ThreadId,
+      readonly string[],
+    ];
+    return Atom.make((get) =>
+      ids.map((id) => get(queries.inboxItem({ environmentId, input: { threadId, key: id } }))),
+    );
+  });
+
   const settled = <A, E>(
     registry: AtomRegistry.AtomRegistry,
     atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>,
@@ -150,6 +162,10 @@ export function createForkInboxListAtoms(input: {
       readonly environmentId: EnvironmentId;
       readonly threadId: ThreadId;
     }) => pastBriefingsAtom(JSON.stringify([bot.environmentId, bot.threadId])),
+    briefingItemsAtom: (briefing: ForkInboxBriefingEntry) =>
+      briefingItemsAtom(
+        JSON.stringify([briefing.environmentId, briefing.threadId, briefing.requests ?? []]),
+      ),
     /** Reads the list again, and resolves once it shows what was just done. */
     async refresh(registry: AtomRegistry.AtomRegistry, environmentId: EnvironmentId) {
       const list = listAtom(environmentId);

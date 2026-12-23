@@ -550,7 +550,9 @@ export const makeForkInboxIndex = Effect.gen(function* () {
     );
   return {
     list: () => readable(list()),
-    item: (input: typeof ForkInboxItemInput.Type) => readable(item(input)),
+    item: (
+      input: typeof ForkInboxItemInput.Type,
+    ): Effect.Effect<ForkInboxItemResult, ForkInboxReadError> => readable(item(input)),
     history: () => readable(history()),
     briefings: (input: typeof ForkInboxBriefingsInput.Type) => readable(briefings(input)),
   };

@@ -250,7 +250,9 @@ export function forkInboxClosing(
     ? m(msg("Expired. Nothing was done"))
     : item.status === "cancelled"
       ? item.forkResolvedBy === "agent"
-        ? m(msg`Withdrawn: ${{ reason: item.title ?? "" }}`)
+        ? item.title
+          ? m(msg`Withdrawn: ${{ reason: item.title }}`)
+          : m(msg("Withdrawn"))
         : m(msg("Dismissed"))
       : m(msg`Answered: ${{ answer: chosen.join(", ") }}`);
   const by =

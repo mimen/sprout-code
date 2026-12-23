@@ -47,6 +47,7 @@ import type {
   ForkInboxOutcome,
   ForkInboxSession,
   ForkInboxSubmissionKind,
+  ForkInboxSubmitted,
 } from "./forkInboxSession.ts";
 import {
   type ForkInboxDraftItem,
@@ -365,6 +366,7 @@ export function createForkInboxActions(
     ready: Ready<ForkInboxJob>,
     options: {
       readonly staysOpen?: boolean;
+      readonly submitted?: ForkInboxSubmitted | undefined;
       readonly onSent?: (() => void) | undefined;
       readonly settled?: (outcome: ForkInboxOutcome) => Promise<void>;
     } = {},
@@ -373,6 +375,7 @@ export function createForkInboxActions(
       ...subject,
       kind,
       staysOpen: options.staysOpen,
+      submitted: options.submitted,
       ...(typeof ready === "function" ? {} : { job: ready }),
       dispatch: async () => {
         let outcome: ForkInboxOutcome;
@@ -395,7 +398,7 @@ export function createForkInboxActions(
     entry: ForkInboxSubject,
     kind: ForkInboxSubmissionKind,
     ready: Ready<ForkInboxJob>,
-    options?: Pick<NonNullable<Parameters<typeof submit>[3]>, "staysOpen" | "onSent">,
+    options?: Pick<NonNullable<Parameters<typeof submit>[3]>, "staysOpen" | "onSent" | "submitted">,
   ) =>
     submit({ label: entry.title, closes: [forkInboxVersionId(entry)] }, kind, ready, {
       ...options,
@@ -412,6 +415,18 @@ export function createForkInboxActions(
           });
       },
     });
+
+  const submitted = (
+    { environmentId, threadId, key, itemId, version, title }: ForkInboxEntry,
+    kind: ForkInboxSubmitted["kind"],
+    answers?: ProviderUserInputAnswers,
+  ): ForkInboxSubmitted => ({
+    kind,
+    about: withoutUndefined({ environmentId, threadId, key, itemId, version, title }),
+    ...(answers ? { answers } : {}),
+    // oxlint-disable-next-line effecttsgo/global-date -- when the user did it, outside Effect
+    at: new Date().toISOString(),
+  });
 
   const then =
     <T extends object>(ready: Ready<T>, make: (value: T) => ForkInboxJob | { error: string }) =>
@@ -536,6 +551,8 @@ export function createForkInboxActions(
       entry: ForkInboxEntry,
       requestId: RuntimeRequestId,
       ready: Ready<ForkInboxPreparedAnswer>,
+      /** What was picked, where `ready` still has to work out what to send. */
+      picked = typeof ready === "function" ? undefined : ready.answers,
     ) {
       submitEntry(
         entry,
@@ -548,6 +565,7 @@ export function createForkInboxActions(
           requestId,
           ...prepared,
         })),
+        { submitted: submitted(entry, "answer", picked) },
       );
     },
 
@@ -587,6 +605,7 @@ export function createForkInboxActions(
                 item.questions.map(({ id }) => [id, FORK_BOT_DISMISS_TEXT]),
               ),
             },
+        { submitted: submitted(entry, "dismiss") },
       );
     },
 
