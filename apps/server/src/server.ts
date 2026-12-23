@@ -15,6 +15,7 @@ import * as ForkBotInboxReactor from "./orchestration-v2/ForkBotInboxReactor.ts"
 import * as ForkBotHubReporter from "./orchestration-v2/ForkBotHubReporter.ts"; // fork: bots
 import * as ForkBotReplyReactor from "./orchestration-v2/ForkBotReplyReactor.ts"; // fork: bots
 import * as ForkBotRetryReactor from "./orchestration-v2/ForkBotRetryReactor.ts"; // fork: bots
+import * as ForkCrashResumeReactor from "./orchestration-v2/ForkCrashResumeReactor.ts"; // fork: crash-resume
 import * as ForkBotLimits from "./orchestration-v2/ForkBotLimits.ts"; // fork: bots
 import * as ForkStalePickerReactor from "./orchestration-v2/ForkStalePickerReactor.ts"; // fork: stale-picker
 import * as ForkInboxWakeReactor from "./orchestration-v2/ForkInboxWakeReactor.ts"; // fork: inbox
@@ -874,6 +875,12 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
     Layer.provide(ForkBotLimits.layer),
     Layer.provide(ProjectionStoreV2.layer),
   ),
+  // fork: crash-resume
+  Layer.effectDiscard(
+    ForkCrashResumeReactor.ForkCrashResumeReactor.pipe(
+      Effect.flatMap((service) => service.start()),
+    ),
+  ).pipe(Layer.provide(ForkCrashResumeReactor.layer), Layer.provide(ProjectionStoreV2.layer)),
   // fork: stale-picker
   Layer.effectDiscard(
     ForkStalePickerReactor.ForkStalePickerReactor.pipe(
