@@ -190,12 +190,33 @@ export function inboxCategory(input: {
   readonly task?: boolean | undefined;
   readonly access?: boolean | undefined;
   readonly command?: boolean | undefined;
+  readonly pullRequest?: unknown;
   readonly title: string;
 }): string {
   // What a request is made of cannot be misread, so it wins over what its bot calls it.
   if (input.command) return "command";
   if (input.access) return "access";
   if (input.task) return "task";
+  if (input.pullRequest) return "code";
   if (input.category) return input.category;
   return CATEGORY_WORDS.find(([, words]) => words.test(input.title))?.[0] ?? "decision";
 }
+
+export const inboxQuestionCategory = (question: OrchestrationV2UserInputQuestion, title: string) =>
+  inboxCategory({
+    title,
+    pullRequest: question.forkFacts?.pullRequest,
+    category: question.forkFacts?.category,
+    task: question.forkTask,
+    access: Boolean(question.forkSignInInstanceId || question.forkManualAuth),
+    command: Boolean(question.forkPreparedAction),
+  });
+
+export const inboxItemCategory = (item: ForkBotItem, title: string) =>
+  inboxCategory({
+    title,
+    pullRequest: item.pullRequest,
+    category: item.category,
+    task: item.kind === "do",
+    access: item.manualAuth,
+  });

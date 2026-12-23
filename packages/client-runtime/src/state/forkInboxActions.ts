@@ -10,6 +10,10 @@ import {
   type ForkInboxTalkRun,
   type ForkInboxTalkSend,
   forkInboxReply,
+  type ForkPullRequestState,
+  forkPullRequestEnding,
+  forkPullRequestEnds,
+  type ForkUpdateRating,
   MessageId,
   type ModelSelection,
   type OrchestrationV2TurnItem,
@@ -357,6 +361,9 @@ export type ForkInboxSubject = Pick<
   "environmentId" | "threadId" | "key" | "version" | "title"
 >;
 
+/** Requests this app closed for their pull request, which a page sees end from several reads. */
+const settled = new Set<string>();
+
 type OpenItem = ForkInboxQuestionItem | ForkInboxDraftItem | ForkInboxSecretItem;
 
 /**
@@ -381,6 +388,8 @@ export function createForkInboxActions(
       ),
     );
   const failureOf = (outcome: ForkInboxOutcome) => (outcome.type === "sent" ? null : outcome.error);
+  /** Updates whose rating the server has, so taking back a later change of it is not enough. */
+  const rated = new Set<string>();
 
   const submit = (
     subject: { readonly label: string; readonly closes: readonly string[] },
@@ -689,6 +698,54 @@ export function createForkInboxActions(
       );
     },
 
+    /**
+     * Closes a request whose pull request is merged or closed. That cannot be undone, so it leaves
+     * at once. The server closes a request one time, so a repeat, or its own check, tells the bot
+     * nothing twice. Resolves whether the request is over.
+     */
+    async settlePullRequest(
+      entry: ForkInboxEntry,
+      item: ForkInboxQuestionItem,
+      pullRequest: ForkPullRequestState,
+      /** `watched` when it was open on this page, so the user is told how it ended. */
+      seen: { readonly named: boolean; readonly watched: boolean },
+    ): Promise<boolean> {
+      const question = item.questions[0];
+      const id = forkInboxEntryId(entry);
+      if (
+        !question ||
+        item.status !== "waiting" ||
+        settled.has(id) ||
+        !forkPullRequestEnds(pullRequest, { named: seen.named, askedAt: entry.createdAt })
+      )
+        return false;
+      settled.add(id);
+      const outcome = await runForkInboxJob(client, {
+        type: "answer",
+        environmentId: entry.environmentId,
+        threadId: entry.threadId,
+        commandId: commandId(),
+        requestId: item.requestId,
+        answers: { [question.id]: forkPullRequestEnding(pullRequest) },
+      });
+      const over = outcome.type === "sent" || outcome.type === "refused";
+      // Out of reach, the bot's own machine or the next look does it.
+      if (!over) settled.delete(id);
+      await client.refresh(entry.environmentId);
+      if (over && seen.watched) {
+        const number = String(pullRequest.number);
+        client.notify({
+          type: "success",
+          title:
+            pullRequest.state === "merged"
+              ? m(msg`Merged #${{ number }}`)
+              : m(msg`Closed #${{ number }} without merging`),
+          description: entry.title,
+        });
+      }
+      return over;
+    },
+
     /** Sends a message about an entry that is not a question. The draft or secret stays open. */
     reply(entry: ForkInboxSubject, ready: Ready<ForkInboxPreparedReply>, onSent?: () => void) {
       submitEntry(
@@ -919,6 +976,47 @@ export function createForkInboxActions(
               ),
             },
       );
+    },
+
+    /** Clears an update and tells the bots to send more or less like it. Rating it again replaces that. */
+    rate(update: ForkInboxUpdateEntry, rating: ForkUpdateRating, reason?: string) {
+      const id = forkInboxUpdateId(update);
+      session.undo(id);
+      const read: ActJob = {
+        type: "act",
+        environmentId: update.environmentId,
+        threadId: update.threadId,
+        commandId: commandId(),
+        change: { type: "rate", updateId: update.id, rating, ...(reason ? { reason } : {}) },
+      };
+      submit(
+        { label: update.text, closes: [id] },
+        rating,
+        { type: "acknowledge", batches: [{ read }] },
+        { onSent: () => void rated.add(id) },
+      );
+    },
+
+    /** Takes a rating back, sent or not. The update is unread again once this resolves true. */
+    async unrate(update: ForkInboxUpdateEntry) {
+      const id = forkInboxUpdateId(update);
+      if (session.undo(id) && !rated.has(id)) return true;
+      const { environmentId, threadId } = update;
+      const error = failure(
+        await client.actOnInbox({
+          environmentId,
+          input: { threadId, change: { type: "rate", updateId: update.id, rating: null } },
+        }),
+      );
+      await client.refresh(environmentId);
+      if (error === null) rated.delete(id);
+      else
+        client.notify({
+          type: "error",
+          title: m(msg("Could not take it back")),
+          description: error,
+        });
+      return error === null;
     },
     async snoozeEntry(entry: ForkInboxEntry, snoozedUntil: string | null) {
       const item = entry.reported ? null : ((await client.readItem(entry))?.item ?? null);

@@ -1,14 +1,19 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { StaticScreenProps } from "@react-navigation/native";
-import { forkInboxUpdateId } from "@t3tools/client-runtime/state/fork-inbox-atoms";
+import {
+  type ForkInboxLess,
+  forkInboxUpdateId,
+  forkInboxUpdatesPage,
+} from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import {
   forkInboxBotKey,
   type ForkInboxUpdateEntry,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { forkInboxReply } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Keyboard, View } from "react-native";
+import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppBar } from "../../components/ui/AppBar";
@@ -16,6 +21,7 @@ import { AppText, AppTextInput } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
+import { useControlTheme } from "../../components/ui/useControlTheme";
 import { cn } from "../../lib/cn";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import {
@@ -24,133 +30,176 @@ import {
   useForkInbox,
   useInboxBots,
 } from "../../state/fork-inbox-list";
+import { SwipeableScrollGateProvider, useSwipeableScrollGate } from "../home/thread-swipe-actions";
 import { QUESTION_CARD } from "../threads/ForkQuestionCard";
 import { InboxPill } from "./InboxRow";
 import { InboxToast } from "./InboxToast";
+import { InboxLessRow, InboxUpdateRow } from "./InboxUpdateRow";
 import { useInboxNavigation } from "./useInboxNavigation";
 
-/** News that asks nothing: read it, answer it if you like, and it is gone. */
+/** News that asks nothing: rate it, swipe it away or answer it, and it is gone. */
 export function InboxUpdatesScreen({
   route,
-}: StaticScreenProps<{ readonly only?: string } | undefined>) {
+}: StaticScreenProps<
+  | { readonly only?: string; /** Opens the one update to reply to it. */ readonly act?: "reply" }
+  | undefined
+>) {
   const gt = useGT();
   const insets = useSafeAreaInsets();
+  const { colors } = useControlTheme();
   const inbox = useForkInbox();
   const bots = useInboxBots();
   const errors = useAtomValue(inboxSession.stateAtom, (state) => state.errors);
   const { navigation, openEntry, openThread } = useInboxNavigation();
-  const [replying, setReplying] = useState<string | null>(null);
+  const only = route.params?.only ?? null;
+  const [replying, setReplying] = useState(route.params?.act === "reply" ? only : null);
   const [reply, setReply] = useState("");
-  const only = route.params?.only;
-  const updates =
-    only === undefined
-      ? inbox.updates.slice(inbox.updates.length > 1 ? 1 : 0)
-      : inbox.updates.filter((update) => forkInboxUpdateId(update) === only);
-  const read = (done: readonly ForkInboxUpdateEntry[], label: string, text?: string) => {
-    inboxActions.acknowledge(done, label, text);
+  const [marked, setMarked] = useState<ForkInboxLess | null>(null);
+  const [footHeight, setFootHeight] = useState(0);
+  const openSwipeable = useRef<SwipeableMethods | null>(null);
+  const { swipeEnabled, scrollGateHandlers } = useSwipeableScrollGate({
+    onScrollBeginDrag: () => openSwipeable.current?.close(),
+  });
+  const { unread, less, rows } = forkInboxUpdatesPage(inbox.updates, only, marked);
+  const bottom = unread.length > 1 ? footHeight : insets.bottom;
+  const moveOn = () => {
     Keyboard.dismiss();
     setReplying(null);
     setReply("");
-    if (done.length === updates.length) navigation.goBack();
+    setMarked(null);
   };
+  /** Every way to clear updates but "less", which leaves its row here to say more. */
+  const clear = (done: readonly ForkInboxUpdateEntry[], send: () => void) => {
+    send();
+    moveOn();
+    if (done.length === unread.length) navigation.goBack();
+  };
+  const read = (done: readonly ForkInboxUpdateEntry[], label: string, text?: string) =>
+    clear(done, () => inboxActions.acknowledge(done, label, text));
   return (
     <>
       <AppBar title={gt`Updates`} onBack={() => navigation.goBack()} />
       <ScreenContent>
-        <ScreenScrollView
-          className="flex-1 bg-screen"
-          contentInsetAdjustmentBehavior="automatic"
-          automaticallyAdjustKeyboardInsets
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{
-            paddingHorizontal: 16,
-            paddingTop: 8,
-            paddingBottom: insets.bottom + 24,
-          }}
-        >
-          <View className={QUESTION_CARD}>
-            {updates.map((update, index) => {
-              const id = forkInboxUpdateId(update);
-              const bot = bots.name(forkInboxBotKey(update));
-              const error = errors.get(id);
-              const { url } = update;
-              return (
-                <View
-                  key={id}
-                  className={cn("gap-2 px-4 py-3", index > 0 && "border-t border-border")}
-                >
-                  <View>
-                    <AppText
-                      textRole="body"
-                      className={cn("font-t3-medium", url && "text-primary-text")}
-                      {...(url
-                        ? {
-                            accessibilityRole: "link" as const,
-                            onPress: () => void tryOpenExternalUrl(url, "external-link"),
-                          }
-                        : {})}
-                    >
-                      {update.text}
-                    </AppText>
-                    <AppText textRole="footnote" className="text-foreground-muted">
-                      {bot}
-                    </AppText>
-                  </View>
-                  {replying === id ? (
-                    <AppTextInput
-                      autoFocus
-                      multiline
-                      accessibilityLabel={gt`Reply to ${{ bot }}`}
-                      placeholder={gt`Reply to ${{ bot }}`}
-                      value={reply}
-                      onChangeText={setReply}
-                    />
-                  ) : null}
-                  {error ? (
-                    <AppText
-                      accessibilityRole="alert"
-                      textRole="footnote"
-                      className="text-danger-foreground"
-                    >
-                      {error}
-                    </AppText>
-                  ) : null}
-                  <View className="flex-row justify-end gap-2">
-                    {replying === id ? (
-                      <InboxPill
-                        label={gt`Send reply`}
-                        disabled={!reply.trim()}
-                        onPress={() =>
-                          read([update], update.text, forkInboxReply(update.text, reply))
-                        }
-                      />
+        <SwipeableScrollGateProvider enabled={swipeEnabled}>
+          <ScreenScrollView
+            className="flex-1 bg-screen"
+            contentInsetAdjustmentBehavior="automatic"
+            automaticallyAdjustKeyboardInsets
+            keyboardShouldPersistTaps="handled"
+            {...scrollGateHandlers}
+            scrollEventThrottle={16}
+            contentContainerStyle={{
+              paddingHorizontal: 16,
+              paddingTop: 8,
+              paddingBottom: bottom + 24,
+            }}
+          >
+            <View className={QUESTION_CARD}>
+              {rows.map((update, index) => {
+                const id = forkInboxUpdateId(update);
+                const bot = bots.name(forkInboxBotKey(update));
+                const error = errors.get(id);
+                const { url } = update;
+                return (
+                  <View key={id} className={cn(index > 0 && "border-t border-border")}>
+                    {update === less?.update ? (
+                      <InboxLessRow less={less} onLess={setMarked} />
                     ) : (
-                      <InboxPill
-                        label={gt`Reply`}
-                        onPress={() => {
+                      <InboxUpdateRow
+                        update={update}
+                        thumbs="corner"
+                        backgroundColor={colors["--color-card"]}
+                        onPress={
+                          url ? () => void tryOpenExternalUrl(url, "external-link") : undefined
+                        }
+                        onReply={() => {
+                          moveOn();
                           setReplying(id);
-                          setReply("");
                         }}
-                      />
+                        onRead={() => read([update], update.text)}
+                        onRate={(rating) => {
+                          if (rating === "more")
+                            return clear([update], () => inboxActions.rate(update, "more"));
+                          moveOn();
+                          inboxActions.rate(update, "less");
+                          setMarked({ update });
+                        }}
+                        onSwipeableWillOpen={(methods) => {
+                          if (openSwipeable.current !== methods) openSwipeable.current?.close();
+                          openSwipeable.current = methods;
+                        }}
+                      >
+                        <View className="px-4 pt-3">
+                          <AppText
+                            textRole="body"
+                            className={cn("font-t3-medium", url && "text-primary-text")}
+                          >
+                            {update.text}
+                          </AppText>
+                          {/* As tall as the thumbs beside it, and clear of them. */}
+                          <View className="h-11 justify-center pr-24">
+                            <AppText
+                              textRole="footnote"
+                              numberOfLines={1}
+                              className="text-foreground-muted"
+                            >
+                              {bot}
+                            </AppText>
+                          </View>
+                        </View>
+                      </InboxUpdateRow>
                     )}
-                    <InboxPill label={gt`Got it`} onPress={() => read([update], update.text)} />
+                    {error && update !== less?.update ? (
+                      <AppText
+                        accessibilityRole="alert"
+                        textRole="footnote"
+                        className="px-4 pb-3 text-danger-foreground"
+                      >
+                        {error}
+                      </AppText>
+                    ) : null}
+                    {replying === id ? (
+                      <View className="gap-2 px-4 pb-3">
+                        <AppTextInput
+                          autoFocus
+                          multiline
+                          accessibilityLabel={gt`Reply to ${{ bot }}`}
+                          placeholder={gt`Reply to ${{ bot }}`}
+                          value={reply}
+                          onChangeText={setReply}
+                        />
+                        <View className="flex-row justify-end">
+                          <InboxPill
+                            label={gt`Send reply`}
+                            disabled={!reply.trim()}
+                            onPress={() =>
+                              read([update], update.text, forkInboxReply(update.text, reply))
+                            }
+                          />
+                        </View>
+                      </View>
+                    ) : null}
                   </View>
-                </View>
-              );
-            })}
-            {updates.length > 1 ? (
-              <View className="flex-row justify-end border-t border-border bg-subtle px-2.5 py-2">
-                <Button
-                  size="compact"
-                  tone="primary"
-                  label={gt`Got it, all ${{ count: updates.length }}`}
-                  onPress={() => read(updates, gt`${{ count: updates.length }} updates`)}
-                />
-              </View>
-            ) : null}
+                );
+              })}
+            </View>
+          </ScreenScrollView>
+        </SwipeableScrollGateProvider>
+        {unread.length > 1 ? (
+          <View
+            className="absolute inset-x-0 bottom-0 items-end border-t border-border bg-screen px-4 pt-2"
+            style={{ paddingBottom: insets.bottom + 8 }}
+            onLayout={({ nativeEvent }) => setFootHeight(nativeEvent.layout.height)}
+          >
+            <Button
+              size="compact"
+              tone="primary"
+              label={gt`Got it, all ${{ count: unread.length }}`}
+              onPress={() => read(unread, gt`${{ count: unread.length }} updates`)}
+            />
           </View>
-        </ScreenScrollView>
-        <InboxToast bottom={insets.bottom + 16} onReturned={openEntry} onOpenThread={openThread} />
+        ) : null}
+        <InboxToast bottom={bottom + 16} onReturned={openEntry} onOpenThread={openThread} />
       </ScreenContent>
     </>
   );

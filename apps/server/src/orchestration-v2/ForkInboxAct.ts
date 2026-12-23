@@ -16,6 +16,7 @@ import {
   type OrchestrationV2ServerCommand,
   type OrchestrationV2TurnItem,
   type OrchestrationV2UserInputQuestion,
+  rateForkBotUpdate,
   resolveForkBotItems,
   type RuntimeRequestId,
   type ThreadId,
@@ -528,10 +529,14 @@ export const actOnInbox = Effect.fn("ForkInboxAct.act")(function* (
       return yield* seenInboxTalk(threadId, change.requestId, store);
     case "return":
       return yield* returnInboxTalk(threadId, change.requestId, store);
-    case "acknowledge": {
+    case "acknowledge":
+    case "rate": {
       const thread = yield* store.getThread(threadId);
-      if (!thread.botReport) return [];
-      const botReport = acknowledgeForkBotUpdates(thread.botReport, change.updateIds);
+      if (!thread.botReport || !thread.botId) return [];
+      const botReport =
+        change.type === "rate"
+          ? rateForkBotUpdate(thread.botReport, { ...change, botId: thread.botId }, now)
+          : acknowledgeForkBotUpdates(thread.botReport, change.updateIds);
       // Another device got there first.
       return botReport === thread.botReport ? [] : [botSet({ ...thread, botReport }, now)];
     }

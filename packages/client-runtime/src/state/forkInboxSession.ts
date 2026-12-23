@@ -6,7 +6,14 @@ import { Atom, type AtomRegistry } from "effect/reactivity";
 /** How long an answer waits before it leaves, so it can be taken back. */
 const FORK_INBOX_UNDO_WINDOW_MS = 6_000;
 
-export type ForkInboxSubmissionKind = "answer" | "dismiss" | "send" | "reply" | "thread";
+export type ForkInboxSubmissionKind =
+  | "answer"
+  | "dismiss"
+  | "send"
+  | "reply"
+  | "thread"
+  | "more"
+  | "less";
 
 export interface ForkInboxPending {
   readonly id: string;
@@ -288,6 +295,16 @@ export function createForkInboxSession<Job = never>(options: {
     for (const [id, { phase }] of waiting) if (phase === "held") void send(id);
   }
 
+  const takeBack = (id: string, entry: Waiting<Job>) => {
+    if (entry.timer !== null) clearTimeout(entry.timer);
+    waiting.delete(id);
+    publish();
+    reopen(entry.submission.closes, null);
+  };
+  /** Words go back to the reply box through `recall`, never through the answers' Undo. */
+  const canTakeBack = ({ phase, attempted, submission }: Waiting<Job>) =>
+    phase !== "sending" && !attempted && !submission.message;
+
   return {
     stateAtom,
     submit(submission: ForkInboxSubmission<Job>) {
@@ -324,15 +341,21 @@ export function createForkInboxSession<Job = never>(options: {
       return entry.submission.message.text;
     },
     undoLatest() {
-      const latest = [...waiting].findLast(
-        ([, entry]) => entry.phase !== "sending" && !entry.attempted && !entry.submission.message,
-      );
+      const latest = [...waiting].findLast(([, entry]) => canTakeBack(entry));
       if (!latest) return false;
-      const [id, entry] = latest;
-      if (entry.timer !== null) clearTimeout(entry.timer);
-      waiting.delete(id);
-      publish();
-      reopen(entry.submission.closes, null);
+      takeBack(...latest);
+      return true;
+    },
+    /** Takes back what closed only this version, unless it may have left already. */
+    undo(closed: string) {
+      const found = [...waiting].findLast(
+        ([, entry]) =>
+          canTakeBack(entry) &&
+          entry.submission.closes.length === 1 &&
+          entry.submission.closes[0] === closed,
+      );
+      if (!found) return false;
+      takeBack(...found);
       return true;
     },
     flush() {

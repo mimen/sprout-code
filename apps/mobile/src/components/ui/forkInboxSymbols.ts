@@ -9,6 +9,8 @@ import IconInbox from "@tabler/icons-react-native/IconInbox";
 import IconMessage from "@tabler/icons-react-native/IconMessage";
 import IconPhone from "@tabler/icons-react-native/IconPhone";
 import IconSend from "@tabler/icons-react-native/IconSend";
+import IconThumbDown from "@tabler/icons-react-native/IconThumbDown";
+import IconThumbUp from "@tabler/icons-react-native/IconThumbUp";
 import IconTerminal2 from "@tabler/icons-react-native/IconTerminal2";
 import IconUser from "@tabler/icons-react-native/IconUser";
 
@@ -20,6 +22,8 @@ export const FORK_INBOX_SYMBOLS = {
   "bolt.fill": IconBoltFilled,
   calendar: IconCalendar,
   "clock.arrow.circlepath": IconHistory,
+  "hand.thumbsdown": IconThumbDown,
+  "hand.thumbsup": IconThumbUp,
   hourglass: IconHourglass,
   "minus.circle": IconCircleMinus,
   paperplane: IconSend,

@@ -220,12 +220,16 @@ export function InboxPill(props: {
   readonly accessibilityLabel?: string;
   readonly icon?: ReactNode;
   readonly disabled?: boolean;
+  /** One of several, and the one picked. */
+  readonly selected?: boolean;
   /** At the foot of a card, the size of the button others have there. */
   readonly large?: boolean;
   readonly onPress: () => void;
 }) {
   const theme = useTheme();
+  const m = useMessages();
   const height = props.large ? 40 : 34;
+  const title = props.accessibilityLabel ?? props.label;
   return (
     <View
       layout={{
@@ -237,21 +241,25 @@ export function InboxPill(props: {
         borderWidth: 1,
       }}
       style={{
-        background: theme.card,
-        borderColor: theme.border,
+        background: props.selected ? theme.foreground : theme.card,
+        borderColor: props.selected ? theme.foreground : theme.border,
         cornerRadius: height / 2,
         opacity: props.disabled ? 0.45 : 1,
       }}
     >
       {props.icon}
-      <Text fontSize={props.large ? 16 : 14} fontWeight="medium" color={theme.foreground}>
+      <Text
+        fontSize={props.large ? 16 : 14}
+        fontWeight="medium"
+        color={props.selected ? theme.screen : theme.foreground}
+      >
         {props.label}
       </Text>
       {props.disabled ? null : (
         <MenuOverlay
           items={[]}
           onSelect={() => {}}
-          accessibilityTitle={props.accessibilityLabel ?? props.label}
+          accessibilityTitle={props.selected ? m(msg`${{ title }} (selected)`) : title}
           onPress={props.onPress}
         />
       )}

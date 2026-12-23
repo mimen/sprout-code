@@ -15,6 +15,7 @@ import {
   forkBotResolution,
   forkInboxItemRequestId,
   forkInboxRequestId,
+  forkPullRequestEnding,
   ForkPreparedAction,
   ForkInboxUpdate,
   forkPreparedActionData,
@@ -150,6 +151,17 @@ it("lists only recent human decisions and looks up older revisions by request ID
     ]),
     [],
   );
+  // A merge closes the question for the user. Nothing else that closed by itself is their answer.
+  const closedBySystem = (answer: string) =>
+    recentInboxAnswers(threadId, [
+      {
+        ...first,
+        forkResolvedBy: "system",
+        questionAnswer: { ...first.questionAnswer, answers: { "decision-2": answer } },
+      },
+    ]);
+  assert.lengthOf(closedBySystem(forkPullRequestEnding({ state: "merged", number: 42 })), 1);
+  assert.isEmpty(closedBySystem("Signed in."));
   assert.ok(
     duplicateInboxQuestion(threadId, history, {
       ...q,
@@ -1225,6 +1237,14 @@ it.effect("answers a reported item once, on the version shown, and never acts on
       threadId: tid,
       change: { type: "expire", requestId: forkInboxItemRequestId(tid, item) },
     }));
+  const news = canonicalJsonDigest(["the studio confirmed friday", null]);
+  const rate = (label: string, rating: "less" | null) =>
+    send(label, (tid, commandId) => ({
+      type: "fork.inbox.act",
+      commandId,
+      threadId: tid,
+      change: { type: "rate", updateId: news, rating, ...(rating ? { reason: "Bookings" } : {}) },
+    }));
   const reopen = (label: string) =>
     send(label, (tid, commandId) => ({
       type: "fork.inbox.act",
@@ -1325,6 +1345,28 @@ it.effect("answers a reported item once, on the version shown, and never acts on
       assert.deepEqual(thread.botReport?.items, []);
       assert.lengthOf(thread.botReport?.updates ?? [], 1);
     }),
+    // A rating clears the update, outlives the bot's next report, and stays out of the shell.
+    Story.when(rate("less", "less")),
+    Story.when(report),
+    bot((thread) => {
+      assert.isUndefined(thread.botReport?.updates);
+      assert.deepInclude(thread.botReport?.ratedUpdates?.[0], {
+        id: news,
+        text: "The studio confirmed Friday",
+        botId: "artist",
+        rating: "less",
+        reason: "Bookings",
+      });
+    }),
+    Story.shell(threadId, (shell) => assert.notProperty(shell.botReport, "ratedUpdates")),
+    Story.when(rate("undo-less", null)),
+    bot((thread) => {
+      assert.isUndefined(thread.botReport?.ratedUpdates);
+      assert.deepEqual(
+        thread.botReport?.updates?.map(({ id }) => id),
+        [news],
+      );
+    }),
     Story.when(
       send("read", (tid, commandId) => ({
         type: "fork.inbox.act",
@@ -1332,7 +1374,7 @@ it.effect("answers a reported item once, on the version shown, and never acts on
         threadId: tid,
         change: {
           type: "acknowledge",
-          updateIds: [canonicalJsonDigest(["the studio confirmed friday", null])],
+          updateIds: [news],
         },
       })),
     ),

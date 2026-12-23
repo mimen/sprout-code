@@ -20,7 +20,9 @@ import {
 import {
   forkInboxEntryOfVersion,
   forkInboxHeld,
+  type ForkInboxLess,
   type ForkInboxListAtoms,
+  forkInboxStandingLess,
   forkInboxUpdateId,
   type ForkInboxView,
   viewForkInbox,
@@ -177,6 +179,8 @@ export type ForkInboxPhoneLine =
       readonly id: string;
       readonly update: ForkInboxUpdateEntry;
       readonly last: boolean;
+      /** Set once this is the update marked less. */
+      readonly less?: ForkInboxLess;
     }
   | { readonly type: "updates"; readonly id: string; readonly count: number }
   | { readonly type: "more"; readonly id: string; readonly count: number }
@@ -214,11 +218,13 @@ export function forkInboxPhoneLines(
     readonly quickOnly: boolean;
     readonly unfolded: ReadonlySet<string>;
     readonly openAsides: ReadonlySet<string>;
+    readonly less: ForkInboxLess | null;
   },
 ): readonly ForkInboxPhoneLine[] {
   const { nowMs } = inbox;
   const plain = !options.searching && !options.quickOnly;
-  const [first, ...rest] = plain ? inbox.updates : [];
+  const less = forkInboxStandingLess(inbox.updates, options.less);
+  const [first, ...rest] = plain ? [...(less ? [less.update] : []), ...inbox.updates] : [];
   const asides = (["bots", "snoozed", "waiting"] as const).filter(
     (id) => plain && inbox[id].length > 0,
   );
@@ -231,6 +237,7 @@ export function forkInboxPhoneLines(
             id: forkInboxUpdateId(first),
             update: first,
             last: rest.length === 0,
+            ...(less ? { less } : {}),
           },
         ]
       : []),

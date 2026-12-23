@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 
-import { IsoDateTime, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { IsoDateTime, PositiveInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
 
 /** An ISO date (`2026-12-05`) or date-time. */
 export const ForkBotItemDue = Schema.String.check(
@@ -61,13 +61,29 @@ const taskFacts = {
   outcome: Schema.optional(text(120)),
 };
 
+/** The pull request a request asks the user to merge. A client shows it with its own Merge. */
+export const ForkInboxPullRequestRef = Schema.Struct({
+  repository: text(200).check(Schema.isPattern(/^[^\s/]+(?:\/[^\s/]+)+$/)),
+  number: PositiveInt,
+  /** Left out for github.com. */
+  host: Schema.optional(text(200)),
+});
+export type ForkInboxPullRequestRef = typeof ForkInboxPullRequestRef.Type;
+
 export const ForkInboxRequestFactFields = requestFacts;
 export const ForkInboxTaskFactFields = taskFacts;
+export const ForkInboxPullRequestField = {
+  pullRequest: Schema.optional(ForkInboxPullRequestRef).annotate({
+    description:
+      "Ready PR to merge. T3 shows it with Merge in place of options, so context is 2-3 plain sentences that do not repeat it",
+  }),
+};
 
 /** The same facts as stored and sent. The category stays open so an older client reads a new one. */
 export const ForkInboxFactFields = {
   ...requestFacts,
   ...taskFacts,
+  pullRequest: Schema.optional(ForkInboxPullRequestRef),
   category: Schema.optional(TrimmedNonEmptyString),
 };
 
@@ -82,11 +98,18 @@ type FactInput = { readonly [K in keyof typeof ForkInboxFactFields]?: unknown };
 
 /** The facts in a tool input or stored item, without the rest of it. */
 export function forkInboxFacts(input: FactInput): ForkInboxFacts {
-  const { title, afterDue, waiting, quick, category, facts, outcome } = input;
+  const { title, afterDue, waiting, quick, category, facts, outcome, pullRequest } = input;
   return Object.fromEntries(
-    Object.entries({ title, afterDue, waiting, quick, category, facts, outcome }).filter(
-      ([, value]) => value !== undefined && value !== false,
-    ),
+    Object.entries({
+      title,
+      afterDue,
+      waiting,
+      quick,
+      category,
+      facts,
+      outcome,
+      pullRequest,
+    }).filter(([, value]) => value !== undefined && value !== false),
   );
 }
 
@@ -94,6 +117,10 @@ export function forkInboxFacts(input: FactInput): ForkInboxFacts {
 export const ForkBotUpdateInput = Schema.Struct({
   text: text(160),
   url: Schema.optional(text(2000).check(Schema.isPattern(/^https?:\/\/\S+$/i))),
+  kinds: Schema.optional(Schema.Array(text(40)).check(Schema.isMaxLength(3))).annotate({
+    description:
+      'Up to 3 kinds of news it is, 1 to 3 words each, that the user could ask for less of, such as "Refunds".',
+  }),
 });
 export const ForkBotUpdateInputs = Schema.Array(ForkBotUpdateInput).check(Schema.isMaxLength(3));
 
@@ -101,9 +128,24 @@ export const ForkBotUpdate = Schema.Struct({
   id: TrimmedNonEmptyString,
   text: Schema.String,
   url: Schema.optional(Schema.String),
+  /** What its bot called it, offered as reasons to want less of it. */
+  kinds: Schema.optional(Schema.Array(Schema.String)),
   at: IsoDateTime,
 });
 export type ForkBotUpdate = typeof ForkBotUpdate.Type;
+
+export const ForkUpdateRating = Schema.Literals(["more", "less"]);
+export type ForkUpdateRating = typeof ForkUpdateRating.Type;
+
+/** An update the user rated, with all it takes to put it back unread. */
+export const ForkRatedUpdate = Schema.Struct({
+  ...ForkBotUpdate.fields,
+  botId: TrimmedNonEmptyString,
+  rating: ForkUpdateRating,
+  reason: Schema.optional(Schema.String),
+  ratedAt: IsoDateTime,
+});
+export type ForkRatedUpdate = typeof ForkRatedUpdate.Type;
 
 const factLines = (facts: ForkInboxFacts["facts"]) =>
   facts?.length

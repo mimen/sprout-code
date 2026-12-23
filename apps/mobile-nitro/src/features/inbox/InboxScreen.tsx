@@ -1,5 +1,8 @@
 import { useAtom } from "@effect/atom-react";
-import { forkInboxStanding } from "@t3tools/client-runtime/state/fork-inbox-atoms";
+import {
+  type ForkInboxLess,
+  forkInboxStanding,
+} from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import {
   forkInboxBotKey,
   type ForkInboxEntry,
@@ -20,6 +23,7 @@ import { createContext, use, useLayoutEffect, useState } from "react";
 import { List, ListDataSource, type ListRenderers, Text, View } from "nitro-ui-renderer";
 
 import { useFormattingLocale, useMessages } from "../../i18n/messages.ts";
+import { useIsFocused } from "../../lib/screenState.ts";
 import { environmentCatalog } from "../../state/environments.ts";
 import {
   inboxActions,
@@ -34,11 +38,11 @@ import { useListBottomPadding } from "../../ui/bottomInsets.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { MenuOverlay } from "../../ui/MenuButton.tsx";
 import { NavigationBar } from "../../ui/NavigationBar.tsx";
-import { Pressable } from "../../ui/Pressable.tsx";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { useTheme } from "../../ui/theme.ts";
 import { useInboxKinds, useInboxTime } from "./InboxFacts.tsx";
 import { InboxEntryRow, InboxFold, InboxHeading, InboxLine, InboxPill } from "./InboxRow.tsx";
+import { InboxLessRow, InboxUpdateRow, type SetInboxLess } from "./InboxUpdateRow.tsx";
 import { useInboxNavigation } from "./useInboxNavigation.ts";
 
 /** How the list is grouped, which is also the order the arrows on an entry follow. */
@@ -60,6 +64,7 @@ interface Shared {
   readonly onQuickOnly: (quick: boolean) => void;
   readonly onGrouping: (grouping: ForkInboxGrouping) => void;
   readonly onToggle: (set: "folds" | "asides", id: string) => void;
+  readonly onLess: SetInboxLess;
 }
 const SharedContext = createContext<Shared | null>(null);
 
@@ -88,6 +93,9 @@ export function InboxScreen() {
   const [quickOnly, setQuickOnly] = useState(false);
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   const [openAsides, setOpenAsides] = useState<ReadonlySet<string>>(new Set());
+  const [less, setLess] = useState<ForkInboxLess | null>(null);
+  // Opening anything else is moving on.
+  if (!useIsFocused() && less) setLess(null);
   const [rows] = useState(
     () =>
       new ListDataSource<Rows>({
@@ -115,6 +123,7 @@ export function InboxScreen() {
     quickOnly,
     unfolded,
     openAsides,
+    less,
   });
   const controls =
     standing === "open" || quickOnly
@@ -161,6 +170,7 @@ export function InboxScreen() {
           grouping,
           onQuickOnly: setQuickOnly,
           onGrouping: setGrouping,
+          onLess: setLess,
           onToggle: (set, id) =>
             (set === "folds" ? setUnfolded : setOpenAsides)((current) => {
               const next = new Set(current);
@@ -205,7 +215,7 @@ function Line({ line }: { readonly line: ForkInboxPhoneLine }) {
   const kinds = useInboxKinds();
   const formatTime = useInboxTime();
   const { openEntry, openUpdates, showInChat } = useInboxNavigation();
-  const { bots, nowMs, grouping, onToggle } = use(SharedContext)!;
+  const { bots, nowMs, grouping, onToggle, onLess } = use(SharedContext)!;
   const divider = (
     <View
       layout={{ height: 1, marginTop: 6, marginBottom: 4 }}
@@ -287,26 +297,38 @@ function Line({ line }: { readonly line: ForkInboxPhoneLine }) {
         </View>
       );
     }
-    case "update":
+    case "update": {
+      const { update } = line;
+      const bot = bots.name(forkInboxBotKey(update));
       return (
         <View>
-          <Pressable onPress={() => openUpdates(line.id)}>
-            <InboxLine
-              small
-              icon={<Icon name="bubble.left" size={18} color={theme.iconMuted} />}
-              title={line.update.text}
-              subtitle={bots.name(forkInboxBotKey(line.update))}
-              trailing={
-                <InboxPill
-                  label={m(msg("Got it"))}
-                  onPress={() => inboxActions.acknowledge([line.update], line.update.text)}
-                />
-              }
-            />
-          </Pressable>
+          {line.less ? (
+            <InboxLessRow less={line.less} onLess={onLess} />
+          ) : (
+            <InboxUpdateRow
+              update={update}
+              bot={bot}
+              thumbs="beside"
+              background={theme.screen}
+              onPress={() => openUpdates(line.id)}
+              onRead={(reply) => inboxActions.acknowledge([update], update.text, reply)}
+              onRate={(rating) => {
+                inboxActions.rate(update, rating);
+                onLess(rating === "less" ? { update } : null);
+              }}
+            >
+              <InboxLine
+                small
+                icon={<Icon name="bubble.left" size={18} color={theme.iconMuted} />}
+                title={update.text}
+                subtitle={bot}
+              />
+            </InboxUpdateRow>
+          )}
           {line.last ? divider : null}
         </View>
       );
+    }
     case "updates":
       return (
         <View>

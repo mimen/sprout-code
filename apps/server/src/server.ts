@@ -20,9 +20,11 @@ import * as ForkStalePickerReactor from "./orchestration-v2/ForkStalePickerReact
 import * as ForkInboxWakeReactor from "./orchestration-v2/ForkInboxWakeReactor.ts"; // fork: inbox
 import * as ForkInboxTalkReactor from "./orchestration-v2/ForkInboxTalkReactor.ts"; // fork: inbox
 import * as ForkInboxExpiryReactor from "./orchestration-v2/ForkInboxExpiryReactor.ts"; // fork: inbox
+import * as ForkInboxPullRequestReactor from "./orchestration-v2/ForkInboxPullRequestReactor.ts"; // fork: inbox
 import * as ForkNewThreadReactor from "./orchestration-v2/ForkNewThreadReactor.ts"; // fork: new-thread-notify
 import * as ForkBots from "./orchestration-v2/ForkBots.ts"; // fork: bots
 import * as ForkThreadOwners from "./mcp/forkThreadOwners.ts"; // fork: bots
+import * as ForkUpdateRatings from "./mcp/forkUpdateRatings.ts"; // fork: inbox
 import * as ForkEnvironmentName from "./environment/forkEnvironmentName.ts"; // fork: env-name
 import * as MilestoneHub from "./milestones/MilestoneHub.ts";
 import * as OrchestrationMilestones from "./milestones/OrchestrationMilestones.ts";
@@ -890,6 +892,11 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   Layer.effectDiscard(
     ForkInboxTalkReactor.ForkInboxTalkReactor.pipe(Effect.flatMap((service) => service.start())),
   ).pipe(Layer.provide(ForkInboxTalkReactor.layer)),
+  Layer.effectDiscard(
+    ForkInboxPullRequestReactor.ForkInboxPullRequestReactor.pipe(
+      Effect.flatMap((service) => service.start()),
+    ),
+  ).pipe(Layer.provide(ForkInboxPullRequestReactor.layer), Layer.provide(layerPullRequestService)),
   // fork: comma-drafts
   Layer.effectDiscard(CommaDrafts.CommaDrafts.pipe(Effect.flatMap((service) => service.start()))),
   // fork: new-thread-notify
@@ -949,6 +956,7 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
       LayoutCommandApprovalWrites.layer,
       ForkBots.layer,
       ForkThreadOwners.layer, // fork: bots
+      ForkUpdateRatings.layer, // fork: inbox
     ),
   ), // fork: bots
   Layer.provideMerge(RuntimeLayer.layerEventInfrastructure),

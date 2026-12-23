@@ -17,6 +17,7 @@ import {
   OrchestrationV2RunJson,
   OrchestrationV2TurnItemJson,
   OrchestrationV2UserInputQuestion,
+  readForkPullRequestEnding,
   RunId,
   ThreadId,
 } from "@t3tools/contracts";
@@ -29,9 +30,10 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { reportItemRequest } from "./ForkInboxAct.ts";
 import { talkRunOf } from "./ForkInboxTalk.ts";
 import {
-  inboxCategory,
   inboxDraftTitle,
+  inboxItemCategory,
   inboxItemTitle,
+  inboxQuestionCategory,
   inboxQuestionTitle,
 } from "./ForkInboxTitles.ts";
 
@@ -69,15 +71,6 @@ function rowTalk(json: string | null): Pick<ForkInboxRow, "talk"> {
   const { id, waitingSince, news } = talk;
   return { talk: { id, ...(waitingSince ? { waitingSince } : {}), ...(news ? { news } : {}) } };
 }
-
-const categoryOf = (question: OrchestrationV2UserInputQuestion, title: string) =>
-  inboxCategory({
-    title,
-    category: question.forkFacts?.category,
-    task: question.forkTask,
-    access: Boolean(question.forkSignInInstanceId || question.forkManualAuth),
-    command: Boolean(question.forkPreparedAction),
-  });
 
 const awake = (until: string | null | undefined, nowMs: number) =>
   until && Date.parse(until) > nowMs ? { snoozedUntil: until } : {};
@@ -164,7 +157,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       type: "question",
       version: String(question.forkRevision ?? ""),
       title,
-      category: categoryOf(question, title),
+      category: inboxQuestionCategory(question, title),
     };
   };
 
@@ -263,12 +256,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           itemId: item.id,
           reported: true,
           title,
-          category: inboxCategory({
-            title,
-            category: item.category,
-            task: item.kind === "do",
-            access: item.manualAuth,
-          }),
+          category: inboxItemCategory(item, title),
           createdAt: item.since ?? decoded!.reportedAt,
           ...(item.due ? { due: item.due } : {}),
           ...(item.waiting ? { waiting: item.waiting } : {}),
@@ -287,7 +275,9 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       rows.push({
         ...describeDraft(draft),
         // Its bot has to know something first, so it is a question until that is answered.
-        ...(asks ? { category: categoryOf(asks, inboxQuestionTitle(asks)), via: undefined } : {}),
+        ...(asks
+          ? { category: inboxQuestionCategory(asks, inboxQuestionTitle(asks)), via: undefined }
+          : {}),
         createdAt: draft.at,
         ...(startedThreadId ? { startedThreadId } : {}),
         ...awake(draft.snoozedUntil, nowMs),
@@ -508,6 +498,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         const question = Option.getOrUndefined(decodeQuestion(row.question));
         if (!question) return [];
         const answer = (row.settledAs ?? row.answer)?.trim();
+        const ended = row.settledAs ? null : readForkPullRequestEnding(answer);
         return [
           {
             ...describeQuestion(row, question),
@@ -523,8 +514,12 @@ export const makeForkInboxIndex = Effect.gen(function* () {
                     ? /^done\b/i.test(answer ?? "")
                       ? "done"
                       : "handed_back"
-                    : "answered",
-            ...(answer ? { answer: answer.slice(0, ANSWER_PREVIEW) } : {}),
+                    : (ended?.state ?? "answered"),
+            ...(ended
+              ? { answer: `#${ended.number}` }
+              : answer
+                ? { answer: answer.slice(0, ANSWER_PREVIEW) }
+                : {}),
             closedAt: row.at,
           },
         ];

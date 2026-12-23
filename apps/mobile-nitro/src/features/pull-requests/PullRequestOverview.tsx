@@ -536,7 +536,8 @@ function BranchRow(props: { readonly pr: PullRequestDetail }) {
   );
 }
 
-function MergeControls(props: { readonly pr: PullRequestDetail }) {
+// fork: inbox. Exported, for the merge row of an Inbox page.
+export function MergeControls(props: { readonly pr: PullRequestDetail }) {
   const theme = useTheme();
   const m = useMessages();
   const { params, permissions, action: stateAction, stack } = useOverview();

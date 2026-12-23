@@ -20,6 +20,10 @@ import type { ForkInboxSessionState } from "./forkInboxSession.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import type { EnvironmentConnectionSummary } from "./presentation.ts";
 
+/** The id settles updates one report sent together, so a cleared one can keep its place. */
+const newestUpdateFirst = (left: ForkInboxUpdateEntry, right: ForkInboxUpdateEntry) =>
+  right.at.localeCompare(left.at) || left.id.localeCompare(right.id);
+
 type Queries = Pick<
   ReturnType<typeof createForkInboxAtoms>,
   "inboxList" | "inboxItem" | "inboxHistory"
@@ -90,7 +94,7 @@ export function createForkInboxListAtoms(input: {
     }
     return {
       entries,
-      updates: updates.sort((left, right) => right.at.localeCompare(left.at)),
+      updates: updates.sort(newestUpdateFirst),
       more,
       reach: forkInboxReach(machines),
     };
@@ -164,6 +168,34 @@ export const forkInboxHeld = (
   ),
   staying,
 });
+/** An update marked "less like this". It keeps its place, greyed, until the user moves on. */
+export interface ForkInboxLess {
+  readonly update: ForkInboxUpdateEntry;
+  readonly reason?: string | undefined;
+}
+
+/** `less` while its rating stands: undone or refused, the update is unread and an ordinary row. */
+export const forkInboxStandingLess = (
+  updates: readonly ForkInboxUpdateEntry[],
+  less: ForkInboxLess | null,
+) =>
+  less && !updates.some((update) => forkInboxUpdateId(update) === forkInboxUpdateId(less.update))
+    ? less
+    : null;
+
+/** What an updates page lists: one update, or with null all but the one the list already shows. */
+export function forkInboxUpdatesPage(
+  updates: readonly ForkInboxUpdateEntry[],
+  only: string | null,
+  marked: ForkInboxLess | null,
+) {
+  const unread =
+    only === null
+      ? updates.slice(updates.length > 1 ? 1 : 0)
+      : updates.filter((update) => forkInboxUpdateId(update) === only);
+  const less = forkInboxStandingLess(updates, marked);
+  return { unread, less, rows: less ? [...unread, less.update].sort(newestUpdateFirst) : unread };
+}
 
 /** The Inbox as this client shows it: without what it has already closed. */
 export function viewForkInbox(
@@ -208,20 +240,16 @@ export function forkInboxStanding({
   return reach.pending ? "loading" : "clear";
 }
 
-/** What opens once `closed` is done with: the most urgent one left. `open` comes ordered. */
-export const forkInboxNext = <T extends ForkInboxEntry>(
-  open: readonly T[],
-  closed: ForkInboxEntry,
-): T | undefined => open.find((entry) => forkInboxEntryId(entry) !== forkInboxEntryId(closed));
-
-/** The entries before and after one, for moving through the list without answering. */
+/** The entries before and after one, in the order the list shows them. What opens after an answer
+ * is the next one down: the ones above were passed over on purpose. */
 export function forkInboxNeighbors<T extends ForkInboxEntry>(
   order: readonly T[],
   current: ForkInboxEntry,
+  /** Where it last was. Once it has left the list, the one below it is there. */
+  was = 0,
 ): { readonly previous: T | undefined; readonly next: T | undefined } {
   const at = order.findIndex((entry) => forkInboxEntryId(entry) === forkInboxEntryId(current));
-  // One that has just left the list gives way to what is on top.
-  if (at < 0) return { previous: undefined, next: order[0] };
+  if (at < 0) return { previous: order[was - 1], next: order[was] };
   return { previous: order[at - 1], next: order[at + 1] };
 }
 

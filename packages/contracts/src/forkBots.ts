@@ -9,7 +9,10 @@ import {
   ForkBotReportedDue,
   ForkBotUpdate,
   type ForkBotUpdateInput,
+  ForkRatedUpdate,
+  type ForkUpdateRating,
   ForkInboxFactFields,
+  ForkInboxPullRequestField,
   ForkInboxRequestFactFields,
   ForkInboxTaskFactFields,
 } from "./forkInboxFacts.ts";
@@ -256,6 +259,8 @@ const FORK_BOT_ITEM_SUMMARY_MAX_LENGTH = 120;
 /** Unread updates one bot keeps, newest kept, and how many read ones it remembers. */
 const FORK_BOT_MAX_UPDATES = 20;
 const FORK_BOT_MAX_SEEN_UPDATES = 100;
+/** Ratings of one bot's updates, newest kept. */
+const FORK_BOT_MAX_RATED_UPDATES = 50;
 const DUE_SOON_MS = 48 * 60 * 60 * 1_000;
 
 /** When an item falls due: a bare date runs to the end of that local day. */
@@ -324,6 +329,7 @@ const ForkBotDecideItem = Schema.Struct({
   summary: ForkBotItemSummary,
   due: Schema.optional(ForkBotReportedDue),
   ...ForkInboxRequestFactFields,
+  ...ForkInboxPullRequestField,
   ...ForkBotDecideFields,
   question: ForkBotDecideFields.question.annotateKey({
     messageMissingKey: "A `decide` needs `question`: the full question the user answers.",
@@ -480,6 +486,8 @@ export const ForkBotReport = Schema.Struct({
   updates: Schema.optional(Schema.Array(ForkBotUpdate)),
   /** Ids of acknowledged updates, so reporting one again changes nothing. */
   seenUpdates: Schema.optional(Schema.Array(Schema.String)),
+  /** Acknowledged updates the user wants more or less of, oldest rating first. Every bot reads them. */
+  ratedUpdates: Schema.optional(Schema.Array(ForkRatedUpdate)),
   /** How many updates are unread, which is all a shell carries of them. */
   updateCount: Schema.optional(NonNegativeInt),
   /**
@@ -614,19 +622,26 @@ function forkBotUpdates(
   sent: ReadonlyArray<typeof ForkBotUpdateInput.Type>,
   now: DateTime.Utc,
   previous: ForkBotReport | null | undefined,
-): Pick<ForkBotReport, "updates" | "seenUpdates"> {
+): Pick<ForkBotReport, "updates" | "seenUpdates" | "ratedUpdates"> {
   const updates = [...(previous?.updates ?? [])];
   const known = new Set([...(previous?.seenUpdates ?? []), ...updates.map(({ id }) => id)]);
-  for (const { text, url } of sent) {
+  for (const { text, url, kinds } of sent) {
     const line = text.replace(/\s+/g, " ").trim();
     const id = canonicalJsonDigest([line.toLowerCase(), url ?? null]);
     if (known.has(id)) continue;
     known.add(id);
-    updates.push({ id, text: line, ...(url ? { url } : {}), at: DateTime.formatIso(now) });
+    updates.push({
+      id,
+      text: line,
+      ...(url ? { url } : {}),
+      ...(kinds?.length ? { kinds } : {}),
+      at: DateTime.formatIso(now),
+    });
   }
   return {
     ...(updates.length ? { updates: updates.slice(-FORK_BOT_MAX_UPDATES) } : {}),
     ...(previous?.seenUpdates ? { seenUpdates: previous.seenUpdates } : {}),
+    ...(previous?.ratedUpdates ? { ratedUpdates: previous.ratedUpdates } : {}),
   };
 }
 
@@ -644,6 +659,58 @@ export function acknowledgeForkBotUpdates(
     ...rest,
     ...(updates.length ? { updates } : {}),
     seenUpdates: [...(report.seenUpdates ?? []), ...seen].slice(-FORK_BOT_MAX_SEEN_UPDATES),
+  };
+}
+
+/**
+ * Rates an update, which acknowledges it, or changes the rating it has. Null takes the rating back
+ * and leaves the update unread again. An update another device already cleared cannot be rated.
+ */
+export function rateForkBotUpdate(
+  report: ForkBotReport,
+  change: {
+    readonly botId: string;
+    readonly updateId: string;
+    readonly rating: ForkUpdateRating | null;
+    readonly reason?: string | undefined;
+  },
+  now: DateTime.Utc,
+): ForkBotReport {
+  const { botId, updateId, rating, reason } = change;
+  const rated = report.ratedUpdates?.find(({ id }) => id === updateId);
+  const others = (report.ratedUpdates ?? []).filter(({ id }) => id !== updateId);
+  if (rating === null) {
+    if (!rated) return report;
+    const { botId: _bot, rating: _rating, reason: _reason, ratedAt: _ratedAt, ...update } = rated;
+    const { ratedUpdates: _rated, ...rest } = report;
+    return {
+      ...rest,
+      ...(others.length ? { ratedUpdates: others } : {}),
+      updates: [...(report.updates ?? []), update]
+        .sort((left, right) => left.at.localeCompare(right.at))
+        .slice(-FORK_BOT_MAX_UPDATES),
+      seenUpdates: (report.seenUpdates ?? []).filter((id) => id !== updateId),
+    };
+  }
+  const update = rated ?? report.updates?.find(({ id }) => id === updateId);
+  if (!update) return report;
+  const { id, text, url, kinds, at } = update;
+  return {
+    ...acknowledgeForkBotUpdates(report, [updateId]),
+    ratedUpdates: [
+      ...others,
+      {
+        id,
+        text,
+        ...(url ? { url } : {}),
+        ...(kinds ? { kinds } : {}),
+        at,
+        botId,
+        rating,
+        ...(reason ? { reason } : {}),
+        ratedAt: DateTime.formatIso(now),
+      },
+    ].slice(-FORK_BOT_MAX_RATED_UPDATES),
   };
 }
 
@@ -710,6 +777,7 @@ export function forkBotShellReport(report: ForkBotReport): ForkBotReport {
     usedCommitments: _used,
     updates,
     seenUpdates: _seen,
+    ratedUpdates: _rated,
     ...counts
   } = report;
   return updates?.length ? { ...counts, updateCount: updates.length } : counts;

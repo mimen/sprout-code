@@ -1,0 +1,203 @@
+import { assert, it } from "@effect/vitest";
+import {
+  type ForkBotItem,
+  forkInboxItemRequestId,
+  type OrchestrationProjectShell,
+  type OrchestrationV2ServerCommand,
+  type OrchestrationV2UserInputQuestion,
+  ProjectId,
+  PullRequestOperationError,
+  type PullRequestSummary,
+  SourceControlProviderKind,
+  ThreadId,
+} from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as SqlClient from "effect/sql/SqlClient";
+import * as Stream from "effect/Stream";
+
+import { pullRequestServiceTestLayer } from "../../testkit/PullRequestFixtures.ts";
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import * as ProjectService from "../project/ProjectService.ts";
+import * as ForkInboxPullRequestReactor from "./ForkInboxPullRequestReactor.ts";
+import * as Orchestrator from "./Orchestrator.ts";
+
+const ASKED = "2026-12-03T10:00:00.000Z";
+const BEFORE = "2026-12-03T09:00:00.000Z";
+const AFTER = "2026-12-03T11:00:00.000Z";
+const bot = ThreadId.make("engineer");
+const app: OrchestrationProjectShell = {
+  id: ProjectId.make("app"),
+  title: "app",
+  workspaceRoot: "/home/user/app",
+  repositoryIdentity: {
+    canonicalKey: "github.com/acme/app",
+    locator: {
+      source: "git-remote",
+      remoteName: "origin",
+      remoteUrl: "https://github.com/acme/app.git",
+    },
+    provider: SourceControlProviderKind.make("github"),
+    owner: "acme",
+    name: "app",
+  },
+  defaultModelSelection: null,
+  scripts: [],
+  createdAt: ASKED,
+  updatedAt: ASKED,
+};
+const merged = (number: number, mergedAt: string): PullRequestSummary => ({
+  provider: SourceControlProviderKind.make("github"),
+  projectId: app.id,
+  repository: "acme/app",
+  number,
+  title: "Remind approvers",
+  url: `https://github.com/acme/app/pull/${number}`,
+  state: "merged",
+  headBranch: "feat/reminder",
+  baseBranch: "main",
+  updatedAt: mergedAt,
+  mergedAt,
+  headSha: "0d4b0f79e2ce58761c0da328051489be04fa6254",
+});
+
+const summaries = new Map<number, PullRequestSummary>([
+  [1, merged(1, AFTER)],
+  [2, { ...merged(2, AFTER), state: "open", mergedAt: null }],
+  [3, merged(3, BEFORE)],
+  [4, merged(4, AFTER)],
+  [5, merged(5, BEFORE)],
+]);
+const reported: ForkBotItem = {
+  id: "ENG-5",
+  kind: "decide",
+  summary: "Merge the reminder",
+  question: "Merge the reminder?",
+  context: "I'd merge it.",
+  options: [
+    { label: "Merge", description: "Now" },
+    { label: "Hold", description: "Later" },
+  ],
+  pullRequest: { repository: "acme/app", number: 5 },
+};
+
+const answers: Array<Extract<OrchestrationV2ServerCommand, { type: "runtime-request.respond" }>> =
+  [];
+const layerOrchestrator = Layer.effect(
+  Orchestrator.OrchestratorV2,
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    return {
+      streamDomainEvents: Stream.never,
+      dispatch: (command: OrchestrationV2ServerCommand) =>
+        Effect.gen(function* () {
+          if (command.type !== "runtime-request.respond") return { sequence: 1 };
+          answers.push(command);
+          yield* sql`UPDATE orchestration_v2_projection_runtime_requests SET status = 'resolved'
+            WHERE runtime_request_id = ${command.requestId}`;
+          yield* sql`UPDATE orchestration_v2_projection_threads
+            SET payload_json = json_remove(payload_json, '$.botReport')
+            WHERE ${command.requestId.startsWith("fork:inbox:item:") ? 1 : 0}`;
+          return { sequence: 1 };
+        }).pipe(Effect.orDie),
+    } as unknown as Orchestrator.OrchestratorV2["Service"];
+  }),
+);
+
+const layer = ForkInboxPullRequestReactor.layer.pipe(
+  Layer.provide(layerOrchestrator),
+  Layer.provide(
+    Layer.succeed(ProjectService.ProjectService, {
+      listShells: () => Effect.succeed([app]),
+    } as unknown as ProjectService.ProjectService["Service"]),
+  ),
+  Layer.provide(
+    pullRequestServiceTestLayer({
+      withSharedProjectReads: (effect) => effect,
+      summary: ({ number }) => {
+        const summary = summaries.get(number);
+        return summary
+          ? Effect.succeed(summary)
+          : Effect.fail(
+              new PullRequestOperationError({ operation: "summary", detail: "Not found." }),
+            );
+      },
+    }),
+  ),
+  Layer.provideMerge(SqlitePersistence.layerMemory),
+);
+
+it.effect("a pull request that ended closes the request about it once, and no other", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const { settleEnded } = yield* ForkInboxPullRequestReactor.ForkInboxPullRequestReactor;
+    yield* sql`
+      INSERT INTO orchestration_v2_projection_threads (
+        thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
+        created_at, updated_at, archived_at, deleted_at, payload_json
+      ) VALUES (${bot}, 'app', 'Engineer', 'codex', 'full-access', 'default', ${ASKED}, ${ASKED},
+        NULL, NULL, ${JSON.stringify({
+          botId: "engineer",
+          botReport: { asks: 1, status: "", due: false, reportedAt: ASKED, items: [reported] },
+        })})`;
+    const ask = (id: string, question: Partial<OrchestrationV2UserInputQuestion>) =>
+      Effect.all([
+        sql`INSERT INTO orchestration_v2_projection_runtime_requests (
+            runtime_request_id, thread_id, node_id, kind, status, created_at, payload_json
+          ) VALUES (${id}, ${bot}, ${`node:${id}`}, 'user_input', 'pending', ${ASKED}, '{}')`,
+        sql`INSERT INTO orchestration_v2_projection_turn_items (
+            turn_item_id, thread_id, node_id, ordinal, type, status, updated_at, payload_json
+          ) VALUES (${`item:${id}`}, ${bot}, ${`node:${id}`}, 1, 'user_input_request', 'waiting',
+            ${ASKED}, ${JSON.stringify({
+              type: "user_input_request",
+              requestId: id,
+              questions: [
+                {
+                  id: "decision-2",
+                  header: "PR",
+                  question: "Merge the PR?",
+                  options: [],
+                  forkRevision: 2,
+                  ...question,
+                },
+              ],
+            })})`,
+      ]);
+    const named = (number: number) => ({
+      forkFacts: { pullRequest: { repository: "acme/app", number } },
+    });
+    const linked = (...numbers: number[]) => ({
+      forkContext: numbers.map((n) => `See https://github.com/acme/app/pull/${n}.`).join(" "),
+    });
+    yield* ask("fork:inbox:named:0", named(1));
+    yield* ask("fork:inbox:open:0", named(2));
+    yield* ask("fork:inbox:unreadable:0", named(99));
+    yield* ask("fork:inbox:linked:0", linked(4));
+    // It was merged before the bot asked, so the question is about something else.
+    yield* ask("fork:inbox:already-merged:0", linked(3));
+    yield* ask("fork:inbox:two:0", linked(1, 4));
+
+    yield* settleEnded;
+    yield* settleEnded;
+
+    const ended = (requestId: string, question: string, number: number) => ({
+      requestId,
+      said: {
+        [question]: `Merged #${number} at 0d4b0f7. It is done, so do not merge it or ask about it again. Carry on with what waited on it.`,
+      },
+      by: "system" as const,
+    });
+    assert.sameDeepMembers(
+      answers.map(({ requestId, answers: said, createdBy: by }) => ({
+        requestId: String(requestId),
+        said,
+        by,
+      })),
+      [
+        ended("fork:inbox:named:0", "decision-2", 1),
+        ended("fork:inbox:linked:0", "decision-2", 4),
+        ended(forkInboxItemRequestId(bot, reported), "decision-1", 5),
+      ],
+    );
+  }).pipe(Effect.provide(layer)),
+);

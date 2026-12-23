@@ -1,5 +1,14 @@
-import { EnvironmentId, RuntimeRequestId, ThreadId, TurnItemId } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  forkPullRequestEnding,
+  ProjectId,
+  RuntimeRequestId,
+  SourceControlProviderKind,
+  ThreadId,
+  TurnItemId,
+} from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
+import * as DateTime from "effect/DateTime";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { mSource } from "gt-i18n";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
@@ -13,7 +22,9 @@ import {
 } from "./forkInboxActions.ts";
 import type { ForkInboxEntry } from "./forkInboxList.ts";
 import { createForkInboxPhone } from "./forkInboxPhone.ts";
+import { forkInboxPullRequestLink, forkInboxPullRequestTarget } from "./forkInboxPullRequest.ts";
 import { createForkInboxSession, type ForkInboxSavedSubmission } from "./forkInboxSession.ts";
+import { forkInboxClosing } from "./forkInboxText.ts";
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
@@ -121,6 +132,25 @@ it("repeats a lost answer and a lost message under the ids they were made with",
   }
   expect(disk()).toEqual([]);
   expect(notify).not.toHaveBeenCalled();
+});
+
+it("takes a rating back wherever it is, and sends only the last word on it before that", async () => {
+  const { actions, sent, state } = app(false);
+  const update = { environmentId, threadId, botId: "bot", id: "u", text: "Merged", at: "2027" };
+  const changes = () => sent.map(({ input }) => (input as { readonly change: unknown }).change);
+  actions.rate(update, "less");
+  expect(await actions.unrate(update)).toBe(true);
+  actions.rate(update, "less");
+  actions.rate(update, "less", "Merges");
+  await vi.advanceTimersByTimeAsync(1_000);
+  const rating = { type: "rate", updateId: "u", rating: "less", reason: "Merges" };
+  expect(changes()).toEqual([rating]);
+  // The server has the first one, so dropping the unsent change of reason would not undo it.
+  actions.rate(update, "less", "Deploys");
+  expect(await actions.unrate(update)).toBe(true);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(changes()).toEqual([rating, { type: "rate", updateId: "u", rating: null }]);
+  expect(state().closed.size).toBe(0);
 });
 
 it("returns what the server refused, with the reason", async () => {
@@ -241,4 +271,122 @@ it("sends typed words at once, about the version on screen, and again as the sam
     forkInboxTalk: { requestId: "comma-draft:two", revision: 2, text: "shorter" },
   });
   expect(state().outgoing).toMatchObject([{ about: "mini\nbot\ncomma-draft:one", phase: "sent" }]);
+});
+
+const HEAD = "0d4b0f79e2ce58761c0da328051489be04fa6254";
+const review = (more: object = {}, status = "waiting") =>
+  ({
+    type: "user_input_request",
+    requestId: "q",
+    status,
+    questions: [{ id: "decision-2", question: "Merge it?", options: [], forkRevision: 2, ...more }],
+  }) as never;
+
+it("closes a request for its merged pull request at once, one time, and says so", async () => {
+  const { actions, sent, state, notify } = app(true);
+  const asked = { ...entry, key: "merged-here" };
+  const pullRequest = { state: "merged", number: 42, headSha: HEAD };
+  const seen = { named: true, watched: true };
+  // The page sees it end from the merge's own reply and from the read that follows.
+  const [first, second] = await Promise.all([
+    actions.settlePullRequest(asked, review(), pullRequest, seen),
+    actions.settlePullRequest(asked, review(), pullRequest, seen),
+  ]);
+  expect([first, second]).toEqual([true, false]);
+  expect(await actions.settlePullRequest(asked, review(), pullRequest, seen)).toBe(false);
+  expect(sent).toEqual([
+    {
+      name: "respond",
+      input: expect.objectContaining({
+        answers: { "decision-2": forkPullRequestEnding(pullRequest) },
+      }),
+    },
+  ]);
+  expect(notify).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ type: "success", title: "Merged #42" }),
+  );
+  // A merge cannot be taken back, so nothing offers to.
+  expect(state().pending).toEqual([]);
+});
+
+it("tries again where the bot's machine was out of reach, and leaves an open one alone", async () => {
+  const { actions, sent, results, notify } = app(true);
+  results.respond = [lost()];
+  const asked = { ...entry, key: "merged-away" };
+  const closed = { state: "closed", number: 7, closedAt: "2027-01-02T12:00:00.000Z" };
+  const seen = { named: false, watched: false };
+  const settle = (pullRequest: Parameters<typeof actions.settlePullRequest>[2]) =>
+    actions.settlePullRequest(asked, review(), pullRequest, seen);
+  expect(await settle({ state: "open", number: 7 })).toBe(false);
+  // Closed before the bot asked, so the question is about something else.
+  expect(await settle({ ...closed, closedAt: "2026-12-31T12:00:00.000Z" })).toBe(false);
+  expect(sent).toEqual([]);
+  expect(await settle(closed)).toBe(false);
+  expect(await settle(closed)).toBe(true);
+  expect(sent).toHaveLength(2);
+  expect(notify).not.toHaveBeenCalled();
+});
+
+it("finds the project that can read the pull request, on the bot's machine first", () => {
+  const project = (id: string, machine: string, repository: string) => ({
+    id: ProjectId.make(id),
+    environmentId: EnvironmentId.make(machine),
+    repositoryIdentity: {
+      canonicalKey: `github.com/${repository}`,
+      locator: {
+        source: "git-remote" as const,
+        remoteName: "origin",
+        remoteUrl: `https://github.com/${repository}.git`,
+      },
+      provider: SourceControlProviderKind.make("github"),
+    },
+  });
+  const find = (item: never, projects: ReturnType<typeof project>[], category = "code") =>
+    forkInboxPullRequestTarget({
+      entry: { environmentId, category },
+      item,
+      projects,
+      configLoaded: () => true,
+      projectId: undefined,
+    });
+  const named = review({ forkFacts: { pullRequest: { repository: "acme/app", number: 42 } } });
+  const laptop = project("laptop-app", "laptop", "acme/app");
+  const own = project("app", "mini", "acme/app");
+  expect(find(named, [laptop, own])).toEqual({
+    environmentId,
+    reference: { projectId: "app", repository: "acme/app", number: 42, host: "github.com" },
+    url: "https://github.com/acme/app/pull/42",
+    named: true,
+  });
+  expect(find(named, [laptop])?.environmentId).toBe("laptop");
+  expect(find(named, [])).toBeNull();
+  // Until bots name it, one link in a pull request review stands for it. Two could be either.
+  const url = "https://github.com/acme/app/pull";
+  const linked = (forkContext: string) => review({ forkContext });
+  expect(find(linked(`Ready: ${url}/42. See ${url}/42/files.`), [own])).toMatchObject({
+    reference: { number: 42 },
+    named: false,
+  });
+  expect(find(linked(`${url}/42 or ${url}/43`), [own])).toBeNull();
+  expect(find(linked(`${url}/42`), [own], "decision")).toBeNull();
+  expect(forkInboxPullRequestLink(named)).toBe(`\n\n[acme/app#42](${url}/42)`);
+});
+
+it("shows how a pull request ended, with nothing to take back", () => {
+  const closing = (answer: string) =>
+    forkInboxClosing(
+      {
+        ...(review({}, "completed") as object),
+        forkResolvedBy: "user",
+        questionAnswer: { answers: { "decision-2": answer } },
+        completedAt: DateTime.makeUnsafe(0),
+      } as never,
+      { bot: "Engineer", fromHistory: true, m: mSource },
+    );
+  expect(closing(forkPullRequestEnding({ state: "merged", number: 42 }))).toMatchObject({
+    ending: { by: "You", text: "Merged #42" },
+    typed: [],
+    canTakeBack: false,
+  });
+  expect(closing("Merged #42 already? Send it on Mondays.")).toMatchObject({ canTakeBack: true });
 });

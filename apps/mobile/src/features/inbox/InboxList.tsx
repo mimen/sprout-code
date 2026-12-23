@@ -1,5 +1,8 @@
 import { LegendList } from "@legendapp/list/react-native";
-import { forkInboxStanding } from "@t3tools/client-runtime/state/fork-inbox-atoms";
+import {
+  type ForkInboxLess,
+  forkInboxStanding,
+} from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import {
   type ForkInboxPhoneLine,
   forkInboxPhoneLines,
@@ -14,10 +17,11 @@ import {
 import { forkInboxStamp } from "@t3tools/client-runtime/state/fork-inbox-text";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import IconServerOff from "@tabler/icons-react-native/IconServerOff";
+import { useFocusEffect } from "@react-navigation/native";
 import { Atom } from "effect/reactivity";
 import { useAtom } from "@effect/atom-react";
 import { useGT, useLocale, useMessages } from "gt-react-native";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Platform, Pressable, useWindowDimensions, View } from "react-native";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { withUniwind } from "uniwind";
@@ -44,6 +48,7 @@ import {
   InboxPill,
 } from "./InboxRow";
 import { InboxToast } from "./InboxToast";
+import { InboxLessRow, InboxUpdateRow } from "./InboxUpdateRow";
 
 /** How the list is grouped, which is also the order the arrows on an entry follow. */
 export const inboxGroupingAtom = Atom.make<ForkInboxGrouping>("priority").pipe(Atom.keepAlive);
@@ -57,7 +62,7 @@ export function InboxList(props: {
   readonly onScrollOffset?: (offset: number) => void;
   readonly onOpen: (entryId: string) => void;
   /** Null opens every update but the one already in the list. */
-  readonly onOpenUpdates: (only: string | null) => void;
+  readonly onOpenUpdates: (only: string | null, act?: "reply") => void;
   readonly onShowInChat: (entry: ForkInboxEntry) => void;
   readonly onOpenThread: (ref: ScopedThreadRef) => void;
 }) {
@@ -75,7 +80,14 @@ export function InboxList(props: {
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   const [openAsides, setOpenAsides] = useState<ReadonlySet<string>>(new Set());
   const [snoozing, setSnoozing] = useState<ForkInboxEntry | null>(null);
+  const [less, setLess] = useState<ForkInboxLess | null>(null);
+  // Opening anything else is moving on.
+  useFocusEffect(useCallback(() => () => setLess(null), []));
   const openSwipeable = useRef<SwipeableMethods | null>(null);
+  const openOneSwipeable = (methods: SwipeableMethods) => {
+    if (openSwipeable.current !== methods) openSwipeable.current?.close();
+    openSwipeable.current = methods;
+  };
   const { swipeEnabled, scrollGateHandlers } = useSwipeableScrollGate({
     onScroll: (event) => props.onScrollOffset?.(Math.max(0, event.nativeEvent.contentOffset.y)),
     onScrollBeginDrag: () => openSwipeable.current?.close(),
@@ -98,6 +110,7 @@ export function InboxList(props: {
     quickOnly,
     unfolded,
     openAsides,
+    less,
   });
   const toggle = (set: typeof setUnfolded, id: string) =>
     set((current) => {
@@ -148,10 +161,7 @@ export function InboxList(props: {
             onOpen={(entry) => props.onOpen(forkInboxEntryId(entry))}
             onShowInChat={props.onShowInChat}
             onCustomSnooze={setSnoozing}
-            onSwipeableWillOpen={(methods) => {
-              if (openSwipeable.current !== methods) openSwipeable.current?.close();
-              openSwipeable.current = methods;
-            }}
+            onSwipeableWillOpen={openOneSwipeable}
           />
         );
       case "machine":
@@ -181,35 +191,44 @@ export function InboxList(props: {
             />
           </View>
         );
-      case "update":
+      case "update": {
+        const { update } = line;
         return (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={line.update.text}
-            className={line.last ? "mb-1 border-b border-border pb-1.5" : undefined}
-            onPress={() => props.onOpenUpdates(line.id)}
-          >
-            <InboxLine
-              small
-              icon={
-                <SymbolView
-                  name="bubble.left"
-                  size={18}
-                  weight="medium"
-                  tintColorClassName="accent-icon-muted"
+          <View className={line.last ? "mb-1 border-b border-border pb-1.5" : undefined}>
+            {line.less ? (
+              <InboxLessRow less={line.less} onLess={setLess} />
+            ) : (
+              <InboxUpdateRow
+                update={update}
+                thumbs="beside"
+                backgroundColor={colors["--color-screen"]}
+                onPress={() => props.onOpenUpdates(line.id)}
+                onReply={() => props.onOpenUpdates(line.id, "reply")}
+                onRead={() => inboxActions.acknowledge([update], update.text)}
+                onRate={(rating) => {
+                  inboxActions.rate(update, rating);
+                  setLess(rating === "less" ? { update } : null);
+                }}
+                onSwipeableWillOpen={openOneSwipeable}
+              >
+                <InboxLine
+                  small
+                  icon={
+                    <SymbolView
+                      name="bubble.left"
+                      size={18}
+                      weight="medium"
+                      tintColorClassName="accent-icon-muted"
+                    />
+                  }
+                  title={update.text}
+                  subtitle={bots.name(forkInboxBotKey(update))}
                 />
-              }
-              title={line.update.text}
-              subtitle={bots.name(forkInboxBotKey(line.update))}
-              trailing={
-                <InboxPill
-                  label={gt`Got it`}
-                  onPress={() => inboxActions.acknowledge([line.update], line.update.text)}
-                />
-              }
-            />
-          </Pressable>
+              </InboxUpdateRow>
+            )}
+          </View>
         );
+      }
       case "updates":
         return (
           <Pressable
