@@ -1003,6 +1003,13 @@ export const OrchestratorMcpScheduleTaskInput = Schema.Struct({
         "Provider instance and model for scheduled runs. Omit on update to keep the stored model.",
     }),
   ),
+  // fork: scheduled-task-gate-script
+  gateScript: Schema.optional(
+    Schema.NullOr(TrimmedNonEmptyString).annotate({
+      description:
+        "Shell check before timed runs; starts only on exit 0 (crash/timeout skips). Null clears; omit on update to keep.",
+    }),
+  ),
   clientRequestId: Schema.optional(OrchestratorMcpClientRequestId),
 });
 export type OrchestratorMcpScheduleTaskInput = typeof OrchestratorMcpScheduleTaskInput.Type;
@@ -1029,6 +1036,7 @@ export const OrchestratorMcpScheduledTask = Schema.Struct({
   freshSession: Schema.Boolean,
   sendMode: ScheduledTask.fields.sendMode,
   modelSelection: Schema.optional(ModelSelection), // fork: scheduled-task-model
+  gateScript: Schema.optional(TrimmedNonEmptyString), // fork: scheduled-task-gate-script
   schedule: ScheduledTaskSchedule,
   nextRunAt: Schema.NullOr(IsoDateTime),
   lastRunStatus: ScheduledTaskRunStatus,
@@ -1076,6 +1084,7 @@ export const OrchestratorMcpUpdateScheduledTaskInput = Schema.Struct({
   freshSession: Schema.optional(Schema.Boolean),
   sendMode: OrchestratorMcpScheduleTaskInput.fields.sendMode,
   modelSelection: OrchestratorMcpScheduleTaskInput.fields.modelSelection, // fork: scheduled-task-model
+  gateScript: OrchestratorMcpScheduleTaskInput.fields.gateScript, // fork: scheduled-task-gate-script
 });
 export type OrchestratorMcpUpdateScheduledTaskInput =
   typeof OrchestratorMcpUpdateScheduledTaskInput.Type;
