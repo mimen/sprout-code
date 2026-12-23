@@ -295,7 +295,7 @@ export function holdForkInboxLines<T extends ForkInboxEntry>(
 }
 
 /** The entry that took the place of one its bot changed or asked anew. */
-export const forkInboxSuccessor = <T extends ForkInboxEntry>(
+const forkInboxSuccessor = <T extends ForkInboxEntry>(
   entries: readonly T[],
   previous: ForkInboxEntry,
 ) =>

@@ -69,8 +69,8 @@ const shortcutContext = () => ({
 export function InboxPullRequestPanel(props: {
   target: ForkInboxPullRequestTarget;
   onEnded?: (pullRequest: ForkPullRequestState) => void;
-  /** Approves a version of a pull request that its bot lands. */
-  onApprove?: ((headSha: string) => Promise<boolean>) | undefined;
+  /** Approves a version its bot lands. Null where that is not allowed, left out once it is closed. */
+  onApprove?: ((headSha: string) => Promise<boolean>) | null;
 }) {
   const { target, onEnded, onApprove } = props;
   return (
@@ -80,7 +80,7 @@ export function InboxPullRequestPanel(props: {
       // Checking out is for work on it, which its bot does.
       context="thread"
       startCondensed
-      landing={target.landing && { approve: onApprove ?? null }}
+      landing={target.landing && { approve: onApprove }}
       shortcutsEnabled={false}
       getShortcutContext={shortcutContext}
       onActed={(_action, phase, reply) => {

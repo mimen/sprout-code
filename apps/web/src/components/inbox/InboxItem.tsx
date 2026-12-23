@@ -655,7 +655,7 @@ function QuestionItem(
             key={single?.id}
             target={review.target}
             onEnded={onPullRequestEnded}
-            onApprove={answerable && review.target.landing ? approve : undefined}
+            onApprove={answerable ? approve : null}
           />
         )
       }

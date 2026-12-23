@@ -3,6 +3,7 @@
 import {
   forkBotItemDueMs,
   type ForkInboxFacts,
+  type ForkInboxLanding,
   type OrchestrationV2TurnItem,
   readForkPullRequestEnding,
   type ThreadId,
@@ -98,7 +99,11 @@ export function forkInboxOutcomeLabels(m: M) {
     dismissed: row(m(msg("Dismissed")), "minus", "quiet"),
     withdrawn: row(m(msg("Withdrawn")), "minus", "quiet"),
     expired: row(m(msg("Expired")), "hourglass", "late"),
-    approved: row(m(msg("Approved to land")), "check", "done"),
+    approved: row(
+      m(msg({ context: "a pull request that waits to land" })`Approved`),
+      "check",
+      "done",
+    ),
     merged: row(m(msg({ context: "pull request state" })`Merged`), "check", "done"),
     sending: row(m(msg("Sending")), "send", "quiet"),
     sent: row(m(msg("Sent")), "send", "done"),
@@ -261,6 +266,16 @@ export function forkInboxThreadBrief(
     .join("\n\n");
 }
 
+/** The user approved it and its bot landed it, so neither gets credit for the other's part. */
+function forkInboxLandingLine({ number: pullRequest, headSha, endedAs }: ForkInboxLanding, m: M) {
+  const number = String(pullRequest);
+  if (endedAs === "merged") return m(msg`Approved #${{ number }} to land. It has merged`);
+  if (endedAs) return m(msg`Approved #${{ number }} to land. It was closed without merging`);
+  return m(
+    msg`Approved #${{ number }} to land at ${{ sha: headSha.slice(0, 7) }}. Waiting to land`,
+  );
+}
+
 /** A closed request: what was chosen, whether it can be taken back, and what happened to it. */
 export function forkInboxClosing(
   item: ForkInboxQuestionItem,
@@ -292,15 +307,13 @@ export function forkInboxClosing(
         ? item.forkResolvedBy === "agent"
           ? m(msg`Withdrawn: ${{ reason: item.title ?? "" }}`)
           : m(msg("Dismissed"))
-        : pullRequest
-          ? pullRequest.state === "approved"
-            ? m(
-                msg`Approved #${{ number: String(pullRequest.number) }} to land at ${{ sha: landing?.headSha.slice(0, 7) ?? "" }}. Waiting to land`,
-              )
-            : pullRequest.state === "merged"
+        : landing
+          ? forkInboxLandingLine(landing, m)
+          : pullRequest
+            ? pullRequest.state === "merged"
               ? m(msg`Merged #${{ number: String(pullRequest.number) }}`)
               : m(msg`Closed #${{ number: String(pullRequest.number) }} without merging`)
-          : m(msg`Answered: ${{ answer: chosen.join(", ") }}`);
+            : m(msg`Answered: ${{ answer: chosen.join(", ") }}`);
   const by =
     item.forkResolvedBy === "agent"
       ? bot

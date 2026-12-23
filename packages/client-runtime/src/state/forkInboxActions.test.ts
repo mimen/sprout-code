@@ -429,11 +429,12 @@ it("finds the project that can read the pull request, on the bot's machine first
 });
 
 it("shows how a pull request ended, with nothing to take back", () => {
-  const closing = (answer: string) =>
+  const closing = (answer: string, forkLanding?: object) =>
     forkInboxClosing(
       {
         ...(review({}, "completed") as object),
         forkResolvedBy: "user",
+        forkLanding,
         questionAnswer: { answers: { "decision-2": answer } },
         completedAt: DateTime.makeUnsafe(0),
       } as never,
@@ -445,4 +446,15 @@ it("shows how a pull request ended, with nothing to take back", () => {
     canTakeBack: false,
   });
   expect(closing("Merged #42 already? Send it on Mondays.")).toMatchObject({ canTakeBack: true });
+  // An approval can be taken back until its bot has landed it.
+  const landing = { number: 42, headSha: HEAD };
+  expect(closing("Approved", landing)).toMatchObject({
+    ending: { by: "You", text: "Approved #42 to land at 0d4b0f7. Waiting to land" },
+    typed: [],
+    canTakeBack: true,
+  });
+  expect(closing("Approved", { ...landing, endedAs: "merged" })).toMatchObject({
+    ending: { by: "You", text: "Approved #42 to land. It has merged" },
+    canTakeBack: false,
+  });
 });

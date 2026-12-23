@@ -457,7 +457,9 @@ export function PullRequestDetailPanel({
   /** fork: inbox. The header opens the way scrolling leaves it, where something else names the PR. */
   startCondensed?: boolean;
   /** fork: inbox. Its bot lands it, so approving the version shown replaces every way to merge. */
-  landing?: { readonly approve: ((headSha: string) => Promise<boolean>) | null } | undefined;
+  landing?:
+    | { readonly approve: ((headSha: string) => Promise<boolean>) | null | undefined }
+    | undefined;
 }) {
   const gt = useGT();
   const resolve = useMessages();
@@ -1882,7 +1884,7 @@ export function PullRequestDetailPanel({
                 />
               ) : null}
               {/* fork: inbox */}
-              {landing && detail.state === "open" && !detail.isDraft ? (
+              {landing?.approve !== undefined && detail.state === "open" && !detail.isDraft ? (
                 <InboxApproveToLand
                   shown={{ ...detail, headSha: shownHeadSha }}
                   approve={landing.approve}

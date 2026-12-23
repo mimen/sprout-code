@@ -10,7 +10,7 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 /** What Merge becomes where the bot lands the pull request: approving the version on screen. */
 export function InboxApproveToLand(props: {
   shown: Parameters<typeof forkInboxLandingControl>[0];
-  /** Null where the item is closed, or may not be answered from here. */
+  /** Null where the item may not be answered from here. */
   approve: ((headSha: string) => Promise<boolean>) | null;
   /** A refusal mostly means new commits, so the newest version comes up in its place. */
   showNewest: () => Promise<void>;
@@ -33,9 +33,10 @@ export function InboxApproveToLand(props: {
     approve && headSha
       ? confirm.props("land", () => {
           setApproving(true);
-          void approve(headSha)
-            .then((approved) => (approved ? undefined : props.showNewest()))
-            .finally(() => setApproving(false));
+          void approve(headSha).then((approved) => {
+            setApproving(false);
+            if (!approved) void props.showNewest();
+          });
         })
       : {};
   return (

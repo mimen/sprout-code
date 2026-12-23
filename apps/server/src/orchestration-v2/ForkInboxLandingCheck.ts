@@ -53,9 +53,7 @@ const landUrl = ({ repository, number, host }: ForkInboxLand) =>
  * Asks the host whether the version the user approved is still the one it would land. Where no
  * project here can read it, the pin is what protects it: a landing command refuses a moved head.
  */
-export const checkLandingHead = Effect.fn("ForkInboxLanding.checkHead")(function* (
-  land: ForkInboxLand,
-) {
+const checkLandingHead = Effect.fn("ForkInboxLanding.checkHead")(function* (land: ForkInboxLand) {
   const projects = yield* ProjectService.ProjectService;
   const pullRequests = yield* PullRequestService.PullRequestService;
   const unreadable = "Could not check the pull request, so nothing was approved. Try again.";
