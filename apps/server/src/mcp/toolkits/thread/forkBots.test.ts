@@ -12,6 +12,7 @@ import {
   forkBotReport,
   type OrchestrationV2RuntimeRequest,
   type OrchestrationV2ServerCommand,
+  type OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as DateTime from "effect/DateTime";
@@ -79,6 +80,7 @@ const withServer = (
   dispatched: Array<OrchestrationV2ServerCommand>,
   botId?: string,
   runtimeRequests: ReadonlyArray<OrchestrationV2RuntimeRequest> = [],
+  turnItems: ReadonlyArray<OrchestrationV2TurnItem> = [],
 ) =>
   McpHttpServer.layerThreadToolkit.pipe(
     Layer.provide(Layer.mock(ThreadSearch.ThreadSearch)({})),
@@ -118,6 +120,11 @@ const withServer = (
             runtimeRequests: [...projection.runtimeRequests, ...runtimeRequests],
           });
         },
+        getThreadRecords: (id) =>
+          Effect.succeed({
+            ...McpToolAccessTestkit.idleThreadProjection(McpToolAccessTestkit.liveThreadShell(id)),
+            turnItems,
+          }),
         getTurnItem: () => Effect.succeed({ item: null }),
         dispatch: (command) => {
           dispatched.push(command);
@@ -401,6 +408,68 @@ it.effect("t3_bot_status sends only a signed-up report with a page from its own 
       },
     ]);
   }).pipe(Effect.provide(withServer(dispatched, "needs-you")));
+});
+
+it.effect("t3_bot_status links a report only to questions its own thread asked", () => {
+  const dispatched: Array<OrchestrationV2ServerCommand> = [];
+  const decide = {
+    id: "GOOG-1",
+    kind: "decide",
+    summary: "Move Google AI Ultra down",
+    question: "Move Google AI Ultra to the $99.99 plan?",
+    context: "This week's use would not fit it.",
+    options: [
+      { label: "Keep it (Recommended)", description: "It fits." },
+      { label: "Move", description: "Saves $1,200 a year." },
+    ],
+  };
+  const task = { id: "DO-1", kind: "do", summary: "Call Sam", context: "Confirm the load-in." };
+  const send = (requests: readonly string[], items?: readonly object[]) =>
+    reportStatus({
+      status: "Usage sent",
+      ...(items ? { items } : {}),
+      reports: [
+        { report: "AI plan usage", takeaway: "It has slack.", attachmentId: "own-html", requests },
+      ],
+    });
+  const asked = (id: string, more: object = {}, question: object = {}) => ({
+    type: "user_input_request" as const,
+    requestId: `fork:inbox:${id}:0`,
+    status: "waiting",
+    questions: [{ forkRevision: 1, ...question }],
+    ...more,
+  });
+  const turnItems = [
+    asked("spare"),
+    asked("answered", { status: "completed" }),
+    asked("old", { status: "completed", forkReopenedAs: "fork:inbox:new:0" }),
+    asked("new"),
+    asked("promoted", {}, { forkReportItemId: "GEM-1" }),
+    asked("signin", {}, { forkSignInInstanceId: "codex" }),
+  ] as never;
+  const linked = () => {
+    const last = dispatched.at(-1);
+    return last?.type === "thread.bot.report" ? last.briefings?.[0]?.requests : undefined;
+  };
+  return Effect.gen(function* () {
+    for (const id of ["GOOG-1", "DO-1", "fork:inbox:signin:0", "fork:inbox:elsewhere:0"])
+      expect(declaredFailure(yield* send([id], [task]))).toMatchObject({
+        code: "invalid_request",
+        message: expect.stringMatching(
+          new RegExp(`"${id}" is not a question of yours.*Open now: fork:inbox:spare:0, .*GEM-1`),
+        ),
+      });
+    expect(dispatched).toEqual([]);
+    // One sent in the same call, one asked directly, and one the user already answered.
+    yield* send(["GOOG-1", "fork:inbox:spare:0", "fork:inbox:answered:0"], [decide]);
+    expect(linked()).toEqual(["GOOG-1", "fork:inbox:spare:0", "fork:inbox:answered:0"]);
+    // Every id that reaches a question is stored as the one that stays with it.
+    yield* send(["fork:inbox:promoted:0", "GEM-1", "fork:inbox:old:0"]);
+    expect(linked()).toEqual(["GEM-1", "fork:inbox:new:0"]);
+    // Still open from the last run, though this call does not repeat it.
+    yield* send(["GOOG-1"]);
+    expect(linked()).toEqual(["GOOG-1"]);
+  }).pipe(Effect.provide(withServer(dispatched, "needs-you", [], turnItems)));
 });
 
 it.effect("t3_bot_status refuses a thread with no bot", () => {

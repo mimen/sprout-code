@@ -86,6 +86,7 @@ export const ForkInboxBriefingsResult = Schema.Struct({
 });
 export type ForkInboxBriefingsResult = typeof ForkInboxBriefingsResult.Type;
 
+/** `key` is a row's key, or an id a briefing names, which reads the latest version of it. */
 export const ForkInboxItemInput = Schema.Struct({ threadId: ThreadId, key: TrimmedNonEmptyString });
 
 /** Everything one entry shows once opened, or null when no such version exists any more. */
@@ -95,6 +96,10 @@ export const ForkInboxItemResult = Schema.Struct({
   responseCapability: Schema.optional(Schema.Literals(["live", "message", "not_resumable"])),
   /** What the bot said before a question that carries no context of its own. */
   context: Schema.optional(Schema.Array(Schema.String)),
+  /** A question's title as the list words it, for one that is no longer in the list. */
+  title: Schema.optional(TrimmedNonEmptyString),
+  /** The newest briefing that names a question, unread or past. */
+  briefing: Schema.optional(ForkInboxBriefingRow),
 });
 export type ForkInboxItemResult = typeof ForkInboxItemResult.Type;
 

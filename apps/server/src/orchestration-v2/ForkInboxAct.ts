@@ -4,12 +4,14 @@ import {
   type ForkBotItem,
   forkBotInbox,
   forkBotItemDueMs,
+  type ForkBotReport,
   forkBotResolution,
   type ForkInboxAct,
   forkInboxFacts,
   forkInboxItemRequestId,
   forkInboxRequestId,
   isForkInboxItemRequest,
+  moveForkBriefingRequest,
   NodeId,
   type OrchestrationV2AppThread,
   type OrchestrationV2DomainEvent,
@@ -65,31 +67,48 @@ export function reportItemRequest(
   const entry = thread.botReport?.items?.find(
     (item) => forkInboxItemRequestId(thread.id, item) === requestId,
   );
-  if (!entry) return undefined;
-  const id = forkInboxItemRequestId(thread.id, entry);
-  const at = DateTime.makeUnsafe(entry.since ?? thread.botReport!.reportedAt);
+  return entry
+    ? { entry, item: askedItem(thread.id, entry, thread.botReport!.reportedAt) }
+    : undefined;
+}
+
+function askedItem(threadId: ThreadId, entry: ForkBotItem, reportedAt: string): QuestionItem {
+  const id = forkInboxItemRequestId(threadId, entry);
+  const at = DateTime.makeUnsafe(entry.since ?? reportedAt);
   return {
-    entry,
-    item: {
-      id: TurnItemId.make(`item:${id}`),
-      threadId: thread.id,
-      runId: null,
-      nodeId: NodeId.make(`node:${id}`),
-      providerThreadId: null,
-      providerTurnId: null,
-      nativeItemRef: null,
-      parentItemId: null,
-      ordinal: 0,
-      status: "waiting",
-      title: null,
-      startedAt: at,
-      completedAt: null,
-      updatedAt: at,
-      type: "user_input_request",
-      requestId: id,
-      questions: [reportItemQuestion(entry)],
-      responseMode: "message",
-    },
+    id: TurnItemId.make(`item:${id}`),
+    threadId,
+    runId: null,
+    nodeId: NodeId.make(`node:${id}`),
+    providerThreadId: null,
+    providerTurnId: null,
+    nativeItemRef: null,
+    parentItemId: null,
+    ordinal: 0,
+    status: "waiting",
+    title: null,
+    startedAt: at,
+    completedAt: null,
+    updatedAt: at,
+    type: "user_input_request",
+    requestId: id,
+    questions: [reportItemQuestion(entry)],
+    responseMode: "message",
+  };
+}
+
+/** An item its bot dropped before anyone answered, closed the way a withdrawn question is. */
+export function withdrawnItemRequest(
+  threadId: ThreadId,
+  { item, at }: NonNullable<ForkBotReport["withdrawnItems"]>[number],
+): QuestionItem {
+  const closedAt = DateTime.makeUnsafe(at);
+  return {
+    ...askedItem(threadId, item, at),
+    status: "cancelled",
+    forkResolvedBy: "agent",
+    completedAt: closedAt,
+    updatedAt: closedAt,
   };
 }
 
@@ -439,7 +458,12 @@ const reopen = Effect.fn("ForkInboxAct.reopen")(function* (
     ],
     responseMode: "message",
   };
+  const thread = yield* store.getThread(threadId);
+  const briefings = moveForkBriefingRequest(thread.botReport?.briefings, requestId, askedId);
   return [
+    ...(thread.botReport && briefings && briefings !== thread.botReport.briefings
+      ? [botSet({ ...thread, botReport: { ...thread.botReport, briefings } }, now)]
+      : []),
     {
       ...base,
       type: "node.updated",
