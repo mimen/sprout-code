@@ -101,9 +101,19 @@ const question = Effect.fn("ForkInbox.question")(function* (
       : undefined;
   // A revision keeps what its bot did not restate. A title names the old wording, so it goes with it.
   const { title: _title, ...kept } = previous?.facts ?? {};
+  const { pullRequest } = facts;
+  const landed = previous?.facts?.pullRequest;
   const forkFacts = {
     ...(previous?.title === text ? previous.facts : kept),
     ...forkInboxFacts(facts),
+    // Left out of a rewrite, the flag would hand the user a Merge its bot's own rules forbid.
+    ...(pullRequest &&
+    pullRequest.botLands === undefined &&
+    landed?.botLands &&
+    landed.number === pullRequest.number &&
+    landed.repository === pullRequest.repository
+      ? { pullRequest: { ...pullRequest, botLands: true } }
+      : {}),
     ...(claim?.agreedAt ? { agreedAt: claim.agreedAt } : {}),
   };
   return {
@@ -688,12 +698,20 @@ export const settleBotReply = Effect.fn("ForkInbox.settleBotReply")(function* (
   };
 });
 
-export function inboxReplyLabel(question: OrchestrationV2UserInputQuestion, requestId: string) {
+export function inboxReplyLabel(
+  question: OrchestrationV2UserInputQuestion,
+  requestId: string,
+  approved = false,
+) {
   if (!question.forkRevision) return question.question;
   const kind = question.forkSignInInstanceId
     ? "Verified sign-in"
     : question.forkTask
       ? "Task reply"
-      : "Inbox answer";
+      : approved
+        ? "Approved to land"
+        : question.forkFacts?.pullRequest?.botLands
+          ? "Inbox answer, not an approval to land"
+          : "Inbox answer";
   return `[${kind} · ${question.header} · v${question.forkRevision} · ${requestId}]\n${question.question}`;
 }

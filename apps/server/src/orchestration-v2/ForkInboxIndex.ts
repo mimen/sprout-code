@@ -8,6 +8,7 @@ import {
   type ForkInboxItemInput,
   type ForkInboxItemResult,
   forkInboxItemRequestId,
+  ForkInboxLanding,
   type ForkInboxListResult,
   ForkInboxReadError,
   type ForkInboxTalkRun,
@@ -46,6 +47,7 @@ const decodeReport = Schema.decodeUnknownOption(Schema.fromJsonString(ForkBotRep
 const decodeQuestion = Schema.decodeUnknownOption(
   Schema.fromJsonString(OrchestrationV2UserInputQuestion),
 );
+const decodeLanding = Schema.decodeUnknownOption(Schema.fromJsonString(ForkInboxLanding));
 const decodeDelivery = Schema.decodeUnknownOption(Schema.fromJsonString(ForkCommaDraftDelivery));
 const decodeItem = Schema.decodeUnknownEffect(Schema.fromJsonString(OrchestrationV2TurnItemJson));
 const decodeStrings = Schema.decodeUnknownOption(
@@ -446,6 +448,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           readonly by: string | null;
           readonly expired: number | null;
           readonly settledAs: string | null;
+          readonly landing: string | null;
           readonly reason: string | null;
           readonly answer: string | null;
         }
@@ -458,6 +461,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           json_extract(i.payload_json, '$.forkExpired') AS expired,
           json_extract(i.payload_json, '$.title') AS reason,
           json_extract(i.payload_json, '$.forkSettledAs') AS "settledAs",
+          json_extract(i.payload_json, '$.forkLanding') AS landing,
           (SELECT group_concat(atom, ', ')
             FROM json_tree(i.payload_json, '$.questionAnswer.answers') WHERE type = 'text') AS answer
         FROM orchestration_v2_projection_runtime_requests r
@@ -498,7 +502,12 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         const question = Option.getOrUndefined(decodeQuestion(row.question));
         if (!question) return [];
         const answer = (row.settledAs ?? row.answer)?.trim();
-        const ended = row.settledAs ? null : readForkPullRequestEnding(answer);
+        const landing = Option.getOrUndefined(decodeLanding(row.landing));
+        const ended = row.settledAs
+          ? null
+          : landing
+            ? { state: landing.endedAs ?? "approved", number: landing.number }
+            : readForkPullRequestEnding(answer);
         return [
           {
             ...describeQuestion(row, question),

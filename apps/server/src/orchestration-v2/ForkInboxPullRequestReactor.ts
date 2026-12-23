@@ -34,6 +34,7 @@ import {
   inboxQuestionCategory,
   inboxQuestionTitle,
 } from "./ForkInboxTitles.ts";
+import { pullRequestReference } from "./ForkInboxLandingCheck.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 
 /** How often a pull request nobody reported a change to is read again. */
@@ -52,26 +53,38 @@ interface OpenReview {
   readonly questionId: string;
   readonly askedAt: string;
   readonly pullRequest: ForkInboxPullRequest;
+  /** The user approved it, so its item is closed and only the history still has to say how it ended. */
+  readonly approved?: boolean;
 }
+
+/** How long an approved pull request is followed to its end. */
+const FOLLOW_APPROVED = Duration.days(14);
 
 /** What bots ask now about a pull request, whether posted or still in a report. */
 const readOpenReviews = Effect.fn("ForkInboxPullRequestReactor.read")(function* (
   sql: SqlClient.SqlClient,
 ) {
+  const since = DateTime.formatIso(DateTime.subtractDuration(yield* DateTime.now, FOLLOW_APPROVED));
   const [asked, reports] = yield* Effect.all([
     sql<{
       readonly threadId: string;
       readonly requestId: string;
+      readonly status: string;
       readonly askedAt: string;
       readonly question: string;
     }>`
-      SELECT r.thread_id AS "threadId", r.runtime_request_id AS "requestId",
+      SELECT r.thread_id AS "threadId", r.runtime_request_id AS "requestId", r.status AS status,
         r.created_at AS "askedAt", json_extract(i.payload_json, '$.questions[0]') AS question
       FROM orchestration_v2_projection_runtime_requests r
       JOIN orchestration_v2_projection_threads t ON t.thread_id = r.thread_id
       JOIN orchestration_v2_projection_turn_items i
         ON i.thread_id = r.thread_id AND i.node_id = r.node_id AND i.type = 'user_input_request'
-      WHERE r.status = 'pending' AND r.kind = 'user_input'
+      WHERE r.kind = 'user_input'
+        AND (r.status = 'pending' OR (r.status = 'resolved'
+          AND json_extract(i.payload_json, '$.forkLanding') IS NOT NULL
+          AND json_extract(i.payload_json, '$.forkLanding.endedAs') IS NULL
+          AND json_extract(i.payload_json, '$.forkReopenedAs') IS NULL
+          AND json_extract(i.payload_json, '$.completedAt') > ${since}))
         AND r.runtime_request_id GLOB 'fork:inbox:*'
         AND t.archived_at IS NULL AND t.deleted_at IS NULL
         AND json_extract(t.payload_json, '$.botId') IS NOT NULL
@@ -98,6 +111,7 @@ const readOpenReviews = Effect.fn("ForkInboxPullRequestReactor.read")(function* 
               questionId: question.id,
               askedAt: row.askedAt,
               pullRequest,
+              approved: row.status !== "pending",
             },
           ]
         : [];
@@ -158,32 +172,15 @@ const make = Effect.gen(function* () {
 
   const settle = Effect.fn("ForkInboxPullRequestReactor.settle")(
     function* (review: OpenReview, known: ReadonlyArray<ProjectShell>) {
-      const link = sourceControlDefinitions.parseChangeRequestUrl(review.pullRequest.url)?.link;
-      if (!link) return;
-      const reads = (
-        test: "isChangeRequestInRepository" | "canReadChangeRequestOnHost",
-        { repositoryIdentity: identity }: ProjectShell,
-      ) =>
-        identity?.provider !== undefined &&
-        sourceControlDefinitions.get(identity.provider)[test](identity, link);
-      const project =
-        known.find((candidate) => reads("isChangeRequestInRepository", candidate)) ??
-        known.find((candidate) => reads("canReadChangeRequestOnHost", candidate));
+      const reference = pullRequestReference(review.pullRequest.url, known);
       // A machine that can read it tells this one when someone looks at the request there.
-      if (!project) return;
-      const summary = yield* pullRequests
-        .summary({
-          projectId: project.id,
-          host: link.authority ?? link.host,
-          repository: link.repository,
-          number: link.number,
-        })
-        .pipe(
-          // The next look tries again, so a host that is down says so once a look and no louder.
-          Effect.tapError((cause) => Effect.logDebug("inbox: pull request not read", { cause })),
-          Effect.option,
-          Effect.map(Option.getOrUndefined),
-        );
+      if (!reference) return;
+      const summary = yield* pullRequests.summary(reference).pipe(
+        // The next look tries again, so a host that is down says so once a look and no louder.
+        Effect.tapError((cause) => Effect.logDebug("inbox: pull request not read", { cause })),
+        Effect.option,
+        Effect.map(Option.getOrUndefined),
+      );
       if (
         !summary ||
         !forkPullRequestEnds(summary, {
@@ -193,6 +190,19 @@ const make = Effect.gen(function* () {
       )
         return;
       const now = DateTime.toEpochMillis(yield* DateTime.now);
+      if (review.approved) {
+        yield* orchestrator.dispatch({
+          type: "fork.inbox.act",
+          commandId: CommandId.make(`server:fork-inbox-landed:${review.requestId}:${now}`),
+          threadId: review.threadId,
+          change: {
+            type: "landed",
+            requestId: review.requestId,
+            endedAs: summary.state === "merged" ? "merged" : "closed",
+          },
+        });
+        return;
+      }
       yield* orchestrator.dispatch({
         type: "runtime-request.respond",
         // The request itself closes once. A refused try must not keep a later one from running.

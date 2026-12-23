@@ -658,6 +658,13 @@ function QuestionItem(
     : (detail.context ?? []).join("\n\n");
   const review = useInboxPullRequest(entry, item);
   useSettleInboxPullRequest({ entry, item, review, onClosed: props.onClosed });
+  const landing = review?.target.landing;
+  const approve = async (headSha: string) => {
+    if (!landing) return false;
+    const approved = await inboxActions.approveLanding(entry, item, { ...landing, headSha });
+    if (approved) props.onClosed();
+    return approved;
+  };
   const { text, picture } = review
     ? { text: context, picture: null }
     : splitForkInboxPicture(context + forkInboxPullRequestLink(item));
@@ -718,7 +725,11 @@ function QuestionItem(
       // The card runs on under the page, and its last row stays in view above the reply box.
       pinned={
         review?.pr ? (
-          <InboxPullRequestMerge pr={review.pr} params={review.params} />
+          <InboxPullRequestMerge
+            review={review}
+            pr={review.pr}
+            approve={answerable ? approve : null}
+          />
         ) : pictures.size > 0 ? (
           <View className="h-[60px] flex-row items-center gap-3 rounded-b-[20px] border border-border bg-subtle pl-4 pr-2.5">
             <AppText textRole="body" numberOfLines={1} className="min-w-0 flex-1">

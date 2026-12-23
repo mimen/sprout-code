@@ -98,6 +98,7 @@ export function forkInboxOutcomeLabels(m: M) {
     dismissed: row(m(msg("Dismissed")), "minus", "quiet"),
     withdrawn: row(m(msg("Withdrawn")), "minus", "quiet"),
     expired: row(m(msg("Expired")), "hourglass", "late"),
+    approved: row(m(msg("Approved to land")), "check", "done"),
     merged: row(m(msg({ context: "pull request state" })`Merged`), "check", "done"),
     sending: row(m(msg("Sending")), "send", "quiet"),
     sent: row(m(msg("Sent")), "send", "done"),
@@ -277,7 +278,12 @@ export function forkInboxClosing(
       : Array.isArray(raw)
         ? raw.map(String)
         : [];
-  const pullRequest = chosen.length === 1 ? readForkPullRequestEnding(chosen[0]) : null;
+  const landing = item.forkLanding;
+  const pullRequest = landing
+    ? { state: landing.endedAs ?? "approved", number: landing.number }
+    : chosen.length === 1
+      ? readForkPullRequestEnding(chosen[0])
+      : null;
   const ending = settledAs
     ? m(msg`Settled as: ${{ reading: settledAs }}`)
     : item.forkExpired
@@ -287,9 +293,13 @@ export function forkInboxClosing(
           ? m(msg`Withdrawn: ${{ reason: item.title ?? "" }}`)
           : m(msg("Dismissed"))
         : pullRequest
-          ? pullRequest.state === "merged"
-            ? m(msg`Merged #${{ number: String(pullRequest.number) }}`)
-            : m(msg`Closed #${{ number: String(pullRequest.number) }} without merging`)
+          ? pullRequest.state === "approved"
+            ? m(
+                msg`Approved #${{ number: String(pullRequest.number) }} to land at ${{ sha: landing?.headSha.slice(0, 7) ?? "" }}. Waiting to land`,
+              )
+            : pullRequest.state === "merged"
+              ? m(msg`Merged #${{ number: String(pullRequest.number) }}`)
+              : m(msg`Closed #${{ number: String(pullRequest.number) }} without merging`)
           : m(msg`Answered: ${{ answer: chosen.join(", ") }}`);
   const by =
     item.forkResolvedBy === "agent"
@@ -310,7 +320,7 @@ export function forkInboxClosing(
       !question.forkSignInInstanceId &&
       !item.forkExpired &&
       !item.forkReopenedAs &&
-      !pullRequest &&
+      (!pullRequest || pullRequest.state === "approved") &&
       item.forkResolvedBy !== "agent" &&
       item.forkResolvedBy !== "system",
     /** Answers that were typed rather than picked. */

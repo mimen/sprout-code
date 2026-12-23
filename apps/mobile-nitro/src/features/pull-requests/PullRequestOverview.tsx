@@ -28,6 +28,7 @@ import { MenuOverlay } from "../../ui/MenuButton.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { SegmentedControl } from "../../ui/SegmentedControl.tsx";
 import { useTheme } from "../../ui/theme.ts";
+import { InboxLandingElsewhere } from "../inbox/InboxApproveToLand.tsx"; // fork: inbox
 import { confirmAction, copyText, showAlert } from "../../ui/uikit.ts";
 import { singlePullRequestMergeAllowed } from "@t3tools/client-runtime/pull-request-stack";
 import { labelColor, TextButton } from "../forge/ForgeUI.tsx";
@@ -963,6 +964,7 @@ export function PullRequestStackCard(props: { readonly number: number }) {
                             repository: params.repository,
                             number: layer.number,
                             title: layer.title ?? `#${layer.number}`,
+                            ...(params.forkLands ? { forkLands: true } : {}), // fork: inbox
                           }),
                       })}
                 />
@@ -992,13 +994,18 @@ export function PullRequestStatusCard(props: {
   readonly pr: PullRequestDetail;
   readonly activity: PullRequestActivity | null;
 }) {
+  const { params } = useOverview(); // fork: inbox
   return (
     <View layout={{ paddingLeft: 16, paddingRight: 16, paddingBottom: 20 }}>
       <CardGroup>
         <ChecksRow key="checks" pr={props.pr} />
         <ReviewersRow key="reviewers" pr={props.pr} activity={props.activity} />
         <BranchRow key="branch" pr={props.pr} />
-        <MergeControls key="merge" pr={props.pr} />
+        {params.forkLands ? ( // fork: inbox
+          <InboxLandingElsewhere key="merge" />
+        ) : (
+          <MergeControls key="merge" pr={props.pr} />
+        )}
       </CardGroup>
     </View>
   );

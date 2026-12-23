@@ -1,4 +1,4 @@
-import type { ForkInboxFacts } from "./forkInboxFacts.ts";
+import type { ForkInboxFacts, ForkInboxLanding } from "./forkInboxFacts.ts";
 
 /** Fork: the pull request an Inbox request is about, and how one ends the request it is about. */
 
@@ -86,6 +86,10 @@ export const forkPullRequestEnding = ({ state, number, headSha }: ForkPullReques
   state === "merged"
     ? `Merged #${number}${headSha ? ` at ${headSha.slice(0, 7)}` : ""}. It is done, so do not merge it or ask about it again. Carry on with what waited on it.`
     : `Closed #${number} without merging. Do not merge it or ask about it again.`;
+
+/** What its bot reads when the user approved one version. The pin is all a landing command takes. */
+export const forkLandingApproval = ({ number, headSha }: ForkInboxLanding) =>
+  `Approved ${number}@${headSha} to land. T3 merged nothing. Land that pin once, with your own landing command. If the head has moved, do not land it. Ask again.`;
 
 const ENDING =
   /^(Merged|Closed) #(\d+)(?: at [0-9a-f]{7}\. It is done, so|\. It is done, so| without merging\.) do not merge it or ask about it again\./i;

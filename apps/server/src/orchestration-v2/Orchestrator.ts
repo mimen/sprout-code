@@ -1,6 +1,7 @@
 import * as ForkBotLimits from "./ForkBotLimits.ts"; // fork: bots
 import { checkedBotReport } from "./ForkTaskGate.ts"; // fork: inbox
 import { actOnInbox, inboxPromotion } from "./ForkInboxAct.ts"; // fork: inbox
+import { readLanding } from "./ForkInboxLanding.ts"; // fork: inbox
 import { carriedInboxTalk, sendInboxTalk } from "./ForkInboxTalk.ts"; // fork: inbox
 import { inboxReplyLabel, recordInbox, settleBotReply, snoozeInbox } from "./ForkInbox.ts"; // fork: inbox
 import { graphemeSegmenter } from "@t3tools/shared/graphemes";
@@ -14051,6 +14052,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           cause: "The question changed. Review the latest revision before dismissing.",
         });
       }
+      const landing = yield* readLanding(command, approvalTurnItem).pipe(mapDispatchError(command)); // fork: inbox
+      if (landing) answers = landing.answers; // fork: inbox
       if (
         command.decision === "acceptAlways" &&
         approvalTurnItem?.type === "approval_request" &&
@@ -14171,7 +14174,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             continue;
           }
           replies.push(
-            `${inboxReplyLabel(question, command.requestId)}\n${formatQuestionReplyText(question, answer)}`,
+            // fork: inbox
+            `${inboxReplyLabel(question, command.requestId, landing !== undefined)}\n${formatQuestionReplyText(question, answer)}`,
           );
         }
         if (replies.length === 0) {
@@ -14344,6 +14348,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             command.createdBy
               ? { forkResolvedBy: command.createdBy }
               : {}),
+            ...(landing ? { forkLanding: landing.landing } : {}), // fork: inbox
             ...(approvalTurnItem.type === "user_input_request" && answers !== undefined
               ? {
                   questionAnswer: {

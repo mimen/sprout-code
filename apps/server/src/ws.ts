@@ -336,6 +336,7 @@ import * as SourceControlDiscovery from "./sourceControl/SourceControlDiscovery.
 import * as ForkBots from "./orchestration-v2/ForkBots.ts"; // fork: bots
 import * as ForkBotQueue from "./orchestration-v2/ForkBotQueue.ts"; // fork: bots
 import * as ForkBotQuestions from "./orchestration-v2/ForkBotQuestions.ts"; // fork: bots
+import { checksLanding } from "./orchestration-v2/ForkInboxLandingCheck.ts"; // fork: inbox
 import * as ForkInboxIndex from "./orchestration-v2/ForkInboxIndex.ts"; // fork: inbox
 import * as OtlpEndpointCheck from "./observability/OtlpEndpointCheck.ts";
 import * as TextGenerators from "./textGeneration/TextGenerators.ts";
@@ -3241,6 +3242,8 @@ export const layerOrchestrationDispatchWsRpc = (options: {
         | ServerConfig.ServerConfig
         | ServerSettings.ServerSettingsService
         | DocumentText.DocumentText
+        | ProjectService.ProjectService // fork: inbox
+        | PullRequestService.PullRequestService // fork: inbox
       >();
       const threadLaunch = yield* ThreadLaunchService.ThreadLaunchService;
       const startup = yield* ServerRuntimeStartup.ServerRuntimeStartup;
@@ -3298,14 +3301,15 @@ export const layerOrchestrationDispatchWsRpc = (options: {
                           managesProviders:
                             currentSession.scopes.includes(AuthProvidersManageScope),
                         },
-                      )
-                  ).pipe(
-                    Effect.provide(intakeContext),
-                    Effect.provideService(
-                      CanRememberProjectApproval,
-                      currentSession.scopes.includes(AuthSettingsWriteScope),
+                      ).pipe(checksLanding(command))
+                  ) // fork: inbox
+                    .pipe(
+                      Effect.provide(intakeContext),
+                      Effect.provideService(
+                        CanRememberProjectApproval,
+                        currentSession.scopes.includes(AuthSettingsWriteScope),
+                      ),
                     ),
-                  ),
                 )
                 .pipe(
                   Effect.tap((result) =>

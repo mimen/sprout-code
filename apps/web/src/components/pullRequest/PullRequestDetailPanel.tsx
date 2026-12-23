@@ -83,6 +83,7 @@ import { useLiveRefresh } from "~/hooks/useLiveRefresh";
 import { pullRequestEnvironment, usePullRequestTurnRefresh } from "~/state/pullRequests";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useAtomCommand } from "~/state/use-atom-command";
+import { InboxApproveToLand } from "../inbox/InboxApproveToLand"; // fork: inbox
 import { PullRequestStackMenu } from "./PullRequestStackMenu";
 import { pullRequestCompletionScope } from "./PullRequestMarkdownTextarea";
 import { PullRequestChangeBreakdownStat } from "./PullRequestChangeBreakdownStat";
@@ -422,6 +423,7 @@ export function PullRequestDetailPanel({
   initialTab = "summary",
   onTabChange,
   startCondensed = false,
+  landing,
 }: {
   environmentId: EnvironmentId;
   shortcutsEnabled: boolean;
@@ -454,6 +456,8 @@ export function PullRequestDetailPanel({
   onTabChange?: ((tab: PullRequestDetailTab) => void) | undefined;
   /** fork: inbox. The header opens the way scrolling leaves it, where something else names the PR. */
   startCondensed?: boolean;
+  /** fork: inbox. Its bot lands it, so approving the version shown replaces every way to merge. */
+  landing?: { readonly approve: ((headSha: string) => Promise<boolean>) | null } | undefined;
 }) {
   const gt = useGT();
   const resolve = useMessages();
@@ -1662,13 +1666,18 @@ export function PullRequestDetailPanel({
   const showsAutoMerge =
     canMergeSinglePullRequest &&
     (can("disable-auto-merge") ||
-      (primaryAction !== "enable-auto-merge" && can("enable-auto-merge")));
+      (!landing && primaryAction !== "enable-auto-merge" && can("enable-auto-merge"))); // fork: inbox
   const showsMergeNow =
+    !landing && // fork: inbox
     !queue &&
     canMergeSinglePullRequest &&
     (primaryAction === "enable-auto-merge" || primaryAction === "auto-merge-armed") &&
     can("merge");
-  const showsMergeMethods = !queue && can("merge") && allowedMergeMethods.length > 1;
+  const showsMergeMethods =
+    !landing &&
+    !queue && // fork: inbox
+    can("merge") &&
+    allowedMergeMethods.length > 1;
   const statePresentation = detail
     ? resolvePullRequestState({ state: detail.state, isDraft: detail.isDraft }, resolve)
     : null;
@@ -1840,9 +1849,9 @@ export function PullRequestDetailPanel({
                   onSelect={onSelectPullRequest}
                   mergeMethod={selectedMergeMethod}
                   stale={!nativeStackQuery.isFresh}
-                  canMerge={!queue && supportsStackActions && can("merge")}
+                  canMerge={!landing && !queue && supportsStackActions && can("merge")} // fork: inbox
                   canRebase={supportsStackActions && detail.viewerPermissions.stackRebase === true}
-                  canAutoMerge={!queue && stackAutoMerge && can("enable-auto-merge")}
+                  canAutoMerge={!landing && !queue && stackAutoMerge && can("enable-auto-merge")} // fork: inbox
                   preferAutoMerge={checksState !== null && checksState !== "passing"}
                   autoMergeArmed={!queue && stackAutoMerge && autoMergeArmed}
                   canCancelAutoMerge={stackAutoMerge && can("disable-auto-merge")}
@@ -1852,7 +1861,7 @@ export function PullRequestDetailPanel({
                   }}
                 />
               ) : null}
-              {viewerReview !== null ? (
+              {viewerReview !== null && !landing ? ( // fork: inbox. Two approvals side by side read as one.
                 <PullRequestApproveAction
                   key={pullRequestKey}
                   environmentId={environmentId}
@@ -1872,10 +1881,22 @@ export function PullRequestDetailPanel({
                   onApproved={refreshDetail}
                 />
               ) : null}
+              {/* fork: inbox */}
+              {landing && detail.state === "open" && !detail.isDraft ? (
+                <InboxApproveToLand
+                  shown={{ ...detail, headSha: shownHeadSha }}
+                  approve={landing.approve}
+                  showNewest={() => refetchFromHost().then(() => setSeenHead(null))}
+                />
+              ) : null}
               <PullRequestPrimaryAction
                 mergeBlockedReason={mergeBlockedReason}
                 pullRequestKey={pullRequestKey}
-                primaryAction={primaryAction}
+                primaryAction={
+                  landing && (primaryAction === "merge" || primaryAction === "enable-auto-merge")
+                    ? null // fork: inbox
+                    : primaryAction
+                }
                 autoMergeArmed={autoMergeArmed}
                 armedAutoMergeLabel={armedAutoMergeLabel}
                 pendingAutoMergeLabel={pendingAutoMergeLabel}

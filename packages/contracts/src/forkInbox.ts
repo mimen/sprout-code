@@ -80,6 +80,12 @@ export const ForkInboxAct = Schema.Struct({
     Schema.Struct({ type: Schema.Literal("expire"), requestId: RuntimeRequestId }),
     /** The user opened an item its bot sent back. */
     Schema.Struct({ type: Schema.Literal("seen"), requestId: RuntimeRequestId }),
+    /** The pull request an approval was for has ended, for the history to say so. */
+    Schema.Struct({
+      type: Schema.Literal("landed"),
+      requestId: RuntimeRequestId,
+      endedAs: Schema.Literals(["merged", "closed"]),
+    }),
     /** Brings an item back from its bot once the run that had it is over. */
     Schema.Struct({ type: Schema.Literal("return"), requestId: RuntimeRequestId }),
   ]),

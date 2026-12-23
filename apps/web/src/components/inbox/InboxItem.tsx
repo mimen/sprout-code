@@ -573,6 +573,13 @@ function QuestionItem(
     actions,
     onClosed: props.onClosed,
   });
+  const approve = async (headSha: string) => {
+    const landing = review?.target.landing;
+    if (!landing) return false;
+    const approved = await actions.approveLanding(entry, item, { ...landing, headSha });
+    if (approved) props.onClosed(entry);
+    return approved;
+  };
   const { text, picture } = splitForkInboxPicture(
     review ? context : context + forkInboxPullRequestLink(item),
   );
@@ -648,6 +655,7 @@ function QuestionItem(
             key={single?.id}
             target={review.target}
             onEnded={onPullRequestEnded}
+            onApprove={answerable && review.target.landing ? approve : undefined}
           />
         )
       }

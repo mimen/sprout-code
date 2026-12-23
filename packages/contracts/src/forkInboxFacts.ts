@@ -67,15 +67,36 @@ export const ForkInboxPullRequestRef = Schema.Struct({
   number: PositiveInt,
   /** Left out for github.com. */
   host: Schema.optional(text(200)),
+  /** Its bot has its own way to land it, so the user approves a version and T3 merges nothing. */
+  botLands: Schema.optional(Schema.Boolean),
 });
 export type ForkInboxPullRequestRef = typeof ForkInboxPullRequestRef.Type;
+
+/** A press of Approve to land: this version of this pull request, as this version of the item says. */
+export const ForkInboxLand = Schema.Struct({
+  repository: ForkInboxPullRequestRef.fields.repository,
+  number: PositiveInt,
+  host: ForkInboxPullRequestRef.fields.host,
+  headSha: Schema.String.check(Schema.isPattern(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)),
+  revision: PositiveInt,
+});
+export type ForkInboxLand = typeof ForkInboxLand.Type;
+
+/** What the server keeps of an approval it took. Words never make one. */
+export const ForkInboxLanding = Schema.Struct({
+  number: PositiveInt,
+  headSha: TrimmedNonEmptyString,
+  /** `merged` or `closed`, once the pull request ended. Until then it waits to land. */
+  endedAs: Schema.optional(TrimmedNonEmptyString),
+});
+export type ForkInboxLanding = typeof ForkInboxLanding.Type;
 
 export const ForkInboxRequestFactFields = requestFacts;
 export const ForkInboxTaskFactFields = taskFacts;
 export const ForkInboxPullRequestField = {
   pullRequest: Schema.optional(ForkInboxPullRequestRef).annotate({
     description:
-      "Ready PR to merge. T3 shows it with Merge in place of options, so context is 2-3 plain sentences that do not repeat it",
+      "Ready PR to merge. T3 shows it with Merge in place of options, so context is 2-3 plain sentences that do not repeat it. Set botLands if you land it yourself, which you do only for the number@head in an [Approved to land · …] message",
   }),
 };
 

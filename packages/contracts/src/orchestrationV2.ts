@@ -5,6 +5,7 @@ import {
   ForkInboxSnooze,
   ForkInboxWork,
 } from "./forkInbox.ts"; // fork: inbox
+import { ForkInboxLand, ForkInboxLanding } from "./forkInboxFacts.ts"; // fork: inbox
 import { OrchestrationMessageContext } from "./composerContext.ts";
 import { ForkCommaDraftFields, ForkCommaDraftRecordCommand } from "./forkCommaDrafts.ts"; // fork: comma-drafts
 import { withRecordIdTable } from "./orchestrationV2IdTable.ts";
@@ -2365,6 +2366,7 @@ function turnItemSchema<T extends Schema.DateTimeUtc | Schema.DateTimeUtcFromStr
       forkWork: Schema.optional(ForkInboxWork), // fork: inbox
       forkResolvedBy: Schema.optional(OrchestrationV2Actor), // fork: inbox
       forkExpired: Schema.optional(Schema.Literal(true)), // fork: inbox
+      forkLanding: Schema.optional(ForkInboxLanding), // fork: inbox
       ...ForkInboxTalkFields, // fork: inbox
       forkReopenedAs: Schema.optional(RuntimeRequestId), // fork: inbox
       forkPriorQuestions: Schema.optional(Schema.Array(OrchestrationV2UserInputQuestion)), // fork: inbox
@@ -4225,6 +4227,7 @@ export const OrchestrationV2Command = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("runtime-request.respond"),
     forkRevision: Schema.optional(PositiveInt), // fork: inbox
+    forkLand: Schema.optional(ForkInboxLand), // fork: inbox
     commandId: CommandId,
     threadId: ThreadId,
     requestId: RuntimeRequestId,

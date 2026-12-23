@@ -392,6 +392,13 @@ function QuestionItem(
     : (detail.context ?? []).join("\n\n");
   const review = useInboxPullRequest(entry, item);
   useSettleInboxPullRequest({ entry, item, review, onClosed: props.onClosed });
+  const landing = review?.target.landing;
+  const approve = async (headSha: string) => {
+    if (!landing) return false;
+    const approved = await inboxActions.approveLanding(entry, item, { ...landing, headSha });
+    if (approved) props.onClosed();
+    return approved;
+  };
   const { text, picture } = review
     ? { text: context, picture: null }
     : splitForkInboxPicture(context + forkInboxPullRequestLink(item));
@@ -457,7 +464,11 @@ function QuestionItem(
       }
       pinned={
         review?.pr ? (
-          <InboxPullRequestMerge pr={review.pr} params={review.params} />
+          <InboxPullRequestMerge
+            review={review}
+            pr={review.pr}
+            approve={answerable ? approve : null}
+          />
         ) : pictures.size > 0 ? (
           <View
             layout={{

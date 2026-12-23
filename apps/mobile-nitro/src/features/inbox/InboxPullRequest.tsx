@@ -42,6 +42,7 @@ import {
 import { usePullRequestPermissions } from "../pull-requests/pullRequestPermissions.ts";
 import { pullRequestStatus, toneColor } from "../pull-requests/pullRequestPresentation.ts";
 import { usePullRequestStack } from "../pull-requests/pullRequestStack.ts";
+import { InboxApproveToLand } from "./InboxApproveToLand.tsx";
 import { InboxCard } from "./InboxCard.tsx";
 
 const NO_DETAIL = Atom.make(AsyncResult.initial<PullRequestDetail, never>(false));
@@ -76,6 +77,7 @@ export function useInboxPullRequest(
         environmentId: target.environmentId,
         ...target.reference,
         title: `#${target.reference.number}`,
+        ...(target.landing ? { forkLands: true } : {}),
       },
     [target],
   );
@@ -213,13 +215,33 @@ export function InboxPullRequestCard(props: { readonly review: Review }) {
 const NOTHING_OPEN: ReadonlySet<string> = new Set();
 const nothing = () => {};
 
-/** T3's own merge row, with its confirm step and the version on screen, kept above the reply box. */
+/**
+ * T3's own merge row, with its confirm step and the version on screen, kept above the reply box. One
+ * its bot lands gets the approval instead.
+ */
 export function InboxPullRequestMerge(props: {
+  readonly review: Review;
   readonly pr: PullRequestDetail;
-  readonly params: PullRequestParams;
+  readonly approve: ((headSha: string) => Promise<boolean>) | null;
 }) {
-  const { pr, params } = props;
+  const { review, pr, approve } = props;
   const theme = useTheme();
+  return (
+    <View
+      layout={{ borderWidth: 1, overflow: "hidden" }}
+      style={{ background: theme.card, cornerRadius: 20, borderColor: theme.border }}
+    >
+      {review.target.landing ? (
+        <InboxApproveToLand pr={pr} approve={approve} showNewest={review.refresh} />
+      ) : (
+        <MergeRow pr={pr} params={review.params} />
+      )}
+    </View>
+  );
+}
+
+function MergeRow(props: { readonly pr: PullRequestDetail; readonly params: PullRequestParams }) {
+  const { pr, params } = props;
   const permissions = usePullRequestPermissions(params.environmentId, pr);
   const action = usePullRequestAction(params, pr, permissions);
   const stack = usePullRequestStack(params, pr);
@@ -241,13 +263,8 @@ export function InboxPullRequestMerge(props: {
     [params, pr, permissions, action, stack],
   );
   return (
-    <View
-      layout={{ borderWidth: 1, overflow: "hidden" }}
-      style={{ background: theme.card, cornerRadius: 20, borderColor: theme.border }}
-    >
-      <OverviewContext.Provider value={overview}>
-        <MergeControls pr={pr} />
-      </OverviewContext.Provider>
-    </View>
+    <OverviewContext.Provider value={overview}>
+      <MergeControls pr={pr} />
+    </OverviewContext.Provider>
   );
 }

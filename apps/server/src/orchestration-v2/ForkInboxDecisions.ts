@@ -109,6 +109,7 @@ function sameDecision(a: OrchestrationV2UserInputQuestion, b: OrchestrationV2Use
     a.forkContext === b.forkContext &&
     a.forkFacts?.pullRequest?.number === b.forkFacts?.pullRequest?.number &&
     a.forkFacts?.pullRequest?.repository === b.forkFacts?.pullRequest?.repository &&
+    Boolean(a.forkFacts?.pullRequest?.botLands) === Boolean(b.forkFacts?.pullRequest?.botLands) &&
     Boolean(a.multiSelect) === Boolean(b.multiSelect) &&
     Boolean(a.forkTask) === Boolean(b.forkTask) &&
     Boolean(a.forkManualAuth) === Boolean(b.forkManualAuth) &&

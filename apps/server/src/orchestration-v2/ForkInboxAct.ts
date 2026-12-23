@@ -25,6 +25,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
+import { recordLanded } from "./ForkInboxLanding.ts";
 import { returnInboxTalk, seenInboxTalk } from "./ForkInboxTalk.ts";
 import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 
@@ -407,6 +408,7 @@ const reopen = Effect.fn("ForkInboxAct.reopen")(function* (
     request?.status === "pending" ||
     item.forkExpired ||
     item.forkReopenedAs ||
+    item.forkLanding?.endedAs ||
     item.forkResolvedBy === "agent" ||
     item.forkResolvedBy === "system"
   )
@@ -527,6 +529,8 @@ export const actOnInbox = Effect.fn("ForkInboxAct.act")(function* (
       return yield* expire(threadId, change.requestId, store, now);
     case "seen":
       return yield* seenInboxTalk(threadId, change.requestId, store);
+    case "landed":
+      return yield* recordLanded(threadId, change, store, now);
     case "return":
       return yield* returnInboxTalk(threadId, change.requestId, store);
     case "acknowledge":

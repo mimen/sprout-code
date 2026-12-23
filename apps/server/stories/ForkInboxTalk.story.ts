@@ -3,7 +3,9 @@ import {
   CommandId,
   type ForkInboxCommand,
   forkInboxItemRequestId,
+  type ForkInboxLand,
   forkInboxRequestId,
+  forkPullRequestEnding,
   MessageId,
   NodeId,
   type OrchestrationV2Command,
@@ -14,6 +16,7 @@ import {
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
+import { LandingHeadChecked } from "../src/orchestration-v2/ForkInboxLanding.ts";
 import { recentInboxAnswers } from "../src/orchestration-v2/ForkInboxDecisions.ts";
 import { Provider, Story, Thread } from "../testkit/story/Story.ts";
 import { type CommandBuilder, projectionOf } from "../testkit/story/ThreadCommands.ts";
@@ -588,3 +591,174 @@ it.effect("carries the exchange from a draft to the one that replaces it", () =>
     card("two", (found) => assert.isUndefined(found.forkSettledAs)),
   );
 });
+
+const HEAD = "0d4b0f79e2ce58761c0da328051489be04fa6254";
+const review = {
+  title: "Merge the approval reminder",
+  header: "ENG-1",
+  question: "Merge the approval reminder?",
+  context: "It nudges approvers once a day.",
+  options: [],
+  pullRequest: { repository: "acme/app", number: 412, botLands: true },
+};
+const reviewed = [
+  ...Story.runningTurn(bot, "Ship the reminder"),
+  Story.when(becomesBot),
+  Story.when(record("ask", { type: "ask", questions: [review] }, ASK)),
+  Story.emit(Provider.turnCompleted(bot)),
+];
+/** What a press of Approve to land sends, after the transport asked the host for the head. */
+const approves = (
+  label: string,
+  land: Partial<ForkInboxLand> = {},
+  by: "user" | "agent" = "user",
+) =>
+  does(label, (threadId, commandId) => ({
+    type: "runtime-request.respond",
+    commandId,
+    threadId,
+    requestId: key,
+    forkLand: { repository: "acme/app", number: 412, headSha: HEAD, revision: 1, ...land },
+    createdBy: by,
+    creationSource: "web",
+  }));
+const lands = (label: string, endedAs: "merged" | "closed") =>
+  does(label, (threadId, commandId) => ({
+    type: "fork.inbox.act",
+    commandId,
+    threadId,
+    change: { type: "landed", requestId: key, endedAs },
+  }));
+const checked = Effect.provideService(LandingHeadChecked, true);
+const approved = (endedAs?: string) =>
+  item((found, status) => {
+    assert.equal(status, "resolved");
+    assert.equal(found.status, "completed");
+    assert.equal(found.forkResolvedBy, "user");
+    assert.deepEqual(found.forkLanding, {
+      number: 412,
+      headSha: HEAD,
+      ...(endedAs ? { endedAs } : {}),
+    });
+  });
+
+it.effect("approves one version to land, once, and gives the bot exactly that pin", () =>
+  story(
+    ...reviewed,
+    // Pressed while the bot is still at work on what was typed.
+    Story.when(types("typed", "does it email twice?")),
+    Story.turnStarts(bot),
+    Story.when(approves("other number", { number: 413 })),
+    Story.rejected("OrchestratorDispatchError", /This request changed/),
+    Story.when(approves("other version", { revision: 2 })),
+    Story.rejected("OrchestratorDispatchError", /This request changed/),
+    Story.when(approves("agent", {}, "agent")),
+    Story.rejected("OrchestratorDispatchError", /Only the user/),
+    withBot,
+    Story.when(approves("mac")),
+    Story.call(Provider.steerTurn, {
+      threadId: bot,
+      text: `[Approved to land · ENG-1 · v1 · ${key}]\nMerge the approval reminder?\nApproved 412@${HEAD} to land. T3 merged nothing. Land that pin once, with your own landing command. If the head has moved, do not land it. Ask again.`,
+    }),
+    Story.succeed(Provider.steerTurn),
+    Story.emit(Provider.steerUpdated(bot, { status: "completed" })),
+    approved(),
+    Story.when(approves("phone")),
+    Story.rejected("OrchestratorDispatchError", /is resolved/),
+    // The bot's answer to the typed words comes too late to open it again.
+    Story.when(update("late rewrite", { revision: 1, replacement: review, reply: "No." })),
+    Story.rejected("OrchestratorDispatchError", /changed or closed/),
+    Story.emit(Provider.assistantMessage(bot, "Landing it now.")),
+    Story.emit(Provider.turnCompleted(bot)),
+    approved(),
+    // Its landing asks nothing and tells the bot nothing.
+    Story.when(lands("landed", "merged")),
+    approved("merged"),
+    Story.when(lands("landed again", "closed")),
+    approved("merged"),
+    Story.when(
+      does("take back", (threadId, commandId) => ({
+        type: "fork.inbox.act",
+        commandId,
+        threadId,
+        change: { type: "reopen", requestId: key },
+      })),
+    ),
+    Story.rejected("OrchestratorDispatchError", /no longer be taken back/),
+  ).pipe(checked),
+);
+
+it.effect("never takes words for an approval to land, or one whose head nobody checked", () =>
+  story(
+    ...reviewed,
+    Story.when(approves("unchecked")),
+    Story.rejected("OrchestratorDispatchError", /Could not check/),
+    Story.when(types("typed", "approved, land it")),
+    Story.turnStarts(bot, /still open\]\napproved, land it/),
+    Story.emit(Provider.assistantMessage(bot, "Press Approve to land when you are ready.")),
+    Story.emit(Provider.turnCompleted(bot)),
+    item((found) => assert.isUndefined(found.forkLanding)),
+    // An app from before typed replies answers with them.
+    Story.when(
+      Thread.respond(bot, key, { answers: { "decision-1": `Approved 412@${HEAD} to land` } }),
+    ),
+    Story.turnStarts(bot, /^\[Inbox answer, not an approval to land · ENG-1/),
+    item((found) => assert.isUndefined(found.forkLanding)),
+  ),
+);
+
+it.effect("keeps the flag through a rewrite, and settles once when the merge comes first", () =>
+  story(
+    ...reviewed,
+    Story.when(types("typed", "say who gets it")),
+    Story.turnStarts(bot),
+    Story.when(
+      update("rewrite", {
+        revision: 1,
+        replacement: {
+          ...review,
+          context: "Approvers get it once a day.",
+          pullRequest: { repository: "acme/app", number: 412 },
+        },
+        reply: "It says so now.",
+      }),
+    ),
+    item((found) =>
+      assert.deepEqual(found.questions[0]?.forkFacts?.pullRequest, review.pullRequest),
+    ),
+    Story.when(types("more", "and when")),
+    Story.call(Provider.steerTurn, { threadId: bot }),
+    Story.succeed(Provider.steerTurn),
+    Story.emit(Provider.steerUpdated(bot, { status: "completed" })),
+    // Somebody merged it on GitHub while the bot was at work.
+    Story.when(
+      does("merged", (threadId, commandId) => ({
+        type: "runtime-request.respond",
+        commandId,
+        threadId,
+        requestId: key,
+        answers: {
+          "decision-2": forkPullRequestEnding({ state: "merged", number: 412, headSha: HEAD }),
+        },
+        createdBy: "system",
+        creationSource: "server",
+      })),
+    ),
+    Story.call(Provider.steerTurn, { threadId: bot, text: /Merged #412 at 0d4b0f7\./ }),
+    Story.succeed(Provider.steerTurn),
+    Story.emit(Provider.steerUpdated(bot, { status: "completed" })),
+    Story.when(approves("late", { revision: 2 })),
+    Story.rejected("OrchestratorDispatchError", /is resolved/),
+    Story.when(update("late rewrite", { revision: 2, replacement: review })),
+    Story.rejected("OrchestratorDispatchError", /changed or closed/),
+    Story.emit(Provider.assistantMessage(bot, "It is in.")),
+    Story.emit(Provider.turnCompleted(bot)),
+    item((found, status) => {
+      assert.equal(status, "resolved");
+      assert.isUndefined(found.forkLanding);
+      assert.equal(found.forkResolvedBy, "system");
+    }),
+    Story.when(lands("not approved", "merged")),
+    item((found) => assert.isUndefined(found.forkLanding)),
+  ).pipe(checked),
+);

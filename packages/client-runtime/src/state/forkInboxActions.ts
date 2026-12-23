@@ -7,6 +7,7 @@ import {
   type ForkCommaDraftActResult,
   type ForkInboxAct,
   type ForkInboxItemResult,
+  type ForkInboxLand,
   type ForkInboxTalkRun,
   type ForkInboxTalkSend,
   forkInboxReply,
@@ -108,6 +109,7 @@ export type ForkInboxJob =
       readonly answers: ProviderUserInputAnswers;
       readonly attachmentsByQuestionId?: UserInputAttachments | undefined;
       readonly modelSelection?: ModelSelection | undefined;
+      readonly forkLand?: ForkInboxLand | undefined;
       /** It turns the question down, so what was typed as an answer was not sent. */
       readonly dismisses?: true;
     })
@@ -744,6 +746,46 @@ export function createForkInboxActions(
         });
       }
       return over;
+    },
+
+    /**
+     * Approves one version of a pull request that its bot lands. T3 merges nothing. The user already
+     * confirmed it and reads the reply in place, so it leaves at once. Resolves whether it went
+     * through. A refusal says why, and the page reads the pull request again.
+     */
+    async approveLanding(
+      entry: ForkInboxEntry,
+      item: ForkInboxQuestionItem,
+      land: ForkInboxLand,
+    ): Promise<boolean> {
+      const outcome = await runForkInboxJob(client, {
+        type: "answer",
+        environmentId: entry.environmentId,
+        threadId: entry.threadId,
+        commandId: commandId(),
+        requestId: item.requestId,
+        answers: {},
+        forkLand: land,
+      });
+      await client.refresh(entry.environmentId);
+      const number = String(land.number);
+      if (outcome.type === "sent") {
+        client.notify({
+          type: "success",
+          title: m(msg`Approved #${{ number }} to land`),
+          description: entry.title,
+        });
+        return true;
+      }
+      client.notify({
+        type: "error",
+        title:
+          outcome.type === "unknown"
+            ? m(msg`Not sure #${{ number }} was approved`)
+            : m(msg`#${{ number }} was not approved`),
+        ...(outcome.error ? { description: outcome.error } : {}),
+      });
+      return false;
     },
 
     /** Sends a message about an entry that is not a question. The draft or secret stays open. */

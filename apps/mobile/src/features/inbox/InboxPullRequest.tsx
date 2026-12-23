@@ -31,6 +31,7 @@ import { pullRequestStatus } from "../pull-requests/pullRequestStatus";
 import { type PullRequestParams, pullRequestTarget } from "../pull-requests/usePullRequestDiff";
 import { usePullRequestStack } from "../pull-requests/usePullRequestStack";
 import { QUESTION_CARD } from "../threads/ForkQuestionCard";
+import { InboxApproveToLand } from "./InboxApproveToLand";
 
 /** The pull request an entry is about, or null where nothing here can read it. */
 export function useInboxPullRequest(
@@ -49,6 +50,7 @@ export function useInboxPullRequest(
   const params: PullRequestParams | null = target && {
     environmentId: target.environmentId,
     ...target.reference,
+    ...(target.landing ? { forkLands: true } : {}),
   };
   const atom = params && composerPullRequests.detail(pullRequestTarget(params));
   const query = useEnvironmentQuery(atom);
@@ -160,15 +162,28 @@ export function InboxPullRequestCard(props: {
   );
 }
 
-/** T3's own merge row, with its confirm step and the version on screen, kept above the reply box. */
+/**
+ * T3's own merge row, with its confirm step and the version on screen, kept above the reply box. One
+ * its bot lands gets the approval instead.
+ */
 export function InboxPullRequestMerge(props: {
+  readonly review: Review;
   readonly pr: PullRequestDetail;
-  readonly params: PullRequestParams;
+  readonly approve: ((headSha: string) => Promise<boolean>) | null;
 }) {
-  const stack = usePullRequestStack(props.params, props.pr);
+  const { review, pr, approve } = props;
   return (
     <View className="overflow-hidden rounded-b-[20px] border border-t-0 border-border bg-card">
-      <PullRequestMergeControls pr={props.pr} params={props.params} stack={stack} />
+      {review.target.landing ? (
+        <InboxApproveToLand pr={pr} approve={approve} showNewest={review.refresh} />
+      ) : (
+        <MergeRow pr={pr} params={review.params} />
+      )}
     </View>
   );
+}
+
+function MergeRow(props: { readonly pr: PullRequestDetail; readonly params: PullRequestParams }) {
+  const stack = usePullRequestStack(props.params, props.pr);
+  return <PullRequestMergeControls pr={props.pr} params={props.params} stack={stack} />;
 }

@@ -22,7 +22,11 @@ import {
 } from "./forkInboxActions.ts";
 import type { ForkInboxEntry } from "./forkInboxList.ts";
 import { createForkInboxPhone } from "./forkInboxPhone.ts";
-import { forkInboxPullRequestLink, forkInboxPullRequestTarget } from "./forkInboxPullRequest.ts";
+import {
+  forkInboxLandingControl,
+  forkInboxPullRequestLink,
+  forkInboxPullRequestTarget,
+} from "./forkInboxPullRequest.ts";
 import { createForkInboxSession, type ForkInboxSavedSubmission } from "./forkInboxSession.ts";
 import { forkInboxClosing } from "./forkInboxText.ts";
 
@@ -309,6 +313,52 @@ it("closes a request for its merged pull request at once, one time, and says so"
   expect(state().pending).toEqual([]);
 });
 
+it("approves the version on screen to land, and says when it was refused", async () => {
+  const { actions, sent, results, state, notify } = app(true);
+  const land = { repository: "acme/app", number: 42, headSha: HEAD, revision: 2 };
+  results.respond = [
+    AsyncResult.failure(Cause.fail(new Error("#42 has new commits, so nothing was approved."))),
+  ];
+  expect(await actions.approveLanding(entry, review(), land)).toBe(false);
+  expect(notify).toHaveBeenLastCalledWith({
+    type: "error",
+    title: "#42 was not approved",
+    description: "#42 has new commits, so nothing was approved.",
+  });
+  expect(await actions.approveLanding(entry, review(), land)).toBe(true);
+  expect(sent.at(-1)).toEqual({
+    name: "respond",
+    input: expect.objectContaining({ answers: {}, forkLand: land }),
+  });
+  expect(notify).toHaveBeenLastCalledWith(
+    expect.objectContaining({ type: "success", title: "Approved #42 to land" }),
+  );
+  // It was confirmed before it left, so no Undo pretends it has not gone yet.
+  expect(state().pending).toEqual([]);
+});
+
+it("offers an approval only for a version it can name", () => {
+  const pr = {
+    state: "open",
+    isDraft: false,
+    mergeability: "mergeable",
+    headSha: HEAD.toUpperCase(),
+    baseBranch: "main",
+    number: 42,
+  };
+  expect(forkInboxLandingControl(pr, mSource)).toMatchObject({ blocked: null, headSha: HEAD });
+  for (const change of [
+    { state: "merged" },
+    { isDraft: true },
+    { mergeability: "conflicting" },
+    { headSha: HEAD.slice(0, 7) },
+  ])
+    expect(forkInboxLandingControl({ ...pr, ...change }, mSource)).toMatchObject({
+      blocked: expect.any(String),
+      headSha: undefined,
+    });
+});
+
 it("tries again where the bot's machine was out of reach, and leaves an open one alone", async () => {
   const { actions, sent, results, notify } = app(true);
   results.respond = [lost()];
@@ -359,6 +409,12 @@ it("finds the project that can read the pull request, on the bot's machine first
     named: true,
   });
   expect(find(named, [laptop])?.environmentId).toBe("laptop");
+  const pullRequest = { repository: "acme/app", number: 42, botLands: true };
+  expect(find(review({ forkFacts: { pullRequest } }), [own])?.landing).toEqual({
+    repository: "acme/app",
+    number: 42,
+    revision: 2,
+  });
   expect(find(named, [])).toBeNull();
   // Until bots name it, one link in a pull request review stands for it. Two could be either.
   const url = "https://github.com/acme/app/pull";

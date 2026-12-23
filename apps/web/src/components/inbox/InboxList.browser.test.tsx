@@ -123,6 +123,7 @@ describe("InboxList right-click menu", () => {
           grouping="priority"
           onGrouping={() => {}}
           selected={null}
+          settled={null}
           onSelect={() => {}}
           updates={[]}
           updatesOpen={false}
@@ -189,6 +190,7 @@ describe("InboxList right-click menu", () => {
           grouping="priority"
           onGrouping={() => {}}
           selected={null}
+          settled={null}
           onSelect={() => {}}
           updates={[]}
           updatesOpen={false}
