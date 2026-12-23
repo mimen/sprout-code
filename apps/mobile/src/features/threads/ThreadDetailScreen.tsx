@@ -2179,10 +2179,7 @@ function ThreadDetailBody(
                     {props.forkQuestions &&
                     !props.activePendingApproval &&
                     !props.activePendingUserInput ? (
-                      <ForkThreadInbox
-                        questions={props.forkQuestions}
-                        thread={props.selectedThread}
-                      />
+                      <ForkThreadInbox questions={props.forkQuestions} />
                     ) : null}
                     <ReadAloudBar
                       environmentId={props.environmentId}

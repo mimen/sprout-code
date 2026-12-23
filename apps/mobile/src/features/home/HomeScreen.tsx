@@ -1,5 +1,6 @@
-import { ForkInboxChip, ForkWaitingCards, useForkWaitingThreads } from "./ForkWaitingCards"; // fork: inbox
-import { useForkBotsTabProps, useForkWaitingSource } from "./forkBotsTab"; // fork: bots-tab
+import { ForkInboxLink } from "../inbox/ForkInboxLink"; // fork: inbox
+import { useForkInboxCounts } from "../../state/fork-inbox-list"; // fork: inbox
+import { useForkBotsTabProps } from "./forkBotsTab"; // fork: bots-tab
 import { ForkNeedsYouHeader, type ForkNeedsYouItem, useForkNeedsYou } from "./ForkNeedsYou"; // fork: bots
 import {
   type ForkBotsTabItem,
@@ -543,18 +544,11 @@ export function HomeScreen(homeProps: HomeScreenProps) {
   } = useThreadListSnoozePresets(snoozePresetsByEnvironmentId, now);
   const resolveProviderInstance = useThreadRowProviderInstanceResolver(providersByEnvironmentId);
   const pendingOrder = usePendingThreadOrder();
-  // fork: inbox
-  const [onlyWaiting, setOnlyWaiting] = useState(false);
-  const {
-    waitingThreads,
-    inboxCount,
-    total: inboxTotal,
-  } = useForkWaitingThreads(useForkWaitingSource(homeProps.threads)); // fork: bots-tab
-  const showWaiting = onlyWaiting && waitingThreads.length > 0;
+  const inboxCount = useForkInboxCounts(); // fork: inbox
   // fork: bots
   const needsYou = useForkNeedsYou({
     threads: props.threads,
-    enabled: !showWaiting && !hasSearchQuery,
+    enabled: !hasSearchQuery,
     environmentId: props.selectedEnvironmentId,
     projectRefs: scopedProjectGroup === null ? null : scopedProjectGroup.projectRefs,
     now,
@@ -567,8 +561,8 @@ export function HomeScreen(homeProps: HomeScreenProps) {
     olderSettledShelf,
     olderSettledFailed,
   } = useThreadList({
-    threads: showWaiting ? waitingThreads : needsYou.rest, // fork: inbox, bots
-    pendingTasks: showWaiting ? [] : props.pendingTasks,
+    threads: needsYou.rest, // fork: bots
+    pendingTasks: props.pendingTasks,
     environmentId: props.selectedEnvironmentId,
     projectRefs: scopedProjectGroup === null ? null : scopedProjectGroup.projectRefs,
     searchQuery: props.searchQuery,
@@ -660,7 +654,6 @@ export function HomeScreen(homeProps: HomeScreenProps) {
     forkBots.items ?? // fork: bots-tab
     (needsYou.header.length > 0 ? [...needsYou.header, ...spacedListItems] : spacedListItems); // fork: bots
   const hasAnyThreads =
-    waitingThreads.length > 0 || // fork: inbox
     props.threads.some((thread) => thread.archivedAt === null) ||
     props.pendingTasks.length > 0 ||
     threadListLayout.settledCount > 0 ||
@@ -1088,16 +1081,7 @@ export function HomeScreen(homeProps: HomeScreenProps) {
     <>
       {topSpacer}
       {forkBots.header /* fork: bots-tab */}
-      {/* fork: inbox */}
-      {waitingThreads.length && !selectionMode ? (
-        <View className="items-start px-5">
-          <ForkInboxChip
-            label={gt`Inbox` + (inboxTotal ? " · " + inboxTotal : "")}
-            selected={showWaiting}
-            onPress={() => setOnlyWaiting(!showWaiting)}
-          />
-        </View>
-      ) : null}
+      {selectionMode ? null : <ForkInboxLink /> /* fork: inbox */}
       {Platform.OS === "ios" && workspace ? (
         <ThreadListFilters
           gutter={sidebarSurface ? 8 : 0}
@@ -1167,36 +1151,7 @@ export function HomeScreen(homeProps: HomeScreenProps) {
       />
     );
 
-  // fork: inbox
-  if (showWaiting && !selectionMode) {
-    return (
-      <View className={containerClassName}>
-        <ScreenContent surface="screen">
-          <View
-            className={cn("flex-1", contentBackground)}
-            style={{
-              paddingTop: Platform.OS === "ios" ? contentTopInset : 0,
-              paddingLeft: contentSideInsets?.left ?? 0,
-              paddingRight: contentSideInsets?.right ?? 0,
-              paddingBottom: listPaddingBottom,
-            }}
-          >
-            {/* Keep the horizontal filter scroller at its content height. */}
-            <View className="shrink-0">{listHeader}</View>
-            {visibleThreads.length ? (
-              <ForkWaitingCards threads={visibleThreads} openThread={selectThread} />
-            ) : (
-              listEmpty
-            )}
-          </View>
-        </ScreenContent>
-        {bottomNotice}
-      </View>
-    );
-  }
-
-  if (Platform.OS === "android" && homeListItems.length === 0 && !waitingThreads.length) {
-    // fork: inbox
+  if (Platform.OS === "android" && homeListItems.length === 0) {
     return (
       <View className={containerClassName}>
         <ScreenContent surface="screen">

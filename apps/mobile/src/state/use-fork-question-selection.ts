@@ -1,4 +1,3 @@
-import type { useForkThreadTasks } from "../features/threads/ForkThreadTasks";
 import { useAtomValue } from "@effect/atom-react";
 import { isForkCommaDraftSnoozed } from "@t3tools/client-runtime/state/fork-bots";
 import {
@@ -63,7 +62,6 @@ export function useForkQuestionSelection(
   thread: Thread | null,
   requests: readonly ThreadPendingUserInput[],
   first: boolean,
-  tasks?: ReturnType<typeof useForkThreadTasks>,
 ) {
   const gt = useGT();
   const scope = JSON.stringify([thread?.environmentId, thread?.id]);
@@ -109,9 +107,8 @@ export function useForkQuestionSelection(
   const snoozedDrafts = drafts.filter(
     ({ item }) => item.type === "comma_draft" && isForkCommaDraftSnoozed(item, nowMs),
   );
-  const all = [...available, ...(tasks?.requests ?? [])];
-  const cursor = useForkReviewCursor(scope, all, first);
-  const { choices, active } = forkInboxSelection(all, cursor.selected);
+  const cursor = useForkReviewCursor(scope, available, first);
+  const { choices, active } = forkInboxSelection(available, cursor.selected);
   // A successful wake can arrive before the updated thread projection. In a thread the question
   // comes back as a card in its conversation, so only the Inbox page turns to it.
   if (waking && (waking.scope !== scope || !snoozed.some((r) => r.requestId === waking.id))) {
@@ -120,7 +117,6 @@ export function useForkQuestionSelection(
       cursor.select(waking.id);
   }
   const request = active[0] ?? null;
-  const task = tasks?.entries[tasks.requests.findIndex((r) => r === request)];
   const change = async (target: ThreadPendingUserInput, until: string | null) => {
     const revision = target.questions[0]?.forkRevision;
     if (
@@ -150,13 +146,11 @@ export function useForkQuestionSelection(
     canSubmit: () =>
       thread !== null &&
       request !== null &&
-      !task &&
       appAtomRegistry.get(busy) !== request.requestId &&
       isCurrent(thread, request),
     inboxBar: {
       ...cursor,
       choices,
-      task,
       wakeActions: [
         ...snoozed.map((target) => ({
           id: target.requestId,
@@ -190,14 +184,10 @@ export function useForkQuestionSelection(
               ]
             : [],
         ),
-        ...(tasks?.wakeActions ?? []),
       ],
-      onLater:
-        task && "item" in task && tasks
-          ? (until: string) => void tasks.changeSnooze(task.item.id, until)
-          : request?.questions[0]?.forkRevision
-            ? (until: string) => void change(request, until)
-            : undefined,
+      onLater: request?.questions[0]?.forkRevision
+        ? (until: string) => void change(request, until)
+        : undefined,
     },
   };
 }

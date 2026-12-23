@@ -1,7 +1,6 @@
 import { forkTaskAnswer } from "@t3tools/client-runtime/state/fork-bots"; // fork: inbox
 import * as Dialog from "../components/ui/Dialog";
 import { useMessages, msg } from "gt-react-native";
-import type { useForkThreadTasks } from "../features/threads/ForkThreadTasks"; // fork: inbox
 import { useForkQuestionSelection } from "./use-fork-question-selection"; // fork: inbox
 import { questionReplies, withoutReplyMirror } from "./fork-question-replies"; // fork: inbox
 // fork: inbox
@@ -197,14 +196,9 @@ function collectAnsweredRequestDrafts(
   );
 }
 
-export function useSelectedThreadRequests(tasks?: ReturnType<typeof useForkThreadTasks>) {
+export function useSelectedThreadRequests() {
   const { selectedThread } = useThreadSelection();
-  return useThreadRequestsForInbox(
-    selectedThread,
-    useSelectedThreadPendingRequests(),
-    false,
-    tasks,
-  );
+  return useThreadRequestsForInbox(selectedThread, useSelectedThreadPendingRequests());
 }
 // fork: inbox — keep attachment preparation, shared drafts and permission checks on one path.
 export function useThreadRequestsForInbox(
@@ -215,7 +209,6 @@ export function useThreadRequestsForInbox(
   } | null,
   pendingRequests: PendingThreadRequests | null | undefined,
   first = false,
-  tasks?: ReturnType<typeof useForkThreadTasks>,
 ) {
   const m = useMessages();
   const respondToApproval = useAtomCommand(
@@ -244,7 +237,7 @@ export function useThreadRequestsForInbox(
     inboxBar,
     updatingId,
     canSubmit,
-  } = useForkQuestionSelection(selectedThreadShell, activePendingUserInputs, first, tasks);
+  } = useForkQuestionSelection(selectedThreadShell, activePendingUserInputs, first);
   // fork: inbox. The composer writes here on every keystroke, so read one request at a time.
   const activeRequestKey =
     activePendingUserInput && selectedThreadShell

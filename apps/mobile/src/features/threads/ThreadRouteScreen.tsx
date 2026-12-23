@@ -1,6 +1,5 @@
 import { useForkQuestions } from "../../state/use-fork-questions"; // fork: inbox
 import { useSelectedThreadPendingRequests } from "../../state/use-thread-detail"; // fork: inbox
-import { useForkThreadTasks } from "./ForkThreadTasks"; // fork: inbox
 import * as Dialog from "../../components/ui/Dialog";
 import { projectPanelPath } from "@t3tools/client-runtime/project-entry-path";
 import { type EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
@@ -770,11 +769,9 @@ function ThreadRouteContent(
   const gitState = useSelectedThreadGitState();
   const gitActions = useSelectedThreadGitActions();
   // fork: inbox
-  const forkTasks = useForkThreadTasks(selectedThread);
-  const requests = useSelectedThreadRequests(forkTasks);
+  const requests = useSelectedThreadRequests();
   const forkQuestions = useForkQuestions(selectedThread, useSelectedThreadPendingRequests(), {
     wakeActions: requests.inboxBar.wakeActions,
-    taskCount: forkTasks?.requests.length ?? 0,
   });
   useThreadStatusAnnouncements({
     threadKey:

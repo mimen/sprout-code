@@ -88,10 +88,7 @@ function openCards(rows: readonly OrchestrationV2ProjectedTurnItem[]) {
 export function useForkQuestions(
   thread: Thread | null,
   requests: PendingThreadRequests | null | undefined,
-  inbox: {
-    readonly wakeActions: ForkInboxBarProps["wakeActions"];
-    readonly taskCount: number;
-  },
+  inbox: { readonly wakeActions: ForkInboxBarProps["wakeActions"] },
 ) {
   const gt = useGT();
   const canOperate = useEnvironmentScope(

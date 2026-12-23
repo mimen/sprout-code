@@ -44,6 +44,10 @@ import { IssueAssigneesScreen } from "./features/issues/IssueAssigneesScreen";
 import { IssueEditScreen } from "./features/issues/IssueEditScreen";
 import { IssueLabelsScreen } from "./features/issues/IssueLabelsScreen";
 import { IssueFilterSearchScreen } from "./features/issues/IssueFilterSearchScreen";
+import { InboxHistoryScreen } from "./features/inbox/InboxHistoryScreen"; // fork: inbox
+import { InboxItemScreen } from "./features/inbox/InboxItemScreen"; // fork: inbox
+import { InboxRouteScreen } from "./features/inbox/ForkInboxTab"; // fork: inbox
+import { InboxUpdatesScreen } from "./features/inbox/InboxUpdatesScreen"; // fork: inbox
 import { IssueRouteScreen } from "./features/issues/IssueRouteScreen";
 import {
   RenderErrorBoundary,
@@ -674,6 +678,15 @@ const RootStackConfig = createWorkspaceStackNavigator({
       linking: "issues/:environmentId/:projectId/:tracker/:scope/:issueKey",
       options: pageRoute({ duoMinimize: "never" }),
     }),
+    // fork: inbox, reached from its tab, from Chats on Android, or by link
+    ForkInbox: createNativeStackScreen({
+      screen: InboxRouteScreen,
+      linking: "bots/questions",
+      options: pageRoute(),
+    }),
+    ForkInboxItem: createNativeStackScreen({ screen: InboxItemScreen, options: pageRoute() }),
+    ForkInboxUpdates: createNativeStackScreen({ screen: InboxUpdatesScreen, options: pageRoute() }),
+    ForkInboxHistory: createNativeStackScreen({ screen: InboxHistoryScreen, options: pageRoute() }),
     IssueEdit: createNativeStackScreen({
       screen: IssueEditScreen,
       options: sheetRoute({ detent: 0.75, androidFit: true }),

@@ -1,5 +1,4 @@
-import { forkInboxRows } from "@t3tools/client-runtime/state/fork-bots";
-import { forkInbox } from "../../state/fork-inbox";
+import { inboxThreadCountsAtom } from "../../state/fork-inbox-list";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { type EnvironmentId, isForkBotChatting, type ThreadId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
@@ -34,14 +33,6 @@ export function useForkBotsTabProps<
   return { ...props, threads, ...(botsTab ? { pendingTasks: NO_PENDING_TASKS } : {}) };
 }
 
-const NO_THREADS: readonly never[] = [];
-
-/** fork: bots-tab. The Waiting chip belongs to Chats; on Bots it counted finished bot runs. */
-export function useForkWaitingSource<T>(threads: ReadonlyArray<T>): ReadonlyArray<T> {
-  const botsTab = useWorkspaceTabsSelector((state) => state.selectedTab === "bots") === true;
-  return botsTab ? NO_THREADS : threads;
-}
-
 /**
  * fork: bots-tab. iOS Chats returns to the chat opened last; a bot thread opened from Bots is
  * one of its chats only while the user chats with it; otherwise Chats opens on its list instead.
@@ -71,7 +62,7 @@ const needsYouCountAtom = Atom.make((get) => {
   const threads = forkBotsTabTreeThreads(get(environmentThreadShells.threadShellsAtom), now, null);
   return resolveForkBotsTab(threads, {
     grouping: () => null,
-    inboxCount: forkInboxRows(threads, get(forkInbox.inboxAtom), Date.parse(now)).inboxCount,
+    inboxCount: get(inboxThreadCountsAtom),
     open: NO_KEYS,
     revealed: NO_KEYS,
     showAll: false,

@@ -51,6 +51,7 @@ function emptyTab(): WorkspaceTabState {
 /** The list a workspace page belongs to. */
 export function workspaceTabOf(routeName: string | undefined): WorkspaceTab {
   if (routeName === "Issue") return "issues";
+  if (routeName?.startsWith("ForkInbox")) return "inbox"; // fork: inbox
   return routeName === "PullRequest" ? "pullRequests" : "threads";
 }
 
@@ -62,6 +63,7 @@ export function initialWorkspaceTabsState(
     selectionRevision: 0,
     tabs: {
       threads: emptyTab(),
+      inbox: emptyTab(), // fork: inbox
       bots: emptyTab(), // fork: bots-tab
       pullRequests: emptyTab(),
       issues: emptyTab(),

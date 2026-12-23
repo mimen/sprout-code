@@ -1,7 +1,5 @@
+import { useQuestionImages } from "./forkQuestionImages"; // fork: inbox
 import { ForkPreparedAction } from "./ForkPreparedAction"; // fork: inbox
-import { ForkRequestActions } from "./ForkQuestionLater"; // fork: inbox
-import { ForkReviewHeader } from "./ForkInboxBar"; // fork: inbox
-import type { ForkInboxBarProps } from "./forkInboxTypes"; // fork: inbox
 import { ForkInboxSignIn } from "./ForkInboxSignIn"; // fork: inbox
 import { Button } from "../../components/ui/Button";
 import { ForkQuestionAttachments as QuestionAttachments } from "./ForkPriorAnswers"; // fork: inbox
@@ -49,9 +47,6 @@ import {
 import type { PendingUserInput } from "@t3tools/client-runtime/work-log/thread-feed";
 
 export interface PendingUserInputCardProps {
-  readonly taskActions?: React.ReactNode; // fork: inbox
-  readonly inboxBar?: ForkInboxBarProps | undefined; // fork: inbox
-  readonly inline?: boolean; // fork: inbox
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly workspaceRoot: string | null;
@@ -123,8 +118,10 @@ export function QuestionText(props: {
       ...(link.line ? { line: String(link.line) } : {}),
     });
   };
-  return (
+  const images = useQuestionImages(props); // fork: inbox
+  const text = (
     <SelectableMarkdownText
+      renderImage={images.renderImage /* fork: inbox */}
       markdown={markdown}
       textStyle={styles.nativeTextStyle}
       writingDirection={markdownProseDirection(markdown)}
@@ -135,6 +132,13 @@ export function QuestionText(props: {
       onLinkPress={openLink}
       preserveSoftBreaks={props.preserveSoftBreaks}
     />
+  );
+  // fork: inbox
+  return (
+    <>
+      {text}
+      {images.viewer}
+    </>
   );
 }
 
@@ -237,12 +241,10 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
     </View>
   );
   // fork: inbox
-  const split = !!props.inboxBar?.choices.length && count === 1;
   const renderAnswer = (question: ThreadUserInputQuestion) => (
     <QuestionAttachments
-      compact={split}
       thread={{ environmentId: props.environmentId, id: props.threadId }}
-      task={!!props.taskActions}
+      task={false}
       key={`${props.pendingUserInput.requestId}:${question.id}`}
       requestId={props.pendingUserInput.requestId}
       question={question}
@@ -261,14 +263,9 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
       pointerEvents={props.collapsed ? "none" : "auto"}
       accessibilityElementsHidden={props.collapsed}
       importantForAccessibility={props.collapsed ? "no-hide-descendants" : "auto"}
-      className={
-        split
-          ? "overflow-hidden gap-1.5 rounded-[20px] border border-border bg-card-alt p-3"
-          : "overflow-hidden gap-2.5 rounded-[20px] border border-border bg-card-alt p-4"
-      }
+      className="overflow-hidden gap-2.5 rounded-[20px] border border-border bg-card-alt p-4"
       style={cardAnimatedStyle}
     >
-      {props.inboxBar && <ForkReviewHeader bar={props.inboxBar} />}
       <ScrollView
         key={props.pendingUserInput.requestId}
         bounces={false}
@@ -291,46 +288,44 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
           const draft = props.drafts[question.id];
           return (
             <View key={question.id} className="gap-2 pt-1">
-              {!split && (
-                <>
-                  <QuestionText
-                    markdown={
-                      question.forkContext
-                        ? question.question + "\n\n" + question.forkContext
-                        : question.question
-                    }
-                    environmentId={props.environmentId}
-                    threadId={props.threadId}
-                    workspaceRoot={props.workspaceRoot}
-                    setDirection={setDirection}
-                    preserveSoftBreaks
-                  />
-                  <ForkPreparedAction
+              <>
+                <QuestionText
+                  markdown={
+                    question.forkContext
+                      ? question.question + "\n\n" + question.forkContext
+                      : question.question
+                  }
+                  environmentId={props.environmentId}
+                  threadId={props.threadId}
+                  workspaceRoot={props.workspaceRoot}
+                  setDirection={setDirection}
+                  preserveSoftBreaks
+                />
+                <ForkPreparedAction
+                  threadRef={{ environmentId: props.environmentId, threadId: props.threadId }}
+                  requestId={props.pendingUserInput.requestId}
+                  question={question}
+                />
+                {question.forkSignInInstanceId && (
+                  <ForkInboxSignIn
                     threadRef={{ environmentId: props.environmentId, threadId: props.threadId }}
                     requestId={props.pendingUserInput.requestId}
-                    question={question}
+                    questionId={question.id}
+                    instanceId={question.forkSignInInstanceId}
                   />
-                  {question.forkSignInInstanceId && (
-                    <ForkInboxSignIn
-                      threadRef={{ environmentId: props.environmentId, threadId: props.threadId }}
-                      requestId={props.pendingUserInput.requestId}
-                      questionId={question.id}
-                      instanceId={question.forkSignInInstanceId}
-                    />
-                  )}
-                  {!question.forkContext &&
-                  question.header.trim() &&
-                  question.header.trim() !== question.question.trim() ? (
-                    <Text
-                      textRole="footnote"
-                      className="font-t3-medium text-foreground-secondary"
-                      style={proseDirectionStyle(question.header, setDirection)}
-                    >
-                      {question.header}
-                    </Text>
-                  ) : null}
-                </>
-              )}
+                )}
+                {!question.forkContext &&
+                question.header.trim() &&
+                question.header.trim() !== question.question.trim() ? (
+                  <Text
+                    textRole="footnote"
+                    className="font-t3-medium text-foreground-secondary"
+                    style={proseDirectionStyle(question.header, setDirection)}
+                  >
+                    {question.header}
+                  </Text>
+                ) : null}
+              </>
               {question.multiSelect ? (
                 <Text textRole="footnote" className="text-foreground-secondary">
                   <T>Select all that apply</T>
@@ -367,7 +362,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
                           >
                             {option.label}
                           </Text>
-                          {!split && description ? (
+                          {description ? (
                             <Text
                               textRole="footnote"
                               className="text-foreground-secondary"
@@ -393,7 +388,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
                           ) : null}
                         </View>
                       </Pressable>
-                      {!split && option.preview ? (
+                      {option.preview ? (
                         <View className="px-4 pb-3">
                           <QuestionText
                             markdown={option.preview}
@@ -409,57 +404,32 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
                   );
                 })}
               </View>
-              {!signIn && question.allowCustomAnswer !== false
-                ? !split && !props.taskActions && renderAnswer(question)
-                : null}
+              {!signIn && question.allowCustomAnswer !== false ? renderAnswer(question) : null}
             </View>
           );
         })}
       </ScrollView>
-      {split &&
-        !props.taskActions &&
-        !signIn &&
-        props.pendingUserInput.questions[0]?.allowCustomAnswer !== false &&
-        renderAnswer(props.pendingUserInput.questions[0]!)}
       <View className="flex-row items-center gap-3">
-        {!props.inline && (
-          <ControlPill
-            accessibilityLabel={gt`Collapse user input`}
-            icon="chevron.down"
-            onPress={props.onToggleCollapsed}
-          />
-        )}
+        <ControlPill
+          accessibilityLabel={gt`Collapse user input`}
+          icon="chevron.down"
+          onPress={props.onToggleCollapsed}
+        />
         <View className="min-w-0 flex-1">
           {/* fork: inbox */}
-          {props.taskActions
-            ? renderAnswer(props.pendingUserInput.questions[0]!)
-            : !signIn && (
-                <Button
-                  label={gt`Submit answers`}
-                  fullWidth
-                  tone={props.answers ? "primary" : "secondary"}
-                  disabled={!props.canOperateThread || responseDisabled || props.answers === null}
-                  onPress={() => void props.onSubmit()}
-                />
-              )}
+          {!signIn && (
+            <Button
+              label={gt`Submit answers`}
+              fullWidth
+              tone={props.answers ? "primary" : "secondary"}
+              disabled={!props.canOperateThread || responseDisabled || props.answers === null}
+              onPress={() => void props.onSubmit()}
+            />
+          )}
         </View>
-        {props.inboxBar?.onLater && (
-          <ForkRequestActions
-            key={
-              props.pendingUserInput.requestId +
-              ":" +
-              props.pendingUserInput.questions[0]?.forkRevision
-            }
-            onLater={props.inboxBar.onLater}
-            onDismiss={props.pendingUserInput.dismissible ? props.onDismiss : undefined}
-            disabled={!props.canOperateThread || responseDisabled}
-          />
-        )}
         {stopButton(false)}
       </View>
-      {props.taskActions}
-      {/* fork: inbox */}
-      {props.pendingUserInput.dismissible && !props.inboxBar?.onLater ? (
+      {props.pendingUserInput.dismissible ? (
         <Button
           label={gt`Dismiss without answering`}
           tone="text"
@@ -474,7 +444,6 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
       ) : null}
     </Animated.View>
   );
-  if (props.inline) return card; // fork: inbox
   return (
     <Animated.View
       className="relative"

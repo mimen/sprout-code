@@ -27,6 +27,7 @@ import {
   useNativeColumnLayoutMetrics,
   useNativeLayoutMetrics,
 } from "../../../native/native-layout-metrics";
+import { ForkInboxTab, ForkInboxTabTitle } from "../../inbox/ForkInboxTab"; // fork: inbox
 import { HomeRouteScreen } from "../../home/HomeRouteScreen";
 import { WorkspaceConnectionTitle } from "../../home/WorkspaceConnectionTitle";
 import { useAdaptiveWorkspaceLayout } from "../AdaptiveWorkspaceLayout";
@@ -77,6 +78,8 @@ function WorkspaceRootTitle(props: {
         brand={
           !settingsOpen && isSharedSlotTab(state.selectedTab) ? (
             <SharedSlotTitle tab={state.selectedTab} />
+          ) : !settingsOpen && state.selectedTab === "inbox" ? (
+            <ForkInboxTabTitle /> // fork: inbox
           ) : (
             <CompactBrandTitle
               accessibilityLabel={gt`${{ product: "T3 Code" }}, ${{ title: tabTitle }}`}
@@ -200,6 +203,8 @@ function WorkspaceRootContent() {
             <WorkspaceNoTabs />
           ) : state.selectedTab === "threads" || state.selectedTab === "bots" ? ( // fork: bots-tab
             <HomeRouteScreen />
+          ) : state.selectedTab === "inbox" ? (
+            <ForkInboxTab /> // fork: inbox
           ) : state.selectedTab === "pullRequests" ? (
             <PullRequestsScreen />
           ) : state.selectedTab === "issues" ? (

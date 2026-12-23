@@ -9,6 +9,7 @@ import {
   type NavigationTab,
 } from "./navigation-tab-order";
 import type { AppSymbolName } from "../../../components/ui/AppSymbol";
+import { FORK_TABS_ELSEWHERE } from "./forkInboxTabPlatform"; // fork: inbox
 import { mobilePreferencesAtom } from "../../../state/preferences";
 import { PullRequestGlyph } from "../../pull-requests/pullRequestGlyphs";
 import { useWorkspaceTabsSelector } from "./WorkspaceTabsContext";
@@ -26,6 +27,7 @@ export const WORKSPACE_TAB_LABELS = {
 
 export const NAVIGATION_TAB_ICONS = {
   threads: "text.bubble",
+  inbox: "tray", // fork: inbox
   bots: "robot", // fork: bots-tab
   pullRequests: PullRequestGlyph.pullRequest,
   issues: "git.issue",
@@ -50,7 +52,7 @@ export function useHiddenNavigationTabs() {
     selected,
     saved?.sharedSlotTab,
   );
-  return Platform.OS === "ios" ? hidden : [...hidden, "bots" as const]; // fork: bots-tab
+  return [...hidden, ...FORK_TABS_ELSEWHERE]; // fork: bots-tab, inbox
 }
 
 export function useEnabledNavigationTabs() {

@@ -43,7 +43,6 @@ import { ForkPreparedAction } from "./ForkPreparedAction";
 import { ForkPriorAnswers } from "./ForkPriorAnswers";
 import { reportQuestionCard } from "./forkQuestionPlaces";
 import { ForkRequestActions, ForkSnoozedMenu } from "./ForkQuestionLater";
-import { TaskActions } from "./ForkThreadTasks";
 import { QuestionText } from "./PendingUserInputCard";
 
 type QuestionItem = Extract<OrchestrationV2TurnItem, { type: "user_input_request" }>;
@@ -551,5 +550,64 @@ export function ForkQuestionMark({
       // The question's own row ends in the gap that separates it from what follows.
       style={{ left: -11, bottom: passages.rowByRequest.get(requestId) === rowId ? 20 : 0 }}
     />
+  );
+}
+
+function TaskActions({
+  hasReply,
+  disabled,
+  sendTask,
+}: {
+  readonly hasReply: boolean;
+  readonly disabled: boolean;
+  readonly sendTask: (done: boolean) => Promise<unknown>;
+}) {
+  const gt = useGT();
+  return !hasReply ? (
+    <Button
+      fullWidth
+      label={gt`Done`}
+      tone="primary"
+      disabled={disabled}
+      onPress={() => void sendTask(true)}
+    />
+  ) : (
+    <View
+      className="flex-row overflow-hidden rounded-full bg-primary"
+      style={{ opacity: disabled ? 0.5 : 1 }}
+    >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={gt`Reply`}
+        accessibilityState={{ disabled }}
+        disabled={disabled}
+        className="min-h-12 flex-1 items-center justify-center px-4 active:bg-primary-foreground/15"
+        onPress={() => void sendTask(false)}
+      >
+        <AppText className="text-center font-t3-medium text-base text-primary-foreground">{gt`Reply`}</AppText>
+      </Pressable>
+      <View className="h-6 w-px self-center bg-primary-foreground/30" />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={gt`Reply & mark done`}
+        accessibilityState={{ disabled }}
+        disabled={disabled}
+        className="min-h-12 w-20 flex-row items-center justify-center gap-1 active:bg-primary-foreground/15"
+        onPress={() => void sendTask(true)}
+      >
+        <SymbolView
+          name="plus"
+          size={13}
+          weight="medium"
+          tintColorClassName="accent-primary-foreground"
+        />
+        <SymbolView
+          name="checkmark"
+          size={17}
+          weight="semibold"
+          tintColorClassName="accent-primary-foreground"
+        />
+      </Pressable>
+    </View>
   );
 }

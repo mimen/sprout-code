@@ -1,7 +1,15 @@
 import { msg, type Msg } from "gt-react-native";
+import { forkPlaceInbox, forkRegisteredSections } from "./forkInboxTab"; // fork: inbox
 
-// fork: bots-tab, `bots` lists bot threads (iOS only, see `useHiddenNavigationTabs`).
-export const NAVIGATION_TAB_ORDER = ["threads", "bots", "pullRequests", "issues", "usage"] as const;
+// fork: bots-tab and inbox, iOS only, see `useHiddenNavigationTabs`.
+export const NAVIGATION_TAB_ORDER = [
+  "threads",
+  "inbox",
+  "bots",
+  "pullRequests",
+  "issues",
+  "usage",
+] as const;
 /** Built, but left out of the tab bar while workflows are a soft launch on web. */
 type UnlistedTab = "workflows";
 export type NavigationTab = (typeof NAVIGATION_TAB_ORDER)[number] | UnlistedTab;
@@ -37,13 +45,14 @@ export function effectiveHiddenNavigationTabs(
 }
 
 export function navigationCustomizationAvailable(
-  registeredSections: number = NAVIGATION_TAB_ORDER.length - 1,
+  registeredSections: number = forkRegisteredSections(NAVIGATION_TAB_ORDER), // fork: inbox
 ) {
   return registeredSections > 4;
 }
 
 export const NAVIGATION_TAB_LABELS: Readonly<Record<NavigationTab, string | Msg>> = {
   threads: msg({ context: "navigation tab, list of chat threads" })`Threads`,
+  inbox: msg("Inbox"), // fork: inbox
   bots: msg({ context: "navigation tab, list of bot threads" })`Bots`, // fork: bots-tab
   pullRequests: msg({ context: "navigation tab, pull requests" })`Pulls`,
   issues: msg({ context: "navigation tab, issues from an issue tracker" })`Issues`,
@@ -58,7 +67,7 @@ function isNavigationTab(value: unknown): value is NavigationTab {
 /** Complete older preferences without losing their order or retaining removed sections. */
 export function resolveNavigationTabOrder(saved?: readonly unknown[]): readonly NavigationTab[] {
   if (!saved?.length) return NAVIGATION_TAB_ORDER;
-  return [...new Set([...saved.filter(isNavigationTab), ...NAVIGATION_TAB_ORDER])];
+  return forkPlaceInbox(saved.filter(isNavigationTab), NAVIGATION_TAB_ORDER); // fork: inbox
 }
 
 export function moveNavigationTab(
