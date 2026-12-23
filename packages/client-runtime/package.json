@@ -564,6 +564,10 @@
       "types": "./src/state/forkInboxAtoms.ts",
       "default": "./src/state/forkInboxAtoms.ts"
     },
+    "./state/fork-inbox-phone": {
+      "types": "./src/state/forkInboxPhone.ts",
+      "default": "./src/state/forkInboxPhone.ts"
+    },
     "./state/fork-inbox-session": {
       "types": "./src/state/forkInboxSession.ts",
       "default": "./src/state/forkInboxSession.ts"

@@ -1,18 +1,14 @@
 import { LegendList } from "@legendapp/list/react-native";
+import { forkInboxStanding } from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import {
-  forkInboxStanding,
-  forkInboxUpdateId,
-} from "@t3tools/client-runtime/state/fork-inbox-atoms";
+  type ForkInboxPhoneLine,
+  forkInboxPhoneLines,
+} from "@t3tools/client-runtime/state/fork-inbox-phone";
 import {
   forkInboxBotKey,
   type ForkInboxEntry,
   forkInboxEntryId,
   type ForkInboxGrouping,
-  type ForkInboxLine,
-  forkInboxLines,
-  type ForkInboxReach,
-  type ForkInboxUpdateEntry,
-  groupForkInbox,
   matchesForkInboxSearch,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { forkInboxStamp } from "@t3tools/client-runtime/state/fork-inbox-text";
@@ -52,27 +48,6 @@ import { InboxToast } from "./InboxToast";
 /** How the list is grouped, which is also the order the arrows on an entry follow. */
 export const inboxGroupingAtom = Atom.make<ForkInboxGrouping>("priority").pipe(Atom.keepAlive);
 const ServerOff = withUniwind(IconServerOff);
-type Machine = ForkInboxReach["unreached"][number];
-
-type Line =
-  | ForkInboxLine<ForkInboxEntry>
-  | { readonly type: "machine"; readonly id: string; readonly machine: Machine }
-  | {
-      readonly type: "update";
-      readonly id: string;
-      readonly update: ForkInboxUpdateEntry;
-      readonly last: boolean;
-    }
-  | { readonly type: "updates"; readonly id: string; readonly count: number }
-  | { readonly type: "more"; readonly id: string; readonly count: number }
-  | {
-      readonly type: "aside";
-      readonly id: "snoozed" | "waiting";
-      readonly count: number;
-      readonly open: boolean;
-      readonly first: boolean;
-    };
-
 /** Everything bots need the user for, in one list. Its host brings the bar and the search. */
 export function InboxList(props: {
   readonly search: string;
@@ -107,7 +82,7 @@ export function InboxList(props: {
   });
   const retryNow = useAtomCommand(environmentCatalog.retryNow, "environment retry");
 
-  const { nowMs, reach } = inbox;
+  const { nowMs } = inbox;
   const search = props.search.trim();
   const quick = inbox.open.filter((entry) => entry.quick);
   const visible = (quickOnly ? quick : inbox.open).filter(
@@ -116,49 +91,14 @@ export function InboxList(props: {
   );
   const standing = forkInboxStanding(inbox);
   const plain = search === "" && !quickOnly;
-  const [first, ...rest] = inbox.updates;
-  const asides = (["snoozed", "waiting"] as const).filter((id) => inbox[id].length > 0);
-  const lines: Line[] = [
-    ...reach.unreached.map((machine) => ({
-      type: "machine" as const,
-      id: `machine:${machine.environmentId}`,
-      machine,
-    })),
-    ...(plain && first
-      ? [
-          {
-            type: "update" as const,
-            id: forkInboxUpdateId(first),
-            update: first,
-            last: rest.length === 0,
-          },
-        ]
-      : []),
-    ...(plain && rest.length
-      ? [{ type: "updates" as const, id: "updates", count: rest.length }]
-      : []),
-    ...forkInboxLines(groupForkInbox(visible, grouping, nowMs), {
-      nowMs,
-      unfolded,
-      fold: search === "",
-    }),
-    ...(inbox.more > 0 ? [{ type: "more" as const, id: "more", count: inbox.more }] : []),
-    ...(plain
-      ? asides.flatMap((id, index): Line[] => {
-          const open = openAsides.has(id);
-          return [
-            { type: "aside", id, count: inbox[id].length, open, first: index === 0 },
-            ...(open
-              ? inbox[id].map((entry) => ({
-                  type: "entry" as const,
-                  id: forkInboxEntryId(entry),
-                  entry,
-                }))
-              : []),
-          ];
-        })
-      : []),
-  ];
+  const lines = forkInboxPhoneLines(inbox, {
+    visible,
+    grouping,
+    searching: search !== "",
+    quickOnly,
+    unfolded,
+    openAsides,
+  });
   const toggle = (set: typeof setUnfolded, id: string) =>
     set((current) => {
       const next = new Set(current);
@@ -180,7 +120,7 @@ export function InboxList(props: {
       : forkInboxStamp(iso, { nowMs, locale, formatTime, m });
   };
 
-  const renderLine = (line: Line) => {
+  const renderLine = (line: ForkInboxPhoneLine) => {
     switch (line.type) {
       case "group":
         return <InboxHeading label={groupLabel(line.key)} count={line.count} />;
@@ -350,7 +290,7 @@ export function InboxList(props: {
       </View>
       {lines.length === 0 ? null : (
         <SwipeableScrollGateProvider enabled={swipeEnabled}>
-          <LegendList<Line>
+          <LegendList<ForkInboxPhoneLine>
             data={lines}
             renderItem={({ item }) => renderLine(item)}
             keyExtractor={(line) => line.id}

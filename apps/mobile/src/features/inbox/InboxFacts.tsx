@@ -1,4 +1,5 @@
 import { forkInboxTone } from "@t3tools/client-runtime/state/fork-inbox-list";
+import { FORK_INBOX_KIND_COLORS } from "@t3tools/client-runtime/state/fork-inbox-phone";
 import {
   forkInboxDueLabel,
   forkInboxKindLabels,
@@ -14,19 +15,15 @@ import { cn } from "../../lib/cn";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { CommaServiceIcon } from "../threads/CommaDraftCard";
 
-/** T3's own color for each kind of request, light and dark. */
-const KINDS: Record<
-  string,
-  { readonly name: AppSymbolName; readonly color: readonly [string, string]; readonly grow?: 2 }
-> = {
-  decision: { name: "questionmark.circle", color: ["#4f39f6", "#a3b3ff"] },
-  message: { name: "paperplane", color: ["#1b4ed8", "#4b7cf3"] },
-  date: { name: "calendar", color: ["#00a6f4", "#00a6f4"] },
-  code: { name: PullRequestGlyph.pullRequest, color: ["#009966", "#00d492"] },
-  command: { name: "apple.terminal", color: ["#71717b", "#818181"] },
-  access: { name: "key", color: ["#fe9a00", "#fe9a00"] },
-  review: { name: "eye", color: ["#e12afb", "#ed6aff"], grow: 2 },
-  task: { name: "checkmark.square", color: ["#ec003f", "#ff637e"] },
+const KINDS: Record<string, AppSymbolName> = {
+  decision: "questionmark.circle",
+  message: "paperplane",
+  date: "calendar",
+  code: PullRequestGlyph.pullRequest,
+  command: "apple.terminal",
+  access: "key",
+  review: "eye",
+  task: "checkmark.square",
 };
 
 /** What kind of request it is. A message shows the app it goes out through. */
@@ -39,13 +36,13 @@ export function InboxKindIcon(props: {
   const size = props.size ?? 18;
   if (props.via === "imessage" || props.via === "gmail" || props.via === "slack")
     return <CommaServiceIcon platform={props.via} size={size} />;
-  const kind = KINDS[props.category] ?? KINDS.decision!;
+  const kind = KINDS[props.category] ? props.category : "decision";
   return (
     <SymbolView
-      name={kind.name}
-      size={size + (kind.grow ?? 0)}
+      name={KINDS[kind]!}
+      size={kind === "review" ? size + 2 : size}
       weight="medium"
-      tintColor={kind.color[colorScheme === "dark" ? 1 : 0]}
+      tintColor={FORK_INBOX_KIND_COLORS[kind]![colorScheme === "dark" ? 1 : 0]}
     />
   );
 }

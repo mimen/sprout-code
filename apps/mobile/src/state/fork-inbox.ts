@@ -21,7 +21,7 @@ export const forkInbox = createForkInboxAtoms(
 );
 
 export function refreshForkWaiting(environmentId: EnvironmentId) {
-  appAtomRegistry.refresh(forkInbox.questions({ environmentId, input: {} }));
+  appAtomRegistry.refresh(forkInbox.inboxList({ environmentId, input: {} }));
 }
 
 export function useForkReply(environmentId: EnvironmentId, threadId: ThreadId) {
