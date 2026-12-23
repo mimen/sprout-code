@@ -81,6 +81,7 @@ import {
 } from "./forkBots.ts"; // fork: bots
 import { ForkBotUpdateInputs, ForkInboxFacts } from "./forkInboxFacts.ts"; // fork: inbox
 import { ForkInboxTalkFields, ForkInboxTalkSend } from "./forkInboxTalk.ts"; // fork: inbox
+import { ForkBriefingIssue } from "./forkBriefings.ts"; // fork: inbox
 import { ThreadTitleRegenerationOutcome } from "./threadTitle.ts";
 import { ThreadToolOverrides } from "./agentTools.ts";
 import {
@@ -3868,6 +3869,7 @@ export const OrchestrationV2Command = Schema.Union([
     due: Schema.Boolean,
     items: Schema.optional(ForkBotReportInputItems),
     updates: Schema.optional(ForkBotUpdateInputs),
+    briefings: Schema.optional(Schema.Array(ForkBriefingIssue)),
     preserveItems: Schema.optional(Schema.Boolean),
     clearItems: Schema.optional(Schema.Boolean),
     session: Schema.optional(TrimmedNonEmptyString),

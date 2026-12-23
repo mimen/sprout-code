@@ -4,7 +4,6 @@ import {
   forkTaskAnswer,
 } from "@t3tools/client-runtime/state/fork-bots";
 import type { ForkInboxTalkItem } from "@t3tools/client-runtime/state/fork-inbox-exchange";
-import { forkInboxNeighbors } from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import {
   forkInboxBotKey,
   type ForkInboxEntry,
@@ -14,6 +13,7 @@ import {
   forkInboxTalkId,
   forkInboxVersionId,
   groupForkInbox,
+  forkInboxNeighbors,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
 import {
   forkInboxClosing,

@@ -4,6 +4,7 @@ import {
   type ForkBot,
   type ForkBotLane,
   type ForkBotsListResult,
+  type ThreadId,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -15,10 +16,14 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { parse as parseYamlDocument } from "yaml";
 
+import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+import type { HtmlRenderReference } from "@t3tools/shared/htmlRender";
+
 import { expandHomePath } from "../os-jank.ts";
 import { CODEX_ADDITIONAL_CONTEXT_VALUE_MAX_BYTES } from "../provider/CodexDeveloperInstructions.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { loadForkBotTyped } from "./ForkBotTyped.ts";
+import { findForkBriefingRender } from "./ForkBriefings.ts";
 
 const FRONTMATTER_PATTERN = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
 const URI_SCHEME_PATTERN = /^[A-Za-z][A-Za-z0-9+.-]*:/;
@@ -290,6 +295,8 @@ export interface ParsedBotFile {
   readonly group?: string;
   readonly lead?: boolean;
   readonly parent?: string;
+  /** The recurring reports the user signed up for. */
+  readonly reports?: readonly string[];
   readonly brief: string;
 }
 
@@ -309,6 +316,9 @@ export function parseBotFile(contents: string): ParsedBotFile {
     const value = record[key];
     return typeof value === "string" && value.trim() ? { [key]: value.trim() } : {};
   };
+  const reports = (Array.isArray(record.reports) ? record.reports : []).flatMap((name: unknown) =>
+    typeof name === "string" && name.trim() ? [name.trim()] : [],
+  );
   return {
     ...field("name"),
     ...field("icon"),
@@ -316,6 +326,7 @@ export function parseBotFile(contents: string): ParsedBotFile {
     ...field("group"),
     ...(record.lead === true ? { lead: true } : {}),
     ...field("parent"),
+    ...(reports.length ? { reports } : {}),
     brief,
   };
 }
@@ -733,6 +744,12 @@ export interface ForkBotsShape {
   readonly readBrief: (botId: string) => Effect.Effect<string | undefined>;
   /** The fleet charter every bot works under, `_fleet/charter.md` in the bots folder, if present. */
   readonly readCharter: Effect.Effect<string | undefined>;
+  /** The names under `reports` in the bot file. */
+  readonly readReports: (botId: string) => Effect.Effect<readonly string[]>;
+  readonly findRender: (
+    threadId: ThreadId,
+    attachmentId: string,
+  ) => Effect.Effect<HtmlRenderReference | undefined>;
 }
 
 /** Fork: bot briefs in the `forkBotsDirectory` folder, read fresh on every call. Off unless provided. */
@@ -741,6 +758,8 @@ export class ForkBots extends Context.Reference<ForkBotsShape>("t3/orchestration
     list: Effect.succeed({ directory: null, bots: [] }),
     readBrief: () => Effect.undefined,
     readCharter: Effect.undefined,
+    readReports: () => Effect.succeed([]),
+    findRender: () => Effect.undefined,
   }),
 }) {}
 
@@ -749,6 +768,9 @@ const make = Effect.gen(function* () {
   const path = yield* Path.Path;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const sql = Option.getOrUndefined(yield* Effect.serviceOption(SqlClient.SqlClient));
+  const mcpSessions = Option.getOrUndefined(
+    yield* Effect.serviceOption(McpProviderSessions.McpProviderSessions),
+  );
 
   const directory = serverSettings.getSettings.pipe(
     Effect.flatMap((settings) =>
@@ -848,9 +870,7 @@ const make = Effect.gen(function* () {
     return { directory: dir, bots, ...(typed === undefined ? {} : { typed }) };
   });
 
-  const readBrief: ForkBotsShape["readBrief"] = Effect.fn("ForkBots.readBrief")(function* (
-    botId: string,
-  ) {
+  const readBotFile = Effect.fn("ForkBots.readBotFile")(function* (botId: string) {
     const dir = yield* directory;
     if (dir === null) return undefined;
     const file = isForkBotId(botId) ? botPath(dir, botId) : null;
@@ -867,9 +887,20 @@ const make = Effect.gen(function* () {
         }).pipe(Effect.as(undefined)),
       ),
     );
-    const brief = contents === undefined ? "" : parseBotFile(contents).brief;
-    return brief === "" ? undefined : resolveRelativeMarkdownLinks(brief, dir, path);
+    return contents === undefined ? undefined : { dir, parsed: parseBotFile(contents) };
   });
+
+  const readBrief: ForkBotsShape["readBrief"] = Effect.fn("ForkBots.readBrief")(function* (
+    botId: string,
+  ) {
+    const file = yield* readBotFile(botId);
+    return file?.parsed.brief
+      ? resolveRelativeMarkdownLinks(file.parsed.brief, file.dir, path)
+      : undefined;
+  });
+
+  const readReports: ForkBotsShape["readReports"] = (botId) =>
+    readBotFile(botId).pipe(Effect.map((file) => file?.parsed.reports ?? []));
 
   const readCharter: ForkBotsShape["readCharter"] = Effect.gen(function* () {
     const dir = yield* directory;
@@ -882,7 +913,13 @@ const make = Effect.gen(function* () {
       : resolveRelativeMarkdownLinks(charter, path.dirname(charterFile), path);
   });
 
-  return ForkBots.of({ list, readBrief, readCharter });
+  return ForkBots.of({
+    list,
+    readBrief,
+    readCharter,
+    readReports,
+    findRender: findForkBriefingRender(sql, mcpSessions),
+  });
 });
 
 export const layer = Layer.effect(ForkBots, make);
@@ -917,8 +954,11 @@ export const forkBotInstructions = Effect.fn("ForkBots.instructions")(function* 
   const brief = yield* bots.readBrief(botId);
   if (brief === undefined) return undefined;
   const charter = yield* bots.readCharter;
-  const header =
-    "This thread holds a standing bot. End every run with `t3_bot_status`: your open asks for the user and a one-line status.";
+  const reports = yield* bots.readReports(botId);
+  const header = [
+    "This thread holds a standing bot. End every run with `t3_bot_status`: your open asks for the user and a one-line status.",
+    ...(reports.length ? [`Reports the user signed up for: ${reports.join(", ")}.`] : []),
+  ].join(" ");
   const body =
     charter === undefined
       ? `${header} Its brief, from ${botId}.md:\n\n${brief}`

@@ -243,6 +243,16 @@ it.describe("parseBotFile", () => {
     });
   });
 
+  it("reads the reports the user signed up for as a list of names", () => {
+    assert.deepEqual(
+      ForkBots.parseBotFile("---\nreports:\n  - AI plan usage\n  - 3\n  - ' '\n---\nBody"),
+      { reports: ["AI plan usage"], brief: "Body" },
+    );
+    assert.deepEqual(ForkBots.parseBotFile("---\nreports: AI plan usage\n---\nBody"), {
+      brief: "Body",
+    });
+  });
+
   it("ignores malformed frontmatter but keeps the body", () => {
     assert.deepEqual(ForkBots.parseBotFile("---\nname: [x\n---\nBody"), { brief: "Body" });
   });
@@ -517,6 +527,11 @@ it.layer(NodeServices.layer)("forkBotInstructions", (it) => {
         assert.equal(
           yield* ForkBots.forkBotInstructions(bots, "needs-you"),
           '<bot id="needs-you">\nThis thread holds a standing bot. End every run with `t3_bot_status`: your open asks for the user and a one-line status. Its brief, from needs-you.md:\n\nTriage the needs-you queue.\n</bot>',
+        );
+        const signedUp = { ...bots, readReports: () => Effect.succeed(["AI plan usage", "Fees"]) };
+        assert.include(
+          yield* ForkBots.forkBotInstructions(signedUp, "needs-you"),
+          "a one-line status. Reports the user signed up for: AI plan usage, Fees. Its brief,",
         );
         assert.isUndefined(yield* ForkBots.forkBotInstructions(bots, "gone"));
         assert.isUndefined(yield* ForkBots.forkBotInstructions(bots, null));

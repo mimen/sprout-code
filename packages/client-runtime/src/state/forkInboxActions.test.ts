@@ -20,6 +20,12 @@ import {
   type ForkInboxJob,
   replayForkInboxJob,
 } from "./forkInboxActions.ts";
+import {
+  type ForkInboxBriefingEntry,
+  forkInboxBriefingId,
+  forkInboxBriefingReply,
+  forkInboxBriefingSubject,
+} from "./forkInboxBriefings.ts";
 import type { ForkInboxEntry } from "./forkInboxList.ts";
 import { createForkInboxPhone } from "./forkInboxPhone.ts";
 import {
@@ -157,6 +163,42 @@ it("takes a rating back wherever it is, and sends only the last word on it befor
   expect(state().closed.size).toBe(0);
 });
 
+it("takes a report off the list when it is done, not when it is replied to", async () => {
+  const { actions, sent, results, state } = app(false);
+  const report: ForkInboxBriefingEntry = {
+    environmentId,
+    threadId,
+    botId: "models",
+    id: "dec-23",
+    report: "AI plan usage",
+    takeaway: "Google AI Ultra has slack.",
+    attachmentId: "page-html",
+    height: 900,
+    at: "2026-12-23T12:00:00.000Z",
+  };
+  const isClosed = () => state().closed.has(forkInboxBriefingId(report));
+  actions.reply(forkInboxBriefingSubject(report), {
+    text: forkInboxBriefingReply(report, "Drop it"),
+    attachments: [],
+  });
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(isClosed()).toBe(false);
+  expect(sent).toMatchObject([
+    { input: { message: { text: "[Inbox reply · AI plan usage, Dec 23, 2026]\nDrop it" } } },
+  ]);
+
+  actions.finishBriefing(report);
+  expect(isClosed()).toBe(true);
+  results.actOnInbox = [lost()];
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(sent.at(-1)).toMatchObject({
+    name: "actOnInbox",
+    input: { threadId, change: { type: "acknowledge", updateIds: ["dec-23"] } },
+  });
+  expect(isClosed()).toBe(false);
+  expect(state().errors.get(forkInboxBriefingId(report))).toBe("Connection lost.");
+});
+
 it("returns what the server refused, with the reason", async () => {
   const { actions, results, state, notify } = app(true);
   results.actOnDraft = [AsyncResult.success({ outcome: "changed" })];
@@ -212,6 +254,7 @@ it("a phone closed on an answer sends it once at the next start, when its machin
         inboxAtom: Atom.make({
           entries: [entry],
           updates: [],
+          briefings: [],
           more: 0,
           reach: { pending: false, unreached: [] },
         }),

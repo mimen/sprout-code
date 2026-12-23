@@ -1,4 +1,5 @@
 import { LegendList } from "@legendapp/list/react-native";
+import { forkInboxBriefingHistory } from "@t3tools/client-runtime/state/fork-inbox-briefings";
 import {
   forkInboxBotKey,
   forkInboxEntryId,
@@ -22,7 +23,7 @@ import { RowPressable } from "../../components/ui/RowPressable";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { useForkInbox, useForkInboxHistory, useInboxBots } from "../../state/fork-inbox-list";
-import { InboxKindIcon } from "./InboxFacts";
+import { InboxKindIcon, InboxReportIcon } from "./InboxFacts";
 import { InboxHeading, InboxLine } from "./InboxRow";
 import { InboxToast } from "./InboxToast";
 import { useInboxNavigation } from "./useInboxNavigation";
@@ -45,16 +46,18 @@ export function InboxHistoryScreen() {
   const m = useMessages();
   const locale = useLocale();
   const insets = useSafeAreaInsets();
-  const { navigation, openEntry, openThread } = useInboxNavigation();
+  const { navigation, openPastReports } = useInboxNavigation();
   const [search, setSearch] = useState("");
-  const { rows, pending } = useForkInboxHistory();
+  const { rows, briefings, pending } = useForkInboxHistory();
   const { nowMs } = useForkInbox();
   const bots = useInboxBots();
   const outcomeOf = forkInboxOutcomeLabels(m);
   const words = search.trim();
-  const shown = rows.filter(
-    (row) => words === "" || matchesForkInboxSearch(row, bots.name(forkInboxBotKey(row)), words),
-  );
+  const shown = [...rows, ...briefings.map(forkInboxBriefingHistory)]
+    .sort((left, right) => right.closedAt.localeCompare(left.closedAt))
+    .filter(
+      (row) => words === "" || matchesForkInboxSearch(row, bots.name(forkInboxBotKey(row)), words),
+    );
   const lines = forkInboxHistoryDays(shown, { nowMs, locale, yesterday: true, m }).flatMap(
     ({ day, entries }) => [
       { id: `day:${day}`, day, count: entries.length },
@@ -113,11 +116,19 @@ export function InboxHistoryScreen() {
                   accessibilityLabel={[entry.title, bot, label].join(", ")}
                   className="active:bg-subtle"
                   onPress={() =>
-                    navigation.navigate("ForkInboxItem", { item: line.id, past: true })
+                    entry.type === "report"
+                      ? openPastReports(entry)
+                      : navigation.navigate("ForkInboxItem", { item: line.id, past: true })
                   }
                 >
                   <InboxLine
-                    icon={<InboxKindIcon category={entry.category} via={entry.via} />}
+                    icon={
+                      entry.type === "report" ? (
+                        <InboxReportIcon />
+                      ) : (
+                        <InboxKindIcon category={entry.category} via={entry.via} />
+                      )
+                    }
                     title={entry.title}
                     subtitle={bot}
                     end={
@@ -139,7 +150,7 @@ export function InboxHistoryScreen() {
             }}
           />
         )}
-        <InboxToast bottom={insets.bottom + 16} onReturned={openEntry} onOpenThread={openThread} />
+        <InboxToast bottom={insets.bottom + 16} />
       </ScreenContent>
     </>
   );

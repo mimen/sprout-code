@@ -21,9 +21,11 @@ import { useInboxEntryMenu } from "./useInboxEntryMenu";
 
 /** One line of the Inbox, the same for what is open, put off, or closed. */
 export function InboxLine(props: {
-  readonly icon: ReactNode;
+  readonly icon?: ReactNode;
   readonly title: string;
-  readonly subtitle: string;
+  /** What a report says, in one sentence. */
+  readonly takeaway?: string;
+  readonly subtitle?: string;
   readonly end?: ReactNode;
   readonly below?: ReactNode;
   /** News and notices are quieter than requests. */
@@ -32,9 +34,11 @@ export function InboxLine(props: {
 }) {
   return (
     <View className="flex-row gap-3 px-5 py-[7px]">
-      <View className={cn("w-5 items-center justify-center", props.small ? "h-5" : "h-[23px]")}>
-        {props.icon}
-      </View>
+      {props.icon ? (
+        <View className={cn("w-5 items-center justify-center", props.small ? "h-5" : "h-[23px]")}>
+          {props.icon}
+        </View>
+      ) : null}
       <View className="min-w-0 flex-1">
         <AppText
           numberOfLines={2}
@@ -43,6 +47,11 @@ export function InboxLine(props: {
         >
           {props.title}
         </AppText>
+        {props.takeaway ? (
+          <AppText textRole="footnote" numberOfLines={3}>
+            {props.takeaway}
+          </AppText>
+        ) : null}
         {props.subtitle ? (
           <AppText textRole="footnote" numberOfLines={1} className="text-foreground-muted">
             {props.subtitle}
@@ -166,6 +175,27 @@ export function InboxEntryRow(props: {
     >
       {() => line}
     </ThreadSwipeable>
+  );
+}
+
+/** A page a bot wrote: under its own name in the list, under its date among the past ones. */
+export function InboxReportRow(props: {
+  readonly icon?: ReactNode;
+  readonly title: string;
+  readonly takeaway: string;
+  readonly bot?: string;
+  readonly onPress: () => void;
+}) {
+  const { onPress, bot, ...line } = props;
+  return (
+    <RowPressable
+      accessibilityRole="button"
+      accessibilityLabel={[props.title, props.takeaway, bot].filter(Boolean).join(", ")}
+      className="active:bg-subtle"
+      onPress={onPress}
+    >
+      <InboxLine {...line} {...(bot ? { subtitle: bot } : {})} />
+    </RowPressable>
   );
 }
 

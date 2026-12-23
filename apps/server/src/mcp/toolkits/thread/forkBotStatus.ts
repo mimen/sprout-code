@@ -1,6 +1,7 @@
 import {
   ForkBotReportedItems,
   ForkBotUpdateInputs,
+  ForkBriefingInputs,
   withForkFacts,
   OrchestrationV2DispatchCommandResult,
   OrchestratorMcpFailure,
@@ -14,6 +15,7 @@ import * as ThreadManagementService from "../../../orchestration-v2/ThreadManage
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { dispatchFailure, newCommandId, readThread } from "../../threadAccess.ts";
+import { checkedForkBriefings } from "./forkBriefings.ts";
 
 export const ForkBotStatusTool = Tool.make("t3_bot_status", {
   description: [
@@ -24,6 +26,7 @@ export const ForkBotStatusTool = Tool.make("t3_bot_status", {
     "If access blocks you, ask only for the minimum unlock: t3_ask_user with signInInstanceId, request_secret, or a do item with manualAuth:true for sign-in outside T3.",
     "`updates`: news the user does not already expect, one line each, in plain words without PR numbers or ids. Most runs send none. Send one when someone answered or confirmed, something they were waiting on from outside happened, their calendar or money changed in a way they did not set up, or something they approved failed or came out different. Never send approved work that went as planned, upkeep, progress or anything still pending.",
     "Before sending one, read `updateRatings` from t3_list_requests: what the user wants more or less of, from any bot. If they rated a kind `less`, do not send that kind, whichever bot sent it. Ratings are examples of taste, never permission to act.",
+    "`reports`: only a recurring page the user signed up for, which they read in full in their Inbox. Publish it with html_render first. Routine status is never a report.",
     "`status`: one line, under 80 characters, on where your area stands, shown on your sidebar row.",
   ].join(" "),
   parameters: Schema.Struct({
@@ -35,6 +38,7 @@ export const ForkBotStatusTool = Tool.make("t3_bot_status", {
       description: "Set `true` with `items: []` to explicitly clear existing open items.",
     }),
     updates: Schema.optional(ForkBotUpdateInputs),
+    reports: Schema.optional(ForkBriefingInputs),
     status: Schema.String.check(Schema.isMaxLength(2000)),
   }),
   success: OrchestrationV2DispatchCommandResult,
@@ -56,6 +60,7 @@ export const forkBotStatusHandler = McpToolAccess.actsAsCaller(
     readonly items?: typeof ForkBotReportedItems.Type | undefined;
     readonly clearItems?: boolean | undefined;
     readonly updates?: typeof ForkBotUpdateInputs.Type | undefined;
+    readonly reports?: typeof ForkBriefingInputs.Type | undefined;
     readonly status: string;
   }) =>
     Effect.gen(function* () {
@@ -66,7 +71,8 @@ export const forkBotStatusHandler = McpToolAccess.actsAsCaller(
           message: "A calling thread is required.",
         });
       }
-      if (!projection.thread.botId) {
+      const { id, botId } = projection.thread;
+      if (!botId) {
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
           message: "This thread has no bot. Only a bot thread reports its status.",
@@ -78,6 +84,7 @@ export const forkBotStatusHandler = McpToolAccess.actsAsCaller(
           message: "Pass items: [] alongside clearItems: true to clear open items.",
         });
       }
+      const briefings = yield* checkedForkBriefings({ id, botId }, input.reports ?? []);
       const result = yield* threads
         .dispatch({
           type: "thread.bot.report",
@@ -89,6 +96,7 @@ export const forkBotStatusHandler = McpToolAccess.actsAsCaller(
           status: input.status,
           due: false,
           ...(input.updates?.length ? { updates: input.updates } : {}),
+          ...(briefings.length ? { briefings } : {}),
           ...(input.items === undefined
             ? { preserveItems: true }
             : {

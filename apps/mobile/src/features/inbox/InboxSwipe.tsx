@@ -1,4 +1,7 @@
-import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
+import {
+  isForkInboxBriefing,
+  type ForkInboxStop,
+} from "@t3tools/client-runtime/state/fork-inbox-briefings";
 import {
   FORK_INBOX_SWIPE_ARRIVE,
   FORK_INBOX_SWIPE_EDGE,
@@ -14,10 +17,9 @@ import {
   use,
   useEffectEvent,
   useLayoutEffect,
-  useRef,
   useState,
 } from "react";
-import { Platform, View, type ViewStyle } from "react-native";
+import { Platform, useWindowDimensions, View, type ViewStyle } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useKeyboardState } from "react-native-keyboard-controller";
 import Animated, {
@@ -40,6 +42,9 @@ interface Swipe {
   readonly style: AnimatedStyle<ViewStyle>;
   readonly width: SharedValue<number>;
 }
+/** The way the page was turned, until the next one is drawn. Only one finger turns pages. */
+let turned: ForkInboxSwipeWay | null = null;
+
 const InboxSwipeContext = createContext<Swipe | null>(null);
 
 /**
@@ -49,21 +54,23 @@ const InboxSwipeContext = createContext<Swipe | null>(null);
 export function InboxSwipe(props: {
   /** The entry on the page. When it changes, the new one comes in from where it was pulled. */
   readonly id: string;
-  readonly previous: ForkInboxEntry | undefined;
-  readonly next: ForkInboxEntry | undefined;
-  readonly onOpen: (entry: ForkInboxEntry) => void;
+  readonly previous: ForkInboxStop | undefined;
+  readonly next: ForkInboxStop | undefined;
+  readonly onOpen: (entry: ForkInboxStop) => void;
   readonly children: ReactNode;
 }) {
   const { id, previous, next } = props;
   const keyboard = useKeyboardState((state) => state.isVisible);
+  const window = useWindowDimensions().width;
   const x = useSharedValue(0);
-  const opacity = useSharedValue(1);
+  // Between a request and a report the whole page is a new one, which must not show before it moves.
+  const [hidden] = useState(() => turned !== null);
+  const opacity = useSharedValue(hidden ? 0 : 1);
   const width = useSharedValue(0);
   const start = useSharedValue(0);
   /** The page is on its way out, and the finger has nothing to move until the next one is in. */
   const leaving = useSharedValue(false);
   const room = useSharedValue({ next: false, previous: false, open: false });
-  const arriving = useRef<ForkInboxSwipeWay | null>(null);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the gesture runs on the UI thread and reads what lies on each side from there
   useLayoutEffect(() => {
@@ -71,11 +78,11 @@ export function InboxSwipe(props: {
   }, [room, next, previous, keyboard]);
 
   const arrive = useEffectEvent(() => {
-    const way = arriving.current;
+    const way = turned;
+    turned = null;
     if (!way) return;
-    arriving.current = null;
     leaving.set(false);
-    x.set((way === "next" ? 1 : -1) * width.get() * FORK_INBOX_SWIPE_ARRIVE);
+    x.set((way === "next" ? 1 : -1) * (width.get() || window) * FORK_INBOX_SWIPE_ARRIVE);
     opacity.set(0);
     x.set(withTiming(0, MOVE));
     opacity.set(withTiming(1, MOVE));
@@ -87,12 +94,13 @@ export function InboxSwipe(props: {
   }, [id]);
 
   const warm = useEffectEvent(() => {
-    for (const entry of [next, previous]) if (entry) warmForkInboxItem(entry);
+    for (const stop of [next, previous])
+      if (stop && !isForkInboxBriefing(stop)) warmForkInboxItem(stop);
   });
   const open = useEffectEvent((way: ForkInboxSwipeWay) => {
     const entry = way === "next" ? next : previous;
     if (entry) {
-      arriving.current = way;
+      turned = way;
       props.onOpen(entry);
       return;
     }

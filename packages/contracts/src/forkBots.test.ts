@@ -5,7 +5,9 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { EnvironmentId, MessageId, ScheduledTaskId, ThreadId } from "./baseSchemas.ts";
 import { withMessageSenderNote } from "./orchestrationV2.ts";
+import { FORK_BRIEFINGS_KEPT, pastForkBriefings, unreadForkBriefings } from "./forkBriefings.ts";
 import {
+  acknowledgeForkBotUpdates,
   type ForkBotItem,
   ForkBotItems,
   ForkBotReportedItems,
@@ -21,6 +23,7 @@ import {
   resolveForkBotItems,
   forkBotShellReport,
   forkBotSnoozeItem,
+  forkBotWireReport,
 } from "./forkBots.ts";
 
 describe("isForkBotChatMessage", () => {
@@ -141,6 +144,55 @@ describe("forkBotReport", () => {
 
 const decodeReported = Schema.decodeUnknownResult(ForkBotReportedItems);
 const decodeStored = Schema.decodeUnknownSync(ForkBotItems);
+
+describe("briefings", () => {
+  const at = (day: number) => DateTime.makeUnsafe(Date.UTC(2026, 11, day));
+  const issue = (page: string, report = "AI plan usage") => ({
+    report,
+    takeaway: `See ${page}`,
+    attachmentId: page,
+    height: 900,
+  });
+  const send = (
+    previous: ReturnType<typeof forkBotReport> | null,
+    day: number,
+    ...briefings: ReturnType<typeof issue>[]
+  ) => forkBotReport({ asks: 0, status: "Sent", due: false, briefings }, at(day), previous);
+  const pages = (briefings: ReturnType<typeof unreadForkBriefings>) =>
+    briefings.map(({ attachmentId }) => attachmentId);
+
+  it("keeps only the newest issue of a series unread, and counts it on the wire", () => {
+    const first = send(null, 1, issue("mon"), issue("charges", "Renewals"));
+    const second = send(first, 4, issue("thu"));
+    expect(pages(unreadForkBriefings(second.briefings))).toEqual(["thu", "charges"]);
+    expect(pages(pastForkBriefings(second.briefings))).toEqual(["mon"]);
+    for (const report of [forkBotShellReport(second), forkBotWireReport(second)]) {
+      expect(report.briefingCount).toBe(2);
+      expect(report).not.toHaveProperty("briefings");
+    }
+  });
+
+  it("does not bring a finished issue back when its bot sends it again", () => {
+    const sent = send(null, 1, issue("mon"));
+    const { id } = sent.briefings![0]!;
+    const done = acknowledgeForkBotUpdates(sent, [id], at(2));
+    expect(done.briefings).toEqual([{ ...sent.briefings![0], doneAt: "2026-12-02T00:00:00.000Z" }]);
+    expect(acknowledgeForkBotUpdates(done, [id], at(3))).toBe(done);
+    const again = send(done, 3, issue("mon"));
+    expect(again.briefings).toEqual(done.briefings);
+    expect(forkBotShellReport(again)).not.toHaveProperty("briefingCount");
+    // A run with nothing to send keeps what was there.
+    expect(send(again, 4).briefings).toEqual(done.briefings);
+  });
+
+  it("drops the oldest issue of a full series and nothing of the others", () => {
+    let report = send(null, 1, issue("charges", "Renewals"));
+    for (let n = 0; n <= FORK_BRIEFINGS_KEPT; n++) report = send(report, 2, issue(`page-${n}`));
+    const kept = pages(report.briefings!);
+    expect(kept).toHaveLength(FORK_BRIEFINGS_KEPT + 1);
+    expect(kept.slice(0, 2)).toEqual(["charges", "page-1"]);
+  });
+});
 
 describe("decide items", () => {
   const ask = {

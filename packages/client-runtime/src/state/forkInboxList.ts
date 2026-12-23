@@ -294,6 +294,19 @@ export function holdForkInboxLines<T extends ForkInboxEntry>(
   });
 }
 
+/** The entries before and after one, in the order the list shows them. What opens after an answer
+ * is the next one down: the ones above were passed over on purpose. */
+export function forkInboxNeighbors<T extends ForkInboxEntry>(
+  order: readonly T[],
+  current: ForkInboxEntry,
+  /** Where it last was. Once it has left the list, the one below it is there. */
+  was = 0,
+): { readonly previous: T | undefined; readonly next: T | undefined } {
+  const at = order.findIndex((entry) => forkInboxEntryId(entry) === forkInboxEntryId(current));
+  if (at < 0) return { previous: order[was - 1], next: order[was] };
+  return { previous: order[at - 1], next: order[at + 1] };
+}
+
 /** The entry that took the place of one its bot changed or asked anew. */
 const forkInboxSuccessor = <T extends ForkInboxEntry>(
   entries: readonly T[],

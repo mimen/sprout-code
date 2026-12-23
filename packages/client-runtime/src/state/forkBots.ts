@@ -72,8 +72,11 @@ export function createForkInboxAtoms<R, E>(
         if (thread.updatedAt > latest) latest = thread.updatedAt;
       }
       const updates = get(shells).flatMap((thread) =>
-        thread.environmentId === environmentId && thread.botReport?.updateCount
-          ? [`${thread.id}:${thread.botReport.updateCount}`]
+        thread.environmentId === environmentId &&
+        (thread.botReport?.updateCount || thread.botReport?.briefingCount)
+          ? [
+              `${thread.id}:${thread.botReport.updateCount ?? 0}:${thread.botReport.briefingCount ?? 0}`,
+            ]
           : [],
       );
       return JSON.stringify([
@@ -111,6 +114,11 @@ export function createForkInboxAtoms<R, E>(
     inboxHistory: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:fork-inbox:history",
       tag: WS_METHODS.forkInboxHistory,
+      refreshTrigger: ({ environmentId }) => inboxKeyAtom(environmentId),
+    }),
+    inboxBriefings: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:fork-inbox:briefings",
+      tag: WS_METHODS.forkInboxBriefings,
       refreshTrigger: ({ environmentId }) => inboxKeyAtom(environmentId),
     }),
   };

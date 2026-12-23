@@ -25,7 +25,7 @@ export function ForkInboxTab() {
     state.tabs.inbox.searchMode === "resting" ? "" : state.tabs.inbox.query,
   );
   const topInset = useContentTopInset();
-  const { openEntry, openUpdates, openThread, showInChat } = useInboxNavigation();
+  const { openEntry, openUpdates, openReport, showInChat } = useInboxNavigation();
   const [initialScrollOffset] = useState(() => workspace.getScrollOffset("inbox"));
   return (
     <InboxList
@@ -36,7 +36,7 @@ export function ForkInboxTab() {
       onScrollOffset={(offset) => workspace.recordScrollOffset("inbox", offset)}
       onOpen={openEntry}
       onOpenUpdates={openUpdates}
-      onOpenThread={openThread}
+      onOpenReport={openReport}
       onShowInChat={showInChat}
     />
   );
@@ -75,7 +75,7 @@ export function InboxRouteScreen({
 }: StaticScreenProps<{ readonly item?: string } | undefined>) {
   const gt = useGT();
   const insets = useSafeAreaInsets();
-  const { navigation, openEntry, openUpdates, openThread, showInChat } = useInboxNavigation();
+  const { navigation, openEntry, openUpdates, openReport, showInChat } = useInboxNavigation();
   const hasTab = useEnabledNavigationTabs().includes("inbox");
   const selectTab = useSelectWorkspaceTab();
   const [search, setSearch] = useState("");
@@ -118,7 +118,7 @@ export function InboxRouteScreen({
           bottomInset={insets.bottom + 16}
           onOpen={openEntry}
           onOpenUpdates={openUpdates}
-          onOpenThread={openThread}
+          onOpenReport={openReport}
           onShowInChat={showInChat}
         />
       </ScreenContent>

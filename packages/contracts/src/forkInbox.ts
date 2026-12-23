@@ -45,7 +45,7 @@ export const ForkInboxAct = Schema.Struct({
   threadId: ThreadId,
   commandId: CommandId,
   change: Schema.Union([
-    /** The user read these updates. */
+    /** The user read these updates, or is done with these briefings. */
     Schema.Struct({
       type: Schema.Literal("acknowledge"),
       updateIds: Schema.Array(TrimmedNonEmptyString).check(

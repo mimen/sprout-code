@@ -112,6 +112,7 @@ function installInboxToast(): () => void {
         thread: msg("Thread started"),
         more: msg("More like this"),
         less: msg("Less like this"),
+        done: msg({ context: "a task the user finished" })`Done`,
       }[shown.kind];
       hide = showToast({
         message: m(shown.held ? msg("Waiting to send") : done),

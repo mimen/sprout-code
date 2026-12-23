@@ -1,5 +1,4 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { useEffect } from "react";
 import { View } from "react-native";
@@ -7,18 +6,15 @@ import { View } from "react-native";
 import { Toast } from "../../components/ui/Toast";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { inboxNoticeAtom, inboxSession, undoInboxAnswer } from "../../state/fork-inbox-list";
+import { useInboxNavigation } from "./useInboxNavigation";
 
 const NOTICE_MS = 8_000;
 const clear = () => appAtomRegistry.set(inboxNoticeAtom, null);
 
 /** The last answer with its Undo, or else what the Inbox last had to say. */
-export function InboxToast(props: {
-  readonly bottom: number;
-  /** Opens the entry an undo brought back. */
-  readonly onReturned: (entryId: string) => void;
-  readonly onOpenThread: (ref: ScopedThreadRef) => void;
-}) {
+export function InboxToast(props: { readonly bottom: number }) {
   const gt = useGT();
+  const { openEntry, openReport, openThread } = useInboxNavigation();
   const pending = useAtomValue(inboxSession.stateAtom, (state) => state.pending.at(-1));
   const notice = useAtomValue(inboxNoticeAtom);
   const shown = pending ? null : notice;
@@ -40,6 +36,7 @@ export function InboxToast(props: {
       thread: gt`Thread started`,
       more: gt`More like this`,
       less: gt`Less like this`,
+      done: gt({ context: "a task the user finished" })`Done`,
     }[pending.kind];
   const thread = shown?.thread;
   return (
@@ -54,8 +51,10 @@ export function InboxToast(props: {
           action={{
             label: gt`Undo`,
             onPress: () => {
-              const entryId = undoInboxAnswer();
-              if (entryId) props.onReturned(entryId);
+              const returned = undoInboxAnswer();
+              if (!returned) return;
+              if (pending.kind === "done") openReport(returned);
+              else openEntry(returned);
             },
           }}
         />
@@ -70,7 +69,7 @@ export function InboxToast(props: {
                   label: gt({ context: "verb, open a link" })`Open`,
                   onPress: () => {
                     clear();
-                    props.onOpenThread(thread);
+                    openThread(thread);
                   },
                 },
               }

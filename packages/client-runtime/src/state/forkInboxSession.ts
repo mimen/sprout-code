@@ -13,7 +13,8 @@ export type ForkInboxSubmissionKind =
   | "reply"
   | "thread"
   | "more"
-  | "less";
+  | "less"
+  | "done";
 
 export interface ForkInboxPending {
   readonly id: string;

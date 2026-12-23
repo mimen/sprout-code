@@ -1202,6 +1202,12 @@ it.effect("answers a reported item once, on the version shown, and never acts on
   // The test clock starts in 1970.
   const hold = { ...mix, id: "hold", due: "1969-12-30", afterDue: "The studio lets it go" };
   const later = { ...hold, id: "later", due: "2038-01-01" };
+  const page = {
+    report: "Plays",
+    takeaway: "Up a third this week.",
+    attachmentId: "plays-html",
+    height: 900,
+  };
   type Built = Effect.Success<ReturnType<CommandBuilder["build"]>>;
   const send = (
     label: string,
@@ -1221,6 +1227,7 @@ it.effect("answers a reported item once, on the version shown, and never acts on
     status: "Mixing",
     items: [mix, hold, later],
     updates: [{ text: "The studio confirmed Friday" }],
+    briefings: [page],
   }));
   const answer = (item: ForkBotItem) =>
     send("answer", (tid, commandId) => ({
@@ -1374,12 +1381,20 @@ it.effect("answers a reported item once, on the version shown, and never acts on
         threadId: tid,
         change: {
           type: "acknowledge",
-          updateIds: [news],
+          updateIds: [news, canonicalJsonDigest([page.report, page.attachmentId])],
         },
       })),
     ),
     Story.when(report),
-    bot((thread) => assert.isUndefined(thread.botReport?.updates)),
+    bot((thread) => {
+      assert.isUndefined(thread.botReport?.updates);
+      assert.lengthOf(thread.botReport?.briefings ?? [], 1);
+      assert.isDefined(thread.botReport?.briefings?.[0]?.doneAt);
+    }),
+    Story.shell(threadId, (shell) => {
+      assert.isUndefined(shell.botReport?.briefings);
+      assert.isUndefined(shell.botReport?.briefingCount);
+    }),
   );
 });
 

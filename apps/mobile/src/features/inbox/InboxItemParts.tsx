@@ -36,7 +36,11 @@ import { AnswerButton, QUESTION_CARD, QuestionBody } from "../threads/ForkQuesti
 import { InboxKindIcon, useInboxTime } from "./InboxFacts";
 import { InboxPill } from "./InboxRow";
 
-export function InboxItemError({ entry }: { readonly entry: ForkInboxEntry }) {
+export function InboxItemError({
+  entry,
+}: {
+  readonly entry: Parameters<typeof forkInboxVersionId>[0];
+}) {
   const error = useAtomValue(inboxSession.stateAtom, (state) =>
     state.errors.get(forkInboxVersionId(entry)),
   );
@@ -47,7 +51,7 @@ export function InboxItemError({ entry }: { readonly entry: ForkInboxEntry }) {
   ) : null;
 }
 
-function useStamp(nowMs: number) {
+export function useInboxStamp(nowMs: number) {
   const m = useMessages();
   const locale = useLocale();
   const formatTime = useInboxTime();
@@ -77,7 +81,7 @@ function Versions(props: {
   readonly bot: string;
   readonly nowMs: number;
 }) {
-  const stamp = useStamp(props.nowMs);
+  const stamp = useInboxStamp(props.nowMs);
   return forkInboxVersions(props.item, useMessages()).map(({ id, at, text }) => (
     <HistoryLine key={id} by={props.bot} at={at ? stamp(at) : ""} text={text} />
   ));
@@ -114,7 +118,7 @@ export function InboxEarlierDrafts(props: {
   readonly bot: string;
   readonly nowMs: number;
 }) {
-  const stamp = useStamp(props.nowMs);
+  const stamp = useInboxStamp(props.nowMs);
   const drafts = props.item.forkTalk?.drafts ?? [];
   const gt = useGT();
   if (drafts.length === 0) return null;
@@ -276,7 +280,7 @@ export function InboxClosedCard(props: {
   const { item, bot, nowMs } = props;
   const gt = useGT();
   const m = useMessages();
-  const stamp = useStamp(nowMs);
+  const stamp = useInboxStamp(nowMs);
   const question = item.questions[0];
   const { chosen, typed, ending } = forkInboxClosing(item, { bot, fromHistory: true, m });
   const done = item.status === "completed";
