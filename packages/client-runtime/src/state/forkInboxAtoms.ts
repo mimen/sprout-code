@@ -1,8 +1,9 @@
-import type { EnvironmentId, ForkBot } from "@t3tools/contracts";
+import type { EnvironmentId, ForkBot, ThreadId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { Atom, AsyncResult, AtomRegistry } from "effect/reactivity";
 
+import { type ForkInboxBriefingEntry, forkInboxBriefingId } from "./forkInboxBriefings.ts";
 import { type createForkInboxAtoms, forkBackgroundActions } from "./forkBots.ts";
 import {
   type ForkInboxEntry,
@@ -18,8 +19,11 @@ import type { EnvironmentConnectionSummary } from "./presentation.ts";
 
 type Queries = Pick<
   ReturnType<typeof createForkInboxAtoms>,
-  "inboxList" | "inboxItem" | "inboxHistory"
+  "inboxList" | "inboxItem" | "inboxHistory" | "inboxBriefings"
 >;
+
+const byNewest = (left: { readonly at: string }, right: { readonly at: string }) =>
+  right.at.localeCompare(left.at);
 
 /** The Inbox of every machine as one list, from one bounded read of each. */
 export function createForkInboxListAtoms(input: {
@@ -39,6 +43,7 @@ export function createForkInboxListAtoms(input: {
   const inboxAtom = Atom.make((get) => {
     const entries: ForkInboxEntry[] = [];
     const updates: ForkInboxUpdateEntry[] = [];
+    const briefings: ForkInboxBriefingEntry[] = [];
     let more = 0;
     const machines = get(input.machinesAtom).flatMap((machine) => {
       if (!machine.isEnabled) return [];
@@ -47,6 +52,7 @@ export function createForkInboxListAtoms(input: {
       const value = AsyncResult.getOrElse(result, () => null);
       for (const row of value?.rows ?? []) entries.push({ ...row, environmentId });
       for (const update of value?.updates ?? []) updates.push({ ...update, environmentId });
+      for (const row of value?.briefings ?? []) briefings.push({ ...row, environmentId });
       more += value?.more ?? 0;
       const answered =
         result._tag === "Failure" ? Option.getOrUndefined(result.previousSuccess) : result;
@@ -84,7 +90,8 @@ export function createForkInboxListAtoms(input: {
     }
     return {
       entries,
-      updates: updates.sort((left, right) => right.at.localeCompare(left.at)),
+      updates: updates.sort(byNewest),
+      briefings: briefings.sort(byNewest),
       more,
       reach: forkInboxReach(machines),
     };
@@ -92,15 +99,36 @@ export function createForkInboxListAtoms(input: {
 
   const historyAtom = Atom.make((get) => {
     const rows: ForkInboxHistoryEntry[] = [];
+    const briefings: ForkInboxBriefingEntry[] = [];
     let pending = false;
     for (const { environmentId, connectionState } of get(input.machinesAtom)) {
       if (connectionState !== "connected") continue;
       const result = get(queries.inboxHistory({ environmentId, input: {} }));
       pending ||= result._tag === "Initial";
-      for (const row of AsyncResult.getOrElse(result, () => null)?.rows ?? [])
-        rows.push({ ...row, environmentId });
+      const value = AsyncResult.getOrElse(result, () => null);
+      for (const row of value?.rows ?? []) rows.push({ ...row, environmentId });
+      for (const row of value?.briefings ?? []) briefings.push({ ...row, environmentId });
     }
-    return { pending, rows: rows.sort((a, b) => b.closedAt.localeCompare(a.closedAt)) };
+    return {
+      pending,
+      rows: rows.sort((a, b) => b.closedAt.localeCompare(a.closedAt)),
+      /** The latest finished report of each series. A client lists them with the rows. */
+      briefings,
+    };
+  });
+
+  /** One bot's past reports, read when someone looks at them. */
+  const pastBriefingsAtom = Atom.family((key: string) => {
+    const [environmentId, threadId] = JSON.parse(key) as [EnvironmentId, ThreadId];
+    return Atom.make((get) => {
+      const result = get(queries.inboxBriefings({ environmentId, input: { threadId } }));
+      const rows = AsyncResult.getOrElse(result, () => null)?.briefings;
+      return {
+        pending: result._tag === "Initial",
+        failed: result._tag === "Failure" && rows === undefined,
+        briefings: (rows ?? []).map((row): ForkInboxBriefingEntry => ({ ...row, environmentId })),
+      };
+    });
   });
 
   const settled = <A, E>(
@@ -118,6 +146,10 @@ export function createForkInboxListAtoms(input: {
     inboxAtom,
     historyAtom,
     itemAtom,
+    pastBriefingsAtom: (bot: {
+      readonly environmentId: EnvironmentId;
+      readonly threadId: ThreadId;
+    }) => pastBriefingsAtom(JSON.stringify([bot.environmentId, bot.threadId])),
     /** Reads the list again, and resolves once it shows what was just done. */
     async refresh(registry: AtomRegistry.AtomRegistry, environmentId: EnvironmentId) {
       const list = listAtom(environmentId);
@@ -137,7 +169,7 @@ export const forkInboxUpdateId = (update: ForkInboxUpdateEntry) =>
 
 /** The Inbox as this client shows it: without what it has already closed. */
 export function viewForkInbox(
-  { entries, updates, more, reach }: ForkInboxData,
+  { entries, updates, briefings, more, reach }: ForkInboxData,
   closed: ReadonlySet<string>,
   nowMs: number,
 ) {
@@ -149,6 +181,10 @@ export function viewForkInbox(
     updates: closed.size
       ? updates.filter((update) => !closed.has(forkInboxUpdateId(update)))
       : updates,
+    /** Unread reports. They ask nothing, so no count of what is open includes them. */
+    briefings: closed.size
+      ? briefings.filter((briefing) => !closed.has(forkInboxBriefingId(briefing)))
+      : briefings,
     more,
     reach,
     nowMs,

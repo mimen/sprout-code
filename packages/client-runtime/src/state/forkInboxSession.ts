@@ -5,7 +5,7 @@ import { Atom, type AtomRegistry } from "effect/reactivity";
 /** How long an answer waits before it leaves, so it can be taken back. */
 const FORK_INBOX_UNDO_WINDOW_MS = 6_000;
 
-export type ForkInboxSubmissionKind = "answer" | "dismiss" | "send" | "reply" | "thread";
+export type ForkInboxSubmissionKind = "answer" | "dismiss" | "send" | "reply" | "thread" | "done";
 
 export interface ForkInboxPending {
   readonly id: string;

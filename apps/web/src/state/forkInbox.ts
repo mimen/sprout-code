@@ -9,7 +9,9 @@ import type {
   ForkInboxEntry,
   ForkInboxHistoryEntry,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
+import type { ForkInboxBriefingEntry } from "@t3tools/client-runtime/state/fork-inbox-briefings";
 import type { EnvironmentId } from "@t3tools/contracts";
+import { Atom } from "effect/reactivity";
 
 import { inboxSession } from "../components/inbox/inboxSession";
 import { useNowMinute } from "../hooks/useNowMinute";
@@ -23,6 +25,12 @@ const atoms = createForkInboxListAtoms({
   queries: forkBotsEnvironment,
   machinesAtom: environmentSummaries.environmentsAtom,
   shellsAtom: environmentThreadShells.threadShellsAtom,
+});
+
+const noPastReportsAtom = Atom.make({
+  pending: false,
+  failed: false,
+  briefings: [] as readonly ForkInboxBriefingEntry[],
 });
 
 /** Everything bots want from the user on every machine, without what this tab already answered. */
@@ -40,6 +48,11 @@ export function useForkInboxItem(entry: ForkInboxEntry | ForkInboxHistoryEntry |
       : atoms.itemAtom(entry),
   );
 }
+
+/** One bot's past reports, read while they are on screen. */
+export const useForkPastReports = (
+  bot: Pick<ForkInboxEntry, "environmentId" | "threadId"> | null,
+) => useAtomValue(bot ? atoms.pastBriefingsAtom(bot) : noPastReportsAtom);
 
 export const useForkInboxHistory = () => useAtomValue(atoms.historyAtom);
 

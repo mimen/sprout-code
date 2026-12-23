@@ -92,7 +92,7 @@ import type { InboxActions } from "./useInboxActions";
 
 type Bots = ReturnType<typeof useInboxBots>;
 const NO_DRAFTS = {};
-const LANE = "mx-auto flex w-full max-w-[46rem] flex-col gap-4 px-4 sm:px-6";
+export const INBOX_LANE = "mx-auto flex w-full max-w-[46rem] flex-col gap-4 px-4 sm:px-6";
 const MESSAGE_ID = RuntimeRequestId.make("bot-item:reply");
 
 /** The frame every entry shares: whose it is, what can be done with it, what it is about. */
@@ -131,7 +131,7 @@ function Frame(props: {
         <div className="flex shrink-0 items-center gap-0.5">{props.actions}</div>
       </div>
       <ScrollArea className="min-h-0 flex-1" observeContent>
-        <div className={`${LANE} py-5`}>
+        <div className={`${INBOX_LANE} py-5`}>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
             <h2 dir="auto" className="text-xl font-medium tracking-tight wrap-anywhere">
               {entry.title}
@@ -141,7 +141,7 @@ function Frame(props: {
           {props.children}
         </div>
       </ScrollArea>
-      {props.reply && <div className={`${LANE} shrink-0 pb-4 sm:pb-5`}>{props.reply}</div>}
+      {props.reply && <div className={`${INBOX_LANE} shrink-0 pb-4 sm:pb-5`}>{props.reply}</div>}
     </section>
   );
 }
@@ -681,7 +681,7 @@ function QuestionItem(
 }
 
 /** The reply box where the entry is not itself a question: it writes to the bot about it. */
-function MessageReply(props: {
+export function MessageReply(props: {
   entry: ForkInboxSubject;
   actions: InboxActions;
   onSent?: () => void;
@@ -696,6 +696,10 @@ function MessageReply(props: {
   const stored = usePendingUserInputAnswers((state) => state[draftKey] ?? NO_DRAFTS);
   const text = (stored as Record<string, { customAnswer?: string }>)[draftKey]?.customAnswer ?? "";
   const canOperate = useEnvironmentScope(entry.environmentId, AuthOrchestrationOperateScope);
+  // The words stay in the box until they leave, where the entry stays open. Once is enough.
+  const sending = useAtomValue(inboxSession.stateAtom, (state) =>
+    state.pending.some(({ kind, label }) => kind === "reply" && label === entry.title),
+  );
   return (
     <InboxReply
       threadRef={threadRef}
@@ -706,7 +710,7 @@ function MessageReply(props: {
         usePendingUserInputAnswers.setState({ [draftKey]: { [draftKey]: { customAnswer } } })
       }
       ready={(text.trim() !== "" || !!files.counts[draftKey]) && !files.blocked}
-      disabled={!canOperate}
+      disabled={!canOperate || sending}
       onSend={() => {
         const words = props.write ? props.write(text) : forkInboxReply(entry.title, text);
         props.actions.reply(

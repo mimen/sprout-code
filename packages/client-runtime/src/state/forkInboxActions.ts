@@ -35,6 +35,7 @@ import type {
   ThreadCommandInput,
 } from "../operations/commands.ts";
 import { EnvironmentRpcUnavailableError } from "../rpc/client.ts";
+import { type ForkInboxBriefingEntry, forkInboxBriefingId } from "./forkInboxBriefings.ts";
 import { commaDraftMovedLine, FORK_BOT_DISMISS_TEXT } from "./forkBots.ts";
 import { forkInboxUpdateId } from "./forkInboxAtoms.ts";
 import {
@@ -452,6 +453,13 @@ export function createForkInboxActions(
     return "error" in job ? job.error : failureOf(await runForkInboxJob(client, job));
   };
 
+  const readJob = (target: Target, updateIds: readonly string[]): ActJob => ({
+    type: "act",
+    ...target,
+    commandId: commandId(),
+    change: { type: "acknowledge", updateIds },
+  });
+
   const decline = (environmentId: EnvironmentId, item: ForkInboxSecretItem): ForkInboxJob => ({
     type: "decline",
     environmentId,
@@ -757,13 +765,10 @@ export function createForkInboxActions(
       const batches = [...byThread.values()].map((batch) => {
         const [{ environmentId, threadId }] = batch as [ForkInboxUpdateEntry];
         const said = reply ? message({ environmentId, threadId }, reply) : undefined;
-        const read: ActJob = {
-          type: "act",
-          environmentId,
-          threadId,
-          commandId: commandId(),
-          change: { type: "acknowledge", updateIds: batch.map(({ id }) => id) },
-        };
+        const read = readJob(
+          { environmentId, threadId },
+          batch.map(({ id }) => id),
+        );
         return { said, read };
       });
       const failed = batches.flatMap(({ said }) => (said && "error" in said ? [said] : []))[0];
@@ -779,6 +784,13 @@ export function createForkInboxActions(
               ),
             },
       );
+    },
+    finishBriefing(briefing: ForkInboxBriefingEntry) {
+      const { environmentId, threadId, id } = briefing;
+      submit({ label: briefing.report, closes: [forkInboxBriefingId(briefing)] }, "done", {
+        type: "acknowledge",
+        batches: [{ read: readJob({ environmentId, threadId }, [id]) }],
+      });
     },
     async snoozeEntry(entry: ForkInboxEntry, snoozedUntil: string | null) {
       const item = entry.reported ? null : ((await client.readItem(entry))?.item ?? null);

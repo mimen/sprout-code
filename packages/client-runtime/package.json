@@ -149,6 +149,7 @@
     "./state/issue-trackers": "./src/state/issueTrackers.ts",
     "./state/fork-bots": "./src/state/forkBots.ts",
     "./state/fork-bots-section": "./src/state/forkBotsSection.ts",
+    "./state/fork-inbox-briefings": "./src/state/forkInboxBriefings.ts",
     "./state/fork-inbox-list": "./src/state/forkInboxList.ts",
     "./state/fork-inbox-actions": "./src/state/forkInboxActions.ts",
     "./state/fork-inbox-atoms": "./src/state/forkInboxAtoms.ts",

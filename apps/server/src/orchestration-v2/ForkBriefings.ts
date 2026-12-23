@@ -38,7 +38,8 @@ export const findForkBriefingRender =
           AND instr(payload_json, ${attachmentId}) > 0`;
       for (const { payload } of rows) {
         const item = Option.getOrUndefined(decodeToolItem(payload));
-        const render = item && htmlRenderFromToolItem(item);
+        if (!item) continue;
+        const render = htmlRenderFromToolItem(item);
         if (
           render?.attachmentId === attachmentId &&
           threadHtmlRenderAttachmentIds(threadId, [item]).includes(attachmentId)

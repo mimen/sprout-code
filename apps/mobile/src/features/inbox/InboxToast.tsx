@@ -37,6 +37,7 @@ export function InboxToast(props: {
       send: gt`Sending`,
       reply: gt`Reply sent`,
       thread: gt`Thread started`,
+      done: gt({ context: "a task the user finished" })`Done`,
     }[pending.kind];
   const thread = shown?.thread;
   return (

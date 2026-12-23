@@ -81,7 +81,7 @@ export const unreadForkBriefings = (briefings: Briefings | undefined): Briefings
 /** Every issue but the unread ones, newest first. */
 export function pastForkBriefings(briefings: Briefings | undefined): Briefings {
   const unread = new Set(unreadForkBriefings(briefings));
-  return (briefings ?? []).filter((briefing) => !unread.has(briefing)).toReversed();
+  return (briefings ?? []).filter((briefing) => !unread.has(briefing)).reverse();
 }
 
 /** Marks the unread ones among `ids`, or returns the same list when there are none. */

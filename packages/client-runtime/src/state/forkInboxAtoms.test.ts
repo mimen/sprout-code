@@ -103,6 +103,7 @@ it("opens the most urgent one left, and steps through the list without skipping"
   const data = {
     entries: [{ ...week, version: "2" }],
     updates: [],
+    briefings: [],
     more: 0,
     reach: { pending: false, unreached: [] },
   };

@@ -10,7 +10,13 @@ import {
   forkInboxOutcomeLabels,
 } from "@t3tools/client-runtime/state/fork-inbox-text";
 import { useGT, useLocale, useMessages } from "gt-react";
-import { CircleCheckIcon, CircleMinusIcon, HourglassIcon, SendIcon } from "lucide-react";
+import {
+  CircleCheckIcon,
+  CircleMinusIcon,
+  FileTextIcon,
+  HourglassIcon,
+  SendIcon,
+} from "lucide-react";
 import type { MouseEvent } from "react";
 
 import type { useInboxBots } from "../../state/forkInbox";
@@ -77,7 +83,13 @@ export function InboxHistoryList(props: {
           const Icon = ICONS[icon];
           return (
             <InboxLine
-              icon={<InboxKindIcon category={entry.category} via={entry.via} />}
+              icon={
+                entry.type === "report" ? (
+                  <FileTextIcon aria-hidden className="size-4" />
+                ) : (
+                  <InboxKindIcon category={entry.category} via={entry.via} />
+                )
+              }
               title={entry.title}
               bot={bots.name(forkInboxBotKey(entry))}
               selected={line.id === props.selected}

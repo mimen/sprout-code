@@ -41,7 +41,9 @@ const FOCUS =
 export function InboxLine(props: {
   icon: ReactNode;
   title: string;
-  bot: string;
+  /** What a report says, between its title and its bot. */
+  takeaway?: string;
+  bot?: string;
   selected?: boolean;
   closed?: boolean;
   end?: ReactNode;
@@ -76,12 +78,19 @@ export function InboxLine(props: {
             <span className="flex h-5 max-w-28 shrink-0 items-center text-xs">{props.end}</span>
           )}
         </span>
-        <span className="mt-0.5 flex h-4 items-center gap-1.5 text-xs text-muted-foreground">
-          <span dir="auto" className="min-w-0 flex-1 truncate">
-            {props.bot}
+        {props.takeaway && (
+          <span dir="auto" className="mt-0.5 line-clamp-2 text-xs wrap-anywhere">
+            {props.takeaway}
           </span>
-          {props.below}
-        </span>
+        )}
+        {(props.bot || props.below) && (
+          <span className="mt-0.5 flex h-4 items-center gap-1.5 text-xs text-muted-foreground">
+            <span dir="auto" className="min-w-0 flex-1 truncate">
+              {props.bot}
+            </span>
+            {props.below}
+          </span>
+        )}
       </span>
     </button>
   );
@@ -136,6 +145,27 @@ export function InboxHeading(props: { label: string; count: number; icon?: React
   );
 }
 
+/** Folds the rest of a group away, or back. */
+export function InboxFoldLine(props: { open: boolean; label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      data-inbox-line
+      aria-expanded={props.open}
+      className={cn(
+        LINE,
+        FOCUS,
+        "h-7 items-center text-xs text-muted-foreground hover:bg-accent/50",
+      )}
+      onClick={props.onClick}
+    >
+      <span className="w-4 shrink-0" />
+      <span className="min-w-0 flex-1 truncate">{props.label}</span>
+      <ChevronDownIcon className={cn("size-3", props.open && "rotate-180")} />
+    </button>
+  );
+}
+
 /** Up and Down walk the lines, as in any other list. */
 export function walkInboxLines(event: KeyboardEvent<HTMLElement>) {
   if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
@@ -171,6 +201,8 @@ export function InboxList(props: {
     | undefined;
   /** What could not be read, under the list. */
   notice: ReactNode;
+  /** The Reports section, at the bottom, or on top once nothing is open. */
+  reports?: ReactNode;
 }) {
   const { inbox, bots, search, grouping } = props;
   const { nowMs } = inbox;
@@ -212,9 +244,11 @@ export function InboxList(props: {
     ["bot", gt`Bot`],
   ] as const;
   const [first, ...more] = props.updates;
+  const nothingOpen = inbox.open.length === 0 && props.updates.length === 0;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      {nothingOpen && props.reports}
       <div className="flex shrink-0 items-center gap-1 px-3 pt-3 pb-2">
         <Button
           size="xs"
@@ -321,15 +355,13 @@ export function InboxList(props: {
                 }
               />
             ) : line.type === "fold" ? (
-              <button
-                type="button"
-                data-inbox-line
-                aria-expanded={line.open}
-                className={cn(
-                  LINE,
-                  FOCUS,
-                  "h-7 items-center text-xs text-muted-foreground hover:bg-accent/50",
-                )}
+              <InboxFoldLine
+                open={line.open}
+                label={
+                  line.open
+                    ? gt`Show fewer from ${{ bot: bots.name(line.bot) }}`
+                    : gt`${{ count: line.count }} more from ${{ bot: bots.name(line.bot) }}`
+                }
                 onClick={() =>
                   setUnfolded((open) => {
                     const next = new Set(open);
@@ -337,15 +369,7 @@ export function InboxList(props: {
                     return next;
                   })
                 }
-              >
-                <span className="w-4 shrink-0" />
-                <span className="min-w-0 flex-1 truncate">
-                  {line.open
-                    ? gt`Show fewer from ${{ bot: bots.name(line.bot) }}`
-                    : gt`${{ count: line.count }} more from ${{ bot: bots.name(line.bot) }}`}
-                </span>
-                <ChevronDownIcon className={cn("size-3", line.open && "rotate-180")} />
-              </button>
+              />
             ) : (
               <InboxEntryLine
                 entry={line.entry}
@@ -381,6 +405,7 @@ export function InboxList(props: {
           />
         </div>
       )}
+      {!nothingOpen && props.reports}
     </div>
   );
 }
