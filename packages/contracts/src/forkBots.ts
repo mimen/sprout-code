@@ -294,12 +294,16 @@ const ForkBotItemSummary = TrimmedNonEmptyString.check(
   Schema.isMaxLength(FORK_BOT_ITEM_SUMMARY_MAX_LENGTH),
 );
 
+/** Markdown under an option, where a picture shows what the option looks like. */
+export const ForkOptionPreview = Schema.optional(
+  TrimmedNonEmptyString.check(Schema.isMaxLength(2_000)),
+).annotate({ description: "Markdown image of this option alone, not a combined sheet" });
+
 /** One answer a decide offers, as a question picker shows it. */
 export const ForkBotDecideOption = Schema.Struct({
   label: TrimmedNonEmptyString.check(Schema.isMaxLength(80)),
   description: TrimmedNonEmptyString.check(Schema.isMaxLength(400)),
-  /** Markdown under the option, such as the picture it stands for. */
-  preview: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(2_000))),
+  preview: ForkOptionPreview,
 });
 export type ForkBotDecideOption = typeof ForkBotDecideOption.Type;
 

@@ -6,6 +6,7 @@ import {
   ForkBotReportedDue,
   forkBotItemPictures,
   forkBotResolution,
+  ForkOptionPreview,
   ForkTaskCommitment,
 } from "./forkBots.ts";
 import { canonicalJsonDigest } from "./canonicalDigest.ts";
@@ -78,7 +79,7 @@ export const ForkInboxQuestion = Schema.Struct({
     Schema.Struct({
       label,
       description: TrimmedNonEmptyString.check(Schema.isMaxLength(1000)),
-      preview: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(2000))),
+      preview: ForkOptionPreview,
     }),
   ).check(Schema.isMaxLength(12)),
   multiSelect: Schema.optional(Schema.Boolean),
