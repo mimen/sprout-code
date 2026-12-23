@@ -384,8 +384,9 @@ export function InboxList(props: {
             drawDistance={400}
             recycleItems
             extraData={[nowMs, unfolded, allReports]}
+            // Nor does one move down when the row above it grows, as it does for the reasons.
             stickyHeaderIndices={lines.flatMap((line, index) =>
-              line.type === "group" || line.type === "reports" ? [index] : [],
+              !less && (line.type === "group" || line.type === "reports") ? [index] : [],
             )}
             renderScrollComponent={Platform.OS === "ios" ? NativeScrollView : undefined}
             contentInsetAdjustmentBehavior="never"
