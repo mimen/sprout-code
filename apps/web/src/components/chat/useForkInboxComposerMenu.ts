@@ -185,6 +185,7 @@ export function useForkInboxComposerMenu(input: {
     sideChatDisabledReason: null,
     freshSessionAvailable: false,
     forkAvailable: false,
+    settleAvailable: false,
     secretAvailable: false,
     compactSlashCommandAvailable: false,
     slashCommandAtPromptStart,
