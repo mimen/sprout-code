@@ -1,0 +1,241 @@
+// oxlint-disable effecttsgo/global-date -- Labels follow the device's own calendar and language.
+
+import {
+  forkBotItemDueMs,
+  type ForkInboxFacts,
+  type OrchestrationV2TurnItem,
+} from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
+import { msg } from "gt-i18n";
+import type { M } from "gt-i18n";
+
+import { type ForkInboxHistoryEntry, forkInboxTone } from "./forkInboxList.ts";
+
+/** Fork: what the Inbox says about an entry, the same on every client. */
+
+export type ForkInboxQuestionItem = Extract<
+  OrchestrationV2TurnItem,
+  { type: "user_input_request" }
+>;
+export type ForkInboxDraftItem = Extract<OrchestrationV2TurnItem, { type: "comma_draft" }>;
+export type ForkInboxSecretItem = Extract<OrchestrationV2TurnItem, { type: "secret_request" }>;
+
+export function forkInboxKindLabels(m: M) {
+  const kinds: Record<string, { readonly one: string; readonly many: string }> = {
+    decision: { one: m(msg("Question")), many: m(msg("Questions")) },
+    message: { one: m(msg("Message to send")), many: m(msg("Messages to send")) },
+    date: { one: m(msg("Schedule")), many: m(msg("Schedule")) },
+    code: { one: m(msg("PR review")), many: m(msg("PR reviews")) },
+    command: { one: m(msg("Command")), many: m(msg("Commands")) },
+    access: { one: m(msg("Credential")), many: m(msg("Credentials")) },
+    review: { one: m(msg("Design review")), many: m(msg("Design reviews")) },
+    task: { one: m(msg("Task for you")), many: m(msg("Tasks for you")) },
+  };
+  // A kind this version does not know is still a question.
+  return (category: string) => kinds[category] ?? kinds.decision!;
+}
+
+/** A date as the list says it: a time today, a weekday this week, a date beyond that. */
+export function forkInboxDueLabel(
+  due: string,
+  options: {
+    readonly nowMs: number;
+    readonly locale: string | undefined;
+    readonly formatTime: (iso: string) => string;
+    /** Beside a title, with room for the day and the time. */
+    readonly full?: boolean | undefined;
+    readonly m: M;
+  },
+) {
+  const { nowMs, m, full } = options;
+  const at = new Date(forkBotItemDueMs(due));
+  const now = new Date(nowMs);
+  const hasTime = due.length > 10;
+  const time = hasTime ? options.formatTime(at.toISOString()).replace(/:00(?=\s?[AP]M)/i, "") : "";
+  if (at.toDateString() === now.toDateString())
+    return time ? (full ? m(msg`Today ${{ time }}`) : time) : m(msg("Today"));
+  const soon = at > now && forkInboxTone(due, nowMs) !== "far";
+  const day = at.toLocaleDateString(
+    options.locale,
+    soon ? { weekday: "short" } : { month: "short", day: "numeric" },
+  );
+  return time && (soon || full) ? `${day} ${time}` : day;
+}
+
+export type ForkInboxOutcomeTone = "done" | "quiet" | "late";
+export interface ForkInboxOutcomeLabel {
+  readonly label: string;
+  readonly icon: "check" | "minus" | "hourglass" | "send";
+  readonly tone: ForkInboxOutcomeTone;
+}
+
+/** How a closed entry ended, in the history. */
+export function forkInboxOutcomeLabels(m: M) {
+  const row = (
+    label: string,
+    icon: ForkInboxOutcomeLabel["icon"],
+    tone: ForkInboxOutcomeTone,
+  ): ForkInboxOutcomeLabel => ({ label, icon, tone });
+  const outcomes: Record<string, ForkInboxOutcomeLabel> = {
+    answered: row(m(msg("Answered")), "check", "done"),
+    done: row(m(msg({ context: "a task the user finished" })`Done`), "check", "done"),
+    handed_back: row(m(msg("Handed back")), "minus", "quiet"),
+    dismissed: row(m(msg("Dismissed")), "minus", "quiet"),
+    withdrawn: row(m(msg("Withdrawn")), "minus", "quiet"),
+    expired: row(m(msg("Expired")), "hourglass", "late"),
+    sending: row(m(msg("Sending")), "send", "quiet"),
+    sent: row(m(msg("Sent")), "send", "done"),
+    delivered: row(m(msg("Delivered")), "send", "done"),
+    unknown: row(m(msg("Not confirmed")), "send", "quiet"),
+    replied: row(m(msg("You replied")), "check", "done"),
+    discarded: row(m(msg("Discarded")), "minus", "quiet"),
+  };
+  return (outcome: string) => outcomes[outcome] ?? row(m(msg("Closed")), "minus", "quiet");
+}
+
+/** What closed, under the day it closed. `rows` come newest first. */
+export function forkInboxHistoryDays(
+  rows: readonly ForkInboxHistoryEntry[],
+  options: { readonly nowMs: number; readonly locale: string | undefined; readonly m: M },
+) {
+  const { nowMs, locale, m } = options;
+  const dayOf = (iso: string) => {
+    const date = new Date(iso);
+    if (date.toDateString() === new Date(nowMs).toDateString()) return m(msg("Today"));
+    const recent = nowMs - date.getTime() < 6 * 24 * 60 * 60 * 1_000;
+    return date.toLocaleDateString(
+      locale,
+      recent ? { weekday: "long" } : { month: "long", day: "numeric" },
+    );
+  };
+  const days = new Map<string, ForkInboxHistoryEntry[]>();
+  for (const row of rows) {
+    const day = dayOf(row.closedAt);
+    const entries = days.get(day);
+    if (entries) entries.push(row);
+    else days.set(day, [row]);
+  }
+  return Array.from(days, ([day, entries]) => ({ day, entries }));
+}
+
+const PHONE = /^\+?[\d\s().-]{7,}(?:\s*(?:x|ext\.?)\s*\d+)?$/i;
+const PLACE = /\b(?:address|where|location|place|venue|directions)\b/i;
+const LINK = /^https?:\/\/\S+$/i;
+
+/** A number to call, a place to find or a page to open gets its button beside it. */
+export function forkInboxFactAction(
+  label: string,
+  value: string,
+): { readonly type: "call" | "open" | "directions"; readonly href: string } | null {
+  if (PHONE.test(value)) return { type: "call", href: `tel:${value.replace(/[^\d+]/g, "")}` };
+  if (LINK.test(value)) return { type: "open", href: value };
+  if (PLACE.test(label))
+    return {
+      type: "directions",
+      href: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(value)}`,
+    };
+  return null;
+}
+
+export const forkInboxFactLines = (facts: ForkInboxFacts["facts"]) =>
+  (facts ?? []).map(({ label, value }) => ({
+    label,
+    lines: typeof value === "string" ? [value] : value,
+  }));
+
+const LAST_IMAGE = /\n\s*(!\[[^\]]*\]\([^)\s]+\))\s*$/;
+
+/** Context that ends in one picture shows it beside what is asked about it. */
+export function splitForkInboxPicture(context: string) {
+  const picture = LAST_IMAGE.exec(context);
+  return picture
+    ? { text: context.slice(0, picture.index), picture: picture[1]! }
+    : { text: context, picture: null };
+}
+
+/** What a new thread needs to know, with the bot's words marked as the bot's. */
+export function forkInboxThreadBrief(title: string, bot: string, item: OrchestrationV2TurnItem) {
+  const said =
+    item.type === "user_input_request"
+      ? item.questions.flatMap((question) => [
+          question.question,
+          question.forkContext ?? "",
+          question.options.map((option) => `- ${option.label}: ${option.description}`).join("\n"),
+        ])
+      : item.type === "comma_draft"
+        ? [`Draft to ${item.recipientName}:`, item.text, item.forkContext ?? ""]
+        : item.type === "secret_request"
+          ? [
+              `It asks for a secret: ${item.label}`,
+              item.reason,
+              "Never ask for the value in chat. I enter it on the bot's own card.",
+            ]
+          : [];
+  return [
+    `I'm taking this over from the ${bot} bot: ${title}`,
+    "Read what it wrote below and anything it links to. Tell me in a few lines where this stands, then wait for me before you do anything.",
+    `From ${bot}:`,
+    ...said,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+/** A closed request: what was chosen, whether it can be taken back, and what happened to it. */
+export function forkInboxClosing(
+  item: ForkInboxQuestionItem,
+  options: { readonly bot: string; readonly fromHistory: boolean; readonly m: M },
+) {
+  const { bot, m } = options;
+  const question = item.questions[0];
+  const raw = question && item.questionAnswer?.answers[question.id];
+  const chosen = typeof raw === "string" ? [raw] : Array.isArray(raw) ? raw.map(String) : [];
+  const ending = item.forkExpired
+    ? m(msg("Expired. Nothing was done"))
+    : item.status === "cancelled"
+      ? item.forkResolvedBy === "agent"
+        ? m(msg`Withdrawn: ${{ reason: item.title ?? "" }}`)
+        : m(msg("Dismissed"))
+      : m(msg`Answered: ${{ answer: chosen.join(", ") }}`);
+  const by =
+    item.forkResolvedBy === "agent"
+      ? bot
+      : item.forkResolvedBy === "system"
+        ? "T3 Code"
+        : m(msg("You"));
+  return {
+    chosen,
+    ending: item.completedAt
+      ? { at: DateTime.formatIso(item.completedAt), by, text: ending }
+      : undefined,
+    canTakeBack:
+      options.fromHistory &&
+      question?.forkRevision !== undefined &&
+      !question.forkSignInInstanceId &&
+      !item.forkExpired &&
+      !item.forkReopenedAs &&
+      item.forkResolvedBy !== "agent" &&
+      item.forkResolvedBy !== "system",
+    /** Answers that were typed rather than picked. */
+    typed: chosen.filter(
+      (answer) => !question?.options.some((option) => (option.value ?? option.label) === answer),
+    ),
+  };
+}
+
+/** Each wording a request went through, oldest first. */
+export function forkInboxVersions(item: ForkInboxQuestionItem, m: M) {
+  return [...(item.forkPriorQuestions ?? []), ...item.questions.slice(0, 1)].map(
+    (version, index) => ({
+      id: version.id,
+      // A reported item names no author. It started when its bot first reported it.
+      at:
+        version.forkAuthor?.at ??
+        (index === 0 && item.startedAt ? DateTime.formatIso(item.startedAt) : undefined),
+      text:
+        index === 0
+          ? m(msg`Asked: ${{ question: version.question }}`)
+          : m(msg`Revised: ${{ question: version.question }}`),
+    }),
+  );
+}

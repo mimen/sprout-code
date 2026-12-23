@@ -556,6 +556,22 @@
       "types": "./src/state/forkInboxList.ts",
       "default": "./src/state/forkInboxList.ts"
     },
+    "./state/fork-inbox-actions": {
+      "types": "./src/state/forkInboxActions.ts",
+      "default": "./src/state/forkInboxActions.ts"
+    },
+    "./state/fork-inbox-atoms": {
+      "types": "./src/state/forkInboxAtoms.ts",
+      "default": "./src/state/forkInboxAtoms.ts"
+    },
+    "./state/fork-inbox-session": {
+      "types": "./src/state/forkInboxSession.ts",
+      "default": "./src/state/forkInboxSession.ts"
+    },
+    "./state/fork-inbox-text": {
+      "types": "./src/state/forkInboxText.ts",
+      "default": "./src/state/forkInboxText.ts"
+    },
     "./state/source-control": {
       "types": "./src/state/sourceControl.ts",
       "default": "./src/state/sourceControl.ts"
