@@ -1,0 +1,50 @@
+import type { ForkBot, ThreadId } from "@t3tools/contracts";
+
+import type { StoredSidebarRowLayout } from "./threadRowLayout.ts";
+
+type OwnedThread = {
+  readonly id: ThreadId;
+  readonly botId?: string | null | undefined;
+  readonly ownerBotThreadId?: ThreadId | null | undefined;
+};
+
+type OwnerBot = Pick<ForkBot, "name" | "icon" | "color">;
+
+const SAMPLE_OWNERS = new Map<string, OwnerBot>([
+  ["preview-owner-ads", { name: "Ads", icon: "megaphone", color: "#e05194" }],
+  ["preview-owner-events", { name: "Events", icon: "umbrella", color: "#884dff" }],
+  ["preview-owner-graphics", { name: "Graphics", icon: "palette", color: "#d97706" }],
+]);
+const SAMPLE_OWNER_IDS = [...SAMPLE_OWNERS.keys()] as ThreadId[];
+const SAMPLE_THREAD_OWNERS = new Map<string, readonly ThreadId[]>([
+  ["preview-thread-0", SAMPLE_OWNER_IDS],
+  ["preview-thread-2", SAMPLE_OWNER_IDS.slice(0, 1)],
+  ["preview-thread-3", SAMPLE_OWNER_IDS.slice(1, 2)],
+]);
+
+/** The bot a settings preview's sample thread names as an owner. */
+export const forkSampleOwner = (ownerId: ThreadId) => SAMPLE_OWNERS.get(ownerId) ?? null;
+
+const NO_OWNERS: readonly ThreadId[] = [];
+
+/** The bot threads that own a thread. A bot's own thread has none: its owner only launched it. */
+export function forkThreadOwnerIds(thread: OwnedThread): readonly ThreadId[] {
+  if (thread.botId) return NO_OWNERS;
+  if (thread.ownerBotThreadId) return [thread.ownerBotThreadId];
+  return SAMPLE_THREAD_OWNERS.get(thread.id) ?? NO_OWNERS;
+}
+
+/**
+ * A layout saved before owners could be arranged shows them first on the bottom line, not after
+ * the provider icon that ends it. Only layouts whose defaults show the owner take it.
+ */
+export function forkOwnerStoredLayout(
+  stored: StoredSidebarRowLayout,
+  defaults: Readonly<Record<string, ReadonlyArray<string> | undefined>>,
+): StoredSidebarRowLayout {
+  const has = (values: ReadonlyArray<string>) =>
+    values.some((value) => value.split(":")[0] === "owner");
+  const values = Object.values(stored).flat();
+  if (values.length === 0 || has(values) || !has(defaults.bottom ?? [])) return stored;
+  return { ...stored, bottom: ["owner:compact", ...(stored.bottom ?? [])] };
+}

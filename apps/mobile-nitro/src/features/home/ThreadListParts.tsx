@@ -104,6 +104,9 @@ const GROUP_HEADER_MIN_HEIGHT = Platform.OS === "android" ? 48 : 44;
 const GROUP_CHEVRON_LAYOUT = { width: 20, alignItems: "flex-start" as const };
 const GROUP_TITLE_LAYOUT = { flex: 1 } as const;
 const GROUP_DOT_LAYOUT = { width: 6, height: 6 } as const;
+// fork: pin-chip. The pin follows the name and takes the free space.
+const PINNED_GROUP_TITLE_LAYOUT = { flexShrink: 1 } as const;
+const GROUP_PIN_LAYOUT = { flex: 1, flexDirection: "row" } as const;
 const GROUP_WAKE_LAYOUT = { flexDirection: "row" as const, alignItems: "center" as const, gap: 4 };
 const GROUP_PR_LAYOUT = { flexDirection: "row" as const, alignItems: "center" as const, gap: 2 };
 const GROUP_COUNT_LAYOUT = { minWidth: 12 } as const;
@@ -320,10 +323,15 @@ export function ThreadGroupHeader(props: {
             color={heading.active ? titleColor : inactiveNameColor}
             numberOfLines={1}
             iosRenderer="core-text"
-            layout={GROUP_TITLE_LAYOUT}
+            layout={pinned ? PINNED_GROUP_TITLE_LAYOUT : GROUP_TITLE_LAYOUT} // fork: pin-chip
           >
             {heading.group.name}
           </Text>
+          {pinned ? ( // fork: pin-chip
+            <View layout={GROUP_PIN_LAYOUT}>
+              <Icon name="pin" size={11} color={mutedColor} />
+            </View>
+          ) : null}
           {heading.dot !== null ? (
             <View
               layout={GROUP_DOT_LAYOUT}

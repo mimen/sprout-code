@@ -1,5 +1,5 @@
 import { ForkInboxCount } from "./ForkInboxCount.tsx"; // fork: inbox
-import { ForkThreadBotMark } from "./ForkBotIcon.tsx"; // fork: bots
+import { ForkThreadBotMark, ForkThreadOwners } from "./ForkBotIcon.tsx"; // fork: bots, owner-item
 import { ThreadGroupTint } from "./ThreadGroupEditSheet.tsx";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import { issueChoiceLabels } from "@t3tools/client-runtime/issue-presentation";
@@ -51,6 +51,7 @@ import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import {
   forkNoProjectLayout, // fork: no-project-label
   forkShownProject, // fork: no-project-label
+  forkThreadOwnerIds, // fork: owner-item
   isDefaultSidebarRowLayout,
   MOBILE_DEFAULT_STORED_LAYOUT,
   sidebarRowStatusCompact, // fork: compact-status
@@ -237,6 +238,7 @@ const PROVIDER_CLUSTER_LAYOUT = {
 };
 const MARGIN_LEFT_4_LAYOUT = { marginLeft: 4 } as const;
 const COLLAPSED_LAYOUT = { width: 0, height: 0 } as const;
+const OWNERS_WRAP_LAYOUT = { flexShrink: 1, marginRight: 6 } as const; // fork: owner-item
 const ENV_ROW_LAYOUT = {
   flex: 1,
   flexDirection: "row" as const,
@@ -857,6 +859,10 @@ export function threadCardLines(props: ThreadCardProps, theme: Theme, m: Message
         tone,
         environmentId: thread.environmentId,
         botId: thread.botId, // fork: bots
+        // fork: owner-item
+        owners: context.rowLayout.hidden.some((token) => token.id === "owner")
+          ? []
+          : forkThreadOwnerIds(thread),
         title: thread.title,
         titleColor: card.muteTitle ? tone.muted : tone.foreground,
         titleDimmed: thread.titleRegeneration != null,
@@ -1047,6 +1053,7 @@ function defaultThreadCard(
   const project = forkShownProject(context.project, props.projectIconReplacement !== undefined); // fork: no-project-label
   const tone = props.tone ?? themeRowStyles(theme).screenTone;
   const error = threadCardError(thread, card.status, theme, tone);
+  const owners = forkThreadOwnerIds(thread); // fork: owner-item
   return (
     <>
       <View layout={TOP_ROW_LAYOUT}>
@@ -1140,6 +1147,19 @@ function defaultThreadCard(
         </View>
       )}
       <View layout={project === null ? SUB_ROW_FLUSH_LAYOUT : SUB_ROW_INSET_LAYOUT}>
+        {/* fork: owner-item */}
+        {owners.length === 0 ? null : (
+          <View layout={OWNERS_WRAP_LAYOUT}>
+            <ForkThreadOwners
+              key={owners.join()}
+              environmentId={thread.environmentId}
+              ownerIds={owners}
+              names={false}
+              color={tone.tertiary}
+              opacity={fadeOpacity}
+            />
+          </View>
+        )}
         {error !== null ? (
           <Text
             fontSize={13}
@@ -1721,7 +1741,7 @@ function ThreadListRowView(props: ThreadRowData) {
             {
               thread,
               wokeAt: item.item.wokeAt,
-              pinned: item.item.pinned,
+              pinned: false, // fork: pin-chip. A pinned group's heading carries the pin.
               hasQueuedMessages: item.hasQueuedMessages,
               timeLabel: item.timeLabel,
               context,

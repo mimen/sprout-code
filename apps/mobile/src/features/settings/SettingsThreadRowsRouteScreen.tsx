@@ -25,12 +25,18 @@ import {
   type SidebarRowItemForm,
   type SidebarRowLayout,
   type SidebarRowToken,
+  forkThreadOwnerIds, // fork: owner-item
 } from "@t3tools/client-runtime/thread-row-layout";
 import {
   previewThreads,
   seededPreviewRandom,
 } from "@t3tools/client-runtime/thread-row-preview-threads";
-import { EnvironmentId, ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  ThreadId,
+} from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { useGT, useMessages } from "gt-react-native";
 import { useState, type ReactNode } from "react";
@@ -75,6 +81,8 @@ const FALLBACK_PROVIDER: ThreadListProvider = {
 };
 const FALLBACK_PROVIDERS: ReadonlyArray<ThreadListProvider> = [FALLBACK_PROVIDER];
 
+// fork: owner-item. The preview's first sample thread, which has several owners.
+const SAMPLE_OWNED_THREAD = { id: ThreadId.make("preview-thread-0") };
 const noop = () => {};
 const noopAsync = async () => false;
 
@@ -121,6 +129,7 @@ function useSampleChipContent(): ThreadRowItemContent {
       nameLabel: null,
     },
     subagents: 2,
+    owners: forkThreadOwnerIds(SAMPLE_OWNED_THREAD), // fork: owner-item
     timeLabel: formatCompactRelativeTime(
       new Date(SAMPLE_NOW - 3 * HOUR).toISOString(),
       m,

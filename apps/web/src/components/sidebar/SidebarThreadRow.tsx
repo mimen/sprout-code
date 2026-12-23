@@ -4,7 +4,7 @@ import { formatModelSlugName } from "@t3tools/shared/model";
 import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
-import { forkShownProject } from "@t3tools/client-runtime/thread-row-layout"; // fork: no-project-label
+import { forkShownProject, forkThreadOwnerIds } from "@t3tools/client-runtime/thread-row-layout"; // fork: no-project-label, owner-item
 import { ThreadHoverCard, ThreadHoverCardTrigger } from "../ThreadHoverCard";
 import { ThreadTerminalStatusButton } from "../ThreadStatusIndicators";
 import { discardComposerDraft } from "../../lib/discardComposerDraft";
@@ -181,7 +181,7 @@ import { useThreadHasUnsentDraft } from "../../composerDraftStore";
 import { useThreadIntentPrefetch } from "./useThreadIntentPrefetch";
 import { type ForkBotRowView, forkBotRowItemClassName } from "./forkBotRow"; // fork: bots
 import { ForkBotRail } from "./ForkBotRail"; // fork: bot-rails
-import { ForkThreadBotMark, ForkThreadOwnerMark } from "./ForkThreadOwnerMark"; // fork: bots
+import { ForkThreadBotMark, ForkThreadOwners } from "./ForkThreadOwnerMark"; // fork: bots, owner-item
 
 // The fields thread rows show. Provider status pushes refresh `checkedAt`,
 // status and auth on every provider; leaving those out keeps each
@@ -1531,8 +1531,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       <SquarePenIcon aria-hidden className={draftPenClassName} />
     </SharedTooltipTrigger>
   ) : null;
+  // fork: pin-chip. A pinned group's heading carries the pin for its threads.
+  const pinnedByGroup = variant === "outline" && props.section === "pinned";
   const showPin =
-    props.isPinned && (!sortable?.isDragging || (props.dragOverPinned && props.dropVerb === null));
+    props.isPinned &&
+    !pinnedByGroup &&
+    (!sortable?.isDragging || (props.dragOverPinned && props.dropVerb === null));
   const pinIndicator = showPin ? (
     props.pinningSupported && canOperateThread && !sortable?.isDragging ? (
       <SharedTooltipTrigger
@@ -1670,6 +1674,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     <ThreadTopStatusLabel topStatus={topStatus} status={status} thread={thread} />
   ) : null;
   const statusNode = props.bot && !props.bot.urgent ? props.bot.status : threadStatusNode; // fork: bots
+  const ownerIds = forkThreadOwnerIds(thread); // fork: owner-item
   const itemNode = (token: SidebarRowToken): ReactNode => {
     switch (token.id) {
       case "projectIcon":
@@ -1756,6 +1761,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         );
       case "pin": // fork: pin-chip
         return pinIndicator;
+      case "owner": // fork: owner-item
+        return ownerIds.length === 0 ? null : (
+          <ForkThreadOwners
+            environmentId={thread.environmentId}
+            ownerIds={ownerIds}
+            names={token.form === "wide"}
+          />
+        );
       case "title":
         return (
           <>
@@ -1766,12 +1779,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 <BotInboxBadge {...props.inbox} />
               ) : null /* fork: inbox */
             }
-            {thread.ownerBotThreadId && !props.bot ? ( // fork: bots
-              <ForkThreadOwnerMark
-                environmentId={thread.environmentId}
-                ownerThreadId={thread.ownerBotThreadId}
-              />
-            ) : null}
             {isRegeneratingTitle ? (
               <span role="status" className="sr-only">
                 <T>Regenerating title</T>

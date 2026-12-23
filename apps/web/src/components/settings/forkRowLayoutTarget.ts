@@ -1,5 +1,6 @@
 import {
   BotIcon,
+  BotMessageSquareIcon,
   CalendarClockIcon,
   InboxIcon,
   FolderTreeIcon,
@@ -31,8 +32,9 @@ export interface ForkRowLayoutTarget {
 
 export const ForkRowLayoutTargetContext = createContext<ForkRowLayoutTarget | null>(null);
 
-export const FORK_BOT_ITEM_ICONS: Record<ForkBotRowItemId | "pin", typeof BotIcon> = {
+export const FORK_BOT_ITEM_ICONS: Record<ForkBotRowItemId | "pin" | "owner", typeof BotIcon> = {
   pin: PinIcon,
+  owner: BotMessageSquareIcon,
   botIcon: BotIcon,
   botAsks: InboxIcon,
   botStatus: MessageSquareTextIcon,

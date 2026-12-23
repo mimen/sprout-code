@@ -1,5 +1,5 @@
 import { ForkInboxCount } from "../home/ForkInboxCount"; // fork: inbox
-import { ForkThreadBotMark } from "./forkBotIcon"; // fork: bots
+import { ForkThreadBotMark, ForkThreadOwners } from "./forkBotIcon"; // fork: bots, owner-item
 import type { ThreadGroupRow } from "@t3tools/client-runtime/state/thread-groups";
 import { useAtomValue } from "@effect/atom-react";
 import * as Dialog from "../../components/ui/Dialog";
@@ -39,6 +39,7 @@ import {
   type EnvironmentId,
   type EnvironmentMachineKind,
   type ThreadGroup,
+  type ThreadId, // fork: owner-item
   type ThreadIssueLink,
 } from "@t3tools/contracts";
 import { toServerClock } from "@t3tools/client-runtime/clock";
@@ -178,6 +179,7 @@ import { pullRequestStatus } from "../pull-requests/pullRequestStatus";
 import {
   forkNoProjectLayout, // fork: no-project-label
   forkShownProject, // fork: no-project-label
+  forkThreadOwnerIds, // fork: owner-item
   resolveSidebarRowLines,
   sidebarRowStatusCompact, // fork: compact-status
   type SidebarRowLayout,
@@ -982,7 +984,8 @@ export const ThreadListGroupHeader = memo(function ThreadListGroupHeader(props: 
           {heading.group.icon ? <ThreadGroupIcon icon={heading.group.icon} size={18} /> : null}
           <Text
             className={cn(
-              "min-w-0 flex-1 text-sm font-t3-medium",
+              "min-w-0 text-sm font-t3-medium",
+              pinned ? "shrink" : "flex-1", // fork: pin-chip
               heading.active && (sidebarPane ? "text-drawer-foreground" : "text-foreground"),
             )}
             style={heading.active ? undefined : { color: inactiveNameColor }}
@@ -990,6 +993,11 @@ export const ThreadListGroupHeader = memo(function ThreadListGroupHeader(props: 
           >
             {heading.group.name}
           </Text>
+          {pinned ? ( // fork: pin-chip
+            <View className="flex-1">
+              <SymbolView name="pin" size={11} tintColorClassName={mutedTint} type="monochrome" />
+            </View>
+          ) : null}
           {heading.dot ? (
             <View className={cn("h-1.5 w-1.5 rounded-full", FOLDER_DOT_CLASS_NAME[heading.dot])} />
           ) : null}
@@ -1562,7 +1570,8 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     onToggleMultiSelect,
   } = props;
   const snoozedRow = props.snoozed === true;
-  const pinnedRow = props.pinned === true;
+  // fork: pin-chip. A pinned group's heading carries the pin for its threads.
+  const pinnedRow = props.pinned === true && props.outline === undefined;
   const selectionMode = props.selectionMode === true;
   const multiSelected = selectionMode && props.multiSelected === true;
   const inFolder = variant === "folder";
@@ -2360,6 +2369,11 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   const rowItemContent: ThreadRowItemContent = {
     environmentId: thread.environmentId,
     botId: botIconInPlace ? null : thread.botId, // fork: bots
+    // fork: owner-item
+    owners: rowLayout.hidden.some((token) => token.id === "owner")
+      ? []
+      : forkThreadOwnerIds(thread),
+    ownersInteractive: !props.preview && !selectionMode,
     title: thread.title,
     titleClassName: cn(
       "text-base",
@@ -2953,6 +2967,8 @@ export function useThreadRowMetrics() {
 export interface ThreadRowItemContent {
   readonly environmentId: EnvironmentId;
   readonly botId?: string | null; // fork: bots
+  readonly owners?: readonly ThreadId[]; // fork: owner-item
+  readonly ownersInteractive?: boolean; // fork: owner-item
   readonly title: string;
   readonly titleClassName: string;
   readonly project:
@@ -3216,6 +3232,18 @@ export function threadRowItemNode(
           ) : null}
         </View>
       ) : null;
+    // fork: owner-item
+    case "owner":
+      return content.owners?.length ? (
+        <ForkThreadOwners
+          key={content.owners.join()}
+          environmentId={content.environmentId}
+          ownerIds={content.owners}
+          names={token.form === "wide"}
+          textClassName={tone.text}
+          interactive={content.ownersInteractive === true}
+        />
+      ) : null;
     case "subagents":
       return content.subagents > 0 ? (
         <View className="flex-row items-center gap-1">
@@ -3237,6 +3265,7 @@ export function threadRowItemNode(
 const isTextItem = (token: SidebarRowToken) =>
   token.id === "title" ||
   token.id === "projectName" ||
+  token.id === "owner" || // fork: owner-item
   ((token.id === "branch" || token.id === "environment") && token.form !== "compact");
 
 const VISIBLE_ROW_LINES = ["top", "middle", "bottom"] as const;
@@ -3355,6 +3384,11 @@ export function ThreadRowLines(props: {
             >
               {line === errorLine && props.error ? (
                 <>
+                  {/* fork: owner-item. A failure does not hide who owns the thread. */}
+                  {renderItems(
+                    shown.filter((token) => token.id === "owner"),
+                    isTitleLine,
+                  )}
                   <Text className={cn("flex-1 text-xs", props.error.className)} numberOfLines={1}>
                     {props.error.text}
                   </Text>
