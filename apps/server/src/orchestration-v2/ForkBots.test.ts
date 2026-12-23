@@ -528,6 +528,11 @@ it.layer(NodeServices.layer)("forkBotInstructions", (it) => {
           yield* ForkBots.forkBotInstructions(bots, "needs-you"),
           '<bot id="needs-you">\nThis thread holds a standing bot. End every run with `t3_bot_status`: your open asks for the user and a one-line status. Its brief, from needs-you.md:\n\nTriage the needs-you queue.\n</bot>',
         );
+        const signedUp = { ...bots, readReports: () => Effect.succeed(["AI plan usage", "Fees"]) };
+        assert.include(
+          yield* ForkBots.forkBotInstructions(signedUp, "needs-you"),
+          "a one-line status. Reports the user signed up for: AI plan usage, Fees. Its brief,",
+        );
         assert.isUndefined(yield* ForkBots.forkBotInstructions(bots, "gone"));
         assert.isUndefined(yield* ForkBots.forkBotInstructions(bots, null));
       }).pipe(withBots(dir));
