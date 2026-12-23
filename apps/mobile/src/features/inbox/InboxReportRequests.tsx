@@ -131,7 +131,7 @@ function OpenCard(props: {
   const images = useInboxPictures(question);
   const { single, request, answerable, place, draftKey } = question;
   const gt = useGT();
-  const { news } = item.forkTalk ?? {};
+  const { news } = entry.talk ?? {};
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the server that what its bot sent back is on screen, as its own page does
   useEffect(() => {
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- once for each time it comes back, not for each new entry object

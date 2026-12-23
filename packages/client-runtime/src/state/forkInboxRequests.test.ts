@@ -15,6 +15,7 @@ import { type ForkInboxEntry, forkInboxVersionId } from "./forkInboxList.ts";
 import {
   forkInboxBriefingOpen,
   forkInboxBriefingRequests,
+  forkInboxBriefingStage,
   forkInboxUndoesIn,
 } from "./forkInboxRequests.ts";
 import { createForkInboxSession } from "./forkInboxSession.ts";
@@ -148,4 +149,25 @@ it("counts a report's questions as the Inbox does, and closes one here before th
     false,
   ]);
   session.undoLatest();
+});
+
+it("keeps a question its bot has in the report, and says when to read it again", () => {
+  const session = { submitted: new Map(), pending: [] };
+  const stage = (talk?: ForkInboxEntry["talk"]) => {
+    const requests = forkInboxBriefingRequests(
+      briefing,
+      [talk ? { ...google, talk } : google, spare],
+      [read(google), read(spare)],
+      session,
+    );
+    expect(requests.map(({ state }) => state)).toEqual(["open", "open"]);
+    return forkInboxBriefingStage(requests);
+  };
+  expect(stage()).toEqual({ key: "", waits: false });
+  // The list hears of it before the question is read again.
+  const waiting = stage({ id: "t", waitingSince: AT });
+  const back = stage({ id: "t", news: "replied" });
+  expect(waiting.waits).toBe(true);
+  expect(back.waits).toBe(false);
+  expect(back.key).not.toBe(waiting.key);
 });

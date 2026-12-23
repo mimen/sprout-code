@@ -57,12 +57,22 @@ export type ForkInboxBriefingRequest =
       readonly undo: boolean;
     };
 
-/** While its bot has one of them, what the bot is doing changes without the list changing. */
-export const forkInboxBriefingWorking = (requests: readonly ForkInboxBriefingRequest[]) =>
-  requests.some(
-    ({ state, ...request }) =>
-      state === "open" && "item" in request && request.item.forkTalk?.waitingSince !== undefined,
+/**
+ * Where the exchanges about a report's questions stand by the list, which hears of it first. Empty
+ * when there are none, and each change is a reason to read the questions again.
+ */
+export function forkInboxBriefingStage(requests: readonly ForkInboxBriefingRequest[]) {
+  const talks = requests.flatMap((request) =>
+    request.state === "open" && request.entry.talk
+      ? [{ ...request.entry.talk, id: request.id }]
+      : [],
   );
+  return {
+    key: talks.map(({ id, waitingSince, news }) => [id, waitingSince, news].join()).join("\n"),
+    /** Its bot has one of them. */
+    waits: talks.some(({ waitingSince }) => waitingSince !== undefined),
+  };
+}
 
 const sameVersion = (
   entry: Pick<ForkInboxEntry, "key" | "version">,

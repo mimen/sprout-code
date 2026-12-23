@@ -194,16 +194,26 @@ export function createForkInboxListAtoms(input: {
       const timer = setInterval(() => registry.refresh(item), WORK_POLL_MS);
       return () => clearInterval(timer);
     },
-    /** The same for a report's questions, while its bot has one of them. */
+    /**
+     * The same for a report's questions: now, every few seconds while its bot `has` one, and once
+     * more when that is over.
+     */
     watchBriefing(
       registry: AtomRegistry.AtomRegistry,
       { environmentId, threadId, requests }: ForkInboxBriefingEntry,
+      has: boolean,
     ): () => void {
-      const timer = setInterval(() => {
+      const read = () => {
         for (const id of requests ?? [])
           registry.refresh(queries.inboxItem({ environmentId, input: { threadId, key: id } }));
-      }, WORK_POLL_MS);
-      return () => clearInterval(timer);
+      };
+      read();
+      if (!has) return () => undefined;
+      const timer = setInterval(read, WORK_POLL_MS);
+      return () => {
+        clearInterval(timer);
+        read();
+      };
     },
     /** Reads an entry a finger is moving towards, so it is there when the page arrives. */
     warmItem(registry: AtomRegistry.AtomRegistry, entry: ForkInboxEntry): void {
