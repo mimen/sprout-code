@@ -230,7 +230,7 @@ export function InboxReport(props: {
           {forkInboxBriefingDate(briefing.at, { nowMs: props.nowMs, locale })}
         </span>
         <span className="flex-1" />
-        <div className="flex shrink-0 items-center gap-2">
+        <div className={cn("flex shrink-0 items-center", narrow ? "gap-1" : "gap-2")}>
           {props.openRequests > 0 && (
             <Button
               size="xs"
@@ -238,10 +238,16 @@ export function InboxReport(props: {
               aria-label={gt`Open requests: ${{ count: props.openRequests }}`}
               onClick={showRequests}
             >
-              {gt`Requests`}
-              <Badge size="sm" variant="input">
-                {props.openRequests}
-              </Badge>
+              {narrow ? (
+                <InboxOpenRequests count={props.openRequests} />
+              ) : (
+                <>
+                  {gt`Requests`}
+                  <Badge size="sm" variant="input">
+                    {props.openRequests}
+                  </Badge>
+                </>
+              )}
             </Button>
           )}
           {onPast && (

@@ -3,7 +3,8 @@ import { forkInboxClosing } from "@t3tools/client-runtime/state/fork-inbox-text"
 import { snoozeWakeLabel } from "@t3tools/client-runtime/state/thread-settled";
 import { useGT, useMessages } from "gt-react";
 import { AlarmClockIcon, InboxIcon, Undo2Icon } from "lucide-react";
-import type { ReactNode, Ref } from "react";
+import { type ReactNode, type Ref, useRef } from "react";
+import { flushSync } from "react-dom";
 
 import { BackgroundThreadContext } from "../chat/backgroundThread";
 import { ForkCardChromeContext } from "../chat/ForkDecisionPrompt";
@@ -67,7 +68,12 @@ export function InboxReportRequests(props: {
               onReply={() => props.onReply(request.id)}
             />
           ) : request.state === "closed" ? (
-            <ClosedRequestCard key={request.id} request={request} bot={props.bot} />
+            <ClosedRequestCard
+              key={request.id}
+              request={request}
+              bot={props.bot}
+              nowMs={props.nowMs}
+            />
           ) : request.state === "failed" ? (
             <p key={request.id} role="status" className="text-sm text-muted-foreground">
               {gt`Could not load this request.`}
@@ -81,9 +87,14 @@ export function InboxReportRequests(props: {
   );
 }
 
-function Request(props: { title: string; end?: ReactNode; children: ReactNode }) {
+function Request(props: {
+  ref?: Ref<HTMLElement>;
+  title: string;
+  end?: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <article aria-label={props.title} className="flex flex-col gap-3">
+    <article ref={props.ref} aria-label={props.title} className="flex scroll-my-5 flex-col gap-3">
       <div className="flex min-h-6 flex-wrap items-center gap-x-5 gap-y-1">
         <h4 dir="auto" className="min-w-0 text-base/5.5 font-semibold wrap-anywhere">
           {props.title}
@@ -112,11 +123,18 @@ function OpenCard(props: {
     actions: props.actions,
     onClosed: stay,
   });
+  const card = useRef<HTMLElement>(null);
   const { single, answers } = question;
   if (!single) return null;
+  const reply = () => {
+    flushSync(props.onReply);
+    // The box grows by the line that names the question, over the end of what was on screen.
+    card.current?.scrollIntoView({ block: "nearest" });
+  };
   const disabled = !question.answerable || !current;
   return (
     <Request
+      ref={card}
       title={entry.title}
       end={
         <>
@@ -155,7 +173,7 @@ function OpenCard(props: {
                 conflict: null,
                 onSelect: (_, id, value) => id === single.id && question.select(single, value),
                 onDismiss: stay,
-                onReply: props.onReply,
+                onReply: reply,
                 onAnswer: (_, task) =>
                   task
                     ? question.finish(task.done)
@@ -169,8 +187,10 @@ function OpenCard(props: {
   );
 }
 
-function ClosedRequestCard({ request, bot }: { request: ClosedRequest; bot: string }) {
+function ClosedRequestCard(props: { request: ClosedRequest; bot: string; nowMs: number }) {
+  const { request, bot } = props;
   const { entry, item, undo } = request;
+  const question = item.questions[0];
   const gt = useGT();
   const m = useMessages();
   const { chosen, typed, ending } = forkInboxClosing(item, { bot, fromHistory: false, m });
@@ -178,26 +198,33 @@ function ClosedRequestCard({ request, bot }: { request: ClosedRequest; bot: stri
     <Request
       title={entry.title}
       end={
-        undo && (
-          <Button
-            size="xs"
-            variant="outline"
-            className="ms-auto"
-            onClick={() => inboxSession.undoLatest()}
-          >
-            <Undo2Icon />
-            {gt`Undo`}
-          </Button>
-        )
+        <>
+          {item.forkExpired ? (
+            <InboxItemFacts
+              due={question?.forkReportDue}
+              facts={question?.forkFacts}
+              nowMs={props.nowMs}
+              expired
+            />
+          ) : (
+            item.status !== "completed" &&
+            ending && <span className="text-sm text-muted-foreground">{ending.text}</span>
+          )}
+          {undo && (
+            <Button
+              size="xs"
+              variant="outline"
+              className="ms-auto"
+              onClick={() => inboxSession.undoLatest()}
+            >
+              <Undo2Icon />
+              {gt`Undo`}
+            </Button>
+          )}
+        </>
       }
     >
-      <ClosedCard
-        entry={entry}
-        item={item}
-        chosen={chosen}
-        // One that ended without an answer has only its ending to tell.
-        typed={item.status === "completed" ? typed : ending ? [ending.text] : []}
-      />
+      <ClosedCard entry={entry} item={item} chosen={chosen} typed={typed} />
     </Request>
   );
 }
