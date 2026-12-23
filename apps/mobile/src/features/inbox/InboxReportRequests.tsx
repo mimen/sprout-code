@@ -2,8 +2,8 @@ import type { ForkInboxBriefingRequest } from "@t3tools/client-runtime/state/for
 import { forkInboxClosing } from "@t3tools/client-runtime/state/fork-inbox-text";
 import { snoozeWakeLabel } from "@t3tools/client-runtime/state/thread-settled";
 import { useGT, useMessages } from "gt-react-native";
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import { View } from "react-native";
+import { type ReactNode, useEffect, useEffectEvent } from "react";
+import { Keyboard, View } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
@@ -21,6 +21,7 @@ import { InboxClosedAnswer, InboxItemError } from "./InboxItemParts";
 import { InboxAnswerRow, InboxQuestionCard, useInboxPictures } from "./InboxQuestionCard";
 import { type InboxEditorRef, InboxReplyBox } from "./InboxReplyBox";
 import { useInboxQuestion } from "./useInboxQuestion";
+import type { ReportPlaces } from "./useReportPlaces";
 
 type OpenRequest = Extract<ForkInboxBriefingRequest, { state: "open" }>;
 type ClosedRequest = Extract<ForkInboxBriefingRequest, { state: "closed" }>;
@@ -34,36 +35,17 @@ export function InboxReportRequests(props: {
   readonly replyTo: string | null;
   readonly onReply: (id: string) => void;
   /** One was answered from its card. */
-  readonly onAnswered: () => void;
-  /** Where each one starts on the page. The first starts with the heading over it. */
-  readonly onPlaces: (tops: ReadonlyMap<string, number>) => void;
+  readonly onAnswered: (id: string) => void;
+  readonly places: ReportPlaces;
 }) {
-  const { requests, onPlaces } = props;
+  const { requests, places } = props;
   const gt = useGT();
-  const section = useRef({ y: 0, height: 0 });
-  const cards = useRef(new Map<string, number>());
-  // A closed card is shorter. The page keeps its length, so nothing moves down to under the Undo.
-  const [held, setHeld] = useState(0);
   if (requests.length === 0) return null;
-  const report = () => {
-    const { y } = section.current;
-    onPlaces(
-      new Map(
-        requests.flatMap(({ id }, index) => {
-          const card = cards.current.get(id);
-          return card === undefined ? [] : [[id, index === 0 ? y : y + card] as const];
-        }),
-      ),
-    );
-  };
   return (
     <View
       className="gap-5 pt-5"
-      style={{ minHeight: held }}
-      onLayout={({ nativeEvent: { layout } }) => {
-        section.current = layout;
-        report();
-      }}
+      style={{ minHeight: places.held }}
+      onLayout={({ nativeEvent }) => places.onSection(nativeEvent.layout)}
     >
       <AppText
         accessibilityRole="header"
@@ -75,10 +57,7 @@ export function InboxReportRequests(props: {
       {requests.map((request) => (
         <View
           key={request.id}
-          onLayout={({ nativeEvent: { layout } }) => {
-            cards.current.set(request.id, layout.y);
-            report();
-          }}
+          onLayout={({ nativeEvent }) => places.onCard(request.id, nativeEvent.layout)}
         >
           {request.state === "open" ? (
             <OpenCard
@@ -86,10 +65,7 @@ export function InboxReportRequests(props: {
               nowMs={props.nowMs}
               attached={request.id === props.replyTo}
               onReply={() => props.onReply(request.id)}
-              onClosed={() => {
-                setHeld(section.current.height);
-                props.onAnswered();
-              }}
+              onClosed={() => props.onAnswered(request.id)}
             />
           ) : request.state === "closed" ? (
             <ClosedCard request={request} bot={props.bot} nowMs={props.nowMs} />
@@ -246,14 +222,26 @@ export function InboxRequestReply(props: {
   readonly onShow: () => void;
   /** Points the box back at the report. */
   readonly onClear: () => void;
+  readonly onAnswered: () => void;
   readonly onFocusChange: (focused: boolean) => void;
 }) {
   const { editorRef } = props;
   const { entry, item, detail, current } = props.request;
-  const question = useInboxQuestion({ entry, item, detail, current, onClosed: props.onClear });
+  const question = useInboxQuestion({ entry, item, detail, current, onClosed: props.onAnswered });
   const { draftKey, thread } = question;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the native editor can take the focus only once it is on screen
-  useEffect(() => editorRef.current?.focus(), [editorRef]);
+  const show = useEffectEvent(props.onShow);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the native editor can take the focus only once it is on screen, and the keyboard then covers the question
+  useEffect(() => {
+    const shown = Keyboard.addListener("keyboardDidShow", () => show());
+    const frame = requestAnimationFrame(() => {
+      editorRef.current?.focus();
+      if (Keyboard.isVisible()) show();
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      shown.remove();
+    };
+  }, [editorRef]);
   if (!draftKey || !thread) return null;
   return (
     <InboxReplyBox
