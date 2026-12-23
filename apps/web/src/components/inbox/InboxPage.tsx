@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   type ForkInboxLess,
-  forkInboxNext,
+  forkInboxNeighbors,
   forkInboxUpdateId,
   forkInboxUpdatesPage,
 } from "@t3tools/client-runtime/state/fork-inbox-atoms";
@@ -10,6 +10,7 @@ import {
   forkInboxEntryId,
   type ForkInboxHistoryEntry,
   forkInboxSuccessor,
+  groupForkInbox,
   type ForkInboxUpdateEntry,
   forkInboxVersionId,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
@@ -53,7 +54,7 @@ import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { ClosedDraft, ClosedItem, InboxItem } from "./InboxItem";
 import { InboxHistoryList } from "./InboxHistoryList";
-import { InboxList } from "./InboxList";
+import { filterInbox, InboxList } from "./InboxList";
 import { inboxSession } from "./inboxSession";
 import { InboxUpdates } from "./InboxUpdates";
 import { useInboxActions } from "./useInboxActions";
@@ -184,7 +185,12 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
 
   const afterClosing = (closed: ForkInboxEntry) => {
     if (narrow) setSelection(null);
-    else show(forkInboxNext(inbox.open, closed));
+    else {
+      const shown = filterInbox(inbox.open, bots, { quickOnly, search: search.trim() });
+      const order = groupForkInbox(shown, grouping, inbox.nowMs).flatMap(({ entries }) => entries);
+      const { previous, next } = forkInboxNeighbors(order, closed);
+      show(next ?? previous);
+    }
   };
   const closeIfSelected = (closed: ForkInboxEntry) => {
     if (

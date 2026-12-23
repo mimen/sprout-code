@@ -6,7 +6,6 @@ import { expect, it } from "vite-plus/test";
 import {
   createForkInboxListAtoms,
   forkInboxNeighbors,
-  forkInboxNext,
   forkInboxStanding,
   viewForkInbox,
 } from "./forkInboxAtoms.ts";
@@ -80,7 +79,7 @@ it("calls itself clear only once every machine has answered", () => {
   expect(partly.reach.unreached).toHaveLength(1);
 });
 
-it("opens the most urgent one left, and steps through the list without skipping", () => {
+it("steps through the list without skipping", () => {
   const { open } = inbox({
     mini: {
       read: [
@@ -92,13 +91,16 @@ it("opens the most urgent one left, and steps through the list without skipping"
   });
   const [today, week, whenever] = open as [ForkInboxEntry, ForkInboxEntry, ForkInboxEntry];
   expect(open.map(({ key }) => key)).toEqual(["today", "week", "whenever"]);
-  // Not the row below: what is left and most urgent, wherever the user was.
-  expect(forkInboxNext(open, whenever)?.key).toBe("today");
-  expect(forkInboxNext(open, today)?.key).toBe("week");
-  expect(forkInboxNext([today], today)).toBeUndefined();
   expect(forkInboxNeighbors(open, week)).toEqual({ previous: today, next: whenever });
   expect(forkInboxNeighbors(open, today).previous).toBeUndefined();
+  // Nothing below the last one: it never wraps to what the user passed over.
+  expect(forkInboxNeighbors(open, whenever)).toEqual({ previous: week, next: undefined });
   expect(forkInboxNeighbors([week, whenever], today)).toEqual({ previous: undefined, next: week });
+  // One closed from elsewhere gives way to the one below it, not to the top.
+  expect(forkInboxNeighbors([today, whenever], week, 1)).toEqual({
+    previous: today,
+    next: whenever,
+  });
   // Closing one version leaves the next version of the same entry in the list.
   const data = {
     entries: [{ ...week, version: "2" }],
