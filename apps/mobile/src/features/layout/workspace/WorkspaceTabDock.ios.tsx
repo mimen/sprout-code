@@ -11,7 +11,6 @@ import { useFloatingWorkspaceTabs, useSidebarWorkspaceTabs } from "./useSystemWo
 import { useWorkspaceCompose } from "./useWorkspaceCompose";
 import { useAdaptiveWorkspaceLayout } from "../adaptive-workspace-context";
 import { ForkTabBar } from "./ForkTabBar"; // fork: inbox
-import { useForkBotsBadge } from "../../home/forkBotsTab"; // fork: bots-tab
 
 const NativeSidebarTabBar = requireNativeView<
   ViewProps & {
@@ -22,7 +21,6 @@ const NativeSidebarTabBar = requireNativeView<
     showsCompose: boolean;
     composeLabel: string;
     compact?: boolean;
-    forkBotsBadge?: number; // fork: bots-tab
     onSelectionChange: (event: NativeSyntheticEvent<{ tab: string }>) => void;
     onCompose: () => void;
   }
@@ -85,7 +83,6 @@ export function WorkspaceTabDock(props: { readonly placement: "column" | "window
         showsCompose={onCompose !== undefined}
         composeLabel={compose?.label ?? ""}
         compact={compact}
-        forkBotsBadge={useForkBotsBadge() /* fork: bots-tab */}
         onCompose={() => onCompose?.()}
         onSelectionChange={({ nativeEvent }) => {
           const tab = tabs.find((candidate) => candidate === nativeEvent.tab);

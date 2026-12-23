@@ -21,7 +21,6 @@ interface TabBarProps extends ViewProps {
   readonly showsCompose: boolean;
   readonly composeLabel: string;
   readonly compact?: boolean;
-  readonly forkBotsBadge?: number;
   readonly forkInboxBadge?: number;
   readonly onSelectionChange: (event: NativeSyntheticEvent<{ tab: string }>) => void;
   readonly onCompose: () => void;
@@ -65,13 +64,9 @@ export function DrawnTabBar(props: TabBarProps) {
   const insets = useSafeAreaInsets();
   const { tabs, selectedTab } = props;
   const glass = NATIVE_LIQUID_GLASS_SUPPORTED;
-  const badges: Record<string, number | undefined> = {
-    inbox: props.forkInboxBadge,
-    bots: selectedTab === "bots" ? 0 : props.forkBotsBadge,
-  };
   const items = tabs.map((tab) => {
     const selected = tab === selectedTab;
-    const badge = badges[tab] ?? 0;
+    const badge = tab === "inbox" ? (props.forkInboxBadge ?? 0) : 0;
     const label =
       tab === "settings" ? m("Settings") : m(WORKSPACE_TAB_LABELS[tab as NavigationTab]);
     return (
