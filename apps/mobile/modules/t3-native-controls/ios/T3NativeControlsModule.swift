@@ -38,6 +38,9 @@ public final class T3NativeControlsModule: Module {
       Prop("appearance") { (view: T3SegmentedControlView, value: String) in view.appearance = value }
     }
 
+    // fork: inbox. Tells JS that this build draws the Inbox tab.
+    Constant("forkInboxTab") { true }
+
     View(T3SidebarTabBarView.self) {
       ViewName("SidebarTabBar")
       Events("onSelectionChange", "onCompose")
@@ -49,6 +52,7 @@ public final class T3NativeControlsModule: Module {
       Prop("compact") { (view: T3SidebarTabBarView, value: Bool) in view.compact = value }
       Prop("appearance") { (view: T3SidebarTabBarView, value: String) in view.appearance = value }
       Prop("forkBotsBadge") { (view: T3SidebarTabBarView, value: Int) in view.forkBotsBadge = value } // fork: bots-tab
+      Prop("forkInboxBadge") { (view: T3SidebarTabBarView, value: Int) in view.forkInboxBadge = value } // fork: inbox
     }
 
     View(T3LayoutMetricsView.self) {

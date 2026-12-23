@@ -46,6 +46,8 @@ final class T3SidebarTabBarView: ExpoView, UITabBarDelegate {
   var selectedTab = "threads" { didSet { updateSelection(); forkUpdateBotsBadge() } }
   // fork: bots-tab. Bots needing the user, badged on the Bots tab while another tab is open.
   var forkBotsBadge = 0 { didSet { forkUpdateBotsBadge() } }
+  // fork: inbox. What is open in the Inbox, on its tab also while it is selected.
+  var forkInboxBadge = 0 { didSet { forkUpdateBotsBadge() } }
   var selectedColor: UIColor = .systemBlue { didSet { tabBar.tintColor = selectedColor } }
   var compact = false {
     didSet {
@@ -117,11 +119,13 @@ final class T3SidebarTabBarView: ExpoView, UITabBarDelegate {
       "threads": "Chats", "pullRequests": "PRs", "issues": "Issues", "workflows": "Workflows",
       "usage": "Usage", "settings": "Settings",
       "bots": "Bots", // fork: bots-tab
+      "inbox": "Inbox", // fork: inbox
     ]
     let issueIcon = UIImage(named: "issue", in: iconBundle, compatibleWith: nil)?.withRenderingMode(.alwaysTemplate)
     let symbols = [
       "threads": "text.bubble", "workflows": "point.3.connected.trianglepath.dotted",
       "usage": "chart.bar.xaxis", "settings": "gearshape",
+      "inbox": "tray", // fork: inbox
     ]
     let botIcon = UIImage(named: "bot", in: iconBundle, compatibleWith: nil)?.withRenderingMode(.alwaysTemplate) // fork: bots-tab
     for (tab, label) in labels {
@@ -130,16 +134,22 @@ final class T3SidebarTabBarView: ExpoView, UITabBarDelegate {
       item.accessibilityLabel = label
       item.accessibilityIdentifier = "workspace-tab-\(tab)"
       if tab == "threads" { item.selectedImage = tabIcon(UIImage(systemName: "text.bubble.fill")) }
+      if tab == "inbox" { item.selectedImage = tabIcon(UIImage(systemName: "tray.fill")) } // fork: inbox
       itemsByTab[tab] = item
     }
   }
 
   // fork: bots-tab. The app's Input indigo (indigo-600 light, indigo-400 dark), not alarm red.
   private func forkUpdateBotsBadge() {
-    guard let item = itemsByTab["bots"] else { return }
-    item.badgeValue = forkBotsBadge > 0 && selectedTab != "bots" ? "\(forkBotsBadge)" : nil
+    let badges = [
+      "bots": selectedTab != "bots" ? forkBotsBadge : 0,
+      "inbox": forkInboxBadge, // fork: inbox
+    ]
     let indigo = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.506, green: 0.549, blue: 0.973, alpha: 1) : UIColor(red: 0.310, green: 0.275, blue: 0.898, alpha: 1) }
-    item.badgeColor = indigo
+    for (tab, count) in badges {
+      itemsByTab[tab]?.badgeValue = count > 0 ? "\(count)" : nil
+      itemsByTab[tab]?.badgeColor = indigo
+    }
     // iOS 26's glass bar draws badges from its appearance and ignores the item's badgeColor.
     func tinted(_ base: UITabBarAppearance) -> UITabBarAppearance {
       let appearance = base.copy()
