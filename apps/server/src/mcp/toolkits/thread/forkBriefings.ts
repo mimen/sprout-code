@@ -17,13 +17,15 @@ const refuse = (message: string) =>
 /**
  * The questions a report may name, by every id that reaches one, as the id that stays with it: the
  * bot's own, or else the request's. Closed ones count too: the user can answer before the report
- * goes out, and sending it again must still work.
+ * goes out, and sending it again must still work. So do those a stored report `carried`, even once
+ * the bot has dropped them.
  */
 function linkableRequests(
   items: readonly Pick<ForkBotItem, "id" | "kind">[],
   turnItems: readonly OrchestrationV2TurnItem[],
+  carried: readonly string[],
 ) {
-  const ids = new Map<string, string>();
+  const ids = new Map(carried.map((id) => [id, id]));
   const open: string[] = [];
   const reopened = new Map<string, string>();
   for (const item of turnItems) {
@@ -66,6 +68,7 @@ export const checkedForkBriefings = Effect.fn("ForkBriefings.checked")(function*
   /** What the bot has open once this call is through, and what it asked before. */
   asks: {
     readonly items: readonly Pick<ForkBotItem, "id" | "kind">[];
+    readonly carried: readonly string[];
     readonly turnItems: Effect.Effect<readonly OrchestrationV2TurnItem[], OrchestratorMcpFailure>;
   },
 ) {
@@ -75,7 +78,7 @@ export const checkedForkBriefings = Effect.fn("ForkBriefings.checked")(function*
     (yield* bots.readReports(thread.botId)).map((name) => [seriesKey(name), name]),
   );
   const linkable = reports.some(({ requests }) => requests?.length)
-    ? linkableRequests(asks.items, yield* asks.turnItems)
+    ? linkableRequests(asks.items, yield* asks.turnItems, asks.carried)
     : undefined;
   return yield* Effect.forEach(reports, ({ report: name, takeaway, attachmentId, requests }) =>
     Effect.gen(function* () {

@@ -83,8 +83,10 @@ export const forkBotStatusHandler = McpToolAccess.actsAsCaller(
           message: "Pass items: [] alongside clearItems: true to clear open items.",
         });
       }
+      const { botReport } = projection.thread;
       const briefings = yield* checkedForkBriefings({ id, botId }, input.reports ?? [], {
-        items: input.items ?? projection.thread.botReport?.items ?? [],
+        items: input.items ?? botReport?.items ?? [],
+        carried: (botReport?.briefings ?? []).flatMap(({ requests }) => requests ?? []),
         turnItems: threads
           .getThreadRecords(id, ["turnItems"], { turnItemTypes: ["user_input_request"] })
           .pipe(

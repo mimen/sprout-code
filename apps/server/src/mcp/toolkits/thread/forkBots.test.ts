@@ -469,6 +469,10 @@ it.effect("t3_bot_status links a report only to questions its own thread asked",
     // Still open from the last run, though this call does not repeat it.
     yield* send(["GOOG-1"]);
     expect(linked()).toEqual(["GOOG-1"]);
+    // The same report again, once the bot has dropped its question.
+    yield* reportStatus({ status: "Nothing open", items: [], clearItems: true });
+    yield* send(["GOOG-1"]);
+    expect(linked()).toEqual(["GOOG-1"]);
   }).pipe(Effect.provide(withServer(dispatched, "needs-you", [], turnItems)));
 });
 
