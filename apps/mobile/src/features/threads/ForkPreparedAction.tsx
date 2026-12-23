@@ -155,13 +155,15 @@ function ActionCard({ page, ...props }: ActionProps & { readonly page: ActionPag
               {m(msg("Mark done"))}
             </AppText>
           </Pressable>
-          <Button
-            size="compact"
-            tone="primary"
-            label={label}
-            disabled={launch.disabled || !loaded}
-            onPress={() => void launch.press()}
-          />
+          <View>
+            <Button
+              size="compact"
+              tone="primary"
+              label={label}
+              disabled={launch.disabled || !loaded}
+              onPress={() => void launch.press()}
+            />
+          </View>
         </View>
       </View>
     );

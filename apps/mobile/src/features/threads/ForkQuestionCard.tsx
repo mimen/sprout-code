@@ -431,7 +431,7 @@ export function QuestionBody(props: {
                 className={cn(
                   "mt-0.5 size-5 items-center justify-center border",
                   question.multiSelect ? "rounded-md" : "rounded-full",
-                  selected ? "border-primary bg-primary" : "border-border-strong",
+                  selected ? "border-primary bg-primary" : "border-input-border",
                 )}
               >
                 {selected ? (

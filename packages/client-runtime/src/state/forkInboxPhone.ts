@@ -157,10 +157,18 @@ export function createForkInboxPhone(input: {
 
 type Machine = ForkInboxReach["unreached"][number];
 
+/** Every machine that did not answer, in one row: a few of them must not push the items away. */
+export interface ForkInboxUnreached {
+  readonly names: string;
+  readonly environmentIds: readonly Machine["environmentId"][];
+  /** Only for a single machine; several would each need their own. */
+  readonly reachedAt?: number | undefined;
+}
+
 /** A row of the phone's list: what is open, between what could not be read and what is put off. */
 export type ForkInboxPhoneLine =
   | ForkInboxLine<ForkInboxEntry>
-  | { readonly type: "machine"; readonly id: string; readonly machine: Machine }
+  | { readonly type: "machine"; readonly id: string; readonly machine: ForkInboxUnreached }
   | {
       readonly type: "update";
       readonly id: string;
@@ -176,6 +184,22 @@ export type ForkInboxPhoneLine =
       readonly open: boolean;
       readonly first: boolean;
     };
+
+function unreachedLine(machines: readonly Machine[]): readonly ForkInboxPhoneLine[] {
+  const [only] = machines;
+  if (!only) return [];
+  return [
+    {
+      type: "machine",
+      id: "machine",
+      machine: {
+        names: [...new Set(machines.map(({ label }) => label))].join(", "),
+        environmentIds: machines.map(({ environmentId }) => environmentId),
+        reachedAt: machines.length === 1 ? only.reachedAt : undefined,
+      },
+    },
+  ];
+}
 
 export function forkInboxPhoneLines(
   inbox: ForkInboxView,
@@ -194,11 +218,7 @@ export function forkInboxPhoneLines(
   const [first, ...rest] = plain ? inbox.updates : [];
   const asides = (["snoozed", "waiting"] as const).filter((id) => plain && inbox[id].length > 0);
   return [
-    ...inbox.reach.unreached.map((machine) => ({
-      type: "machine" as const,
-      id: `machine:${machine.environmentId}`,
-      machine,
-    })),
+    ...unreachedLine(inbox.reach.unreached),
     ...(first
       ? [
           {

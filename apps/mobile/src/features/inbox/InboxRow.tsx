@@ -41,9 +41,11 @@ export function InboxLine(props: {
         >
           {props.title}
         </AppText>
-        <AppText textRole="footnote" numberOfLines={1} className="text-foreground-muted">
-          {props.subtitle}
-        </AppText>
+        {props.subtitle ? (
+          <AppText textRole="footnote" numberOfLines={1} className="text-foreground-muted">
+            {props.subtitle}
+          </AppText>
+        ) : null}
       </View>
       {props.end || props.below ? (
         <View className="max-w-32 items-end">

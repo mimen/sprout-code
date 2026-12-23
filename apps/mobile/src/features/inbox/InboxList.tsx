@@ -158,7 +158,7 @@ export function InboxList(props: {
           <View className="mb-1 border-b border-border pb-1.5">
             <InboxLine
               icon={<ServerOff size={18} colorClassName="accent-icon-muted" />}
-              title={gt`Could not reach ${{ machines: line.machine.label }}`}
+              title={gt`Could not reach ${{ machines: line.machine.names }}`}
               subtitle={
                 line.machine.reachedAt === undefined
                   ? ""
@@ -170,10 +170,10 @@ export function InboxList(props: {
                 <InboxPill
                   label={gt`Try again`}
                   onPress={() => {
-                    const { environmentId } = line.machine;
-                    void retryNow(environmentId).then(() =>
-                      inboxAtoms.refresh(appAtomRegistry, environmentId),
-                    );
+                    for (const environmentId of line.machine.environmentIds)
+                      void retryNow(environmentId).then(() =>
+                        inboxAtoms.refresh(appAtomRegistry, environmentId),
+                      );
                   }}
                 />
               }

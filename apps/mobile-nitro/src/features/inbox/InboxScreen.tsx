@@ -267,18 +267,19 @@ function Line({ line }: { readonly line: ForkInboxPhoneLine }) {
         <View>
           <InboxLine
             icon={<Icon name="server-off" size={18} color={theme.iconMuted} />}
-            title={m(msg`Could not reach ${{ machines: machine.label }}`)}
+            title={m(msg`Could not reach ${{ machines: machine.names }}`)}
             subtitle={time ? m(msg`Last reached ${{ time }}`) : ""}
             trailing={
               <InboxPill
                 label={m(msg("Try again"))}
-                onPress={() =>
-                  void runAtomCommand(
-                    appAtomRegistry,
-                    environmentCatalog.retryNow,
-                    machine.environmentId,
-                  ).then(() => inboxAtoms.refresh(appAtomRegistry, machine.environmentId))
-                }
+                onPress={() => {
+                  for (const environmentId of machine.environmentIds)
+                    void runAtomCommand(
+                      appAtomRegistry,
+                      environmentCatalog.retryNow,
+                      environmentId,
+                    ).then(() => inboxAtoms.refresh(appAtomRegistry, environmentId));
+                }}
               />
             }
           />

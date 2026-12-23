@@ -71,6 +71,7 @@ export function InboxReplyBox(props: {
       onHeightChange={props.onHeightChange}
       forkReply={{
         settingsDraftKey: undefined,
+        hidesModel: true,
         ready: props.ready,
         bar: null,
         send: async () => {

@@ -475,7 +475,7 @@ export function QuestionBody(props: {
                 }}
                 style={{
                   cornerRadius: question.multiSelect ? 6 : 10,
-                  borderColor: theme.iconSubtle,
+                  borderColor: theme.inputBorder,
                   ...(selected ? { background: theme.primary } : {}),
                 }}
               >

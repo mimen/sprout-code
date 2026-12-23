@@ -15,7 +15,11 @@ import { AppBar } from "../../components/ui/AppBar";
 import type { AppBarAction, AppBarMenu } from "../../components/ui/AppBar.types";
 import { AppText } from "../../components/ui/AppText";
 import { ScreenContent } from "../../components/ui/ScreenContent";
+import { ScreenHeaderButton } from "../../components/ui/ScreenHeaderButton";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
+
+/** UIKit fills the right of the bar from the screen edge inward, so the menu has to come first. */
+const fromEdge = Platform.OS === "ios";
 
 /** The page every entry shares: whose it is, what can be done with it, what it is about. */
 export function InboxPageFrame({
@@ -51,9 +55,21 @@ export function InboxPageFrame({
         subtitle={props.kind}
         optionsVersion={props.version}
         onBack={props.onBack}
-        {...(props.actions ? { actions: props.actions } : {})}
+        {...(props.actions && !fromEdge ? { actions: props.actions } : {})}
         {...(props.menus ? { menus: props.menus } : {})}
-        trailing={props.trailing}
+        trailing={
+          props.actions?.length && fromEdge
+            ? [...props.actions]
+                .reverse()
+                .map(({ loading: _loading, icon, ...action }) => (
+                  <ScreenHeaderButton
+                    key={action.accessibilityLabel}
+                    {...action}
+                    icon={typeof icon === "string" ? icon : icon.ios}
+                  />
+                ))
+            : props.trailing
+        }
       />
       <ScreenContent>
         <NativeScrollView
@@ -102,7 +118,7 @@ export function InboxPageFrame({
           >
             {props.pinned ? (
               <View
-                className="px-4"
+                style={{ paddingHorizontal: 16 }}
                 onLayout={({ nativeEvent }: LayoutChangeEvent) =>
                   setPinnedHeight(nativeEvent.layout.height)
                 }

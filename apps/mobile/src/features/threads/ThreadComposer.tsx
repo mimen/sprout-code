@@ -177,6 +177,8 @@ export interface ThreadComposerProps {
     readonly ready: boolean;
     readonly bar: ReactNode;
     readonly send: () => Promise<void>;
+    /** Leaves the bot on the model it runs on. */
+    readonly hidesModel?: boolean;
   };
   readonly isDraft?: boolean;
   readonly canOperateThread: boolean;
@@ -1382,7 +1384,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   entering={compactEditor.toolbarControlsEntering}
                 >
                   {compactControl}
-                  {modelControl}
+                  {props.forkReply?.hidesModel /* fork: inbox */ ? null : modelControl}
                 </Animated.View>
                 <ComposerDictationButton
                   size={usesLargeControls ? "large" : "regular"}
