@@ -1,5 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
-import { isPendingUserInputOptionSelected } from "@t3tools/client-runtime/state/pending-user-input";
+import {
+  isPendingUserInputOptionSelected,
+  type PendingUserInputDraftAnswer,
+} from "@t3tools/client-runtime/state/pending-user-input";
 import {
   forkInboxLabel,
   snoozedQuestionUntil,
@@ -219,132 +222,26 @@ function QuestionCard({
         layout={{ borderWidth: 1, overflow: "hidden" }}
         style={{ background: theme.card, cornerRadius: 20, borderColor: theme.border }}
       >
-        <View layout={{ gap: 4, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 }}>
-          <View layout={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
-            <View layout={{ paddingTop: 2 }}>
-              <Icon
-                name={question.forkTask ? "checkmark.square" : "questionmark.circle.fill"}
-                size={18}
-                color={question.forkTask ? theme.closed : theme.input}
-              />
+        <QuestionBody
+          question={question}
+          draft={answer.draft}
+          disabled={disabled}
+          stopped={stopped}
+          onPress={attach}
+          onSelect={(value) => {
+            setError(null);
+            questions.onSelect(request, value);
+          }}
+          renderPreview={(preview) => (
+            <View layout={{ paddingLeft: 32, paddingBottom: 8 }}>
+              <MessageMarkdown threadRef={threadRef} text={preview} />
             </View>
-            <Pressable onPress={attach} layout={{ flex: 1 }}>
-              <Text fontSize={16} fontWeight="medium" color={theme.foreground} numberOfLines={0}>
-                {question.question}
-              </Text>
-            </Pressable>
-            <View layout={{ marginTop: -10, marginRight: -12 }}>
-              <ForkRequestActions
-                threadRef={threadRef}
-                request={request}
-                disabled={disabled}
-                task={undefined}
-              />
-            </View>
-          </View>
-          {stopped ? (
-            <Text fontSize={14} color={theme.muted} numberOfLines={0}>
-              {m(
-                msg(
-                  "The provider process for this request is no longer available. Interrupt or restart the run to continue.",
-                ),
-              )}
-            </Text>
-          ) : null}
-          {question.multiSelect ? (
-            <Text fontSize={14} color={theme.secondary}>
-              {m(msg("Select all that apply"))}
-            </Text>
-          ) : null}
-          {(signIn ? [] : question.options).map((option) => {
-            const value = option.value ?? option.label.trim();
-            const selected = isPendingUserInputOptionSelected(question, answer.draft, value);
-            const { label, description, recommended } = recommendedOption(option);
-            const title = [label, recommended && m(msg("Recommended")), description]
-              .filter(Boolean)
-              .join(", ");
-            return (
-              <View key={value}>
-                <View
-                  layout={{
-                    flexDirection: "row",
-                    alignItems: "flex-start",
-                    minHeight: 48,
-                    gap: 12,
-                    paddingVertical: 8,
-                  }}
-                  style={{ opacity: disabled ? 0.45 : 1 }}
-                >
-                  <View
-                    layout={{
-                      width: 20,
-                      height: 20,
-                      marginTop: 1,
-                      borderWidth: selected ? 0 : 1.5,
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
-                    style={{
-                      cornerRadius: question.multiSelect ? 6 : 10,
-                      borderColor: theme.iconSubtle,
-                      ...(selected ? { background: theme.primary } : {}),
-                    }}
-                  >
-                    {selected ? (
-                      <Icon name="checkmark" size={11} color={theme.primaryForeground} />
-                    ) : null}
-                  </View>
-                  <View layout={{ flex: 1, gap: 2 }}>
-                    <View
-                      layout={{
-                        flexDirection: "row",
-                        flexWrap: "wrap",
-                        alignItems: "center",
-                        columnGap: 8,
-                      }}
-                    >
-                      <Text fontSize={16} color={theme.foreground} numberOfLines={0}>
-                        {label}
-                      </Text>
-                      {recommended ? (
-                        <View layout={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                          <Icon name="star.fill" size={11} color={theme.primaryText} />
-                          <Text fontSize={13} fontWeight="medium" color={theme.primaryText}>
-                            {m(msg("Recommended"))}
-                          </Text>
-                        </View>
-                      ) : null}
-                    </View>
-                    {description ? (
-                      <Text fontSize={14} lineHeight={20} color={theme.secondary} numberOfLines={0}>
-                        {description}
-                      </Text>
-                    ) : null}
-                  </View>
-                  {disabled ? null : (
-                    <MenuOverlay
-                      items={[]}
-                      onSelect={() => {}}
-                      accessibilityTitle={
-                        selected
-                          ? m(msg`${{ title }} (selected)`)
-                          : m(msg`${{ title }} (not selected)`)
-                      }
-                      onPress={() => {
-                        setError(null);
-                        questions.onSelect(request, value);
-                      }}
-                    />
-                  )}
-                </View>
-                {option.preview ? (
-                  <View layout={{ paddingLeft: 32, paddingBottom: 8 }}>
-                    <MessageMarkdown threadRef={threadRef} text={option.preview} />
-                  </View>
-                ) : null}
-              </View>
-            );
-          })}
+          )}
+          trailing={
+            <ForkRequestActions threadRef={threadRef} request={request} disabled={disabled} />
+          }
+        />
+        <View layout={{ gap: 4, paddingHorizontal: 16, paddingBottom: 8 }}>
           <ForkPreparedAction
             threadRef={threadRef}
             requestId={request.requestId}
@@ -449,30 +346,185 @@ function QuestionCard({
                 />
               </>
             ) : (
-              // An answer not picked yet is still a button, which its muted fill alone hides here.
-              <View
-                layout={{ borderWidth: 1 }}
-                style={{
-                  cornerRadius: 23,
-                  borderColor: ready ? theme.primary : theme.border,
-                }}
-              >
-                <Button
-                  compact
-                  tone={answer.ready ? "primary" : "secondary"}
-                  label={
-                    sending
-                      ? m(msg("Submitting..."))
-                      : m(msg({ context: "verb, sends the answer to a question" })`Answer`)
-                  }
-                  disabled={!ready}
-                  onPress={() => send("reply")}
-                />
-              </View>
+              <AnswerButton
+                sending={sending}
+                answered={answer.ready}
+                ready={ready}
+                onPress={() => send("reply")}
+              />
             )}
           </View>
         )}
       </View>
+    </View>
+  );
+}
+
+/** Sends an answer. One not picked yet is still a button, which its muted fill alone hides here. */
+export function AnswerButton(props: {
+  readonly sending: boolean;
+  /** Something was picked or typed. */
+  readonly answered: boolean;
+  readonly ready: boolean;
+  readonly onPress: () => void;
+}) {
+  const m = useMessages();
+  const theme = useTheme();
+  return (
+    <View
+      layout={{ borderWidth: 1 }}
+      style={{ cornerRadius: 23, borderColor: props.ready ? theme.primary : theme.border }}
+    >
+      <Button
+        compact
+        tone={props.answered ? "primary" : "secondary"}
+        label={
+          props.sending
+            ? m(msg("Submitting..."))
+            : m(msg({ context: "verb, sends the answer to a question" })`Answer`)
+        }
+        disabled={!props.ready}
+        onPress={props.onPress}
+      />
+    </View>
+  );
+}
+
+/** The question and its choices, the same on its card and on its Inbox page. */
+export function QuestionBody(props: {
+  readonly question: ThreadPendingUserInput["questions"][number];
+  readonly draft: PendingUserInputDraftAnswer | undefined;
+  readonly disabled: boolean;
+  readonly stopped: boolean;
+  readonly onPress?: () => void;
+  readonly onSelect: (value: string) => void;
+  /** Draws what an option brings to look at. */
+  readonly renderPreview: (markdown: string, value: string) => ReactNode;
+  readonly trailing?: ReactNode;
+}) {
+  const m = useMessages();
+  const theme = useTheme();
+  const { question, disabled } = props;
+  const title = (
+    <Text fontSize={16} fontWeight="medium" color={theme.foreground} numberOfLines={0}>
+      {question.question}
+    </Text>
+  );
+  return (
+    <View layout={{ gap: 4, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 }}>
+      <View layout={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
+        <View layout={{ paddingTop: 2 }}>
+          <Icon
+            name={question.forkTask ? "checkmark.square" : "questionmark.circle"}
+            size={18}
+            color={question.forkTask ? theme.closed : theme.input}
+          />
+        </View>
+        {props.onPress ? (
+          <Pressable onPress={props.onPress} layout={{ flex: 1 }}>
+            {title}
+          </Pressable>
+        ) : (
+          <View layout={{ flex: 1 }}>{title}</View>
+        )}
+        {props.trailing ? (
+          <View layout={{ marginTop: -10, marginRight: -12 }}>{props.trailing}</View>
+        ) : null}
+      </View>
+      {props.stopped ? (
+        <Text fontSize={14} color={theme.muted} numberOfLines={0}>
+          {m(
+            msg(
+              "The provider process for this request is no longer available. Interrupt or restart the run to continue.",
+            ),
+          )}
+        </Text>
+      ) : null}
+      {question.multiSelect ? (
+        <Text fontSize={14} color={theme.secondary}>
+          {m(msg("Select all that apply"))}
+        </Text>
+      ) : null}
+      {(question.forkSignInInstanceId ? [] : question.options).map((option) => {
+        const value = option.value ?? option.label.trim();
+        const selected = isPendingUserInputOptionSelected(question, props.draft, value);
+        const { label, description, recommended } = recommendedOption(option);
+        const title = [label, recommended && m(msg("Recommended")), description]
+          .filter(Boolean)
+          .join(", ");
+        return (
+          <View key={value}>
+            <View
+              layout={{
+                flexDirection: "row",
+                alignItems: "flex-start",
+                minHeight: 48,
+                gap: 12,
+                paddingVertical: 8,
+              }}
+              style={{ opacity: disabled ? 0.45 : 1 }}
+            >
+              <View
+                layout={{
+                  width: 20,
+                  height: 20,
+                  marginTop: 1,
+                  borderWidth: selected ? 0 : 1.5,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+                style={{
+                  cornerRadius: question.multiSelect ? 6 : 10,
+                  borderColor: theme.iconSubtle,
+                  ...(selected ? { background: theme.primary } : {}),
+                }}
+              >
+                {selected ? (
+                  <Icon name="checkmark" size={11} color={theme.primaryForeground} />
+                ) : null}
+              </View>
+              <View layout={{ flex: 1, gap: 2 }}>
+                <View
+                  layout={{
+                    flexDirection: "row",
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                    columnGap: 8,
+                  }}
+                >
+                  <Text fontSize={16} color={theme.foreground} numberOfLines={0}>
+                    {label}
+                  </Text>
+                  {recommended ? (
+                    <View layout={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                      <Icon name="star.fill" size={11} color={theme.primaryText} />
+                      <Text fontSize={13} fontWeight="medium" color={theme.primaryText}>
+                        {m(msg("Recommended"))}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+                {description ? (
+                  <Text fontSize={14} lineHeight={20} color={theme.secondary} numberOfLines={0}>
+                    {description}
+                  </Text>
+                ) : null}
+              </View>
+              {disabled ? null : (
+                <MenuOverlay
+                  items={[]}
+                  onSelect={() => {}}
+                  accessibilityTitle={
+                    selected ? m(msg`${{ title }} (selected)`) : m(msg`${{ title }} (not selected)`)
+                  }
+                  onPress={() => props.onSelect(value)}
+                />
+              )}
+            </View>
+            {option.preview ? props.renderPreview(option.preview, value) : null}
+          </View>
+        );
+      })}
     </View>
   );
 }

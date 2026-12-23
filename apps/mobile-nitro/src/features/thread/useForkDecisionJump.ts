@@ -54,7 +54,6 @@ export function useForkDecisionJump(
 
   const work =
     row &&
-    target !== routeTarget &&
     row.visibility === "local" &&
     row.sourceThreadId === thread.threadId &&
     (row.item.type === "command_execution" || row.item.type === "file_change")
@@ -66,8 +65,7 @@ export function useForkDecisionJump(
       isForkQuestionItem(row.item) ||
       row.item.type === "secret_request" ||
       row.item.type === "comma_draft" ||
-      (target !== routeTarget &&
-        row.item.type === "user_message" &&
+      (row.item.type === "user_message" &&
         row.item.messageId.startsWith("async-answer:fork:inbox:")))
       ? threadFeedActivityId(row)
       : null;

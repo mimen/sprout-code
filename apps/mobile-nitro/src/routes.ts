@@ -65,6 +65,16 @@ export type DetailRoutes = AddProjectRoutes & {
   NewChatRepositories: undefined;
   NewChatProject: undefined;
   NewChatEnvironment: undefined;
+  /** fork: inbox. Everything bots need the user for, one entry, the news, and what closed. */
+  ForkInbox: undefined;
+  ForkInboxItem: {
+    readonly item: string;
+    /** It is in the history rather than in the list. */
+    readonly past?: boolean;
+  };
+  /** `only` is one update; without it, every one but what the list shows. */
+  ForkInboxUpdates: { readonly only?: string };
+  ForkInboxHistory: undefined;
   Thread: {
     readonly forkDecisionId?: string; // fork: inbox search
     readonly environmentId: EnvironmentId;
@@ -221,6 +231,8 @@ export type DetailRoutes = AddProjectRoutes & {
   ImagePreview: {
     readonly environmentId: EnvironmentId;
     readonly title: string;
+    /** fork: inbox. The question whose options these pictures are, one each. */
+    readonly forkChoice?: string;
   } & (
     | { readonly resource: AssetResource }
     /** A web image, such as one a message embeds. */

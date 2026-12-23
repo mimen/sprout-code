@@ -1,0 +1,190 @@
+import {
+  forkInboxClosing,
+  type ForkInboxQuestionItem,
+  forkInboxStamp,
+  forkInboxVersions,
+} from "@t3tools/client-runtime/state/fork-inbox-text";
+import { recommendedOption } from "@t3tools/client-runtime/work-log/thread-feed";
+import * as DateTime from "effect/DateTime";
+import { msg } from "gt-i18n";
+import { type ReactNode, useState } from "react";
+import { Text, View } from "nitro-ui-renderer";
+
+import { useFormattingLocale, useMessages } from "../../i18n/messages.ts";
+import { Icon } from "../../ui/Icon.tsx";
+import { Pressable } from "../../ui/Pressable.tsx";
+import { useTheme } from "../../ui/theme.ts";
+import { InboxCard, InboxCardTitle, InboxFootAction } from "./InboxCard.tsx";
+import { useInboxTime } from "./InboxFacts.tsx";
+import { InboxPill } from "./InboxRow.tsx";
+
+function useStamp(nowMs: number) {
+  const m = useMessages();
+  const locale = useFormattingLocale();
+  const formatTime = useInboxTime();
+  return (iso: string) => forkInboxStamp(iso, { nowMs, locale, formatTime, m });
+}
+
+function HistoryLine(props: { readonly by: string; readonly at: string; readonly text: string }) {
+  const theme = useTheme();
+  return (
+    <View layout={{ paddingVertical: 8 }}>
+      <View layout={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>
+        <Text fontSize={14} color={theme.muted} numberOfLines={1} layout={{ flexShrink: 1 }}>
+          {props.by}
+        </Text>
+        <Text fontSize={14} color={theme.muted}>
+          {props.at}
+        </Text>
+      </View>
+      <Text fontSize={16} lineHeight={23} color={theme.foreground} numberOfLines={0}>
+        {props.text}
+      </Text>
+    </View>
+  );
+}
+
+function Versions(props: {
+  readonly item: ForkInboxQuestionItem;
+  readonly bot: string;
+  readonly nowMs: number;
+}) {
+  const stamp = useStamp(props.nowMs);
+  return forkInboxVersions(props.item, useMessages()).map(({ id, at, text }) => (
+    <HistoryLine key={id} by={props.bot} at={at ? stamp(at) : ""} text={text} />
+  ));
+}
+
+/** The wordings a request had before this one. */
+export function InboxEarlierVersions(props: {
+  readonly item: ForkInboxQuestionItem;
+  readonly bot: string;
+  readonly nowMs: number;
+}) {
+  const m = useMessages();
+  const theme = useTheme();
+  const [open, setOpen] = useState(false);
+  if (!props.item.forkPriorQuestions?.length) return null;
+  return (
+    <View>
+      <Pressable
+        onPress={() => setOpen(!open)}
+        layout={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6 }}
+      >
+        <Icon name={open ? "chevron.down" : "chevron.right"} size={10} color={theme.muted} />
+        <Text fontSize={14} color={theme.muted}>
+          {m(msg("Earlier versions"))}
+        </Text>
+      </Pressable>
+      {open ? <Versions {...props} /> : null}
+    </View>
+  );
+}
+
+/** A request that is over: how it ended, what was chosen, and every version it went through. */
+export function InboxClosedCard(props: {
+  readonly item: ForkInboxQuestionItem;
+  readonly bot: string;
+  readonly nowMs: number;
+  readonly onShowInChat: (itemId: string) => void;
+}) {
+  const { item, bot, nowMs } = props;
+  const m = useMessages();
+  const theme = useTheme();
+  const stamp = useStamp(nowMs);
+  const question = item.questions[0];
+  const { chosen, typed, ending } = forkInboxClosing(item, { bot, fromHistory: true, m });
+  const done = item.status === "completed";
+  const option = (label: string, picked: boolean): ReactNode => (
+    <View
+      key={label}
+      layout={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        paddingVertical: 7,
+        ...(picked
+          ? { marginHorizontal: 8, paddingLeft: 10, paddingRight: 8 }
+          : { paddingLeft: 44, paddingRight: 16 }),
+      }}
+      {...(picked
+        ? {
+            style: {
+              background:
+                theme.appearance === "dark" ? "rgba(0, 188, 125, 0.16)" : "rgba(0, 188, 125, 0.12)",
+              cornerRadius: 12,
+            },
+          }
+        : {})}
+    >
+      {picked ? <Icon name="checkmark" size={14} color={theme.online} /> : null}
+      <Text
+        fontSize={16}
+        {...(picked ? { fontWeight: "medium" as const } : {})}
+        color={picked ? theme.foreground : theme.muted}
+        numberOfLines={0}
+        layout={{ flex: 1 }}
+      >
+        {label}
+      </Text>
+    </View>
+  );
+  return (
+    <InboxCard
+      footer={
+        <>
+          <InboxFootAction
+            icon="arrow.up.right"
+            label={m(msg("Show in chat"))}
+            onPress={() => props.onShowInChat(item.id)}
+          />
+          {item.forkWork ? (
+            <InboxPill
+              large
+              label={m(msg("Open work"))}
+              onPress={() => props.onShowInChat(item.forkWork!.itemId)}
+            />
+          ) : null}
+        </>
+      }
+    >
+      <View layout={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 }}>
+        <InboxCardTitle
+          icon={
+            <Icon
+              name={done ? "checkmark.circle" : "minus.circle"}
+              size={18}
+              color={done ? theme.online : theme.muted}
+            />
+          }
+          title={question?.question ?? ""}
+        />
+      </View>
+      {(question?.options ?? []).map((candidate) =>
+        option(
+          recommendedOption(candidate).label,
+          chosen.includes(candidate.value ?? candidate.label),
+        ),
+      )}
+      {done ? typed.map((answer) => option(answer, true)) : null}
+      <View layout={{ height: 1, marginTop: 10 }} style={{ background: theme.border }} />
+      <View layout={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6 }}>
+        <Text fontSize={14} fontWeight="medium" color={theme.muted}>
+          {m(msg("History"))}
+        </Text>
+        <Versions item={item} bot={bot} nowMs={nowMs} />
+        {ending ? <HistoryLine by={ending.by} at={stamp(ending.at)} text={ending.text} /> : null}
+        {item.forkWork ? (
+          <HistoryLine by={bot} at={stamp(item.forkWork.at)} text={item.forkWork.summary} />
+        ) : null}
+        {item.forkReopenedAs ? (
+          <HistoryLine
+            by={m(msg("You"))}
+            at={stamp(DateTime.formatIso(item.updatedAt))}
+            text={m(msg("Took it back. It was asked again."))}
+          />
+        ) : null}
+      </View>
+    </InboxCard>
+  );
+}

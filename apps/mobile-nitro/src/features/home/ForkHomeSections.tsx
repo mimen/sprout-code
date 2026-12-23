@@ -4,6 +4,7 @@ import {
   splitBotThreads,
   splitNeedsYou,
 } from "@t3tools/client-runtime/state/fork-bots-section";
+import { FORK_INBOX_KIND_COLORS } from "@t3tools/client-runtime/state/fork-inbox-phone";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentId, ForkBot, ProjectId } from "@t3tools/contracts";
 import { msg } from "gt-i18n";
@@ -11,6 +12,7 @@ import { useMemo, useState } from "react";
 import { Text, View } from "nitro-ui-renderer";
 import { useMessages } from "../../i18n/messages.ts";
 import { useForkBotRanking, useForkBots } from "../../state/forkBots.ts";
+import { useForkInboxCount } from "../../state/forkInboxList.ts";
 import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { MenuOverlay } from "../../ui/MenuButton.tsx";
@@ -43,7 +45,14 @@ export interface ForkBotRow {
   readonly onToggleGroup: (name: string) => void;
 }
 
+export interface ForkInboxRow {
+  readonly count: number;
+  readonly sidebarPane: boolean;
+  readonly onPress: () => void;
+}
+
 export type ForkHomeRow =
+  | { readonly type: "forkInbox"; readonly key: string; readonly data: ForkInboxRow }
   | { readonly type: "forkHeader"; readonly key: string; readonly data: ForkHeaderRow }
   | { readonly type: "forkBot"; readonly key: string; readonly data: ForkBotRow };
 
@@ -62,7 +71,7 @@ const NO_THREADS: readonly Shell[] = [];
  */
 export function useForkHomeSections(input: {
   readonly threads: readonly Shell[];
-  /** Off while the list is a search or the Inbox, which show what they match in one list. */
+  /** Off while the list is a search, which shows what it matches in one list. */
   readonly enabled: boolean;
   readonly environmentId: EnvironmentId | null;
   readonly projectRefs: ReadonlyArray<{
@@ -76,6 +85,7 @@ export function useForkHomeSections(input: {
   readonly selectedThreadKey: string | null;
   readonly sidebarPane: boolean;
   readonly onOpen: (thread: Shell) => void;
+  readonly onOpenInbox: () => void;
 }) {
   const { threads, enabled, environmentId, projectRefs, now, inboxCount } = input;
   const { selectedThreadKey, sidebarPane, onOpen } = input;
@@ -199,7 +209,24 @@ export function useForkHomeSections(input: {
       }),
     ];
   }, [section, botsOpen, showAll, sidebarPane, files, inboxCount, selectedThreadKey, onOpen]);
+  const total = useForkInboxCount();
+  const { onOpenInbox } = input;
+  const inboxRows = useMemo(
+    (): readonly ForkHomeRow[] =>
+      enabled
+        ? [
+            {
+              type: "forkInbox",
+              key: "fork-inbox",
+              data: { count: total, sidebarPane, onPress: onOpenInbox },
+            },
+          ]
+        : NO_ROWS,
+    [enabled, total, sidebarPane, onOpenInbox],
+  );
   return {
+    /** The way to the Inbox, which leads the list. */
+    inboxRows,
     /** The list without them. */
     rest,
     waiting: needsOpen ? waiting : NO_THREADS,
@@ -207,6 +234,14 @@ export function useForkHomeSections(input: {
     botRows,
   };
 }
+
+export const sameForkInbox = (
+  left: { readonly data: ForkInboxRow },
+  right: { readonly data: ForkInboxRow },
+) =>
+  left.data.count === right.data.count &&
+  left.data.sidebarPane === right.data.sidebarPane &&
+  left.data.onPress === right.data.onPress;
 
 export const sameForkHeader = (
   left: { readonly data: ForkHeaderRow },
@@ -249,6 +284,53 @@ export function sameForkBot(
     x.away === y.away &&
     x.depth === y.depth &&
     x.gutter === y.gutter
+  );
+}
+
+/** The way to the Inbox, from the list that also leads to the bots. */
+export function ForkInboxLink(props: ForkInboxRow) {
+  const m = useMessages();
+  const theme = useTheme();
+  const inset = props.sidebarPane ? 12 : 20;
+  return (
+    <Pressable
+      onPress={props.onPress}
+      layout={{
+        minHeight: 48,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        paddingLeft: inset,
+        paddingRight: inset,
+      }}
+    >
+      <Icon name="tray" size={20} color={theme.icon} />
+      <Text
+        fontSize={16}
+        fontWeight="medium"
+        color={props.sidebarPane ? theme.drawerForeground : theme.foreground}
+        layout={{ flex: 1 }}
+      >
+        {m(msg("Inbox"))}
+      </Text>
+      {props.count > 0 ? (
+        <View
+          layout={{
+            height: 20,
+            minWidth: 20,
+            alignItems: "center",
+            justifyContent: "center",
+            paddingHorizontal: 6,
+          }}
+          style={{ background: FORK_INBOX_KIND_COLORS.decision![0], cornerRadius: 10 }}
+        >
+          <Text fontSize={12} fontWeight="medium" color="#ffffff">
+            {String(props.count)}
+          </Text>
+        </View>
+      ) : null}
+      <Icon name="chevron.right" size={12} color={theme.iconMuted} />
+    </Pressable>
   );
 }
 

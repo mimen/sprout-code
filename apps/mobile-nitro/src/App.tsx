@@ -1,3 +1,4 @@
+import { installForkInbox } from "./state/forkInboxList.ts"; // fork: inbox
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { msg } from "gt-i18n";
@@ -171,6 +172,7 @@ export function App() {
       if (state === "active") void restoreUnsentNewChats();
       else void flushComposerDrafts();
     });
+    const stopForkInbox = installForkInbox(); // fork: inbox
     const stopShortcuts = installAppShortcuts();
     const stopIntents = installAppIntents();
     const stopShares = installIncomingShareRuntime();
@@ -179,6 +181,7 @@ export function App() {
     const stopMovedThreadDrafts = installMovedThreadDrafts();
     const stopIdleThreadPages = installIdleThreadPages();
     return () => {
+      stopForkInbox(); // fork: inbox
       stopMovedThreadDrafts();
       stopIdleThreadPages();
       stopDraftFlush();

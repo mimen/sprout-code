@@ -35,7 +35,7 @@ import {
 } from "../../state/threadRequests.ts";
 import { Button } from "../../ui/Button.tsx";
 import { GlassSurface } from "../../ui/GlassSurface.tsx";
-import { ForkAnswerTray, ForkOptions } from "./ForkAnswerTray.tsx"; // fork: inbox
+import { ForkOptions } from "./ForkOptions.tsx"; // fork: inbox
 import { MenuOverlay } from "../../ui/MenuButton.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
@@ -43,7 +43,6 @@ import { useBottomInset } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { useTheme } from "../../ui/theme.ts";
 import { useScreenSize } from "./embedWidth.ts";
-import type { ReportedTask } from "../../state/forkAnswerFiles.ts"; // fork: inbox
 import { MessageMarkdown } from "./MessageMarkdown.tsx";
 
 const NOOP_SELECT = () => {};
@@ -333,9 +332,6 @@ export function PendingUserInputCard(props: {
   readonly canOperate: boolean;
   readonly onStop: (() => void) | null;
   readonly composerShowsStop: boolean;
-  readonly onBackToChat?: (() => void) | undefined; // fork: inbox
-  readonly inline?: boolean; // fork: inbox
-  readonly task?: ReportedTask; // fork: inbox
 }) {
   const theme = useTheme();
   const m = useMessages();
@@ -408,30 +404,6 @@ export function PendingUserInputCard(props: {
 
   // fork: inbox
   const signIn = request.questions[0]?.forkSignInInstanceId;
-  const single = props.inline && request.questions.length === 1 ? request.questions[0] : undefined;
-  if (single)
-    return (
-      <>
-        {!canRespond && (
-          <Text fontSize={14} color={theme.muted}>
-            {m(NO_LONGER_AVAILABLE)}
-          </Text>
-        )}
-        <ForkAnswerTray
-          task={props.task}
-          threadRef={props.threadRef}
-          request={request}
-          draft={drafts[single.id]}
-          disabled={!props.canOperate || disabled}
-          stop={stop}
-        />
-        {!signIn && !props.canOperate && (
-          <Text fontSize={12} color={theme.tertiary}>
-            {m(msg("This connection cannot submit answers."))}
-          </Text>
-        )}
-      </>
-    );
 
   return (
     <ScreenBoundCard>
@@ -516,22 +488,18 @@ export function PendingUserInputCard(props: {
         </ScrollViewContent>
       </ScrollView>
       <View layout={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-        {!props.inline && (
-          <View
-            layout={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
-            style={{ background: theme.subtle, cornerRadius: 22 }}
-          >
-            <Icon name="chevron.down" size={16} color={theme.icon} />
-            <MenuOverlay
-              items={[]}
-              onSelect={NOOP_SELECT}
-              accessibilityTitle={
-                props.onBackToChat ? m(msg("Back to chat")) : m(msg("Collapse user input"))
-              }
-              onPress={props.onBackToChat ?? (() => setCollapsed(true))}
-            />
-          </View>
-        )}
+        <View
+          layout={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
+          style={{ background: theme.subtle, cornerRadius: 22 }}
+        >
+          <Icon name="chevron.down" size={16} color={theme.icon} />
+          <MenuOverlay
+            items={[]}
+            onSelect={NOOP_SELECT}
+            accessibilityTitle={m(msg("Collapse user input"))}
+            onPress={() => setCollapsed(true)}
+          />
+        </View>
         <View layout={{ flex: 1 }}>
           {!signIn && (
             <Button

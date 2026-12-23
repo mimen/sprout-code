@@ -42,7 +42,7 @@ export function ForkPriorDrafts({
   const attachments = useAtomValue(forkAttachmentDraftsAtom);
   const question = request.questions[0];
   if (!question || question.forkSignInInstanceId) return null;
-  const { key, keyFor } = answerFiles(threadRef, request, undefined);
+  const { key, keyFor } = answerFiles(threadRef, request);
   const ids = Object.keys(attachments).flatMap(
     (source) => forkAttachmentQuestionId(source, keyFor) ?? [],
   );

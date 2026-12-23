@@ -9,6 +9,7 @@ import type { ServerSettingsPage, SettingsRoutes } from "../routes.ts";
  */
 export type AppLink =
   | { readonly kind: "chats" }
+  | { readonly kind: "inbox"; readonly item?: string } // fork: inbox
   | { readonly kind: "usage" }
   | { readonly kind: "workflows" }
   | { readonly kind: "workflow-run"; readonly environmentId: string; readonly runId: string }
@@ -219,6 +220,12 @@ export function parseAppLink(href: string): AppLink | null {
       }
       const promptSearch = promptLinkSearchFromQuery(query);
       return promptSearch ? { kind: "new-chat", promptSearch } : { kind: "new-chat" };
+    }
+    // fork: inbox
+    case "bots": {
+      if (segments[1] !== "questions" || segments.length !== 2) return null;
+      const item = query.get("item");
+      return item ? { kind: "inbox", item } : { kind: "inbox" };
     }
     case "workflows": {
       if (segments.length === 1) return { kind: "workflows" };

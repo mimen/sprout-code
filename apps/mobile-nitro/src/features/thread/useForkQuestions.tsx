@@ -1,11 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import {
-  forkBackgroundActions,
-  isForkCommaDraftSnoozed,
-  pickerNamesItem,
-} from "@t3tools/client-runtime/state/fork-bots";
+import { isForkCommaDraftSnoozed } from "@t3tools/client-runtime/state/fork-bots";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
   forkInboxLabel,
   openQuestionsKey,
@@ -34,7 +29,7 @@ import {
   useDraftImportsPending,
 } from "../../state/composerAttachments.ts";
 import { answerFiles, inboxAnswers, supportsAnswerFiles } from "../../state/forkAnswerFiles.ts";
-import { refreshInbox, useForkInbox } from "../../state/forkInbox.ts";
+import { refreshInbox } from "../../state/forkInbox.ts";
 import {
   adoptSavedReply,
   carryReply,
@@ -57,7 +52,6 @@ import { environmentThreadDetails } from "../../state/threads.ts";
 import { showAlert } from "../../ui/uikit.ts";
 import { focusComposer } from "./Composer.tsx";
 import { setQuestionSnooze } from "./ForkQuestionSnooze.tsx";
-import { snoozeTask } from "./ForkTaskBar.tsx";
 
 /** The one question to offer a way to, as `place id`, so a scroll only redraws on a change. */
 export const questionJumpAtom = Atom.family((_threadKey: string) =>
@@ -85,11 +79,10 @@ function openCards(rows: readonly Card[]) {
 
 export function useForkQuestions(input: {
   readonly ref: ScopedThreadRef;
-  readonly thread: EnvironmentThreadShell | null;
   readonly requests: PendingThreadRequests | null;
   readonly editingQueued: boolean;
 }) {
-  const { ref, thread, requests } = input;
+  const { ref, requests } = input;
   const m = useMessages();
   const threadKey = scopedThreadKey(ref);
   const reply = useAtomValue(questionReplies.replyAtom(threadKey));
@@ -103,7 +96,6 @@ export function useForkQuestions(input: {
   const cards = useAtomValue(environmentThreadDetails.timelineVisibleTurnItemsAtom(ref), openCards);
   const runtimeRequests = useAtomValue(environmentThreadDetails.quietThreadAtom(ref))?.projection
     .runtimeRequests;
-  const inbox = useForkInbox(!!thread?.botId);
   const userInputs = useMemo(() => requests?.userInputs ?? [], [requests]);
   const nowMs = Date.parse(
     useThreadListNow([
@@ -226,11 +218,6 @@ export function useForkQuestions(input: {
     open.conflict === "closed" && status === "resolved" ? ("answered" as const) : open.conflict;
 
   return useMemo(() => {
-    const own = (entry: { readonly environmentId: string; readonly threadId: string }) =>
-      entry.environmentId === ref.environmentId && entry.threadId === ref.threadId;
-    const listed = (id: string) => userInputs.some((request) => pickerNamesItem(request, id));
-    const tasks = inbox.tasks.filter((entry) => own(entry) && !listed(entry.item.id));
-    const sleepingTasks = inbox.sleeping.filter((entry) => own(entry) && !listed(entry.item.id));
     return {
       ref,
       ...open,
@@ -240,7 +227,7 @@ export function useForkQuestions(input: {
       draftKey,
       canOperate,
       reveal,
-      taskCount: tasks.length + (thread ? forkBackgroundActions(thread).length : 0),
+      cards,
       /** What the pill above the composer can go to, the attached question first. */
       targets: [
         ...open.awake.map((request) => ({
@@ -266,12 +253,6 @@ export function useForkQuestions(input: {
             disabled: !canOperate,
             wake: () => void setQuestionSnooze(ref, request, null),
           })),
-        ...sleepingTasks.map(({ item }) => ({
-          id: "task:" + item.id,
-          title: item.summary,
-          disabled: !canOperate || !thread,
-          wake: () => void (thread && snoozeTask(thread, item.id, null)),
-        })),
         ...cards.flatMap(({ item }) =>
           item.type === "comma_draft" && isForkCommaDraftSnoozed(item, nowMs)
             ? [
@@ -312,13 +293,10 @@ export function useForkQuestions(input: {
     cards,
     conflict,
     draftKey,
-    inbox,
     nowMs,
     open,
     ref,
     reveal,
-    thread,
-    userInputs,
   ]);
 }
 
@@ -332,7 +310,7 @@ export async function sendQuestionAnswer(
   action: "reply" | "done",
 ): Promise<string | null> {
   const question = request.questions[0]!;
-  const files = answerFiles(ref, request, undefined);
+  const files = answerFiles(ref, request);
   const drafts = userInputDrafts(appAtomRegistry.get(userInputDraftsAtom), ref, request);
   const result = await files
     .send(drafts[question.id], readDraftAttachments(files.key), action)
@@ -357,7 +335,7 @@ export function useForkQuestionAnswer(ref: ScopedThreadRef, request: ThreadPendi
     ?.environment.capabilities;
   const blocked =
     attachmentSendBlockReason(ref.environmentId, files, useAttachmentUploadStatuses(), m) ??
-    (files.length > 0 && !supportsAnswerFiles(capabilities, request, undefined)
+    (files.length > 0 && !supportsAnswerFiles(capabilities, request)
       ? m(msg("This server does not support file attachments."))
       : null);
   const hasReply = !!draft?.customAnswer?.trim() || files.length > 0;

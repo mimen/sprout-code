@@ -75,6 +75,9 @@ export function ScrollPage(props: {
    */
   readonly lazy?: boolean;
   readonly bottomAccessory?: ReactNode; // fork: inbox
+  /** fork: inbox. Moves a lazy page to the child with this key. */
+  readonly forkAnchor?: { readonly key: string; readonly alignment: number } | undefined;
+  readonly onForkScroll?: ((offset: number) => void) | undefined;
 }) {
   const safeInsets = useSafeArea("left", "right");
   const insets = props.safeArea === false ? { left: 0, right: 0 } : safeInsets;
@@ -102,6 +105,13 @@ export function ScrollPage(props: {
       })),
     );
   });
+
+  // fork: inbox. React prefixes the key a child was given.
+  const anchorKey = props.forkAnchor
+    ? flattenFragments(props.children)
+        .map((node) => (isValidElement(node) ? String(node.key) : ""))
+        .find((key) => key.endsWith(`$${props.forkAnchor!.key}`))
+    : undefined;
 
   if (eager || rows === null) {
     return (
@@ -140,6 +150,15 @@ export function ScrollPage(props: {
           bottom: props.paddingBottom ?? 0,
         }}
         layout={{ flex: 1 }}
+        // fork: inbox
+        {...(anchorKey && props.forkAnchor
+          ? {
+              anchorItem: { type: "block", key: anchorKey, alignment: props.forkAnchor.alignment },
+            }
+          : {})}
+        {...(props.onForkScroll
+          ? { onScroll: (event) => props.onForkScroll?.(event.contentOffset.y) }
+          : {})}
         {...(props.refreshControl === undefined ? {} : { refreshControl: props.refreshControl })}
         {...(props.background === undefined ? {} : { style: { background: props.background } })}
       />

@@ -86,7 +86,7 @@ export function useForkQuestionPlaces(
   return measure;
 }
 
-const pill = {
+export const pill = {
   height: 44,
   flexDirection: "row",
   alignItems: "center",
@@ -134,65 +134,6 @@ export function ForkQuestionJump({ questions }: { readonly questions: ForkQuesti
           accessibilityTitle={target.topic + ", " + state}
           onSelect={() => {}}
           onPress={() => questions.showItem(target.id)}
-        />
-      </GlassSurface>
-    </View>
-  );
-}
-
-/** What waits on this thread without a place in its conversation, and what is snoozed. */
-export function ForkThreadInbox({
-  questions,
-  onOpenTasks,
-}: {
-  readonly questions: ForkQuestions;
-  readonly onOpenTasks: () => void;
-}) {
-  const m = useMessages();
-  const theme = useTheme();
-  const { taskCount, wakeActions } = questions;
-  if (taskCount === 0 && wakeActions.length === 0) return null;
-  const tasks = m(msg("Tasks")) + " · " + taskCount;
-  const label =
-    taskCount > 0
-      ? tasks
-      : m(msg({ context: "thread list section" })`Snoozed`) + " · " + wakeActions.length;
-  return (
-    <View layout={{ flexDirection: "row", justifyContent: "center" }}>
-      <GlassSurface cornerRadius={22} interactive layout={pill}>
-        <Icon name="tray" size={14} color={theme.icon} />
-        <Text fontSize={13} fontWeight="medium" color={theme.foreground}>
-          {label}
-        </Text>
-        <Icon name="chevron.up" size={11} color={theme.iconMuted} />
-        <MenuOverlay
-          accessibilityTitle={m(msg("Inbox")) + ", " + label}
-          items={[
-            ...(taskCount > 0
-              ? [
-                  {
-                    id: "tasks",
-                    title: tasks,
-                    systemImage: "checkmark.square",
-                    group: "",
-                    on: false,
-                  },
-                ]
-              : []),
-            ...wakeActions.map(({ id, title, disabled }) => ({
-              id: "wake:" + id,
-              title,
-              disabled,
-              systemImage: "clock",
-              group: m(msg("Wake now")),
-              on: false,
-            })),
-          ]}
-          onSelect={(id) => {
-            if (id === "tasks") return onOpenTasks();
-            const action = wakeActions.find((entry) => "wake:" + entry.id === id);
-            if (action && !action.disabled) action.wake();
-          }}
         />
       </GlassSurface>
     </View>

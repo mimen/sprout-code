@@ -47,7 +47,7 @@ import {
   type ServerSettings,
 } from "@t3tools/contracts";
 import { msg } from "gt-i18n";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Text, View } from "nitro-ui-renderer";
 
 import { m as mNow, useMessages } from "../../i18n/messages.ts";
@@ -160,9 +160,16 @@ export function fillPendingSecretRequest(
   return requests ? [...requests].reverse().some((fill) => fill(value, consume)) : false;
 }
 
-function SecretRequestCard(props: {
+/** fork: inbox. A page says why above the card, and moves on once it is answered. */
+interface ForkSecretPage {
+  readonly header: ReactNode;
+  readonly onAnswered: () => void;
+}
+
+export function SecretRequestCard(props: {
   readonly environmentId: EnvironmentId;
   readonly projectedItem: OrchestrationV2ProjectedTurnItem;
+  readonly forkPage?: ForkSecretPage; // fork: inbox
 }) {
   const m = useMessages();
   const { item, visibility } = props.projectedItem;
@@ -183,7 +190,13 @@ function SecretRequestCard(props: {
           label={item.label + " · " + m(msg("This connection cannot submit answers."))}
         />
       ); // fork: inbox
-    return <PendingSecretRequest environmentId={props.environmentId} item={item} />;
+    return (
+      <PendingSecretRequest
+        environmentId={props.environmentId}
+        item={item}
+        forkPage={props.forkPage} // fork: inbox
+      />
+    );
   }
   return (
     <RequestOutcome
@@ -207,6 +220,7 @@ function SecretRequestCard(props: {
 function PendingSecretRequest(props: {
   readonly environmentId: EnvironmentId;
   readonly item: SecretRequestItem;
+  readonly forkPage?: ForkSecretPage | undefined; // fork: inbox
 }) {
   const theme = useTheme();
   const m = useMessages();
@@ -257,6 +271,7 @@ function PendingSecretRequest(props: {
     if (result._tag === "Success") {
       setReference("");
       refreshInbox(props.environmentId); // fork: inbox
+      props.forkPage?.onAnswered(); // fork: inbox
     } else if (!isAtomCommandInterrupted(result)) {
       setError(secretRequestFailureMessage(squashAtomCommandFailure(result), mNow));
     }
@@ -332,7 +347,9 @@ function PendingSecretRequest(props: {
 
   return (
     <Card>
-      <RequestTitle title={item.label} detail={item.reason} singleLine />
+      {props.forkPage?.header /* fork: inbox */ ?? (
+        <RequestTitle title={item.label} detail={item.reason} singleLine />
+      )}
       {link !== null ? (
         <View layout={{ gap: 6 }}>
           <Button

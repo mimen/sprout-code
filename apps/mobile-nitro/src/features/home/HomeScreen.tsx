@@ -1,14 +1,16 @@
-import { ForkWaitingCards } from "./ForkWaitingCards.tsx"; // fork: inbox
 import {
   ForkBotListRow,
   type ForkBotRow,
   type ForkHeaderRow,
+  ForkInboxLink,
+  type ForkInboxRow,
   ForkSectionHeader,
   sameForkBot,
   sameForkHeader,
+  sameForkInbox,
   useForkHomeSections,
 } from "./ForkHomeSections.tsx"; // fork: bots
-import { useForkWaitingThreads } from "../../state/forkInbox.ts"; // fork: inbox
+import { threadCountsAtom } from "../../state/forkInboxList.ts"; // fork: inbox
 import { foldSearchText } from "@t3tools/shared/path";
 import { useAtomValue } from "@effect/atom-react";
 import type {
@@ -222,6 +224,7 @@ const NO_HARDWARE_COMMANDS: ReadonlyArray<HardwareKeyboardCommand> = [];
 // already holds the right one, so React updates it instead of rebuilding it mid-scroll.
 type Rows = {
   // fork: bots, the sections above the threads
+  forkInbox: ForkInboxRow;
   forkHeader: ForkHeaderRow;
   forkBot: ForkBotRow;
   shelfGap: null;
@@ -277,6 +280,7 @@ const SHELF_PREFERENCE = {
 
 const chatRenderers: ListRenderers<Rows> = {
   // fork: bots, the sections above the threads
+  forkInbox: ({ item }) => <ForkInboxLink {...item.data} />,
   forkHeader: ({ item }) => <ForkSectionHeader {...item.data} />,
   forkBot: ({ item }) => <ForkBotListRow {...item.data} />,
   shelfGap: ({ item }) => <View layout={{ height: item.height }} />,
@@ -404,6 +408,7 @@ function threadRowCellType(
 
 const rowContent: NonNullable<ListDataSourceConfig<Rows>["isContentEqualByType"]> = {
   // fork: bots, the sections above the threads
+  forkInbox: sameForkInbox,
   forkHeader: sameForkHeader,
   forkBot: sameForkBot,
   shelfGap: () => true,
@@ -776,10 +781,11 @@ function ChatsContent() {
     saveFilters,
   ]);
   // fork: inbox
-  const [onlyWaiting, setOnlyWaiting] = useState(false);
-  const { waitingThreads, inboxCount, total: inboxTotal } = useForkWaitingThreads(threads);
-  const insets = useSafeArea("left", "right", "top");
-  const showWaiting = onlyWaiting && waitingThreads.length > 0;
+  const inboxCount = useAtomValue(threadCountsAtom);
+  const openInbox = useCallback(
+    () => selectSplitDetail<DetailRoutes, "ForkInbox">(stackNavigation, splitRole, "ForkInbox"),
+    [stackNavigation, splitRole],
+  );
   // fork: bots
   const openForkThread = useCallback(
     (thread: EnvironmentThreadShell) =>
@@ -794,7 +800,7 @@ function ChatsContent() {
   const forkNow = useThreadListNow(threads, focused);
   const forkSections = useForkHomeSections({
     threads,
-    enabled: !showWaiting && !searching,
+    enabled: !searching,
     environmentId: environmentFilter === "all" ? null : environmentFilter,
     projectRefs,
     now: forkNow,
@@ -803,24 +809,10 @@ function ChatsContent() {
     selectedThreadKey,
     sidebarPane: inSidebar,
     onOpen: openForkThread,
+    onOpenInbox: openInbox,
   });
-  const inboxThreads = showWaiting ? waitingThreads : forkSections.rest; // fork: bots
-  const listChips = useMemo(
-    (): ReadonlyArray<FilterGroup | ChipButton> =>
-      waitingThreads.length
-        ? [
-            {
-              id: "waiting",
-              label: m(msg("Inbox")) + (inboxTotal ? " · " + inboxTotal : ""),
-              active: showWaiting,
-              onPress: () => setOnlyWaiting(!showWaiting),
-            },
-            ...chipGroups,
-          ]
-        : chipGroups,
-    [chipGroups, waitingThreads.length, inboxTotal, showWaiting, m],
-  );
 
+  const listChips: ReadonlyArray<FilterGroup | ChipButton> = chipGroups;
   const searchEnvironmentIds =
     environmentFilter === "all"
       ? connectedEnvironments.map((environment) => environment.environmentId)
@@ -992,7 +984,7 @@ function ChatsContent() {
     () =>
       buildThreadListItems({
         pendingOrder,
-        threads: inboxThreads, // fork: inbox
+        threads: forkSections.rest, // fork: bots
         environmentId: environmentFilter === "all" ? null : environmentFilter,
         projectRefs,
         searchQuery: query,
@@ -1017,7 +1009,7 @@ function ChatsContent() {
       }),
     [
       pendingOrder,
-      inboxThreads,
+      forkSections.rest, // fork: bots
       environmentFilter,
       projectRefs,
       query,
@@ -1061,7 +1053,7 @@ function ChatsContent() {
     () =>
       buildThreadListRowItems({
         items: layout.items,
-        pendingTasks: showWaiting ? [] : pendingTasks, // fork: inbox
+        pendingTasks,
         projectFolders: layout.projectFolders,
         workingCount: layout.workingCount,
         workingShelfExpanded,
@@ -1079,7 +1071,6 @@ function ChatsContent() {
       }),
     [
       layout,
-      showWaiting,
       pendingTasks,
       workingShelfExpanded,
       snoozedShelfExpanded,
@@ -1238,19 +1229,9 @@ function ChatsContent() {
       : listChips;
     return {
       rowChips: groups,
-      rowChipsKey: `${chipsKey}:waiting=${waitingThreads.length}-${showWaiting}:select=${hasVisibleThreads ? (selectionMode ? "on" : "off") : "none"}`,
+      rowChipsKey: `${chipsKey}:select=${hasVisibleThreads ? (selectionMode ? "on" : "off") : "none"}`,
     };
-  }, [
-    listChips,
-    chipsKey,
-    waitingThreads.length,
-    showWaiting,
-    hasVisibleThreads,
-    m,
-    selectionMode,
-    cancelSelection,
-    startMultiSelect,
-  ]);
+  }, [listChips, chipsKey, hasVisibleThreads, m, selectionMode, cancelSelection, startMultiSelect]);
 
   const projectIconFallbacksByKey = useMemo(
     () => homeProjectIconFallbacksByKey(projectScopes),
@@ -1500,10 +1481,7 @@ function ChatsContent() {
   useLayoutEffect(() => {
     if (!focused || !hasAnyThreads) return;
     // Android keeps Environment/Project filters in the header's funnel menu like apps/mobile.
-    const shownChips =
-      Platform.OS === "android"
-        ? rowChips.filter((chip) => "id" in chip && chip.id === "waiting") // fork: inbox
-        : rowChips;
+    const shownChips = Platform.OS === "android" ? [] : rowChips;
     const chips =
       environmentCount > 0 && shownChips.length > 0
         ? [
@@ -1630,6 +1608,7 @@ function ChatsContent() {
         key: "empty",
         data: { title: emptyTitle, detail: emptyDetail },
       });
+    listRows.unshift(...forkSections.inboxRows); // fork: inbox
     if (settledShelfExpanded && hiddenSettledCount > 0) {
       listRows.push({
         type: "showMore",
@@ -1683,6 +1662,7 @@ function ChatsContent() {
     items,
     forkSections.botRows,
     forkSections.needsRows,
+    forkSections.inboxRows, // fork: inbox
     needsItems.length,
     contextFor,
     labelByEnvironmentId,
@@ -1849,7 +1829,6 @@ function ChatsContent() {
     );
   };
 
-  const reviewingInbox = showWaiting && !selectionMode && hasVisibleThreads; // fork: inbox
   return (
     <View layout={{ flex: 1 }} style={{ background: inSidebar ? theme.drawer : theme.screen }}>
       {focused ? null : <HiddenInboxObserver searching={searching} />}
@@ -1892,30 +1871,7 @@ function ChatsContent() {
           : {})}
         railCompose
       />
-      {/* fork: inbox */}
-      {reviewingInbox ? (
-        <View
-          layout={{
-            flex: 1,
-            paddingTop: insets.top,
-            paddingLeft: insets.left,
-            paddingRight: insets.right,
-          }}
-        >
-          <MenuChips groups={rowChips} inset={20} />
-          <ForkWaitingCards
-            threads={visibleThreads}
-            onOpen={(thread) =>
-              selectSplitDetail<DetailRoutes, "Thread">(stackNavigation, splitRole, "Thread", {
-                environmentId: thread.environmentId,
-                threadId: thread.id,
-                title: thread.title,
-                subtitle: "",
-              })
-            }
-          />
-        </View>
-      ) : hasAnyThreads ? (
+      {hasAnyThreads ? (
         chatsList
       ) : (
         <HomeEmptyState
@@ -1964,7 +1920,7 @@ function ChatsContent() {
           onDelete={handleBulkDelete}
           onClearanceChange={setNoticeClearance}
         />
-      ) : reviewingInbox ? null : (
+      ) : (
         <HostPressurePill
           onClearanceChange={setNoticeClearance}
           onOpenThread={(target) =>

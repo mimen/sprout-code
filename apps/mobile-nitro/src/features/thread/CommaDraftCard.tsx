@@ -11,6 +11,8 @@ import {
   forkBotDraftClarificationMessage,
   isForkCommaDraftSnoozed,
 } from "@t3tools/client-runtime/state/fork-bots";
+import { commaDraftErrorMessage } from "@t3tools/client-runtime/state/fork-inbox-actions";
+import { forkPhoneNumber } from "@t3tools/client-runtime/state/fork-inbox-text";
 import { AuthOrchestrationOperateScope, forkCommaDraftState } from "@t3tools/contracts";
 import { refreshInbox, sendInboxMessage } from "../../state/forkInbox.ts";
 import { environmentThreadDetails } from "../../state/threads.ts";
@@ -29,11 +31,11 @@ import type {
   OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
 import { msg } from "gt-i18n";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { Image, Text, TextInput, type TextInputRef, View } from "nitro-ui-renderer";
 import type { ImageLoader } from "nitro-ui-renderer/hybrids";
 
-import { m as mNow, useMessages } from "../../i18n/messages.ts";
+import { useMessages } from "../../i18n/messages.ts";
 import { openUrl } from "../../platform/native.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { serverEnvironment, useEnvironmentScope } from "../../state/server.ts";
@@ -67,20 +69,15 @@ export function ServiceIcon(props: {
   );
 }
 
-function failureMessage(failure: unknown): string {
-  return typeof failure === "object" &&
-    failure !== null &&
-    "_tag" in failure &&
-    failure._tag === "ForkCommaDraftError" &&
-    "message" in failure &&
-    typeof failure.message === "string"
-    ? failure.message
-    : mNow(msg("Could not reach Comma. Try again."));
+/** The Inbox gives a draft a page, whose bar holds everything but the message and its Send. */
+interface DraftPage {
+  readonly onSend: (action: ForkCommaDraftAction) => void;
 }
 
 export function CommaDraftCard(props: {
   readonly environmentId: EnvironmentId;
   readonly projectedItem: OrchestrationV2ProjectedTurnItem;
+  readonly page?: DraftPage;
 }) {
   const { item } = props.projectedItem;
   if (item.type !== "comma_draft") return null;
@@ -89,10 +86,11 @@ export function CommaDraftCard(props: {
     props.projectedItem.sourceThreadId !== item.threadId
   )
     return <RequestNote>{item.recipientName + " · " + item.text}</RequestNote>;
-  return <CommaDraft environmentId={props.environmentId} item={item} />;
+  return <CommaDraft environmentId={props.environmentId} item={item} page={props.page} />;
 }
 
 function CommaDraft(props: {
+  readonly page: DraftPage | undefined;
   readonly environmentId: EnvironmentId;
   readonly item: CommaDraftItem;
 }) {
@@ -162,7 +160,10 @@ function CommaDraft(props: {
         return;
       }
       if (isAtomCommandInterrupted(result)) return;
-      setError(failureMessage(squashAtomCommandFailure(result)));
+      setError(
+        commaDraftErrorMessage(squashAtomCommandFailure(result)) ??
+          m(msg("Could not reach Comma. Try again.")),
+      );
     } finally {
       appAtomRegistry.set(busyAtom, false);
     }
@@ -249,6 +250,7 @@ function CommaDraft(props: {
         item.conversationId,
       ])}
       item={item}
+      page={props.page}
       environmentId={props.environmentId}
       edits={edits}
       canAct={canAct}
@@ -262,6 +264,7 @@ function CommaDraft(props: {
 }
 
 function OpenDraft(props: {
+  readonly page: DraftPage | undefined;
   readonly environmentId: EnvironmentId;
   readonly item: CommaDraftItem;
   readonly edits: ReturnType<typeof commaDraftEdits>;
@@ -272,7 +275,10 @@ function OpenDraft(props: {
   readonly canReply: boolean;
   readonly onAction: (action: ForkCommaDraftAction, clarification?: string) => Promise<void>;
 }) {
-  const { item } = props;
+  const { item, page } = props;
+  const recipient = /^[+\d(]|@/.test(item.recipientName)
+    ? forkPhoneNumber(item.recipientName)
+    : item.recipientName.trim().split(/\s+/)[0];
   const theme = useTheme();
   const m = useMessages();
   const disabled = props.busy || !props.canAct;
@@ -305,7 +311,17 @@ function OpenDraft(props: {
   const editable = (edit: { proposedText: string; text: string }) =>
     disabled ? edit.text : edit.proposedText;
 
+  const sent = useRef(false);
+  const keepEdit = useEffectEvent(() => {
+    const body = latest().text;
+    if (page && !sent.current && props.canAct && body !== item.text && body.trim().length > 0)
+      void props.onAction({ type: "save", text: body });
+  });
+  useEffect(() => () => keepEdit(), []);
+
   const scheduleSave = (next: string) => {
+    // On a page Send can follow at once, and a save would make it one for an older version.
+    if (page) return;
     if (saveTimer.current !== null) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
       saveTimer.current = null;
@@ -325,12 +341,16 @@ function OpenDraft(props: {
       current.subject !== subject
     )
       return;
-    void props.onAction({
+    const action: ForkCommaDraftAction = {
       type: "send",
       text,
       seenMovedAt: item.moved?.at ?? null,
       ...(item.subject !== undefined && subject !== item.subject ? { subject } : {}),
-    });
+    };
+    if (page) {
+      sent.current = true;
+      page.onSend(action);
+    } else void props.onAction(action);
   };
   const clarify = async () => {
     if (saveTimer.current !== null) clearTimeout(saveTimer.current);
@@ -356,12 +376,12 @@ function OpenDraft(props: {
       <View layout={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
         <ServiceIcon platform={item.platform} size={28} />
         <View layout={{ flex: 1, gap: 2 }}>
-          <Text fontSize={16} fontWeight="bold" color={theme.foreground}>
+          <Text fontSize={16} fontWeight="medium" color={theme.foreground}>
             {item.recipientName}
           </Text>
           {item.recipientAddress !== "" && item.recipientAddress !== item.recipientName ? (
             <Text fontSize={12} color={theme.muted}>
-              {item.recipientAddress}
+              {forkPhoneNumber(item.recipientAddress)}
             </Text>
           ) : null}
         </View>
@@ -415,46 +435,58 @@ function OpenDraft(props: {
         <RequestNote>{m(msg("Edited in Comma"))}</RequestNote>
       ) : null}
       <Button
-        label={failure === null ? m(msg("Send")) : m(msg("Try again"))}
+        label={
+          failure !== null
+            ? m(msg("Try again"))
+            : recipient
+              ? m(msg`Send to ${{ name: recipient }}`)
+              : m(msg("Send"))
+        }
         tone="primary"
         fullWidth
         disabled={disabled || text.trim().length === 0}
         onPress={send}
       />
-      {props.canReply && (
-        <Button
-          label={m(msg("Reply to agent"))}
-          fullWidth
-          disabled={disabled}
-          onPress={() => void clarify()}
-        />
+      {page ? null : (
+        <>
+          {props.canReply && (
+            <Button
+              label={m(msg("Reply to agent"))}
+              fullWidth
+              disabled={disabled}
+              onPress={() => void clarify()}
+            />
+          )}
+          <Button
+            label={
+              snoozed ? m(msg("Wake now")) : m(msg({ context: "verb, confirm button" })`Snooze`)
+            }
+            tone="secondary"
+            fullWidth
+            disabled={disabled}
+            onPress={() => {
+              if (saveTimer.current !== null) clearTimeout(saveTimer.current);
+              if (snoozed) {
+                void props.onAction({ type: "snooze", snoozedUntil: null });
+                return;
+              }
+              void chooseCustomSnooze().then((snoozedUntil) => {
+                if (snoozedUntil) void props.onAction({ type: "snooze", snoozedUntil });
+              });
+            }}
+          />
+          <Button
+            label={m(msg("Discard"))}
+            tone="secondary"
+            fullWidth
+            disabled={disabled}
+            onPress={() => {
+              if (saveTimer.current !== null) clearTimeout(saveTimer.current);
+              void props.onAction({ type: "discard" });
+            }}
+          />
+        </>
       )}
-      <Button
-        label={snoozed ? m(msg("Wake now")) : m(msg({ context: "verb, confirm button" })`Snooze`)}
-        tone="secondary"
-        fullWidth
-        disabled={disabled}
-        onPress={() => {
-          if (saveTimer.current !== null) clearTimeout(saveTimer.current);
-          if (snoozed) {
-            void props.onAction({ type: "snooze", snoozedUntil: null });
-            return;
-          }
-          void chooseCustomSnooze().then((snoozedUntil) => {
-            if (snoozedUntil) void props.onAction({ type: "snooze", snoozedUntil });
-          });
-        }}
-      />
-      <Button
-        label={m(msg("Discard"))}
-        tone="secondary"
-        fullWidth
-        disabled={disabled}
-        onPress={() => {
-          if (saveTimer.current !== null) clearTimeout(saveTimer.current);
-          void props.onAction({ type: "discard" });
-        }}
-      />
     </Card>
   );
 }

@@ -1,8 +1,8 @@
 import { useForkDecisionJump } from "./useForkDecisionJump.ts"; // fork: inbox search
 import { type ForkQuestions, ForkQuestionsContext, useForkQuestions } from "./useForkQuestions.tsx"; // fork: inbox
 import { useForkComposerReply } from "./useForkComposerReply.tsx"; // fork: inbox
-import { ForkQuestionJump, ForkThreadInbox, useForkQuestionPlaces } from "./ForkQuestionJump.tsx"; // fork: inbox
-import { ForkThreadTasks } from "./ForkThreadTasks.tsx"; // fork: inbox
+import { ForkQuestionJump, useForkQuestionPlaces } from "./ForkQuestionJump.tsx"; // fork: inbox
+import { ForkThreadInbox } from "./ForkThreadInbox.tsx"; // fork: inbox
 import { appendToMessage } from "../../state/forkQuestionReplies.ts"; // fork: inbox
 import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations"; // fork: inbox
 import { resolveThreadRequest } from "@t3tools/client-runtime/state/thread-status";
@@ -484,12 +484,10 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   // fork: inbox
   const questions = useForkQuestions({
     ref: threadRef,
-    thread: shell,
     requests,
     editingQueued: useQueuedRunEdit(threadRef) !== null,
   });
   const reply = useForkComposerReply(questions);
-  const [tasksOpen, setTasksOpen] = useState(false);
   const userInput = approval === null ? (questions.forms[0] ?? null) : null;
   const runControls = useThreadRunControls(threadRef);
   const guestShare = useThreadGuestShare(threadRef);
@@ -1302,7 +1300,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
         {/* fork: inbox */}
         {approval === null && userInput === null ? (
           <>
-            <ForkThreadInbox questions={questions} onOpenTasks={() => setTasksOpen(true)} />
+            <ForkThreadInbox questions={questions} />
             <ForkQuestionJump questions={questions} />
           </>
         ) : null}
@@ -1501,10 +1499,6 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
           />
         )}
       </KeyboardInset>
-      {/* fork: inbox. Covers the mounted timeline, which keeps its scroll position. */}
-      {tasksOpen && shell && questions.taskCount > 0 ? (
-        <ForkThreadTasks thread={shell} onClose={() => setTasksOpen(false)} />
-      ) : null}
     </ThreadInspectorPreviewContext.Provider>
   );
 }
