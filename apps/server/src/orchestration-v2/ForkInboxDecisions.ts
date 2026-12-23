@@ -5,6 +5,7 @@ import type {
   ThreadId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import { directHuman } from "./ForkTaskCommitment.ts";
 
 type Request = Extract<OrchestrationV2TurnItem, { type: "user_input_request" }>;
 
@@ -62,6 +63,27 @@ export function recentInboxAnswers(
     )
     .sort((a, b) => b.answeredAt.localeCompare(a.answeredAt))
     .slice(0, 12);
+}
+
+// A saved item outlives the chat it came from: after a compaction or a provider handoff the bot
+// still holds its question, but not that the user already dealt with it.
+export function recentUserMessages(threadId: ThreadId, items: readonly OrchestrationV2TurnItem[]) {
+  return items
+    .flatMap((item) => {
+      if (item.threadId !== threadId || item.type !== "user_message" || !directHuman(item))
+        return [];
+      const text = item.text.trim();
+      const at = item.startedAt ?? item.completedAt;
+      if (!text || !at || /^[/$]\S+$/.test(text)) return [];
+      return [
+        {
+          text: text.length > 600 ? text.slice(0, 600) + "…" : text,
+          sentAt: DateTime.formatIso(at),
+        },
+      ];
+    })
+    .sort((a, b) => b.sentAt.localeCompare(a.sentAt))
+    .slice(0, 20);
 }
 
 // Compare the displayed revision. Context and option descriptions can change the

@@ -62,7 +62,7 @@ function decisionQuote(item: Decision) {
     return answer;
 }
 
-function directHuman(item: Message) {
+export function directHuman(item: Message) {
   return (
     item.createdBy === "user" &&
     (item.creationSource === "web" || item.creationSource === "mobile") &&
