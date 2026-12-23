@@ -8,7 +8,6 @@ import type {
 import { msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
-import { type ForkInboxEntry, forkInboxTalkId } from "./forkInboxList.ts";
 import type { ForkInboxOutgoing } from "./forkInboxSession.ts";
 import type { ForkInboxDraftItem, ForkInboxQuestionItem } from "./forkInboxText.ts";
 
@@ -250,15 +249,6 @@ export function forkInboxTint(before: string, after: string): readonly ForkInbox
   }
   return parts;
 }
-
-/** What this device has written about an entry, in the order it was written. */
-export const forkInboxOutgoingFor = (
-  outgoing: readonly ForkInboxOutgoing[],
-  entry: Pick<ForkInboxEntry, "environmentId" | "threadId" | "key" | "talk">,
-) => {
-  const about = forkInboxTalkId(entry);
-  return outgoing.filter((message) => message.about === about);
-};
 
 /** "Just now", "2m ago", "Yesterday": when something was said, beside who said it. */
 export function forkInboxAgo(

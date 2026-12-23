@@ -253,26 +253,34 @@ export function CommaDraftCard(props: {
 }
 
 /** The words of the text box again, unseen, with a tint under the new ones. A text box has no marks. */
-function DraftTint(props: { ref: Ref<HTMLDivElement>; before: string; text: string }) {
-  const parts = forkInboxTint(props.before, props.text);
+function DraftTint({
+  ref,
+  before,
+  text,
+}: {
+  ref: Ref<HTMLDivElement>;
+  before: string;
+  text: string;
+}) {
+  const parts = forkInboxTint(before, text);
   return (
     <div
-      ref={props.ref}
+      ref={ref}
       aria-hidden
       dir="auto"
       data-draft-tint
       className="pointer-events-none absolute inset-0 z-10 overflow-hidden px-3 py-1.5 text-base whitespace-pre-wrap text-transparent wrap-anywhere sm:text-sm"
     >
-      {parts.map(({ at, text, fresh }) =>
+      {parts.map(({ at, text: words, fresh }) =>
         fresh ? (
           <mark
             key={at}
             className="rounded-xs bg-info/16 box-decoration-clone py-0.5 text-transparent dark:bg-info/28"
           >
-            {text}
+            {words}
           </mark>
         ) : (
-          <span key={at}>{text}</span>
+          <span key={at}>{words}</span>
         ),
       )}
     </div>

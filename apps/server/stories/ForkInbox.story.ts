@@ -1592,6 +1592,7 @@ it.effect("hands off an open Comma draft card to a user thread and clears it on 
       getThreadRecords: () => Effect.die("unused"),
       getTurnItem: ({ itemId }: { readonly itemId: TurnItemId }) =>
         Effect.succeed(itemId === draftTurnItemId ? currentDraft : null),
+      getMessagesById: () => Effect.die("unused"),
       getRuntimeResponseContext: () => Effect.die("unused"),
       getNextTurnItemOrdinal: () => Effect.succeed(2),
     };

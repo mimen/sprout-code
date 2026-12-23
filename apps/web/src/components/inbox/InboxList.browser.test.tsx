@@ -108,6 +108,7 @@ describe("InboxList right-click menu", () => {
         <InboxList
           inbox={{
             open: [openEntry],
+            bots: [],
             snoozed: [],
             waiting: [],
             updates: [],
@@ -173,6 +174,7 @@ describe("InboxList right-click menu", () => {
         <InboxList
           inbox={{
             open: [],
+            bots: [],
             snoozed: [snoozedEntry],
             waiting: [waitingEntry],
             updates: [],

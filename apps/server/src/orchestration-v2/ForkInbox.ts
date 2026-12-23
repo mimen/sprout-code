@@ -238,7 +238,6 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
     | "getRunningTurnContext"
     | "getRuntimeResponseContext"
     | "getNextTurnItemOrdinal"
-    | "getMessagesById"
   >,
   sessions: Pick<ProviderSessionManagerV2Shape, "ownsMcpCredential">,
 ) {

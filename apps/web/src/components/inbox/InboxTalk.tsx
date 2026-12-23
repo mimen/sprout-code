@@ -41,7 +41,7 @@ type Entry = ForkInboxEntry | ForkInboxHistoryEntry;
 type Bots = ReturnType<typeof useInboxBots>;
 
 /** The entry as its exchange knows it: a card that replaced another has the first one's. */
-export const talkEntry = <T extends Entry>(entry: T, item: ForkInboxTalkItem | null) => ({
+const talkEntry = <T extends Entry>(entry: T, item: ForkInboxTalkItem | null) => ({
   ...entry,
   talk: item?.forkTalk ? { id: item.forkTalk.id } : undefined,
 });

@@ -48,12 +48,12 @@ const isOver = (run: OrchestrationV2Run) =>
   run.status === "cancelled" ||
   run.status === "rolled_back";
 
-export const talkRevision = (item: TalkItem) =>
+const talkRevision = (item: TalkItem) =>
   item.type === "comma_draft"
     ? (item.forkTalk?.drafts?.length ?? 0) + 1
     : (item.questions[0]?.forkRevision ?? 1);
 
-export const talkTitle = (item: TalkItem) =>
+const talkTitle = (item: TalkItem) =>
   item.type === "comma_draft"
     ? inboxDraftTitle({ ...item, subject: item.subject ?? null, title: item.forkTitle })
     : item.questions[0]
@@ -95,7 +95,7 @@ const currentDraft = (drafts: readonly OrchestrationV2TurnItem[], from: DraftIte
 export const findTalkItem = Effect.fn("ForkInboxTalk.find")(function* (
   threadId: ThreadId,
   target: Pick<ForkInboxTalkSend, "requestId" | "itemId">,
-  store: Store,
+  store: Omit<Store, "getMessagesById">,
 ) {
   const { requestId, itemId } = target;
   if (isDraftKey(requestId)) {
@@ -124,7 +124,7 @@ export const findTalkItem = Effect.fn("ForkInboxTalk.find")(function* (
   );
 });
 
-export const talkKey = (item: TalkItem) => (item.type === "comma_draft" ? item.id : item.requestId);
+const talkKey = (item: TalkItem) => (item.type === "comma_draft" ? item.id : item.requestId);
 
 /** The label tells a bot which item and which version, and that the words were typed, not picked. */
 function messageText(item: TalkItem, send: ForkInboxTalkSend, open: boolean) {
@@ -395,7 +395,7 @@ export function talkRunOf(
 }
 
 const RECENT_RUNS = 100;
-export const readTalkRun = Effect.fn("ForkInboxTalk.readRun")(function* (
+const readTalkRun = Effect.fn("ForkInboxTalk.readRun")(function* (
   threadId: ThreadId,
   message: Pick<OrchestrationV2ConversationMessage, "id" | "runId">,
   store: Pick<Store, "getThreadRecords">,
