@@ -4478,6 +4478,7 @@ const layerWsRpc = (
           [WS_METHODS.forkInboxList]: forkInboxIndex.list,
           [WS_METHODS.forkInboxItem]: forkInboxIndex.item,
           [WS_METHODS.forkInboxHistory]: forkInboxIndex.history,
+          [WS_METHODS.forkInboxBriefings]: forkInboxIndex.briefings,
           [WS_METHODS.serverCheckSecretSource]: (input) => secretCheck.check(input.source),
           [WS_METHODS.serverGetTraceDiagnostics]: (_input) =>
             TraceDiagnostics.readTraceDiagnostics({

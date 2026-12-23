@@ -243,6 +243,16 @@ it.describe("parseBotFile", () => {
     });
   });
 
+  it("reads the reports the user signed up for as a list of names", () => {
+    assert.deepEqual(
+      ForkBots.parseBotFile("---\nreports:\n  - AI plan usage\n  - 3\n  - ' '\n---\nBody"),
+      { reports: ["AI plan usage"], brief: "Body" },
+    );
+    assert.deepEqual(ForkBots.parseBotFile("---\nreports: AI plan usage\n---\nBody"), {
+      brief: "Body",
+    });
+  });
+
   it("ignores malformed frontmatter but keeps the body", () => {
     assert.deepEqual(ForkBots.parseBotFile("---\nname: [x\n---\nBody"), { brief: "Body" });
   });

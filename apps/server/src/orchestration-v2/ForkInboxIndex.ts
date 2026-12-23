@@ -3,6 +3,9 @@ import {
   ForkCommaDraftDelivery,
   type ForkCommaDraftStatus,
   forkCommaDraftState,
+  type ForkInboxBriefingRow,
+  type ForkInboxBriefingsInput,
+  type ForkInboxBriefingsResult,
   type ForkInboxHistoryResult,
   type ForkInboxHistoryRow,
   type ForkInboxItemInput,
@@ -12,15 +15,19 @@ import {
   ForkInboxReadError,
   type ForkInboxRow,
   isForkInboxItemRequest,
+  latestForkBriefings,
   OrchestrationV2TurnItemJson,
   OrchestrationV2UserInputQuestion,
+  pastForkBriefings,
   ThreadId,
+  unreadForkBriefings,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
 
 import { reportItemRequest } from "./ForkInboxAct.ts";
 import {
@@ -62,6 +69,16 @@ interface BotRow {
   readonly botId: string;
   readonly report: string;
 }
+const briefingRows = (
+  { threadId, botId, report }: BotRow,
+  pick: typeof pastForkBriefings,
+): ForkInboxBriefingRow[] =>
+  pick(Option.getOrUndefined(decodeReport(report))?.briefings).map((briefing) => ({
+    ...briefing,
+    threadId: ThreadId.make(threadId),
+    botId,
+  }));
+
 interface QuestionRow {
   readonly key: string;
   readonly threadId: string;
@@ -139,17 +156,19 @@ export const makeForkInboxIndex = Effect.gen(function* () {
     };
   };
 
+  const botReports = (which: Statement.Fragment) => sql<BotRow>`
+    SELECT t.thread_id AS "threadId", json_extract(t.payload_json, '$.botId') AS "botId",
+      coalesce(json_extract(t.payload_json, '$.botReport'), 'null') AS report
+    FROM orchestration_v2_projection_threads t
+    WHERE ${botThread} AND ${which}
+    ORDER BY json_extract(t.payload_json, '$.settledOverride') IS 'settled',
+      json_extract(t.payload_json, '$.botReport.reportedAt') DESC`;
+
   const list = Effect.fn("ForkInboxIndex.list")(function* () {
     const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
     const [bots, questions, drafts, secrets] = yield* Effect.all([
       // A bot's live thread speaks for it even with nothing to report. A settled helper never does.
-      sql<BotRow>`
-        SELECT t.thread_id AS "threadId", json_extract(t.payload_json, '$.botId') AS "botId",
-          coalesce(json_extract(t.payload_json, '$.botReport'), 'null') AS report
-        FROM orchestration_v2_projection_threads t
-        WHERE ${botThread}
-        ORDER BY json_extract(t.payload_json, '$.settledOverride') IS 'settled',
-          json_extract(t.payload_json, '$.botReport.reportedAt') DESC`,
+      botReports(sql`TRUE`),
       sql<QuestionRow & { readonly reportItemId: string | null }>`
         SELECT r.runtime_request_id AS key, r.thread_id AS "threadId",
           json_extract(t.payload_json, '$.botId') AS "botId", r.created_at AS at,
@@ -190,6 +209,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
 
     const rows: Array<ForkInboxRow> = [];
     const updates: Array<ForkInboxListResult["updates"][number]> = [];
+    const briefings: Array<ForkInboxBriefingRow> = [];
     const asked = new Set<string>();
     const started = new Set<ThreadId>();
     for (const row of questions.slice(0, LIMIT)) {
@@ -215,6 +235,8 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       const decoded = Option.getOrUndefined(decodeReport(report));
       const threadId = ThreadId.make(id);
       for (const update of decoded?.updates ?? []) updates.push({ ...update, threadId, botId });
+      for (const briefing of unreadForkBriefings(decoded?.briefings))
+        briefings.push({ ...briefing, threadId, botId });
       for (const item of decoded?.items ?? []) {
         if (asked.has(`${id}\n${item.id}`)) continue;
         const title = inboxItemTitle(item);
@@ -280,6 +302,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         startedThreadId && open.has(startedThreadId) ? { ...row, startedThreadId } : row,
       ),
       updates,
+      ...(briefings.length ? { briefings } : {}),
       more: [questions, drafts, secrets].reduce(
         (sum, source) => sum + Math.max(0, source.length - LIMIT),
         0,
@@ -344,10 +367,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       } satisfies ForkInboxItemResult;
     }
     if (!isForkInboxItemRequest(key)) return { item: null } satisfies ForkInboxItemResult;
-    const [bot] = yield* sql<BotRow>`
-      SELECT t.thread_id AS "threadId", json_extract(t.payload_json, '$.botId') AS "botId",
-        coalesce(json_extract(t.payload_json, '$.botReport'), 'null') AS report
-      FROM orchestration_v2_projection_threads t WHERE t.thread_id = ${threadId} AND ${botThread}`;
+    const [bot] = yield* botReports(sql`t.thread_id = ${threadId}`);
     const botReport = Option.getOrUndefined(decodeReport(bot?.report ?? "null"));
     return {
       item: reportItemRequest({ id: threadId, botReport }, key)?.item ?? null,
@@ -356,7 +376,8 @@ export const makeForkInboxIndex = Effect.gen(function* () {
   });
 
   const history = Effect.fn("ForkInboxIndex.history")(function* () {
-    const [questions, drafts] = yield* Effect.all([
+    const [bots, questions, drafts] = yield* Effect.all([
+      botReports(sql`json_type(t.payload_json, '$.botReport.briefings') = 'array'`),
       sql<
         QuestionRow & {
           readonly status: string;
@@ -403,6 +424,9 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           AND ${notRolledBack}
         ORDER BY at DESC LIMIT ${HISTORY_LIMIT}`,
     ]);
+    const briefings = bots.flatMap((bot) =>
+      briefingRows(bot, latestForkBriefings).filter(({ doneAt }) => doneAt !== undefined),
+    );
     const rows = [
       ...questions.flatMap((row): ForkInboxHistoryRow[] => {
         const question = Option.getOrUndefined(decodeQuestion(row.question));
@@ -447,7 +471,17 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       rows: rows
         .toSorted((left, right) => right.closedAt.localeCompare(left.closedAt))
         .slice(0, HISTORY_LIMIT),
+      ...(briefings.length ? { briefings } : {}),
     } satisfies ForkInboxHistoryResult;
+  });
+
+  const briefings = Effect.fn("ForkInboxIndex.briefings")(function* ({
+    threadId,
+  }: typeof ForkInboxBriefingsInput.Type) {
+    const [bot] = yield* botReports(sql`t.thread_id = ${threadId}`);
+    return {
+      briefings: bot ? briefingRows(bot, pastForkBriefings) : [],
+    } satisfies ForkInboxBriefingsResult;
   });
 
   const readable = <A, E>(read: Effect.Effect<A, E>) =>
@@ -459,5 +493,6 @@ export const makeForkInboxIndex = Effect.gen(function* () {
     list: () => readable(list()),
     item: (input: typeof ForkInboxItemInput.Type) => readable(item(input)),
     history: () => readable(history()),
+    briefings: (input: typeof ForkInboxBriefingsInput.Type) => readable(briefings(input)),
   };
 });

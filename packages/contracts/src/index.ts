@@ -91,3 +91,4 @@ export * from "./readAloud.ts";
 export * from "./forkInbox.ts"; // fork: inbox
 export * from "./forkInboxFacts.ts"; // fork: inbox
 export * from "./forkInboxList.ts"; // fork: inbox
+export * from "./forkBriefings.ts"; // fork: inbox

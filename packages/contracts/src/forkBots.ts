@@ -5,6 +5,13 @@ import * as Schema from "effect/Schema";
 import { IsoDateTime, NonNegativeInt, TrimmedNonEmptyString, TurnItemId } from "./baseSchemas.ts";
 import { ProviderInstanceId } from "./providerInstance.ts";
 import {
+  addForkBriefings,
+  finishForkBriefings,
+  ForkBriefing,
+  type ForkBriefingIssue,
+  unreadForkBriefings,
+} from "./forkBriefings.ts";
+import {
   ForkBotItemDue,
   ForkBotReportedDue,
   ForkBotUpdate,
@@ -482,6 +489,10 @@ export const ForkBotReport = Schema.Struct({
   seenUpdates: Schema.optional(Schema.Array(Schema.String)),
   /** How many updates are unread, which is all a shell carries of them. */
   updateCount: Schema.optional(NonNegativeInt),
+  /** The reports it wrote for the user, read ones too, oldest first. */
+  briefings: Schema.optional(Schema.Array(ForkBriefing)),
+  /** How many of them are unread, which is all that a client gets with a thread. */
+  briefingCount: Schema.optional(NonNegativeInt),
   /**
    * One entry per snoozed item. `asks` and `owed` still count them and `due` leaves them out, so a client
    * reads what is open now from its own clock: see `forkBotOpenAsks` and `forkBotDueNow`.
@@ -554,6 +565,7 @@ function forkBotItemCounts(items: ReadonlyArray<ForkBotItem>, nowMs: number) {
 export function forkBotReport(
   input: Pick<ForkBotReport, "asks" | "owed" | "status" | "due" | "items"> & {
     readonly updates?: ReadonlyArray<typeof ForkBotUpdateInput.Type> | undefined;
+    readonly briefings?: ReadonlyArray<ForkBriefingIssue> | undefined;
   },
   now: DateTime.Utc,
   previous?: ForkBotReport | null,
@@ -594,6 +606,7 @@ export function forkBotReport(
     items === undefined
       ? { asks: input.asks, ...(input.owed ? { owed: input.owed } : {}), due: input.due }
       : forkBotItemCounts(items, nowMs);
+  const briefings = addForkBriefings(previous?.briefings ?? [], input.briefings ?? [], now);
   return {
     ...counts,
     ...(previous?.resolvedItems ? { resolvedItems: previous.resolvedItems } : {}),
@@ -606,6 +619,7 @@ export function forkBotReport(
         : line.join(""),
     ...(items === undefined ? {} : { items }),
     ...forkBotUpdates(input.updates ?? [], now, previous),
+    ...(briefings.length ? { briefings } : {}),
     reportedAt: DateTime.formatIso(now),
   };
 }
@@ -630,16 +644,19 @@ function forkBotUpdates(
   };
 }
 
-/** Only the user acknowledges an update. */
+/** Only the user acknowledges an update, or is done with a briefing. */
 export function acknowledgeForkBotUpdates(
   report: ForkBotReport,
   ids: ReadonlyArray<string>,
+  now: DateTime.Utc,
 ): ForkBotReport {
   const read = new Set(ids);
+  const briefings = finishForkBriefings(report.briefings, read, now);
+  const finished = briefings === report.briefings ? report : { ...report, briefings };
   const seen = (report.updates ?? []).flatMap(({ id }) => (read.has(id) ? [id] : []));
-  if (!seen.length) return report;
+  if (!seen.length) return finished;
   const updates = report.updates!.filter(({ id }) => !read.has(id));
-  const { updates: _updates, ...rest } = report;
+  const { updates: _updates, ...rest } = finished;
   return {
     ...rest,
     ...(updates.length ? { updates } : {}),
@@ -702,6 +719,14 @@ export function forkBotSnoozeItem(
   return { ...rest, ...forkBotItemCounts(items, nowMs), items };
 }
 
+/** A report as a client gets it with its thread. The Inbox reads the briefings on their own. */
+export function forkBotWireReport(report: ForkBotReport): ForkBotReport {
+  if (!report.briefings) return report;
+  const { briefings, ...rest } = report;
+  const briefingCount = unreadForkBriefings(briefings).length;
+  return briefingCount ? { ...rest, briefingCount } : rest;
+}
+
 /** A report as every client's thread list carries it: the counts, never the queue's items. */
 export function forkBotShellReport(report: ForkBotReport): ForkBotReport {
   const {
@@ -711,7 +736,7 @@ export function forkBotShellReport(report: ForkBotReport): ForkBotReport {
     updates,
     seenUpdates: _seen,
     ...counts
-  } = report;
+  } = forkBotWireReport(report);
   return updates?.length ? { ...counts, updateCount: updates.length } : counts;
 }
 

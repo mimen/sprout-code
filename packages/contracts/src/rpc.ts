@@ -207,6 +207,8 @@ import {
   ForkBotQuestionsResult,
 } from "./forkBotQuestions.ts"; // fork: bots
 import {
+  ForkInboxBriefingsInput,
+  ForkInboxBriefingsResult,
   ForkInboxHistoryResult,
   ForkInboxItemInput,
   ForkInboxItemResult,
@@ -708,6 +710,7 @@ export const WS_METHODS = {
   forkInboxList: "fork.inbox.list",
   forkInboxItem: "fork.inbox.item",
   forkInboxHistory: "fork.inbox.history",
+  forkInboxBriefings: "fork.inbox.briefings",
   forkCommaDraftHistory: "fork.commaDrafts.history",
   forkCommaDraftAct: "fork.commaDrafts.act", // fork: comma-drafts
   serverCheckSecretSource: "server.checkSecretSource",
@@ -1278,6 +1281,11 @@ const WsForkInboxItemRpc = Rpc.make(WS_METHODS.forkInboxItem, {
 const WsForkInboxHistoryRpc = Rpc.make(WS_METHODS.forkInboxHistory, {
   payload: Schema.Struct({}),
   success: ForkInboxHistoryResult,
+  error: Schema.Union([ForkInboxReadError, EnvironmentAuthorizationError]),
+});
+const WsForkInboxBriefingsRpc = Rpc.make(WS_METHODS.forkInboxBriefings, {
+  payload: ForkInboxBriefingsInput,
+  success: ForkInboxBriefingsResult,
   error: Schema.Union([ForkInboxReadError, EnvironmentAuthorizationError]),
 });
 
@@ -2948,6 +2956,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsForkInboxListRpc,
   WsForkInboxItemRpc,
   WsForkInboxHistoryRpc,
+  WsForkInboxBriefingsRpc,
   WsForkCommaDraftHistoryRpc, // fork: comma-drafts
   WsForkCommaDraftActRpc, // fork: comma-drafts
   WsServerCheckSecretSourceRpc,

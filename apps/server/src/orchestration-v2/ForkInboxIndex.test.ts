@@ -2,6 +2,7 @@ import { assert, it } from "@effect/vitest";
 import {
   type ForkBotItem,
   type ForkBotReport,
+  type ForkBriefing,
   forkInboxItemRequestId,
   type OrchestrationV2UserInputQuestion,
   ThreadId,
@@ -11,6 +12,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import { makeForkBotQueue } from "./ForkBotQueue.ts";
+import { findForkBriefingRender } from "./ForkBriefings.ts";
 import { makeForkInboxIndex } from "./ForkInboxIndex.ts";
 
 const AT = "2026-12-03T10:00:00.000Z";
@@ -25,6 +27,16 @@ const item = (id: string, more: Partial<ForkBotItem> = {}): ForkBotItem => ({
     { label: "Hold", description: "Ask again" },
   ],
   ...more,
+});
+
+const briefing = (id: string, report: string, at: string, doneAt?: string): ForkBriefing => ({
+  id,
+  report,
+  takeaway: "One sentence.",
+  attachmentId: `${id}-html`,
+  height: 900,
+  at,
+  ...(doneAt ? { doneAt } : {}),
 });
 
 it.layer(SqlitePersistence.layerMemory)("ForkInboxIndex", (it) => {
@@ -78,6 +90,11 @@ it.layer(SqlitePersistence.layerMemory)("ForkInboxIndex", (it) => {
             item("asked"),
           ],
           updates: [{ id: "u1", text: "Ana booked Friday", at: AT }],
+          briefings: [
+            briefing("fees-nov", "Fees", "2026-11-01T10:00:00.000Z"),
+            briefing("holds", "Holds", "2026-11-02T10:00:00.000Z", AT),
+            briefing("fees-dec", "Fees", "2026-12-01T10:00:00.000Z"),
+          ],
         },
       );
       yield* thread(
@@ -85,7 +102,11 @@ it.layer(SqlitePersistence.layerMemory)("ForkInboxIndex", (it) => {
         { botId: "talent", settledOverride: "settled" },
         { items: [item("stale")] },
       );
-      yield* thread("mine", { botId: null }, { items: [item("copy")] });
+      yield* thread(
+        "mine",
+        { botId: null },
+        { items: [item("copy")], briefings: [briefing("copy", "Copy", AT, AT)] },
+      );
       yield* thread("started", { settledOverride: "settled" });
       yield* request("talent", "fork:inbox:tent:0", {
         forkReportItemId: "asked",
@@ -131,6 +152,17 @@ it.layer(SqlitePersistence.layerMemory)("ForkInboxIndex", (it) => {
         [["Ana booked Friday", "talent"]],
       );
       assert.notInclude(JSON.stringify(list), "private context");
+      const ids = (rows: typeof list.briefings) => rows?.map(({ id, botId }) => [id, botId]);
+      assert.deepStrictEqual(ids(list.briefings), [["fees-dec", "talent"]]);
+      const past = yield* index.briefings({ threadId: ThreadId.make("talent") });
+      assert.deepStrictEqual(ids(past.briefings), [
+        ["holds", "talent"],
+        ["fees-nov", "talent"],
+      ]);
+      // A finished series is reached from the history once nothing of it is in the list.
+      assert.deepStrictEqual(ids((yield* index.history()).briefings), [["holds", "talent"]]);
+      // A thread that is no longer a bot keeps its old copy to itself.
+      assert.isEmpty((yield* index.briefings({ threadId: ThreadId.make("mine") })).briefings);
 
       const threadId = ThreadId.make("talent");
       const key = forkInboxItemRequestId(threadId, item("held"));
@@ -149,6 +181,38 @@ it.layer(SqlitePersistence.layerMemory)("ForkInboxIndex", (it) => {
         entries.map((entry) => entry.item.id),
         ["asked"],
       );
+    }),
+  );
+
+  it.effect("finds a report's page only as an HTML render of the bot's own thread", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const tool = (threadId: string, id: string, toolName: string, output: object) =>
+        sql`INSERT INTO orchestration_v2_projection_turn_items (
+            turn_item_id, thread_id, ordinal, type, status, updated_at, payload_json,
+            inline_work_output
+          ) VALUES (${id}, ${threadId}, 1, 'dynamic_tool', 'completed', ${AT},
+            ${JSON.stringify({ type: "dynamic_tool", toolName, output })}, 1)`;
+      const page = (threadId: string, n: number) =>
+        `${threadId}-0000000${n}-0000-4000-8000-000000000000-html`;
+      const render = (attachmentId: string) => ({
+        htmlRender: { attachmentId, title: "Usage", height: 900, heights: [[375, 1200]] },
+        message: "Shown",
+      });
+      const models = ThreadId.make("models");
+      yield* tool("models", "own", "mcp__t3-code__html_render", render(page("models", 1)));
+      yield* tool("other", "theirs", "mcp__t3-code__html_render", render(page("other", 2)));
+      yield* tool("models", "quoted", "mcp__t3-code__t3_thread_read", render(page("models", 3)));
+
+      const find = findForkBriefingRender(sql, undefined);
+      assert.deepStrictEqual(yield* find(models, page("models", 1)), {
+        attachmentId: page("models", 1),
+        title: "Usage",
+        height: 900,
+        heights: [[375, 1200]],
+      });
+      assert.isUndefined(yield* find(models, page("other", 2)));
+      assert.isUndefined(yield* find(models, page("models", 3)));
     }),
   );
 });

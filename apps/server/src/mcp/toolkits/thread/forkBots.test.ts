@@ -66,6 +66,13 @@ const bots = (listing: ForkBotsListResult) =>
     list: Effect.succeed(listing),
     readBrief: () => Effect.undefined,
     readCharter: Effect.undefined,
+    readReports: () => Effect.succeed(["AI plan usage"]),
+    findRender: (owner, attachmentId) =>
+      Effect.succeed(
+        owner === threadId && attachmentId === "own-html"
+          ? { attachmentId, title: "Usage", height: 900, heights: [[375, 1200]] as const }
+          : undefined,
+      ),
   });
 
 const withServer = (
@@ -361,6 +368,40 @@ it.effect(
     }).pipe(Effect.provide(withServer(dispatched, "needs-you")));
   },
 );
+
+it.effect("t3_bot_status sends only a signed-up report with a page from its own thread", () => {
+  const dispatched: Array<OrchestrationV2ServerCommand> = [];
+  const send = (report: string, attachmentId: string) =>
+    reportStatus({
+      status: "Usage sent",
+      reports: [{ report, takeaway: "Google AI Ultra has slack.", attachmentId }],
+    });
+  return Effect.gen(function* () {
+    expect(declaredFailure(yield* send("Daily status", "own-html"))).toMatchObject({
+      code: "invalid_request",
+      message: expect.stringMatching(/not signed up.*Signed up: AI plan usage.*user's yes/),
+    });
+    expect(declaredFailure(yield* send("AI plan usage", "other-html"))).toMatchObject({
+      code: "invalid_request",
+      message: expect.stringContaining("not a page html_render returned in this thread"),
+    });
+    expect(dispatched).toEqual([]);
+    expect((yield* send("ai plan  usage", "own-html")).isError).toBe(false);
+    expect(dispatched).toMatchObject([
+      {
+        type: "thread.bot.report",
+        briefings: [
+          {
+            report: "AI plan usage",
+            attachmentId: "own-html",
+            height: 900,
+            heights: [[375, 1200]],
+          },
+        ],
+      },
+    ]);
+  }).pipe(Effect.provide(withServer(dispatched, "needs-you")));
+});
 
 it.effect("t3_bot_status refuses a thread with no bot", () => {
   const dispatched: Array<OrchestrationV2ServerCommand> = [];

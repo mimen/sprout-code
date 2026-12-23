@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 
 import { IsoDateTime, NonNegativeInt, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import { ForkBotItemId } from "./forkBots.ts";
+import { ForkBriefing } from "./forkBriefings.ts";
 import { ForkBotItemDue, ForkBotUpdate, ForkInboxFactFields } from "./forkInboxFacts.ts";
 import { OrchestrationV2TurnItem } from "./orchestrationV2.ts";
 
@@ -44,9 +45,18 @@ export const ForkInboxUpdateRow = Schema.Struct({
 });
 export type ForkInboxUpdateRow = typeof ForkInboxUpdateRow.Type;
 
+export const ForkInboxBriefingRow = Schema.Struct({
+  ...ForkBriefing.fields,
+  threadId: ThreadId,
+  botId: TrimmedNonEmptyString,
+});
+export type ForkInboxBriefingRow = typeof ForkInboxBriefingRow.Type;
+
 export const ForkInboxListResult = Schema.Struct({
   rows: Schema.Array(ForkInboxRow),
   updates: Schema.Array(ForkInboxUpdateRow),
+  /** Unread only. Absent from a server without them. */
+  briefings: Schema.optional(Schema.Array(ForkInboxBriefingRow)),
   /** Open entries past the size limit, which the list has to admit to. */
   more: NonNegativeInt,
 });
@@ -61,8 +71,20 @@ export const ForkInboxHistoryRow = Schema.Struct({
 });
 export type ForkInboxHistoryRow = typeof ForkInboxHistoryRow.Type;
 
-export const ForkInboxHistoryResult = Schema.Struct({ rows: Schema.Array(ForkInboxHistoryRow) });
+export const ForkInboxHistoryResult = Schema.Struct({
+  rows: Schema.Array(ForkInboxHistoryRow),
+  /** The latest issue of each series the user is done with, the way back to its past issues. */
+  briefings: Schema.optional(Schema.Array(ForkInboxBriefingRow)),
+});
 export type ForkInboxHistoryResult = typeof ForkInboxHistoryResult.Type;
+
+export const ForkInboxBriefingsInput = Schema.Struct({ threadId: ThreadId });
+
+/** One bot's past briefings, newest first. */
+export const ForkInboxBriefingsResult = Schema.Struct({
+  briefings: Schema.Array(ForkInboxBriefingRow),
+});
+export type ForkInboxBriefingsResult = typeof ForkInboxBriefingsResult.Type;
 
 export const ForkInboxItemInput = Schema.Struct({ threadId: ThreadId, key: TrimmedNonEmptyString });
 

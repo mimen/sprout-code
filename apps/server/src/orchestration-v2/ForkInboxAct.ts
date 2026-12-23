@@ -506,7 +506,7 @@ export const actOnInbox = Effect.fn("ForkInboxAct.act")(function* (
     case "acknowledge": {
       const thread = yield* store.getThread(threadId);
       if (!thread.botReport) return [];
-      const botReport = acknowledgeForkBotUpdates(thread.botReport, change.updateIds);
+      const botReport = acknowledgeForkBotUpdates(thread.botReport, change.updateIds, now);
       // Another device got there first.
       return botReport === thread.botReport ? [] : [botSet({ ...thread, botReport }, now)];
     }

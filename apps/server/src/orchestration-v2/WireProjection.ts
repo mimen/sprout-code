@@ -1,3 +1,4 @@
+import { forkBotEventForWire, forkBotThreadForWire } from "./ForkBriefingsWire.ts"; // fork: inbox
 import { isIntermediateCheckpointBaseline } from "@t3tools/contracts";
 import type {
   CheckpointId,
@@ -726,6 +727,7 @@ export function projectThreadProjectionForWire(
   };
   return {
     ...projection,
+    thread: forkBotThreadForWire(projection.thread), // fork: inbox
     checkpoints: projection.checkpoints.map(projectRewindCheckpoint),
     contextHandoffs: projection.contextHandoffs.map(projectContextHandoffForWire),
     ...(options?.compactItemBodies === true
@@ -748,7 +750,7 @@ export function projectDomainEventForWire(
       ? { ...event, payload: projectContextHandoffForWire(event.payload) }
       : event.type === "checkpoint.captured"
         ? { ...event, payload: projectRewindCheckpoint(event.payload) }
-        : event;
+        : forkBotEventForWire(event); // fork: inbox
 }
 
 // Keyed on the stored event PubSub hands every subscriber, so all of them share one projection
