@@ -1,4 +1,5 @@
 import { splitNeedsYou } from "@t3tools/client-runtime/state/fork-bots-section";
+import { buildThreadListRowItems } from "@t3tools/client-runtime/state/thread-list";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
@@ -8,7 +9,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
 import { useWorkspaceTabsSelector } from "../layout/workspace/WorkspaceTabsContext";
-import { buildThreadListRowItems, type ThreadListRowItem } from "../threads/threadList";
+import type { ThreadListRowItem } from "../threads/threadList";
 
 export interface ForkNeedsYouItem {
   readonly type: "list-fork-needs-you";

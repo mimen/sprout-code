@@ -2,6 +2,10 @@ import { ForkInboxCount } from "./ForkInboxCount";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { botReplied, regularBots } from "@t3tools/client-runtime/state/fork-bots-section";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import {
+  buildThreadListRowItems,
+  threadHasUnseenCompletion,
+} from "@t3tools/client-runtime/state/thread-list";
 import { canSnooze, type SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
 import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
@@ -22,11 +26,7 @@ import { ForkBotIcon } from "../threads/forkBotIcon";
 import { useThreadRowLayout } from "../threads/thread-row-layout";
 import { ThreadRowStatus, threadRowStatusLabel } from "../threads/thread-list-items";
 import type { BulkThreadListHandlers } from "../threads/ThreadListSelectionBar";
-import {
-  buildThreadListRowItems,
-  threadHasUnseenCompletion,
-  type ThreadListRowItem,
-} from "../threads/threadList";
+import type { ThreadListRowItem } from "../threads/threadList";
 import {
   type ForkBotsTabEntry,
   forkBotsTabTreeThreads,

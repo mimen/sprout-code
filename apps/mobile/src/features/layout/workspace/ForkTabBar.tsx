@@ -16,6 +16,7 @@ import type { NavigationTab } from "./navigation-tab-order";
 interface TabBarProps extends ViewProps {
   readonly tabs: readonly string[];
   readonly selectedTab: string;
+  readonly tabLabels: Readonly<Record<string, string>>;
   readonly selectedColor: string;
   readonly appearance: string;
   readonly showsCompose: boolean;

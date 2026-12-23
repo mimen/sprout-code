@@ -78,6 +78,8 @@ export function ScrollPage(props: {
   /** fork: inbox. Moves a lazy page to the child with this key. */
   readonly forkAnchor?: { readonly key: string; readonly alignment: number } | undefined;
   readonly onForkScroll?: ((offset: number) => void) | undefined;
+  /** Scrolls a `lazy` page to the child with this key, once for each new object. */
+  readonly scrollTo?: { readonly key: string } | null;
 }) {
   const safeInsets = useSafeArea("left", "right");
   const insets = props.safeArea === false ? { left: 0, right: 0 } : safeInsets;
@@ -90,6 +92,14 @@ export function ScrollPage(props: {
   if (!eager && rows === null) {
     setRows(createScrollPageDataSource());
   }
+  const { scrollTo = null } = props;
+  const [reached, setReached] = useState(scrollTo);
+  // The list holds an anchored row in place, which would fight the keyboard, so let go of it.
+  useEffect(() => {
+    if (scrollTo === reached) return;
+    const timer = setTimeout(() => setReached(scrollTo), 400);
+    return () => clearTimeout(timer);
+  }, [scrollTo, reached]);
   const gap = props.gap ?? 0;
   const inset = props.paddingHorizontal ?? 0;
 
@@ -159,6 +169,10 @@ export function ScrollPage(props: {
         {...(props.onForkScroll
           ? { onScroll: (event) => props.onForkScroll?.(event.contentOffset.y) }
           : {})}
+        {...(scrollTo === null || scrollTo === reached
+          ? {}
+          : // Children.toArray prefixes the keys it is given.
+            { anchorItem: { type: "block" as const, key: `.$${scrollTo.key}` } })}
         {...(props.refreshControl === undefined ? {} : { refreshControl: props.refreshControl })}
         {...(props.background === undefined ? {} : { style: { background: props.background } })}
       />

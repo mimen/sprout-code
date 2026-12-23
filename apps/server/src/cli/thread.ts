@@ -1242,6 +1242,7 @@ const answerPendingQuestion = Effect.fn("cli.thread.answerPendingQuestion")(func
   tools: ThreadTools,
   threadId: ThreadId,
   message: string,
+  fresh: boolean,
 ) {
   const { requestIds } = yield* tools.call(
     "t3_pending_request",
@@ -1250,6 +1251,11 @@ const answerPendingQuestion = Effect.fn("cli.thread.answerPendingQuestion")(func
   );
   const [requestId, ...others] = requestIds;
   if (requestId === undefined) return null;
+  if (fresh) {
+    return yield* new ThreadUsageError({
+      detail: `Thread ${threadId} is waiting on a question, so --fresh can't start a new session. Answer the question first (send without --fresh, or in T3 Code).`,
+    });
+  }
   if (others.length > 0) {
     return yield* new ThreadUsageError({
       detail: `Thread ${threadId} is waiting on ${requestIds.length} questions. Answer them in T3 Code.`,
@@ -1284,6 +1290,12 @@ const threadSendCommand = Command.make("send", {
   thread: threadArgument,
   message: messageArgument,
   mode: forkSendModeFlag, // fork: cli-send-mode
+  fresh: Flag.Boolean("fresh").pipe(
+    Flag.withDescription(
+      "Start a new provider session without the thread's earlier context, like /clear in the composer.",
+    ),
+    Flag.withDefault(false),
+  ),
   outputSchema: outputSchemaFlag,
   wait: waitFlag,
   json: jsonFlag,
@@ -1305,7 +1317,7 @@ const threadSendCommand = Command.make("send", {
           // fork: cli-send-mode. Skip answering pending questions when the caller passes --mode.
           const requestId =
             explicitMode === undefined
-              ? yield* answerPendingQuestion(tools, threadId, message)
+              ? yield* answerPendingQuestion(tools, threadId, message, flags.fresh)
               : null;
           if (requestId !== null) {
             if (flags.wait) {
@@ -1325,7 +1337,13 @@ const threadSendCommand = Command.make("send", {
           }
           const sent = yield* tools.call(
             "t3_thread_send",
-            { threadId, message, mode: explicitMode ?? "queue", ...output },
+            {
+              threadId,
+              message,
+              mode: explicitMode ?? "queue",
+              ...(flags.fresh ? { freshContext: true } : {}),
+              ...output,
+            },
             OrchestratorMcpThreadSendResult,
           );
           // fork: bots. A queued send always names its run; only an inbox send has none.
