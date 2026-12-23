@@ -123,7 +123,7 @@ type CommandItem =
       readonly id: string;
       /** T3's own commands, which the composer runs rather than sends. */
       readonly type: "command";
-      readonly command: "side" | "btw" | "clear" | "fork" | "usage" | "secret";
+      readonly command: "side" | "btw" | "clear" | "fork" | "settle" | "usage" | "secret";
       readonly label: string;
       readonly description: string;
     }
@@ -299,7 +299,7 @@ function slashItems(input: {
   const skills = input.provider ? resolveProviderSkillsForCwd(input.provider, input.cwd) : [];
   const visibleSkills = getProviderSkillsForSlashMenu(skills, true);
   const local = (
-    command: "side" | "btw" | "clear" | "fork" | "usage" | "secret",
+    command: "side" | "btw" | "clear" | "fork" | "settle" | "usage" | "secret",
     description: string,
   ) => {
     if (command.includes(query)) {
@@ -325,6 +325,9 @@ function slashItems(input: {
   if (input.atPromptStart && input.local.offersFreshSession) {
     local("clear", resolve(msg("Start a fresh session")));
   }
+  if (input.atPromptStart && input.local.settleThread) {
+    local("settle", resolve(msg("Settle this thread")));
+  }
   if (input.atPromptStart && input.provider) {
     const commands = getProviderSlashCommandsForSlashMenu(
       resolveProviderSlashCommandsForCwd(input.provider, input.cwd),
@@ -335,6 +338,7 @@ function slashItems(input: {
       if (!foldSearchText(command.name).includes(query)) continue;
       if (command.name.toLowerCase() === "fork") continue;
       if (command.name === "clear" && input.local.offersFreshSession) continue;
+      if (command.name === "settle" && input.local.settleThread) continue;
       // Opens the Usage tab; sent as text, the provider would not know it.
       if (command.name === USAGE_LIMITS_COMMAND.name) {
         if (input.local.offersUsageLimits) local("usage", command.description ?? "");
@@ -951,6 +955,7 @@ function MenuPopover(props: {
     if (item.type === "command" && item.command === "clear") {
       setFreshSessionPending(props.draftKey, true);
     }
+    if (item.type === "command" && item.command === "settle") props.local.settleThread?.();
     if (item.type === "command" && item.command === "usage") openAppLink({ kind: "usage" });
   };
   return (

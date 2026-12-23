@@ -562,6 +562,8 @@ export interface ChatComposerProps {
   sideChatAvailable?: boolean;
   sideChatDisabledReason?: string | null;
   onForkLatest?: ForkLatest | undefined;
+  /** Absent where `/settle` is unavailable. */
+  onSettleThread?: (() => void) | undefined;
   /** Arms a fresh session for the next message; absent where `/clear` is unavailable. */
   onFreshSession?: (() => void) | undefined;
   environmentUnavailable: {
@@ -1598,6 +1600,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     sideChatAvailable: props.sideChatAvailable === true,
     sideChatDisabledReason: props.sideChatDisabledReason ?? null,
     forkAvailable: props.onForkLatest !== undefined,
+    settleAvailable: props.onSettleThread !== undefined,
     secretAvailable: canStorePastedSecrets && !requiresSelections,
     freshSessionAvailable: props.onFreshSession !== undefined,
     compactSlashCommandAvailable,
@@ -2728,7 +2731,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         }
         return;
       }
-      if (item.command === "clear" || item.command === "fork") {
+      if (item.command === "clear" || item.command === "fork" || item.command === "settle") {
         const clearCommand = () => {
           if (
             !composerMountedRef.current ||
@@ -2750,7 +2753,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           return applied;
         };
         if (item.command === "fork") void props.onForkLatest?.(clearCommand);
-        else if (clearCommand()) props.onFreshSession?.();
+        else if (clearCommand()) {
+          if (item.command === "settle") props.onSettleThread?.();
+          else props.onFreshSession?.();
+        }
         return;
       }
       if (item.command === "side" || item.command === "btw") {
@@ -3538,6 +3544,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       incomingPendingUserInputs.length === 0 &&
       !composerDraftHasNonPromptContent(composerDraft),
     freshSession: props.onFreshSession !== undefined,
+    settle: props.onSettleThread !== undefined && !composerDraftHasNonPromptContent(composerDraft),
   });
   // `/feedback` runs with a pending reply too, which then stays in the bar.
   const feedbackRunsLocally =

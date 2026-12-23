@@ -59,6 +59,7 @@ import {
   detectComposerTrigger,
   isClearComposerCommand,
   isForkComposerCommand,
+  isSettleComposerCommand,
   isTriggerAtPromptStart,
   parseSideChatCommand,
   replaceTextRange,
@@ -1181,6 +1182,7 @@ export const Composer = memo(function Composer(props: {
     usageLimits: local.offersUsageLimits,
     codexFeedback: local.codexFeedback && !redirectsApproval,
     fork: local.handlesFork,
+    settle: local.settleThread !== undefined,
     freshSession: local.offersFreshSession && !redirectsApproval,
   });
   const presentation = resolveComposerSendPresentation(
@@ -1264,6 +1266,17 @@ export const Composer = memo(function Composer(props: {
         clearDraft();
         return true;
       });
+      return;
+    }
+    if (
+      threadCommand &&
+      local.settleThread &&
+      sending.length === 0 &&
+      records.length === 0 &&
+      isSettleComposerCommand(text)
+    ) {
+      clearDraft();
+      local.settleThread();
       return;
     }
     const sideChat = threadCommand ? parseSideChatCommand(text) : null;

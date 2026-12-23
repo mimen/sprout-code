@@ -96,6 +96,7 @@ import {
   providerGoalControls,
 } from "@t3tools/client-runtime/state/thread-execution";
 import { resolveSubagentPillSegment } from "@t3tools/client-runtime/state/thread-subagents";
+import { threadTakesListActions } from "@t3tools/client-runtime/state/thread-list";
 import {
   formatModelSelectionEffort,
   type ProviderSubagentStatus,
@@ -156,6 +157,7 @@ import {
 import { useNativeWorkspaceColumnsSupported } from "../../native/NativeWorkspaceColumns";
 import { useDeviceType, useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
+import { useThreadListActions } from "../home/useThreadListActions";
 import { collectProviderUsageLimits } from "@t3tools/shared/usageLimits";
 import type { ComposerEditorHandle } from "../../components/ComposerEditor";
 import type { StatusTone } from "../../components/StatusPill";
@@ -1183,6 +1185,8 @@ function ThreadDetailBody(
     if (!target) Dialog.alert(messages(FORK_UNAVAILABLE));
     else if (consumeCommand()) fork(target);
   };
+  const { settleThread } = useThreadListActions();
+  const settleAvailable = canRunThreadCommand && threadTakesListActions(props.selectedThread);
   const freshSessionAvailable =
     canRunThreadCommand &&
     props.selectedThread.latestRun != null &&
@@ -2326,6 +2330,11 @@ function ThreadDetailBody(
                           hasCompactableConversation && !props.isCompacting
                         }
                         onForkLatest={forkTarget && !forking ? forkLatest : undefined}
+                        onSettleThread={
+                          settleAvailable
+                            ? () => void settleThread(props.selectedThread)
+                            : undefined
+                        }
                         {...(freshSessionAvailable
                           ? {
                               onFreshSession: () => setFreshSessionPending(selectedThreadKey, true),

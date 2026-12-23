@@ -740,6 +740,12 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
         }),
       );
     };
+  const settleActiveThread = () => {
+    if (!activeThreadRef || settleAndAdvance(activeThreadRef)) return;
+    void settleThread(activeThreadRef).then(
+      toastThreadActionFailure(messages(msg("Failed to settle thread"))),
+    );
+  };
   const shortcuts = {
     "thread.toggleRead": ({ event }) => {
       if (
@@ -783,10 +789,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
         void handleUnsettleActiveThread();
         return;
       }
-      if (settleAndAdvance(activeThreadRef)) return;
-      void settleThread(activeThreadRef).then(
-        toastThreadActionFailure(messages(msg("Failed to settle thread"))),
-      );
+      settleActiveThread();
     },
     "thread.pin": ({ event }) => {
       if (eventDocument(event).querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR) !== null)
@@ -855,6 +858,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     onOpenRelatedThread,
     onOpenRelatedThreadStable,
     sendStandaloneCommand,
+    settleActiveThread,
     setBranchMismatchDismissTick,
     showBranchMismatchBanner,
     threadStatusLine,
