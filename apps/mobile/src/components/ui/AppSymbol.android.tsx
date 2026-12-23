@@ -89,6 +89,7 @@ import IconHammer from "@tabler/icons-react-native/IconHammer";
 import IconHome from "@tabler/icons-react-native/IconHome";
 import IconInfoCircle from "@tabler/icons-react-native/IconInfoCircle";
 import IconKey from "@tabler/icons-react-native/IconKey"; // fork: inbox
+import { FORK_INBOX_SYMBOLS } from "./forkInboxSymbols"; // fork: inbox
 import IconSquareCheck from "@tabler/icons-react-native/IconSquareCheck"; // fork: inbox
 import IconCornerDownRight from "@tabler/icons-react-native/IconCornerDownRight"; // fork: inbox
 import IconInbox from "@tabler/icons-react-native/IconInbox"; // fork: inbox
@@ -206,6 +207,7 @@ const ANDROID_ICON_BY_SF_SYMBOL = {
   car: IconCar,
   "chart.bar.xaxis": IconChartBar,
   // fork: inbox
+  ...FORK_INBOX_SYMBOLS,
   "checkmark.square": IconSquareCheck,
   "arrow.turn.down.right": IconCornerDownRight,
   tray: IconInbox,

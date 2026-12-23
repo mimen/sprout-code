@@ -156,6 +156,13 @@ export function viewForkInbox(
 }
 export type ForkInboxView = ReturnType<typeof viewForkInbox>;
 
+/** The open entry a version id names, such as the one an undo brought back. */
+export const forkInboxEntryOfVersion = (
+  entries: readonly ForkInboxEntry[],
+  version: string | null,
+) =>
+  version === null ? undefined : entries.find((entry) => forkInboxVersionId(entry) === version);
+
 /**
  * What the Inbox can say of itself with nothing left in it. Only an answer from every machine makes
  * it clear.

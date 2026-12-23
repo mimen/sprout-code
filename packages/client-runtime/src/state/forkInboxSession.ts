@@ -74,7 +74,10 @@ export interface ForkInboxHolding<Job> {
   readonly save: (submissions: readonly ForkInboxSavedSubmission<Job>[]) => Promise<void>;
   /** Whether the machines it goes to are connected. */
   readonly reachable: (job: Job) => boolean;
-  readonly replay: (job: Job) => Promise<ForkInboxOutcome>;
+  readonly replay: (
+    job: Job,
+    submission: { readonly label: string; readonly closes: readonly string[] },
+  ) => Promise<ForkInboxOutcome>;
   /** Whether any version it closed is still open in the list as last read. */
   readonly stillOpen: (closes: readonly string[]) => boolean;
   readonly retryMs?: number;
@@ -174,10 +177,11 @@ export function createForkInboxSession<Job = never>(options: {
     }));
   };
 
-  const hold = (entry: Waiting<Job>) => {
+  /** Out of reach, a returning connection resumes it. An attempt that failed also has to try again. */
+  const hold = (entry: Waiting<Job>, failed: boolean) => {
     entry.phase = "held";
     publish();
-    if (retry !== null || !holding) return;
+    if (!failed || retry !== null || !holding) return;
     retry = setTimeout(() => {
       retry = null;
       resume();
@@ -192,7 +196,7 @@ export function createForkInboxSession<Job = never>(options: {
     const { submission } = entry;
     const { job } = submission;
     const kept = holding !== undefined && job !== undefined;
-    if (kept && !holding.reachable(job)) return hold(entry);
+    if (kept && !holding.reachable(job)) return hold(entry, false);
     const repeated = entry.attempted;
     entry.phase = "sending";
     entry.attempted = true;
@@ -204,7 +208,7 @@ export function createForkInboxSession<Job = never>(options: {
     if (outcome.type === "sent") return finish(id, entry);
     if (kept && outcome.type !== "refused") {
       if (outcome.type === "unreached") entry.attempted = repeated;
-      return hold(entry);
+      return hold(entry, true);
     }
     // An earlier attempt with no reply can be the very thing that closed it.
     if (outcome.error === null || (kept && repeated && !holding.stillOpen(submission.closes)))
@@ -259,7 +263,7 @@ export function createForkInboxSession<Job = never>(options: {
       waiting.clear();
       for (const { id, job, attempted, ...submission } of saved)
         waiting.set(id, {
-          submission: { ...submission, job, dispatch: () => holding.replay(job) },
+          submission: { ...submission, job, dispatch: () => holding.replay(job, submission) },
           timer: null,
           phase: "held",
           attempted,

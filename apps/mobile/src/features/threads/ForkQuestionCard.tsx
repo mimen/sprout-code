@@ -1,5 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
-import { isPendingUserInputOptionSelected } from "@t3tools/client-runtime/state/pending-user-input";
+import {
+  isPendingUserInputOptionSelected,
+  type PendingUserInputDraftAnswer,
+} from "@t3tools/client-runtime/state/pending-user-input";
 import {
   forkInboxLabel,
   snoozedQuestionUntil,
@@ -13,7 +16,12 @@ import {
   recommendedOption,
   type ThreadFeedActivity,
 } from "@t3tools/client-runtime/work-log/thread-feed";
-import type { OrchestrationV2TurnItem, RuntimeRequestId } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  OrchestrationV2TurnItem,
+  RuntimeRequestId,
+  ThreadId,
+} from "@t3tools/contracts";
 import { markdownProseDirection } from "@t3tools/shared/textDirection";
 import { useGT } from "gt-react-native";
 import { use, useState, type ReactNode } from "react";
@@ -159,13 +167,11 @@ function QuestionCard({
   const text = answer.draft?.customAnswer?.trim() ?? "";
   const files = answer.draft?.attachmentCount ?? 0;
   const markdown = (value: string) => (
-    <QuestionText
-      markdown={value}
+    <QuestionMarkdown
+      value={value}
       environmentId={environmentId}
       threadId={threadId}
       workspaceRoot={workspaceRoot}
-      setDirection={markdownProseDirection(value)}
-      preserveSoftBreaks
     />
   );
   return (
@@ -187,27 +193,17 @@ function QuestionCard({
         onLayout={({ nativeEvent: { layout } }) =>
           reportQuestionCard(request.requestId, { y: layout.y, height: layout.height })
         }
-        className="overflow-hidden rounded-[20px] border border-border bg-card"
+        className={QUESTION_CARD}
       >
-        <View className="gap-1 px-4 pt-3">
-          <View className="flex-row items-start gap-2">
-            <View className="h-7 justify-center">
-              <SymbolView
-                name={question.forkTask ? "checkmark.square" : "questionmark.circle.fill"}
-                size={18}
-                tintColorClassName={
-                  question.forkTask
-                    ? "accent-adaptive-rose-600-400"
-                    : "accent-adaptive-indigo-600-300"
-                }
-              />
-            </View>
-            <View className="min-w-0 flex-1 pt-0.5">
-              <AppText selectable textRole="body" className="font-t3-medium text-foreground">
-                {question.question}
-              </AppText>
-            </View>
-            {answer.snooze ? (
+        <QuestionBody
+          question={question}
+          draft={answer.draft}
+          disabled={disabled}
+          stopped={stopped}
+          onSelect={answer.select}
+          renderPreview={(value) => <View className="pb-2 pl-8">{markdown(value)}</View>}
+          trailing={
+            answer.snooze ? (
               <View className="-mr-3 -mt-2">
                 <ForkRequestActions
                   key={question.forkRevision}
@@ -216,83 +212,9 @@ function QuestionCard({
                   disabled={disabled}
                 />
               </View>
-            ) : null}
-          </View>
-          {stopped ? (
-            <AppText textRole="footnote" className="text-foreground-muted">
-              {gt`The provider process for this request is no longer available. Interrupt or restart the run to continue.`}
-            </AppText>
-          ) : null}
-          {question.multiSelect ? (
-            <AppText textRole="footnote" className="text-foreground-secondary">
-              {gt`Select all that apply`}
-            </AppText>
-          ) : null}
-          {(signIn ? [] : question.options).map((option) => {
-            const value = option.value ?? option.label.trim();
-            const selected = isPendingUserInputOptionSelected(question, answer.draft, value);
-            const { label, description, recommended } = recommendedOption(option);
-            return (
-              <View key={value}>
-                <Pressable
-                  accessibilityRole={question.multiSelect ? "checkbox" : "radio"}
-                  accessibilityState={{ checked: selected, disabled }}
-                  disabled={disabled}
-                  className={cn(
-                    "min-h-[48px] flex-row items-start gap-3 py-2 active:opacity-60",
-                    disabled && "opacity-45",
-                  )}
-                  onPress={() => answer.select(value)}
-                >
-                  <View
-                    className={cn(
-                      "mt-0.5 size-5 items-center justify-center border",
-                      question.multiSelect ? "rounded-md" : "rounded-full",
-                      selected ? "border-primary bg-primary" : "border-border-strong",
-                    )}
-                  >
-                    {selected ? (
-                      <SymbolView
-                        name="checkmark"
-                        size={11}
-                        weight="bold"
-                        tintColorClassName="accent-primary-foreground"
-                      />
-                    ) : null}
-                  </View>
-                  <View className="min-w-0 flex-1 gap-0.5">
-                    <View className="flex-row flex-wrap items-center gap-x-2">
-                      <AppText textRole="body" className="shrink text-foreground">
-                        {label}
-                      </AppText>
-                      {recommended ? (
-                        <View className="flex-row items-center gap-1">
-                          <SymbolView
-                            name="star.fill"
-                            size={11}
-                            tintColorClassName="accent-primary-text"
-                          />
-                          <AppText
-                            textRole="footnote"
-                            className="font-t3-medium text-primary-text"
-                          >{gt`Recommended`}</AppText>
-                        </View>
-                      ) : null}
-                    </View>
-                    {description ? (
-                      <AppText textRole="footnote" className="text-foreground-secondary">
-                        {description}
-                      </AppText>
-                    ) : null}
-                  </View>
-                </Pressable>
-                {option.preview ? (
-                  <View className="pb-2 pl-8">{markdown(option.preview)}</View>
-                ) : null}
-              </View>
-            );
-          })}
-        </View>
+            ) : null
+          }
+        />
         <View className="gap-2 px-4 pb-2">
           <ForkPreparedAction
             threadRef={{ environmentId, threadId }}
@@ -385,29 +307,173 @@ function QuestionCard({
                 />
               </View>
             ) : (
-              // An answer not picked yet is still a button, which its muted fill alone hides here.
-              <View
-                className={cn(
-                  "rounded-full border",
-                  ready ? "border-transparent" : "border-border",
-                )}
-              >
-                <Button
-                  size="compact"
-                  label={
-                    sending
-                      ? gt`Submitting...`
-                      : gt({ context: "verb, sends the answer to a question" })`Answer`
-                  }
-                  tone={answer.ready ? "primary" : "secondary"}
-                  disabled={!ready}
-                  onPress={() => void answer.submit()}
-                />
-              </View>
+              <AnswerButton
+                sending={sending}
+                answered={answer.ready}
+                ready={ready}
+                onPress={() => void answer.submit()}
+              />
             )}
           </View>
         )}
       </Pressable>
+    </View>
+  );
+}
+
+export const QUESTION_CARD = "overflow-hidden rounded-[20px] border border-border bg-card";
+
+export function QuestionMarkdown(props: {
+  readonly value: string;
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+  readonly workspaceRoot: string | null;
+}) {
+  return (
+    <QuestionText
+      markdown={props.value}
+      environmentId={props.environmentId}
+      threadId={props.threadId}
+      workspaceRoot={props.workspaceRoot}
+      setDirection={markdownProseDirection(props.value)}
+      preserveSoftBreaks
+    />
+  );
+}
+
+export function AnswerButton(props: {
+  readonly sending: boolean;
+  /** Something was picked or typed. */
+  readonly answered: boolean;
+  readonly ready: boolean;
+  readonly onPress: () => void;
+}) {
+  const gt = useGT();
+  return (
+    // An answer not picked yet is still a button, which its muted fill alone hides here.
+    <View
+      className={cn("rounded-full border", props.ready ? "border-transparent" : "border-border")}
+    >
+      <Button
+        size="compact"
+        label={
+          props.sending
+            ? gt`Submitting...`
+            : gt({ context: "verb, sends the answer to a question" })`Answer`
+        }
+        tone={props.answered ? "primary" : "secondary"}
+        disabled={!props.ready}
+        onPress={props.onPress}
+      />
+    </View>
+  );
+}
+
+/** What is asked and what can be picked, the same in a conversation and in the Inbox. */
+export function QuestionBody(props: {
+  readonly question: ThreadPendingUserInput["questions"][number];
+  readonly draft: PendingUserInputDraftAnswer | undefined;
+  readonly disabled: boolean;
+  readonly stopped: boolean;
+  readonly onSelect: (value: string) => void;
+  /** Draws what an option brings to look at. */
+  readonly renderPreview: (markdown: string, value: string) => ReactNode;
+  readonly trailing?: ReactNode;
+}) {
+  const gt = useGT();
+  const { question, draft, disabled } = props;
+  return (
+    <View className="gap-1 px-4 pt-3">
+      <View className="flex-row items-start gap-2">
+        <View className="h-7 justify-center">
+          <SymbolView
+            name={question.forkTask ? "checkmark.square" : "questionmark.circle"}
+            size={18}
+            weight="medium"
+            tintColorClassName={
+              question.forkTask ? "accent-adaptive-rose-600-400" : "accent-adaptive-indigo-600-300"
+            }
+          />
+        </View>
+        <View className="min-w-0 flex-1 pt-0.5">
+          <AppText selectable textRole="body" className="font-t3-medium text-foreground">
+            {question.question}
+          </AppText>
+        </View>
+        {props.trailing}
+      </View>
+      {props.stopped ? (
+        <AppText textRole="footnote" className="text-foreground-muted">
+          {gt`The provider process for this request is no longer available. Interrupt or restart the run to continue.`}
+        </AppText>
+      ) : null}
+      {question.multiSelect ? (
+        <AppText textRole="footnote" className="text-foreground-secondary">
+          {gt`Select all that apply`}
+        </AppText>
+      ) : null}
+      {(question.forkSignInInstanceId ? [] : question.options).map((option) => {
+        const value = option.value ?? option.label.trim();
+        const selected = isPendingUserInputOptionSelected(question, draft, value);
+        const { label, description, recommended } = recommendedOption(option);
+        return (
+          <View key={value}>
+            <Pressable
+              accessibilityRole={question.multiSelect ? "checkbox" : "radio"}
+              accessibilityState={{ checked: selected, disabled }}
+              disabled={disabled}
+              className={cn(
+                "min-h-[48px] flex-row items-start gap-3 py-2 active:opacity-60",
+                disabled && "opacity-45",
+              )}
+              onPress={() => props.onSelect(value)}
+            >
+              <View
+                className={cn(
+                  "mt-0.5 size-5 items-center justify-center border",
+                  question.multiSelect ? "rounded-md" : "rounded-full",
+                  selected ? "border-primary bg-primary" : "border-border-strong",
+                )}
+              >
+                {selected ? (
+                  <SymbolView
+                    name="checkmark"
+                    size={11}
+                    weight="bold"
+                    tintColorClassName="accent-primary-foreground"
+                  />
+                ) : null}
+              </View>
+              <View className="min-w-0 flex-1 gap-0.5">
+                <View className="flex-row flex-wrap items-center gap-x-2">
+                  <AppText textRole="body" className="shrink text-foreground">
+                    {label}
+                  </AppText>
+                  {recommended ? (
+                    <View className="flex-row items-center gap-1">
+                      <SymbolView
+                        name="star.fill"
+                        size={11}
+                        tintColorClassName="accent-primary-text"
+                      />
+                      <AppText
+                        textRole="footnote"
+                        className="font-t3-medium text-primary-text"
+                      >{gt`Recommended`}</AppText>
+                    </View>
+                  ) : null}
+                </View>
+                {description ? (
+                  <AppText textRole="footnote" className="text-foreground-secondary">
+                    {description}
+                  </AppText>
+                ) : null}
+              </View>
+            </Pressable>
+            {option.preview ? props.renderPreview(option.preview, value) : null}
+          </View>
+        );
+      })}
     </View>
   );
 }

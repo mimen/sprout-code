@@ -93,15 +93,46 @@ export function forkInboxOutcomeLabels(m: M) {
   return (outcome: string) => outcomes[outcome] ?? row(m(msg("Closed")), "minus", "quiet");
 }
 
+function isYesterday(date: Date, nowMs: number) {
+  const before = new Date(nowMs);
+  before.setDate(before.getDate() - 1);
+  return date.toDateString() === before.toDateString();
+}
+
+/** When something happened, as its history says it: "Today 9:12 AM", "Dec 19 4:10 PM". */
+export function forkInboxStamp(
+  iso: string,
+  options: {
+    readonly nowMs: number;
+    readonly locale: string | undefined;
+    readonly formatTime: (iso: string) => string;
+    readonly m: M;
+  },
+) {
+  const { nowMs, m } = options;
+  const date = new Date(iso);
+  const time = options.formatTime(iso);
+  if (date.toDateString() === new Date(nowMs).toDateString()) return m(msg`Today ${{ time }}`);
+  if (isYesterday(date, nowMs)) return m(msg`Yesterday ${{ time }}`);
+  return `${date.toLocaleDateString(options.locale, { month: "short", day: "numeric" })} ${time}`;
+}
+
 /** What closed, under the day it closed. `rows` come newest first. */
 export function forkInboxHistoryDays(
   rows: readonly ForkInboxHistoryEntry[],
-  options: { readonly nowMs: number; readonly locale: string | undefined; readonly m: M },
+  options: {
+    readonly nowMs: number;
+    readonly locale: string | undefined;
+    /** Names yesterday, rather than giving its weekday. */
+    readonly yesterday?: boolean;
+    readonly m: M;
+  },
 ) {
   const { nowMs, locale, m } = options;
   const dayOf = (iso: string) => {
     const date = new Date(iso);
     if (date.toDateString() === new Date(nowMs).toDateString()) return m(msg("Today"));
+    if (options.yesterday && isYesterday(date, nowMs)) return m(msg("Yesterday"));
     const recent = nowMs - date.getTime() < 6 * 24 * 60 * 60 * 1_000;
     return date.toLocaleDateString(
       locale,

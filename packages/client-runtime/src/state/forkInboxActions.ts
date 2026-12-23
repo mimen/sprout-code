@@ -343,7 +343,8 @@ export function createForkInboxActions(
   client: ForkInboxClient,
   session: ForkInboxSession<ForkInboxJob>,
 ) {
-  const m = client.messages;
+  // Read at each use: a client outside React changes language without making new actions.
+  const m = ((...message: Parameters<M>) => client.messages(...message)) as M;
   const commandId = () => CommandId.make(client.newId());
   const refOf = (entry: Target) => scopeThreadRef(entry.environmentId, entry.threadId);
 
