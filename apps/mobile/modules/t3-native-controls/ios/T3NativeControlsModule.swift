@@ -15,9 +15,11 @@ public final class T3NativeControlsModule: Module {
   /// The last file preview that closed. Written on main, read synchronously from JS.
   private let filePreviewActivity = NSLock()
   private var finishedFilePreview: String?
+  // fork: inbox. The Choose button a preview was offered, by preview.
+  private var fileChoices: [String: (title: String, color: UIColor, textColor: UIColor)] = [:]
 
   public func definition() -> ModuleDefinition {
-    Events("videoPlaybackChange")
+    Events("videoPlaybackChange", "filePreviewChoose") // fork: inbox
     Constants {
       if #available(iOS 26.0, *) {
         return [
@@ -38,6 +40,9 @@ public final class T3NativeControlsModule: Module {
       Prop("appearance") { (view: T3SegmentedControlView, value: String) in view.appearance = value }
     }
 
+    // fork: inbox. Tells JS that this build draws the Inbox tab.
+    Constant("forkInboxTab") { true }
+
     View(T3SidebarTabBarView.self) {
       ViewName("SidebarTabBar")
       Events("onSelectionChange", "onCompose")
@@ -49,7 +54,7 @@ public final class T3NativeControlsModule: Module {
       Prop("composeLabel") { (view: T3SidebarTabBarView, value: String) in view.composeLabel = value }
       Prop("compact") { (view: T3SidebarTabBarView, value: Bool) in view.compact = value }
       Prop("appearance") { (view: T3SidebarTabBarView, value: String) in view.appearance = value }
-      Prop("forkBotsBadge") { (view: T3SidebarTabBarView, value: Int) in view.forkBotsBadge = value } // fork: bots-tab
+      Prop("forkInboxBadge") { (view: T3SidebarTabBarView, value: Int) in view.forkInboxBadge = value } // fork: inbox
     }
 
     View(T3LayoutMetricsView.self) {
@@ -115,8 +120,19 @@ public final class T3NativeControlsModule: Module {
         }
       )
       self.imageViewer = viewer
+      // fork: inbox
+      if let choice = self.filePreviewActivity.withLock({ self.fileChoices.removeValue(forKey: identifier) }) {
+        viewer.choice = T3ImageChoice(title: choice.title, color: choice.color, textColor: choice.textColor) { [weak self] index in
+          self?.sendEvent("filePreviewChoose", ["identifier": identifier, "index": index])
+        }
+      }
       viewer.present(urls: urls, titles: titles, selectedIndex: selectedIndex, from: presenter)
     }.runOnQueue(.main)
+
+    // fork: inbox. The next preview with this identifier can be chosen from.
+    Function("offerFileChoice") { (identifier: String, title: String, color: UIColor, textColor: UIColor) in
+      self.filePreviewActivity.withLock { self.fileChoices[identifier] = (title, color, textColor) }
+    }
 
     // A tap can reach JS before the old viewer's close does; this tells it whether that viewer is gone.
     // A presentation main has not started yet reads as still open.

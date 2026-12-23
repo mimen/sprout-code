@@ -98,7 +98,8 @@ export function QuestionPicture(props: {
         accessibilityRole="imagebutton"
         accessibilityLabel={props.label}
         accessibilityHint={gt`Opens the picture full screen`}
-        className="overflow-hidden rounded-xl bg-md-code-bg active:opacity-80"
+        // No pressed fade: the viewer puts back the opacity it finds while the finger is down.
+        className="overflow-hidden rounded-xl bg-md-code-bg"
         style={{ width, height: Math.min(width / aspect, TALLEST) }}
         onPress={props.onPress}
       >
