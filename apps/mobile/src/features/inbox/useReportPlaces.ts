@@ -27,8 +27,8 @@ export function useReportPlaces(ids: readonly string[], open: readonly string[])
     /** A closed card is shorter. The page keeps its length, so what is on screen stays there. */
     held,
     show(id: string) {
-      const top = topOf(id);
-      if (top !== undefined) jump.scrollTo(top);
+      const card = cards.current.get(id);
+      if (card) jump.scrollTo(section.current.y + card.y);
     },
     onSection(layout: LayoutRectangle) {
       section.current = layout;

@@ -54,7 +54,7 @@ export function InboxJumpButton(props: {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={props.label}
-          className="h-11 flex-row items-center gap-2 px-5 active:opacity-60"
+          className="min-h-11 flex-row items-center gap-2 px-5 py-1 active:opacity-60"
           onPress={props.onPress}
         >
           <SymbolView

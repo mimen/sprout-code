@@ -4,7 +4,7 @@ import {
 } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { useGT } from "gt-react-native";
 import type { ReactNode } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, useWindowDimensions, View } from "react-native";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -38,6 +38,8 @@ export function InboxLine(props: {
   readonly small?: boolean;
   readonly trailing?: ReactNode;
 }) {
+  // Text this large leaves no room beside the title.
+  const stacked = useWindowDimensions().fontScale >= 1.5;
   return (
     <View className="flex-row gap-3 px-5 py-[7px]">
       {props.icon ? (
@@ -46,11 +48,11 @@ export function InboxLine(props: {
         </View>
       ) : null}
       <View className="min-w-0 flex-1">
-        <View className="flex-row gap-3">
+        <View className={stacked ? undefined : "flex-row gap-3"}>
           <AppText
             numberOfLines={2}
             textRole={props.small ? "footnote" : "body"}
-            className="min-w-0 flex-1 font-t3-medium text-foreground"
+            className={cn("font-t3-medium text-foreground", !stacked && "min-w-0 flex-1")}
           >
             {props.title}
           </AppText>
@@ -206,7 +208,7 @@ export function InboxReportRow(props: {
         {...(bot ? { subtitle: bot } : {})}
         titleEnd={
           count ? (
-            <View className="h-[23px] justify-center">
+            <View className="min-h-[23px] justify-center">
               <AppText textRole="footnote" className="tabular-nums text-adaptive-indigo-600-300">
                 {count}
               </AppText>
