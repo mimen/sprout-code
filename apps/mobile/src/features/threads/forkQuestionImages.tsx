@@ -1,6 +1,14 @@
+import { PresentationSource } from "../../components/ui/NativePresentation";
+import { filePreviewSourceIdentifier } from "../../lib/filePreviewGallery";
+import { useImageAssetUrlState } from "../../state/assets";
 import { classifyMarkdownImageSource } from "@t3tools/client-runtime/markdown-images";
 import type { AssetResource, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { Image } from "expo-image";
+import { useGT } from "gt-react-native";
 import { useState } from "react";
+import { Pressable, View } from "react-native";
+
+import { AppText } from "../../components/ui/AppText";
 
 import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
 import type { FilePreviewItem } from "../../components/ui/FilePreviewModal.types";
@@ -65,4 +73,57 @@ export function useQuestionImages(place: Place) {
     open: setOpened,
     viewer: <FilePreviewModal source={opened} onRequestClose={() => setOpened(null)} />,
   };
+}
+
+const TALLEST = 320;
+
+/** What an option looks like, as wide as its card. Cropped only when it is very tall. */
+export function QuestionPicture(props: {
+  readonly picture: FilePreviewItem;
+  readonly width: number;
+  readonly label: string;
+  readonly onPress: () => void;
+}) {
+  const gt = useGT();
+  const { picture, width } = props;
+  const remote = "resource" in picture ? picture : null;
+  const asset = useImageAssetUrlState(remote?.environmentId ?? null, remote?.resource ?? null);
+  const uri = "uri" in picture ? picture.uri : asset._tag === "Success" ? asset.url : null;
+  const [aspect, setAspect] = useState(16 / 9);
+  const [failed, setFailed] = useState<string | null>(null);
+  const lost = asset._tag === "Failure" && remote !== null;
+  return (
+    <PresentationSource identifier={filePreviewSourceIdentifier(picture)}>
+      <Pressable
+        accessibilityRole="imagebutton"
+        accessibilityLabel={props.label}
+        accessibilityHint={gt`Opens the picture full screen`}
+        className="overflow-hidden rounded-xl bg-md-code-bg active:opacity-80"
+        style={{ width, height: Math.min(width / aspect, TALLEST) }}
+        onPress={props.onPress}
+      >
+        {uri === null || failed === uri ? (
+          <View className="flex-1 items-center justify-center">
+            {lost || failed !== null ? (
+              <AppText textRole="footnote" className="text-foreground-muted">
+                {gt`Image unavailable`}
+              </AppText>
+            ) : null}
+          </View>
+        ) : (
+          <Image
+            source={{ uri }}
+            contentFit="cover"
+            cachePolicy="memory-disk"
+            accessible={false}
+            style={{ width: "100%", height: "100%" }}
+            onLoad={({ source }) => {
+              if (source.width > 0 && source.height > 0) setAspect(source.width / source.height);
+            }}
+            onError={() => setFailed(uri)}
+          />
+        )}
+      </Pressable>
+    </PresentationSource>
+  );
 }

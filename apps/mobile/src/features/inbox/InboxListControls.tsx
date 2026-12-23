@@ -21,7 +21,7 @@ function Pill(props: { readonly selected?: boolean; readonly children: ReactNode
   const { colorScheme } = useControlTheme();
   if (props.selected || !NATIVE_LIQUID_GLASS_SUPPORTED)
     return (
-      <View className={cn(PILL, props.selected ? "bg-subtle-strong" : "bg-subtle")}>
+      <View className={cn(PILL, props.selected ? "bg-foreground/10" : "bg-subtle")}>
         {props.children}
       </View>
     );

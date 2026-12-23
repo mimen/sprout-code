@@ -63,9 +63,16 @@ export function useInboxEntryMenu(props: {
           attributes,
         })),
         {
-          id: "snooze:custom",
-          title: gt({ context: "custom snooze time" })`Custom…`,
-          attributes,
+          id: "custom",
+          title: "",
+          displayInline: true,
+          subactions: [
+            {
+              id: "snooze:custom",
+              title: gt({ context: "custom snooze time" })`Custom…`,
+              attributes,
+            },
+          ],
         },
       ]
     : [];

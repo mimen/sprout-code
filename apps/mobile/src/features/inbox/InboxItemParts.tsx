@@ -199,6 +199,7 @@ export function InboxClosedCard(props: {
         </Pressable>
         {item.forkWork ? (
           <InboxPill
+            large
             label={gt`Open work`}
             onPress={() => props.onShowInChat(item.forkWork!.itemId)}
           />

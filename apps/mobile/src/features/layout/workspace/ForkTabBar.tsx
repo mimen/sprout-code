@@ -82,7 +82,7 @@ export function DrawnTabBar(props: TabBarProps) {
         accessibilityState={{ selected }}
         className={cn(
           "h-[54px] flex-1 items-center justify-center rounded-full active:opacity-60",
-          selected && glass && "bg-subtle-strong",
+          selected && glass && "bg-foreground/10",
         )}
         onPress={() =>
           props.onSelectionChange({ nativeEvent: { tab } } as NativeSyntheticEvent<{ tab: string }>)
@@ -95,13 +95,24 @@ export function DrawnTabBar(props: TabBarProps) {
           tintColorClassName={selected ? "accent-primary-text" : "accent-foreground"}
         />
         {badge > 0 ? (
+          // Wider than the tab, so a number of any length has room past its edge.
           <View
-            className="absolute top-[5px] h-[18px] min-w-[18px] items-center justify-center rounded-full px-[5px]"
-            style={{ left: "50%", marginLeft: 3, backgroundColor: BADGE_COLOR }}
+            pointerEvents="none"
+            className="absolute top-[5px] w-20 items-start"
+            style={{ left: "50%", marginLeft: 3 }}
           >
-            <AppText textRole="caption" className="font-t3-medium tabular-nums text-white">
-              {String(badge)}
-            </AppText>
+            <View
+              className="h-[18px] min-w-[18px] items-center justify-center rounded-full px-[5px]"
+              style={{ backgroundColor: BADGE_COLOR }}
+            >
+              <AppText
+                textRole="caption"
+                numberOfLines={1}
+                className="font-t3-medium tabular-nums text-white"
+              >
+                {String(badge)}
+              </AppText>
+            </View>
           </View>
         ) : null}
       </Pressable>

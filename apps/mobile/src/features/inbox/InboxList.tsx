@@ -172,6 +172,14 @@ export function InboxList(props: {
     return key === "today" ? gt`Today` : key === "week" ? gt`This week` : gt`Whenever`;
   };
 
+  /** Only the time says it for today. */
+  const reachedAt = (at: number) => {
+    const iso = new Date(at).toISOString();
+    return new Date(at).toDateString() === new Date(nowMs).toDateString()
+      ? formatTime(iso)
+      : forkInboxStamp(iso, { nowMs, locale, formatTime, m });
+  };
+
   const renderLine = (line: Line) => {
     switch (line.type) {
       case "group":
@@ -215,12 +223,7 @@ export function InboxList(props: {
                 line.machine.reachedAt === undefined
                   ? ""
                   : gt`Last reached ${{
-                      time: forkInboxStamp(new Date(line.machine.reachedAt).toISOString(), {
-                        nowMs,
-                        locale,
-                        formatTime,
-                        m,
-                      }),
+                      time: reachedAt(line.machine.reachedAt),
                     }}`
               }
               trailing={

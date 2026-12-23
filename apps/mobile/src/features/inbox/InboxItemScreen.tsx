@@ -1,4 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
+import { isPendingUserInputOptionSelected } from "@t3tools/client-runtime/state/pending-user-input";
+import { recommendedOption } from "@t3tools/client-runtime/work-log/thread-feed";
 import {
   forkBotDraftClarificationMessage,
   forkTaskAnswer,
@@ -19,6 +21,7 @@ import {
   type ForkInboxDraftItem,
   type ForkInboxQuestionItem,
   type ForkInboxSecretItem,
+  splitForkInboxPicture,
 } from "@t3tools/client-runtime/state/fork-inbox-text";
 import {
   AuthOrchestrationOperateScope,
@@ -31,14 +34,29 @@ import {
 } from "@t3tools/contracts";
 import type { StaticScreenProps } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
-import { type ReactElement, type ReactNode, useState } from "react";
-import { Keyboard, View } from "react-native";
+import { type ReactElement, type ReactNode, useRef, useState } from "react";
+import {
+  Keyboard,
+  type LayoutChangeEvent,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  Platform,
+  Pressable,
+  type ScrollViewInstance,
+  useWindowDimensions,
+  View,
+} from "react-native";
 
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import type { AppBarAction, AppBarMenu, AppBarMenuItem } from "../../components/ui/AppBar.types";
 import { AppText, AppTextInput } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
+import { SymbolView } from "../../components/ui/AppSymbol";
+import { GlassSurface } from "../../components/ui/GlassSurface";
+import { cn } from "../../lib/cn";
+import { filePreviewKey } from "../../lib/filePreviewGallery";
+import { Toolbar } from "../../components/ui/Toolbar";
 import { useControlTheme } from "../../components/ui/useControlTheme";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { useProject, useThreadShell } from "../../state/entities";
@@ -53,6 +71,7 @@ import {
 } from "../../state/fork-inbox-list";
 import { useEnvironmentScope } from "../../state/session";
 import { useComposerDraft } from "../../state/use-composer-drafts";
+import { questionPicture, QuestionPicture, useQuestionImages } from "../threads/forkQuestionImages";
 import { CommaDraftCard } from "../threads/CommaDraftCard";
 import { CustomSnoozeSheet } from "../threads/CustomSnoozeSheet";
 import { ForkInboxSignIn } from "../threads/ForkInboxSignIn";
@@ -259,7 +278,11 @@ function WithMenu(props: {
       ...(typeof action.image === "string" ? { icon: action.image } : {}),
     };
     return action.subactions?.length
-      ? { ...shared, items: action.subactions.map(toItem) }
+      ? {
+          ...shared,
+          ...(action.displayInline ? { inline: true } : {}),
+          items: action.subactions.map(toItem),
+        }
       : {
           ...shared,
           ...(action.subtitle ? { subtitle: action.subtitle } : {}),
@@ -311,16 +334,52 @@ function OpenItem(
   );
 }
 
+/** The bar over an item, with the status bar. */
+const BAR = 103;
+
+/** Whether the choices are still below what is on screen, and the way down to them. */
+function useOptionsBelow(enabled: boolean) {
+  const ref = useRef<ScrollViewInstance>(null);
+  const [top, setTop] = useState<number | null>(null);
+  const [below, setBelow] = useState(true);
+  const { height } = useWindowDimensions();
+  // UIKit starts the page a bar's height above zero. What shows ends above the reply box, and one
+  // line of the question is not enough to have seen it.
+  const seen = height - 142;
+  const atRest = seen - BAR;
+  return {
+    onLayout: ({ nativeEvent }: LayoutChangeEvent) => setTop(nativeEvent.layout.y),
+    scroll: enabled
+      ? {
+          ref,
+          onScroll: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+            if (top !== null) setBelow(top > nativeEvent.contentOffset.y + seen);
+          },
+          below: below && top !== null && top > atRest,
+          show: () => {
+            if (top !== null) ref.current?.scrollTo({ y: top - BAR - 12, animated: true });
+          },
+        }
+      : undefined,
+  };
+}
+
 function Framed(
   props: Pick<OpenPage, "entry" | "bots" | "onBack" | "toast" | "version" | "actions" | "menus"> & {
     readonly children: ReactNode;
+    readonly pinned?: ReactNode;
+    readonly scroll?: ReturnType<typeof useOptionsBelow>["scroll"];
     readonly facts?: ReactNode;
     readonly renderReply?: ((onHeight: (height: number) => void) => ReactNode) | undefined;
   },
 ) {
+  const gt = useGT();
   const kinds = useInboxKinds();
+  const { scroll } = props;
   return (
     <InboxPageFrame
+      {...(scroll ? { scrollRef: scroll.ref, onScroll: scroll.onScroll } : {})}
+      pinned={props.pinned}
       bot={props.bots.name(forkInboxBotKey(props.entry))}
       kind={kinds(props.entry.category).one}
       title={props.entry.title}
@@ -330,7 +389,36 @@ function Framed(
       version={props.version}
       onBack={props.onBack}
       renderReply={props.renderReply}
-      renderFloating={props.toast}
+      renderFloating={(bottom) => (
+        <>
+          {scroll?.below ? (
+            <View
+              pointerEvents="box-none"
+              className="absolute inset-x-0 items-center"
+              style={{ bottom }}
+            >
+              <GlassSurface style={{ borderRadius: 22 }}>
+                <Pressable
+                  accessibilityRole="button"
+                  className="h-11 flex-row items-center gap-2 px-5 active:opacity-60"
+                  onPress={scroll.show}
+                >
+                  <SymbolView
+                    name="arrow.down"
+                    size={15}
+                    weight="medium"
+                    tintColorClassName="accent-foreground"
+                  />
+                  <AppText textRole="footnote" className="font-t3-medium">
+                    {gt`Show options`}
+                  </AppText>
+                </Pressable>
+              </GlassSurface>
+            </View>
+          ) : null}
+          {props.toast(bottom)}
+        </>
+      )}
     >
       {props.children}
     </InboxPageFrame>
@@ -433,6 +521,7 @@ function QuestionItem(
       ? withoutForkFacts(single.forkContext, facts?.facts)
       : single.forkContext
     : (detail.context ?? []).join("\n\n");
+  const { text, picture } = splitForkInboxPicture(context);
   const markdown = (value: string) => (
     <QuestionMarkdown
       value={value}
@@ -442,8 +531,62 @@ function QuestionItem(
     />
   );
   const stopped = request.responseCapability === "not_resumable";
+  const place = { environmentId, threadId, workspaceRoot };
+  const images = useQuestionImages(place);
+  const { width } = useWindowDimensions();
+  // An option that is one picture shows it as wide as the card, and the pictures open as a set.
+  const pictures = new Map(
+    (single && !task ? single.options : []).flatMap((option) => {
+      const picture = option.preview ? questionPicture(option.preview, place) : null;
+      const label = recommendedOption(option).label;
+      return picture
+        ? [[option.value ?? option.label.trim(), { ...picture, name: label }] as const]
+        : [];
+    }),
+  );
+  const openPicture = (value: string) => {
+    const picture = pictures.get(value);
+    if (!picture) return;
+    images.open({
+      ...picture,
+      gallery: [...pictures.values()],
+      forkChoose: (chosen) => {
+        const found = [...pictures].find(
+          ([, each]) => filePreviewKey(each) === filePreviewKey(chosen),
+        );
+        const option = found && isPendingUserInputOptionSelected(single!, answer.draft, found[0]);
+        if (found && !option) answer.select(single!, found[0]);
+      },
+    });
+  };
+  const picked = single?.options.filter((option) =>
+    isPendingUserInputOptionSelected(single, answer.draft, option.value ?? option.label.trim()),
+  );
+  const answerButton = (
+    <AnswerButton
+      sending={false}
+      answered={answers !== null}
+      ready={ready}
+      onPress={() => answers && send(answers)}
+    />
+  );
+  const cardWidth = Math.min(width, 720) - 32;
+  // The choices can start below a tall picture, out of sight.
+  const options = useOptionsBelow(picture !== null && single !== null && !task);
   return (
     <Framed
+      scroll={options.scroll}
+      // The card runs on under the page, and its last row stays in view above the reply box.
+      pinned={
+        pictures.size > 0 ? (
+          <View className="h-[60px] flex-row items-center gap-3 rounded-b-[20px] border border-border bg-subtle pl-4 pr-2.5">
+            <AppText textRole="body" numberOfLines={1} className="min-w-0 flex-1">
+              {picked?.map((option) => recommendedOption(option).label).join(", ")}
+            </AppText>
+            {answerButton}
+          </View>
+        ) : null
+      }
       {...props}
       facts={
         <InboxFactLine
@@ -469,7 +612,10 @@ function QuestionItem(
       }
     >
       {props.notice}
-      {context ? <View className="px-1 pb-3.5">{markdown(context)}</View> : null}
+      {text ? <View className="px-1 pb-3.5">{markdown(text)}</View> : null}
+      {picture ? (
+        <View className="mb-3.5 overflow-hidden rounded-2xl">{markdown(picture)}</View>
+      ) : null}
       <InboxItemError entry={entry} />
       {task && single?.forkPreparedAction ? (
         <ForkPreparedAction
@@ -493,16 +639,33 @@ function QuestionItem(
           onHandBack={() => finish(false)}
         />
       ) : (
-        <View className="gap-3">
+        <View className="gap-3" onLayout={options.onLayout}>
           {request.questions.map((question) => (
-            <View key={question.id} className={QUESTION_CARD}>
+            <View
+              key={question.id}
+              className={cn(QUESTION_CARD, pictures.size > 0 && "rounded-b-none border-b-0 pb-1")}
+            >
               <QuestionBody
                 question={question}
                 draft={answer.drafts[question.id]}
                 disabled={!answerable}
                 stopped={stopped}
                 onSelect={(value) => answer.select(question, value)}
-                renderPreview={(value) => <View className="pb-2 pl-8">{markdown(value)}</View>}
+                renderPreview={(preview, value) => {
+                  const shown = pictures.get(value);
+                  return shown ? (
+                    <View className="pb-2">
+                      <QuestionPicture
+                        picture={shown}
+                        width={cardWidth - 34}
+                        label={shown.name}
+                        onPress={() => openPicture(value)}
+                      />
+                    </View>
+                  ) : (
+                    <View className="pb-2 pl-8">{markdown(preview)}</View>
+                  );
+                }}
               />
               {single === null && question.allowCustomAnswer !== false ? (
                 <View className="px-4 pb-3">
@@ -524,14 +687,9 @@ function QuestionItem(
                     instanceId={signIn}
                   />
                 </View>
-              ) : single ? (
+              ) : single && pictures.size === 0 ? (
                 <View className="mt-2 min-h-[60px] flex-row items-center justify-end border-t border-border bg-subtle px-2.5 py-2">
-                  <AnswerButton
-                    sending={false}
-                    answered={answers !== null}
-                    ready={ready}
-                    onPress={() => answers && send(answers)}
-                  />
+                  {answerButton}
                 </View>
               ) : null}
             </View>
@@ -565,6 +723,7 @@ function QuestionItem(
           {gt`This question can no longer be answered here. Open the thread.`}
         </AppText>
       ) : null}
+      {images.viewer}
     </Framed>
   );
 }
@@ -668,6 +827,7 @@ function ClosedQuestion(
   props: Omit<OpenPage, "entry" | "notice" | "onClosed"> & {
     readonly entry: ForkInboxEntry | ForkInboxHistoryEntry;
     readonly item: ForkInboxQuestionItem;
+    readonly trailing?: ReactNode;
   },
 ) {
   const { entry, item, bots, nowMs, go } = props;
@@ -683,6 +843,7 @@ function ClosedQuestion(
       title={entry.title}
       actions={props.actions}
       menus={props.menus}
+      trailing={props.trailing}
       version={props.version}
       onBack={props.onBack}
       renderReply={(onHeight) => <MessageReply entry={entry} bot={bot} onHeight={onHeight} />}
@@ -737,28 +898,42 @@ function PastItem({ id }: { readonly id: string }) {
   const bot = entry ? page.bots.name(forkInboxBotKey(entry)) : gt`History`;
   if (entry && item?.type === "user_input_request") {
     const { canTakeBack } = forkInboxClosing(item, { bot, fromHistory: true, m });
+    const undo = () => {
+      setUndoing(true);
+      void inboxActions.takeBackAnswer(entry, item).finally(() => setUndoing(false));
+    };
     return (
       <ClosedQuestion
         {...page}
         entry={entry}
         item={item}
         menus={[]}
-        actions={
-          canTakeBack
-            ? [
-                {
-                  icon: "arrow.uturn.backward",
-                  accessibilityLabel: gt`Undo`,
-                  disabled: !canOperate,
-                  loading: undoing,
-                  onPress: () => {
-                    setUndoing(true);
-                    void inboxActions.takeBackAnswer(entry, item).finally(() => setUndoing(false));
-                  },
-                },
-              ]
-            : []
-        }
+        // A word says what this does where an arrow alone would not.
+        {...(canTakeBack && Platform.OS === "ios"
+          ? {
+              actions: [],
+              trailing: (
+                <Toolbar.Button
+                  label={gt`Undo`}
+                  accessibilityLabel={gt`Undo`}
+                  disabled={!canOperate || undoing}
+                  separateBackground
+                  onPress={undo}
+                />
+              ),
+            }
+          : {
+              actions: canTakeBack
+                ? [
+                    {
+                      icon: "arrow.uturn.backward",
+                      accessibilityLabel: gt`Undo`,
+                      disabled: !canOperate || undoing,
+                      onPress: undo,
+                    },
+                  ]
+                : [],
+            })}
         version={JSON.stringify([id, canTakeBack, canOperate, undoing])}
       />
     );

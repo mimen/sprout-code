@@ -50,17 +50,22 @@ function FactAction({ label, value }: { readonly label: string; readonly value: 
   );
 }
 
-function Fact({ label, children }: { readonly label: string; readonly children: ReactNode }) {
+function Fact(props: {
+  readonly label: string;
+  /** Its first line has a button or a field beside the label. */
+  readonly tall: boolean;
+  readonly children: ReactNode;
+}) {
   return (
     <View className="flex-row gap-3 py-[5px]">
       <AppText
         textRole="footnote"
         className="w-16 text-foreground-muted"
-        style={{ lineHeight: 23, paddingTop: 5 }}
+        style={{ lineHeight: 23, paddingTop: props.tall ? 5 : 1 }}
       >
-        {label}
+        {props.label}
       </AppText>
-      <View className="min-w-0 flex-1 gap-1">{children}</View>
+      <View className="min-w-0 flex-1 gap-1">{props.children}</View>
     </View>
   );
 }
@@ -88,9 +93,19 @@ export function InboxTaskCard(props: {
       </View>
       <View className="px-4 pb-2">
         {forkInboxFactLines(facts?.facts).map(({ label, lines }) => (
-          <Fact key={label} label={label}>
+          <Fact
+            key={label}
+            label={label}
+            tall={lines[0] !== undefined && forkInboxFactAction(label, lines[0]) !== null}
+          >
             {lines.map((line) => (
-              <View key={line} className="min-h-[34px] flex-row items-center gap-2">
+              <View
+                key={line}
+                className={cn(
+                  "flex-row items-center gap-2",
+                  forkInboxFactAction(label, line) ? "min-h-[34px]" : "min-h-[26px]",
+                )}
+              >
                 <AppText selectable textRole="body" className="min-w-0 flex-1">
                   {forkPhoneNumber(line)}
                 </AppText>
@@ -99,7 +114,7 @@ export function InboxTaskCard(props: {
             ))}
           </Fact>
         ))}
-        <Fact label={gt`Outcome`}>
+        <Fact tall label={gt`Outcome`}>
           <AppTextInput
             multiline
             className="min-h-11 rounded-[14px] py-2.5"

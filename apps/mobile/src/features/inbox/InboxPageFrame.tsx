@@ -28,6 +28,7 @@ export function InboxPageFrame({
   readonly facts?: ReactNode;
   readonly actions?: readonly AppBarAction[];
   readonly menus?: readonly AppBarMenu[];
+  readonly trailing?: ReactNode;
   /** Names what the bar offers, so its native items follow. */
   readonly version: string;
   readonly onBack: () => void;
@@ -52,6 +53,7 @@ export function InboxPageFrame({
         onBack={props.onBack}
         {...(props.actions ? { actions: props.actions } : {})}
         {...(props.menus ? { menus: props.menus } : {})}
+        trailing={props.trailing}
       />
       <ScreenContent>
         <NativeScrollView
@@ -87,6 +89,8 @@ export function InboxPageFrame({
         >
           <View
             pointerEvents="box-none"
+            // A pinned row is where the page ends, so nothing shows through under it.
+            className={props.pinned ? "bg-screen" : undefined}
             style={{
               position: "absolute",
               bottom: 0,
