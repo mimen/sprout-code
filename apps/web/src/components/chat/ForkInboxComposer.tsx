@@ -1,12 +1,13 @@
 import {
   type EnvironmentId,
+  type ServerProvider,
   type ThreadId,
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
 } from "@t3tools/contracts";
 import { isPasteAsTextShortcut } from "@t3tools/client-runtime/text-paste";
 import { Option } from "effect";
 import { useGT } from "gt-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   composerFileNeedsReattach,
   composerTargetKey,
@@ -23,11 +24,18 @@ import {
   releaseAttachmentUpload,
   releaseDraftAttachment,
   startAttachmentUpload,
+  useAttachmentUploadStore,
 } from "../../lib/attachmentUploadQueue";
+import { useOpenPrLink } from "../../lib/openPullRequestLink";
 import { cn, isMacPlatform } from "../../lib/utils";
 import { countQuestionAttachments } from "../../questionAttachments";
+import { useRightPanelStore } from "../../rightPanelStore";
 import { useEnvironment } from "../../state/environments";
 import { usePreparedConnection } from "../../state/session";
+import {
+  ComposerContextActionsContext,
+  composerContextRecordsFromDraft,
+} from "../composerContextPresentation";
 import {
   ComposerPromptEditorTiptap,
   type ComposerPromptEditorHandle,
@@ -50,11 +58,14 @@ import {
   readComposerImageBytes,
   shouldHandleComposerAttachmentPaste,
 } from "./composerAttachmentFiles";
+import { ComposerCommandMenu, composerSuggestionOptionId } from "./ComposerCommandMenu";
+import { DeferredComposerCommandMenuLayer } from "./ComposerCommandMenuLayer";
 import { ExpandedImageDialog } from "./ExpandedImageDialog";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import { composerPromptTypography } from "./forkComposerTypography";
 import { usePreparingComposerImages } from "./preparingComposerImages";
 import { useComposerAttachmentIntake } from "./useComposerAttachmentIntake";
+import { useForkInboxComposerMenu } from "./useForkInboxComposerMenu";
 import { splitTransferredFiles } from "./workspaceFileDrop";
 
 interface InboxComposerProps {
@@ -70,8 +81,12 @@ interface InboxComposerProps {
   compact: boolean;
   disabled?: boolean;
   autoFocus?: boolean;
+  /** Form element used to anchor the suggestion menu and ignore inside-form clicks. */
+  composerFormRef?: RefObject<HTMLFormElement | null> | undefined;
   /** Sends on the user's send shortcut. Without it, Enter only starts a new line. */
   onSubmit?: () => void;
+  /** Optional provider snapshot override for browser tests. */
+  providersOverride?: ReadonlyArray<ServerProvider> | undefined;
 }
 
 export function ForkInboxComposer(props: InboxComposerProps) {
@@ -104,7 +119,7 @@ function InboxComposerSlot(props: InboxComposerProps) {
       className={cn(
         "min-w-0",
         props.compact
-          ? "rounded-lg border border-input px-2 py-1 focus-within:border-ring focus-within:ring-2 focus-within:ring-inset focus-within:ring-ring/25"
+          ? "rounded-lg border border-input px-2 py-1 [--chat-composer-drawer-inset:0rem] focus-within:border-ring focus-within:ring-2 focus-within:ring-inset focus-within:ring-ring/25"
           : "px-3 pt-1.5",
       )}
       onFocus={() => setActive(true)}
@@ -153,20 +168,25 @@ function AnswerEditor({
   ariaLabel,
   placeholder,
   autoFocus,
+  composerFormRef,
   onSubmit,
+  providersOverride,
 }: InboxComposerProps) {
   const gt = useGT();
   const editor = useRef<ComposerPromptEditorHandle>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const fallbackFormRef = useRef<HTMLFormElement>(null);
+  const [menuAnchor, setMenuAnchor] = useState<HTMLDivElement | null>(null);
   const [cursor, setCursor] = useState(value.length);
   const [preview, setPreview] = useState<ExpandedImagePreview | null>(null);
   const [fileId, setFileId] = useState<string | null>(null);
   const { resolvedTheme } = useTheme();
   const sendShortcut = useClientSettings((settings) => settings.sendShortcut);
   const richTextEnabled = useEnvironmentSettings(environmentId, (s) => s.composerRichTextEnabled);
-  const { images, files } = useComposerThreadDraft(draftId);
+  const { images, files, threadContexts } = useComposerThreadDraft(draftId);
   const key = composerTargetKey(draftId);
   const preparing = usePreparingComposerImages(key);
+  const uploadsByImageId = useAttachmentUploadStore((state) => state.uploadsByImageId);
   const serverConfig = useEnvironment(environmentId)?.serverConfig ?? null;
   const supportsAttachmentUploads = serverConfig !== null;
   const { maxFileAttachmentBytes, indirectRoute } = environmentFileUploadLimit(
@@ -183,6 +203,51 @@ function AnswerEditor({
   const filesRef = useRef(files);
   const blocked = useRef(disabled);
   const pasteAsTextUntil = useRef(0);
+
+  const menu = useForkInboxComposerMenu({
+    draftId,
+    environmentId,
+    threadId,
+    value,
+    cursor,
+    disabled,
+    editorRef: editor,
+    promptRef,
+    onChange,
+    onCursorChange: setCursor,
+    providersOverride,
+  });
+  const threadDraft = useComposerThreadDraft(menu.threadRef);
+  const openPrLink = useOpenPrLink(menu.threadRef);
+  const contextRecords = composerContextRecordsFromDraft({
+    terminalContexts: [],
+    reviewComments: threadDraft.reviewComments,
+    previewAnnotations: threadDraft.previewAnnotations,
+    threadContexts,
+    environmentContexts: [],
+    images,
+    files,
+    environmentId,
+    uploadsByImageId,
+  });
+  const contextActions = {
+    environmentId,
+    ...(menu.projectId ? { projectId: menu.projectId } : {}),
+    ...(menu.gitCwd ? { cwd: menu.gitCwd } : {}),
+    expandImage: (imageId: string) => {
+      const index = images.findIndex((entry) => entry.id === imageId);
+      if (index >= 0) {
+        setPreview({
+          images: images.map((entry) => ({ src: entry.previewUrl, name: entry.name })),
+          index,
+        });
+      }
+    },
+    expandVideo: () => {},
+    openFile: (id: string) => setFileId(id),
+    openMention: (path: string) => useRightPanelStore.getState().openFile(menu.threadRef, path),
+    openPullRequest: (event: React.MouseEvent<HTMLElement>, url: string) => openPrLink(event, url),
+  };
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- attachment intake reads the latest committed draft during asynchronous pastes.
   useLayoutEffect(() => {
@@ -281,6 +346,7 @@ function AnswerEditor({
   };
   return (
     <div
+      ref={setMenuAnchor}
       className="min-w-0"
       onKeyDownCapture={(event) => {
         pasteAsTextUntil.current = isPasteAsTextShortcut(event, isMacPlatform(navigator.platform))
@@ -300,6 +366,21 @@ function AnswerEditor({
         pick(splitTransferredFiles(event.dataTransfer).files);
       }}
     >
+      <DeferredComposerCommandMenuLayer open={menu.menuOpen} anchor={menuAnchor}>
+        <ComposerCommandMenu
+          listId={menu.suggestionListId}
+          composerFormRef={composerFormRef ?? fallbackFormRef}
+          items={menu.menuItems}
+          resolvedTheme={resolvedTheme}
+          isLoading={menu.isMenuLoading}
+          triggerKind={menu.triggerKind}
+          emptyStateText={menu.menuEmptyState}
+          activeItemId={menu.activeMenuItemId}
+          onHighlightedItemChange={menu.onHighlightedItemChange}
+          onSelect={menu.onSelect}
+          onDismiss={menu.onDismiss}
+        />
+      </DeferredComposerCommandMenuLayer>
       {(images.length > 0 || preparing.length > 0) && (
         <ComposerAttachmentMediaRow
           {...attachmentProps}
@@ -351,86 +432,100 @@ function AnswerEditor({
       {preview && <ExpandedImageDialog preview={preview} onClose={() => setPreview(null)} />}
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1 py-0.5">
-          <ComposerPromptEditorTiptap
-            editorRef={editor}
-            draftKey={key}
-            answeringQuestion
-            ariaLabel={ariaLabel}
-            value={value}
-            cursor={cursor}
-            richTextEnabled={richTextEnabled}
-            contextRecords={new Map()}
-            skills={[]}
-            disabled={disabled}
-            placeholder={placeholder}
-            className={
-              compact
-                ? "min-h-[calc(1lh+--spacing(2))] max-h-32"
-                : onSubmit
-                  ? "min-h-[1lh] max-h-60"
-                  : ""
-            }
-            onCommandKeyDown={(key, event) => {
-              if (key !== "Enter" || !onSubmit || event.shiftKey || event.isComposing) return false;
-              if (composerRequiresModifier(sendShortcut, value) && !event.metaKey && !event.ctrlKey)
-                return false;
-              onSubmit();
-              return true;
-            }}
-            onChange={(text, position, _, __, ___, changed) => {
-              setCursor(position);
-              if (changed) onChange(text);
-            }}
-            onPaste={(event, readClipboard) => {
-              if (disabled) return;
-              const transfer = splitTransferredFiles(event.clipboardData);
-              if (clipboardImageNotReady({ types: event.clipboardData.types, ...transfer })) {
-                event.preventDefault();
-                event.stopPropagation();
-                toastManager.add({
-                  type: "error",
-                  title: gt`The pasted image has not finished copying. Paste again in a moment.`,
-                });
-                return;
+          <ComposerContextActionsContext value={contextActions}>
+            <ComposerPromptEditorTiptap
+              editorRef={editor}
+              draftKey={key}
+              answeringQuestion
+              ariaLabel={ariaLabel}
+              suggestionListId={menu.suggestionListId}
+              activeSuggestionId={
+                menu.menuOpen && menu.activeMenuItemId
+                  ? composerSuggestionOptionId(menu.suggestionListId, menu.activeMenuItemId)
+                  : undefined
               }
-              const pasted = transfer.files;
-              const plainText = event.clipboardData.getData("text/plain");
-              const html = pasted.length
-                ? clipboardHtmlImageContent(event.clipboardData.getData("text/html"))
-                : "none";
-              const bypassAutoAttachment = Date.now() < pasteAsTextUntil.current;
-              pasteAsTextUntil.current = 0;
-              const input = { files: pasted, plainText, bypassAutoAttachment };
-              if (
-                pasted.length &&
-                shouldHandleComposerAttachmentPaste({
-                  ...input,
-                  htmlIsOnlyImage: html === "only-image",
-                })
-              ) {
-                event.preventDefault();
-                event.stopPropagation();
-                pick(pasted);
-                return;
+              isPathQueryActive={menu.isPathQueryActive}
+              value={value}
+              cursor={cursor}
+              richTextEnabled={richTextEnabled}
+              contextRecords={contextRecords}
+              skills={menu.skills}
+              disabled={disabled}
+              placeholder={placeholder}
+              className={
+                compact
+                  ? "min-h-[calc(1lh+--spacing(2))] max-h-32"
+                  : onSubmit
+                    ? "min-h-[1lh] max-h-60"
+                    : ""
               }
-              pick(
-                imagesToAttachBesidePastedText({
-                  ...input,
-                  htmlHasImageAndText: html === "image-and-text",
-                }),
-              );
-              const paste = readClipboard(bypassAutoAttachment);
-              if (
-                supportsAttachmentUploads &&
-                !paste.context &&
-                foldPastedText(paste.text, bypassAutoAttachment)
-              ) {
-                onAttach?.();
-                event.preventDefault();
-                event.stopPropagation();
-              }
-            }}
-          />
+              onCommandKeyDown={(key, event) => {
+                if (menu.handleMenuCommandKey(key, event)) return true;
+                if (key !== "Enter" || !onSubmit || event.shiftKey || event.isComposing)
+                  return false;
+                if (
+                  composerRequiresModifier(sendShortcut, value) &&
+                  !event.metaKey &&
+                  !event.ctrlKey
+                )
+                  return false;
+                onSubmit();
+                return true;
+              }}
+              onChange={(text, position, expandedCursor, _, __, changed) => {
+                menu.handleEditorChange(text, position, expandedCursor, changed);
+              }}
+              onPaste={(event, readClipboard) => {
+                if (disabled) return;
+                const transfer = splitTransferredFiles(event.clipboardData);
+                if (clipboardImageNotReady({ types: event.clipboardData.types, ...transfer })) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  toastManager.add({
+                    type: "error",
+                    title: gt`The pasted image has not finished copying. Paste again in a moment.`,
+                  });
+                  return;
+                }
+                const pasted = transfer.files;
+                const plainText = event.clipboardData.getData("text/plain");
+                const html = pasted.length
+                  ? clipboardHtmlImageContent(event.clipboardData.getData("text/html"))
+                  : "none";
+                const bypassAutoAttachment = Date.now() < pasteAsTextUntil.current;
+                pasteAsTextUntil.current = 0;
+                const input = { files: pasted, plainText, bypassAutoAttachment };
+                if (
+                  pasted.length &&
+                  shouldHandleComposerAttachmentPaste({
+                    ...input,
+                    htmlIsOnlyImage: html === "only-image",
+                  })
+                ) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  pick(pasted);
+                  return;
+                }
+                pick(
+                  imagesToAttachBesidePastedText({
+                    ...input,
+                    htmlHasImageAndText: html === "image-and-text",
+                  }),
+                );
+                const paste = readClipboard(bypassAutoAttachment);
+                if (
+                  supportsAttachmentUploads &&
+                  !paste.context &&
+                  foldPastedText(paste.text, bypassAutoAttachment)
+                ) {
+                  onAttach?.();
+                  event.preventDefault();
+                  event.stopPropagation();
+                }
+              }}
+            />
+          </ComposerContextActionsContext>
         </div>
         {!disabled && supportsAttachmentUploads && (
           <>

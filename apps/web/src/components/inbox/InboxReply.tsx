@@ -1,6 +1,7 @@
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { ArrowUpIcon } from "lucide-react";
+import { useRef } from "react";
 
 import type { DraftId } from "../../composerDraftStore";
 import { ComposerSurface, composerMainSurfaceClassName } from "../chat/ComposerSurface";
@@ -19,6 +20,7 @@ export function InboxReply(props: {
   onSend: () => void;
 }) {
   const gt = useGT();
+  const formRef = useRef<HTMLFormElement>(null);
   const { ready, onSend } = props;
   const label = gt`Reply to ${{ bot: props.bot }}`;
   const send = () => {
@@ -28,6 +30,9 @@ export function InboxReply(props: {
     <ComposerSurface.Shell>
       <ComposerSurface.Host>
         <form
+          ref={formRef}
+          data-chat-composer-form="true"
+          data-chat-composer-main-surface="true"
           className={composerMainSurfaceClassName("flex items-end gap-1 py-1.5 pe-2")}
           onSubmit={(event) => {
             event.preventDefault();
@@ -45,6 +50,7 @@ export function InboxReply(props: {
               disabled={props.disabled}
               value={props.value}
               onChange={props.onChange}
+              composerFormRef={formRef}
               onSubmit={send}
             />
           </div>
