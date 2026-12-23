@@ -24,6 +24,8 @@ final class T3NativeImageViewer: NSObject {
   private var currentIndex = 0
   private var controller: T3ImageViewerController?
   private var finished = false
+  /// fork: inbox. The label of a button that picks the picture on screen, and what it does.
+  var choice: (title: String, choose: (Int) -> Void)?
 
   init(identifier: String, sources: T3PresentationSources, sourceIdentifiers: [String],
        onFinish: @escaping () -> Void, completion: @escaping (Error?) -> Void) {
@@ -46,6 +48,7 @@ final class T3NativeImageViewer: NSObject {
     viewer.onRetry = { [weak self] index in self?.load(index, retry: true) }
     viewer.onDismissed = { [weak self] in self?.finish() }
     viewer.onPageChange = { [weak self] index in self?.show(page: index) }
+    viewer.choice = choice // fork: inbox
     controller = viewer
     viewer.loadViewIfNeeded()
     placeholders = urls.indices.map { sourceView($0).flatMap(Self.thumbnail(of:)) }
@@ -477,6 +480,7 @@ final class T3ImageViewerController: UIViewController, UIScrollViewDelegate, UIG
   var onRetry: (Int) -> Void = { _ in }
   var onPageChange: (Int) -> Void = { _ in }
   var onDismissed: () -> Void = {}
+  var choice: (title: String, choose: (Int) -> Void)? // fork: inbox
 
   private let titles: [String]
   private var currentIndex: Int
@@ -557,6 +561,16 @@ final class T3ImageViewerController: UIViewController, UIScrollViewDelegate, UIG
   private func configureChrome() {
     navigationItem.leftBarButtonItem = UIBarButtonItem(
       systemItem: .close, primaryAction: UIAction { [weak self] _ in self?.close() })
+    // fork: inbox
+    if let choice {
+      navigationItem.rightBarButtonItem = UIBarButtonItem(
+        title: choice.title,
+        primaryAction: UIAction { [weak self] _ in
+          guard let self else { return }
+          choice.choose(currentIndex)
+          close()
+        })
+    }
     if #unavailable(iOS 26.0) {
       // Before iOS 26 a navigation item has no subtitle, so the count sits under the title by hand.
       titleLabel.font = .preferredFont(forTextStyle: .headline)
