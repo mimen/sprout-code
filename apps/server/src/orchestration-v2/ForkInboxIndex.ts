@@ -14,6 +14,7 @@ import {
   isForkInboxItemRequest,
   OrchestrationV2TurnItemJson,
   OrchestrationV2UserInputQuestion,
+  readForkPullRequestEnding,
   ThreadId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
@@ -24,9 +25,10 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { reportItemRequest } from "./ForkInboxAct.ts";
 import {
-  inboxCategory,
   inboxDraftTitle,
+  inboxItemCategory,
   inboxItemTitle,
+  inboxQuestionCategory,
   inboxQuestionTitle,
 } from "./ForkInboxTitles.ts";
 
@@ -44,15 +46,6 @@ const decodeItem = Schema.decodeUnknownEffect(Schema.fromJsonString(Orchestratio
 const decodeStrings = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Array(Schema.String)),
 );
-
-const categoryOf = (question: OrchestrationV2UserInputQuestion, title: string) =>
-  inboxCategory({
-    title,
-    category: question.forkFacts?.category,
-    task: question.forkTask,
-    access: Boolean(question.forkSignInInstanceId || question.forkManualAuth),
-    command: Boolean(question.forkPreparedAction),
-  });
 
 const awake = (until: string | null | undefined, nowMs: number) =>
   until && Date.parse(until) > nowMs ? { snoozedUntil: until } : {};
@@ -135,7 +128,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       type: "question",
       version: String(question.forkRevision ?? ""),
       title,
-      category: categoryOf(question, title),
+      category: inboxQuestionCategory(question, title),
     };
   };
 
@@ -226,12 +219,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           itemId: item.id,
           reported: true,
           title,
-          category: inboxCategory({
-            title,
-            category: item.category,
-            task: item.kind === "do",
-            access: item.manualAuth,
-          }),
+          category: inboxItemCategory(item, title),
           createdAt: item.since ?? decoded!.reportedAt,
           ...(item.due ? { due: item.due } : {}),
           ...(item.waiting ? { waiting: item.waiting } : {}),
@@ -408,6 +396,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         const question = Option.getOrUndefined(decodeQuestion(row.question));
         if (!question) return [];
         const answer = row.answer?.trim();
+        const ended = readForkPullRequestEnding(answer);
         return [
           {
             ...describeQuestion(row, question),
@@ -421,8 +410,12 @@ export const makeForkInboxIndex = Effect.gen(function* () {
                   ? /^done\b/i.test(answer ?? "")
                     ? "done"
                     : "handed_back"
-                  : "answered",
-            ...(answer ? { answer: answer.slice(0, ANSWER_PREVIEW) } : {}),
+                  : (ended?.state ?? "answered"),
+            ...(ended
+              ? { answer: `#${ended.number}` }
+              : answer
+                ? { answer: answer.slice(0, ANSWER_PREVIEW) }
+                : {}),
             closedAt: row.at,
           },
         ];

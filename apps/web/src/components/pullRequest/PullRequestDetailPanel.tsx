@@ -421,6 +421,7 @@ export function PullRequestDetailPanel({
   onRevealSettled,
   initialTab = "summary",
   onTabChange,
+  startCondensed = false,
 }: {
   environmentId: EnvironmentId;
   shortcutsEnabled: boolean;
@@ -451,6 +452,8 @@ export function PullRequestDetailPanel({
   onRevealSettled?: ((revealUrl: string) => void) | undefined;
   initialTab?: PullRequestDetailTab;
   onTabChange?: ((tab: PullRequestDetailTab) => void) | undefined;
+  /** fork: inbox. The header opens the way scrolling leaves it, where something else names the PR. */
+  startCondensed?: boolean;
 }) {
   const gt = useGT();
   const resolve = useMessages();
@@ -635,7 +638,7 @@ export function PullRequestDetailPanel({
   const [condensedByTab, setCondensedByTab] = useState<
     Partial<Record<PullRequestDetailTab, boolean>>
   >(() => condensedByScopeKey.get(tabScopeKey) ?? {});
-  const condensed = condensedByTab[tab] ?? false;
+  const condensed = condensedByTab[tab] ?? startCondensed; // fork: inbox
   const scrollerByTab = useRef<Partial<Record<PullRequestDetailTab, HTMLElement | null>>>({});
   // Fresh ref callbacks would detach and reattach every scroller on each render.
   const [scrollerRefs] = useState(() => ({
@@ -2343,7 +2346,7 @@ export function PullRequestDetailPanel({
           const scroller = scrollerByTab.current[tab];
           if (event.target !== scroller || scroller === null || scroller === undefined) return;
           const top = scroller.scrollTop;
-          const previous = condensedByTab[tab] ?? false;
+          const previous = condensed; // fork: inbox
           const foldHeight = foldRef.current?.scrollHeight ?? 0;
           let next = previous;
           if (previous) {

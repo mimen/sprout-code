@@ -11,6 +11,7 @@ import {
 } from "./forkBots.ts";
 import { canonicalJsonDigest } from "./canonicalDigest.ts";
 import {
+  ForkInboxPullRequestField,
   ForkInboxRequestFactFields,
   ForkInboxTaskFactFields,
   ForkUpdateRating,
@@ -98,6 +99,7 @@ export const ForkInboxQuestion = Schema.Struct({
   due: Schema.optional(ForkBotReportedDue),
   ...ForkInboxRequestFactFields,
   ...ForkInboxTaskFactFields,
+  ...ForkInboxPullRequestField,
 });
 
 export const ForkInboxEvidence = Schema.Struct({

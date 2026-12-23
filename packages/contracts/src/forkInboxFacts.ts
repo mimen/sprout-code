@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 
-import { IsoDateTime, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { IsoDateTime, PositiveInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
 
 /** An ISO date (`2026-12-05`) or date-time. */
 export const ForkBotItemDue = Schema.String.check(
@@ -61,13 +61,29 @@ const taskFacts = {
   outcome: Schema.optional(text(120)),
 };
 
+/** The pull request a request asks the user to merge. A client shows it with its own Merge. */
+export const ForkInboxPullRequestRef = Schema.Struct({
+  repository: text(200).check(Schema.isPattern(/^[^\s/]+(?:\/[^\s/]+)+$/)),
+  number: PositiveInt,
+  /** Left out for github.com. */
+  host: Schema.optional(text(200)),
+});
+export type ForkInboxPullRequestRef = typeof ForkInboxPullRequestRef.Type;
+
 export const ForkInboxRequestFactFields = requestFacts;
 export const ForkInboxTaskFactFields = taskFacts;
+export const ForkInboxPullRequestField = {
+  pullRequest: Schema.optional(ForkInboxPullRequestRef).annotate({
+    description:
+      "Ready PR to merge. T3 shows it with Merge in place of options, so context is 2-3 plain sentences that do not repeat it",
+  }),
+};
 
 /** The same facts as stored and sent. The category stays open so an older client reads a new one. */
 export const ForkInboxFactFields = {
   ...requestFacts,
   ...taskFacts,
+  pullRequest: Schema.optional(ForkInboxPullRequestRef),
   category: Schema.optional(TrimmedNonEmptyString),
 };
 
@@ -82,11 +98,18 @@ type FactInput = { readonly [K in keyof typeof ForkInboxFactFields]?: unknown };
 
 /** The facts in a tool input or stored item, without the rest of it. */
 export function forkInboxFacts(input: FactInput): ForkInboxFacts {
-  const { title, afterDue, waiting, quick, category, facts, outcome } = input;
+  const { title, afterDue, waiting, quick, category, facts, outcome, pullRequest } = input;
   return Object.fromEntries(
-    Object.entries({ title, afterDue, waiting, quick, category, facts, outcome }).filter(
-      ([, value]) => value !== undefined && value !== false,
-    ),
+    Object.entries({
+      title,
+      afterDue,
+      waiting,
+      quick,
+      category,
+      facts,
+      outcome,
+      pullRequest,
+    }).filter(([, value]) => value !== undefined && value !== false),
   );
 }
 

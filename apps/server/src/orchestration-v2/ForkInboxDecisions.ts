@@ -1,8 +1,9 @@
-import type {
-  OrchestrationV2TurnItem,
-  OrchestrationV2UserInputQuestion,
-  RuntimeRequestId,
-  ThreadId,
+import {
+  type OrchestrationV2TurnItem,
+  type OrchestrationV2UserInputQuestion,
+  readForkPullRequestEnding,
+  type RuntimeRequestId,
+  type ThreadId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { directHuman } from "./ForkTaskCommitment.ts";
@@ -14,7 +15,6 @@ function humanAnswer(item: Request) {
   if (
     item.status !== "completed" ||
     !item.completedAt ||
-    item.forkResolvedBy !== "user" ||
     item.questionAnswer?.requestId !== item.requestId ||
     !item.requestId.startsWith("fork:inbox:") ||
     item.questions.length !== 1 ||
@@ -36,7 +36,8 @@ function humanAnswer(item: Request) {
             .filter(Boolean)
             .join(", ")
         : "";
-  if (!answer) return;
+  // A pull request that ended closed the question for the user, so it is not asked again either.
+  if (!answer || (item.forkResolvedBy !== "user" && !readForkPullRequestEnding(answer))) return;
   return {
     requestId: item.requestId,
     ...(q.forkReportItemId ? { reportItemId: q.forkReportItemId } : {}),
@@ -95,6 +96,8 @@ function sameDecision(a: OrchestrationV2UserInputQuestion, b: OrchestrationV2Use
       ? a.options.length > 0 || a.question === b.question
       : a.header === b.header && a.question === b.question) &&
     a.forkContext === b.forkContext &&
+    a.forkFacts?.pullRequest?.number === b.forkFacts?.pullRequest?.number &&
+    a.forkFacts?.pullRequest?.repository === b.forkFacts?.pullRequest?.repository &&
     Boolean(a.multiSelect) === Boolean(b.multiSelect) &&
     Boolean(a.forkTask) === Boolean(b.forkTask) &&
     Boolean(a.forkManualAuth) === Boolean(b.forkManualAuth) &&
