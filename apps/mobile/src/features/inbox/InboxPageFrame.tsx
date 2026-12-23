@@ -38,6 +38,9 @@ export function InboxPageFrame({
   readonly onBack: () => void;
   readonly children: ReactNode;
   readonly renderReply?: ((onHeight: (height: number) => void) => ReactNode) | undefined;
+  /** What was said about the entry, on the reply box. Raised, it covers the page's lower half. */
+  readonly talk?: ReactNode;
+  readonly raised?: boolean;
   /** Stays above the reply box while the page scrolls under it. */
   readonly pinned?: ReactNode;
   readonly renderFloating?: ((bottom: number) => ReactNode) | undefined;
@@ -47,7 +50,11 @@ export function InboxPageFrame({
   const [replyHeight, setReplyHeight] = useState(0);
   const [pinnedHeight, setPinnedHeight] = useState(0);
   const composerBottomInset = useComposerBottomInset();
-  const covered = replyHeight + pinnedHeight;
+  const [talkHeight, setTalkHeight] = useState(0);
+  const covered =
+    replyHeight +
+    (props.pinned && !props.raised ? pinnedHeight : 0) +
+    (props.talk ? talkHeight : 0);
   return (
     <>
       <AppBar
@@ -106,7 +113,13 @@ export function InboxPageFrame({
           <View
             pointerEvents="box-none"
             // A pinned row is where the page ends, so nothing shows through under it.
-            className={props.pinned ? "bg-screen" : undefined}
+            className={
+              props.raised
+                ? "rounded-t-[32px] border-t border-border bg-screen shadow-lg"
+                : props.pinned
+                  ? "bg-screen"
+                  : undefined
+            }
             style={{
               position: "absolute",
               bottom: 0,
@@ -116,7 +129,7 @@ export function InboxPageFrame({
               alignSelf: "center",
             }}
           >
-            {props.pinned ? (
+            {props.pinned && !props.raised ? (
               <View
                 style={{ paddingHorizontal: 16 }}
                 onLayout={({ nativeEvent }: LayoutChangeEvent) =>
@@ -124,6 +137,15 @@ export function InboxPageFrame({
                 }
               >
                 {props.pinned}
+              </View>
+            ) : null}
+            {props.talk ? (
+              <View
+                onLayout={({ nativeEvent }: LayoutChangeEvent) =>
+                  setTalkHeight(nativeEvent.layout.height)
+                }
+              >
+                {props.talk}
               </View>
             ) : null}
             {props.renderReply?.(setReplyHeight)}

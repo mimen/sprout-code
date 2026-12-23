@@ -81,6 +81,8 @@ const TALLEST = 320;
 export function QuestionPicture(props: {
   readonly picture: FilePreviewItem;
   readonly width: number;
+  /** Cropped to its width, as a small one beside others. */
+  readonly square?: boolean;
   readonly label: string;
   readonly onPress: () => void;
 }) {
@@ -100,7 +102,7 @@ export function QuestionPicture(props: {
         accessibilityHint={gt`Opens the picture full screen`}
         // No pressed fade: the viewer puts back the opacity it finds while the finger is down.
         className="overflow-hidden rounded-xl bg-md-code-bg"
-        style={{ width, height: Math.min(width / aspect, TALLEST) }}
+        style={{ width, height: props.square ? width : Math.min(width / aspect, TALLEST) }}
         onPress={props.onPress}
       >
         {uri === null || failed === uri ? (

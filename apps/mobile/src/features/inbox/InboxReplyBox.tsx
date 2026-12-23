@@ -24,6 +24,8 @@ export function InboxReplyBox(props: {
   readonly ready: boolean;
   readonly disabled: boolean;
   readonly onSend: () => void;
+  /** Stops the bot, while it works on this and there is nothing to send. */
+  readonly onStop?: (() => void) | undefined;
   readonly onHeightChange: (height: number) => void;
   readonly editorRef?: RefObject<ComposerEditorHandle | null>;
 }) {
@@ -47,9 +49,9 @@ export function InboxReplyBox(props: {
       offersSideChat={false}
       serverConfig={serverConfig}
       queueCount={0}
-      activeThreadBusy={false}
+      activeThreadBusy={props.onStop !== undefined}
       redirectsApproval={false}
-      canStopThread={false}
+      canStopThread={props.onStop !== undefined}
       environmentId={thread.environmentId}
       projectCwd={thread.worktreePath}
       sendBlockedReason={props.disabled ? gt`This connection cannot submit answers.` : null}
@@ -63,7 +65,7 @@ export function InboxReplyBox(props: {
       onNativePasteImages={files.pasteImages}
       onNativePasteText={files.pasteText}
       onRemoveDraftImage={(id) => removeComposerDraftAttachment(draftKey, id)}
-      onStopThread={nothing}
+      onStopThread={props.onStop ?? nothing}
       onResumeQueue={null}
       onSendMessage={async () => null}
       onShowUsageLimits={nothing}

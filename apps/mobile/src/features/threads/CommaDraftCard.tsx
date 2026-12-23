@@ -44,6 +44,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { useCardTyping } from "../../state/fork-card-typing";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 
+import { InboxTintedText } from "../inbox/InboxTint";
 import { CommaConversation } from "./CommaConversation";
 import { CustomSnoozeSheet } from "./CustomSnoozeSheet";
 import { useThreadListNow } from "./use-thread-list-now";
@@ -101,6 +102,10 @@ export function CommaServiceIcon(props: {
 /** The Inbox gives a draft a page, whose bar holds everything but the message and its Send. */
 interface DraftPage {
   readonly onSend: (action: ForkCommaDraftAction) => void;
+  /** What it said before its bot rewrote it. The new words are tinted until they are edited. */
+  readonly before?: string | null;
+  /** Its bot is rewriting it. */
+  readonly held?: boolean;
 }
 
 export function CommaDraftCard(props: {
@@ -265,7 +270,7 @@ function CommaDraft(props: {
       page={props.page}
       edits={edits}
       item={item}
-      busy={busy}
+      busy={busy || props.page?.held === true}
       canAct={canAct}
       error={error}
       editedInComma={editedInComma}
@@ -310,6 +315,8 @@ function OpenDraft(props: {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- leaving a page without sending saves the edited text to Comma, as leaving the field does in a thread
   useEffect(() => () => keepEdit(), []);
   const [snoozing, setSnoozing] = useState(false);
+  const before = page?.before ?? null;
+  const [marked, setMarked] = useState(before !== null);
   const sendRef = useRef<ComponentRef<typeof View>>(null);
   const typing = useCardTyping(
     scopedThreadKey(props.environmentId, item.threadId),
@@ -362,25 +369,40 @@ function OpenDraft(props: {
           onBlur={typing.stop}
         />
       ) : null}
-      <TextInput
-        accessibilityLabel={m(msg`Message to ${{ name: item.recipientName }}`)}
-        value={text}
-        onChangeText={(text) => update({ text })}
-        editable={!disabled}
-        multiline
-        className="min-h-24"
-        onFocus={typing.start}
-        onContentSizeChange={typing.reveal}
-        onBlur={() => {
-          typing.stop();
-          // On a page Send can follow at once, and a save would make it one for an older version.
-          if (disabled || page) return;
-          const body = latest().text;
-          if (body !== item.text && body.trim().length > 0) {
-            void props.onAction({ type: "save", text: body });
-          }
-        }}
-      />
+      {before !== null && marked && text === item.text ? (
+        // A native text box has no marks, so the words are only read until they are touched.
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={m(msg`Message to ${{ name: item.recipientName }}`)}
+          accessibilityHint={gt`Edits the message`}
+          disabled={disabled}
+          className="min-h-24 rounded-2xl border border-input-border bg-input px-3.5 py-3"
+          onPress={() => setMarked(false)}
+        >
+          <InboxTintedText before={before} text={text} className="text-base" />
+        </Pressable>
+      ) : (
+        <TextInput
+          autoFocus={before !== null && !marked}
+          accessibilityLabel={m(msg`Message to ${{ name: item.recipientName }}`)}
+          value={text}
+          onChangeText={(text) => update({ text })}
+          editable={!disabled}
+          multiline
+          className="min-h-24"
+          onFocus={typing.start}
+          onContentSizeChange={typing.reveal}
+          onBlur={() => {
+            typing.stop();
+            // On a page Send can follow at once, and a save would make it one for an older version.
+            if (disabled || page) return;
+            const body = latest().text;
+            if (body !== item.text && body.trim().length > 0) {
+              void props.onAction({ type: "save", text: body });
+            }
+          }}
+        />
+      )}
       {item.attachments.length > 0 ? (
         <Text className="font-sans text-xs text-foreground-muted">
           {item.attachments.join(", ")}

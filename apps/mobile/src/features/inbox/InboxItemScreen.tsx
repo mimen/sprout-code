@@ -5,7 +5,14 @@ import {
   forkBotDraftClarificationMessage,
   forkTaskAnswer,
 } from "@t3tools/client-runtime/state/fork-bots";
-import type { ForkInboxSubject } from "@t3tools/client-runtime/state/fork-inbox-actions";
+import type {
+  ForkInboxPreparedReply,
+  ForkInboxSubject,
+} from "@t3tools/client-runtime/state/fork-inbox-actions";
+import {
+  forkInboxBefore,
+  type ForkInboxTalkItem,
+} from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import { forkInboxNeighbors, forkInboxNext } from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import {
   forkInboxBotKey,
@@ -13,6 +20,7 @@ import {
   forkInboxEntryId,
   type ForkInboxHistoryEntry,
   forkInboxSuccessor,
+  forkInboxTalkId,
   forkInboxVersionId,
   groupForkInbox,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
@@ -34,7 +42,7 @@ import {
 } from "@t3tools/contracts";
 import type { StaticScreenProps } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
-import { type ReactElement, type ReactNode, useRef, useState } from "react";
+import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
 import {
   Keyboard,
   type LayoutChangeEvent,
@@ -70,7 +78,11 @@ import {
   useInboxBots,
 } from "../../state/fork-inbox-list";
 import { useEnvironmentScope } from "../../state/session";
-import { useComposerDraft } from "../../state/use-composer-drafts";
+import {
+  clearComposerDraft,
+  setComposerDraftText,
+  useComposerDraft,
+} from "../../state/use-composer-drafts";
 import { questionPicture, QuestionPicture, useQuestionImages } from "../threads/forkQuestionImages";
 import { CommaDraftCard } from "../threads/CommaDraftCard";
 import { CustomSnoozeSheet } from "../threads/CustomSnoozeSheet";
@@ -85,11 +97,20 @@ import {
 } from "../threads/ForkQuestionCard";
 import { SecretRequestCard } from "../threads/SecretRequestCard";
 import { InboxFactLine, InboxKindIcon, useInboxKinds } from "./InboxFacts";
-import { InboxClosedCard, InboxEarlierVersions, InboxItemError } from "./InboxItemParts";
+import {
+  InboxClosedCard,
+  InboxDraftQuestion,
+  InboxEarlierDrafts,
+  InboxEarlierVersions,
+  InboxItemError,
+  InboxSettledDraftCard,
+} from "./InboxItemParts";
 import { inboxGroupingAtom } from "./InboxList";
 import { InboxPageFrame } from "./InboxPageFrame";
 import { InboxReplyBox } from "./InboxReplyBox";
+import { InboxNews, InboxTalk, talkAbout, useInboxExchange } from "./InboxTalk";
 import { InboxTaskCard } from "./InboxTaskCard";
+import { InboxTintedText, isPlainProse } from "./InboxTint";
 import { InboxToast } from "./InboxToast";
 import { inboxOutcomesAtom, uploadedFiles, useInboxAnswer } from "./useInboxAnswer";
 import { useInboxEntryMenu } from "./useInboxEntryMenu";
@@ -100,6 +121,9 @@ export type InboxItemParams = {
   /** It is in the history rather than in the list. */
   readonly past?: boolean;
 };
+
+const draftText = (answer: { readonly draft: { readonly customAnswer?: string } | undefined }) =>
+  answer.draft?.customAnswer ?? "";
 
 type Go = ReturnType<typeof useInboxNavigation>;
 
@@ -151,7 +175,7 @@ function QueueItem({ id }: { readonly id: string }) {
   const [snoozing, setSnoozing] = useState(false);
   // The entry stays readable once it left the list by someone else's hand.
   const [seen, setSeen] = useState<ForkInboxEntry | null>(null);
-  const all = [...inbox.open, ...inbox.snoozed, ...inbox.waiting];
+  const all = [...inbox.open, ...inbox.bots, ...inbox.snoozed, ...inbox.waiting];
   const live = all.find((entry) => forkInboxEntryId(entry) === id);
   if (live && live !== seen) setSeen(live);
   const last = seen && forkInboxEntryId(seen) === id ? seen : null;
@@ -205,7 +229,7 @@ function QueueItem({ id }: { readonly id: string }) {
   const bot = bots.name(forkInboxBotKey(entry));
   return (
     <WithMenu
-      key={forkInboxEntryId(entry)}
+      key={forkInboxTalkId(entry)}
       entry={entry}
       page={page}
       onClosed={onClosed}
@@ -231,7 +255,7 @@ function QueueItem({ id }: { readonly id: string }) {
             ])}
             onClosed={onClosed}
             notice={
-              successor ? (
+              successor && !successor.talk ? (
                 <AppText textRole="footnote" className="px-1 pb-3 text-foreground-muted">
                   {gt`${{ bot }} changed this while it was open. This is the current version.`}
                 </AppText>
@@ -306,6 +330,12 @@ function OpenItem(
   const { entry, detail } = props;
   const gt = useGT();
   const item = detail?.item;
+  const news = entry.talk?.news;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the server that what its bot sent back is on screen, however it got there
+  useEffect(() => {
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- once for each time it comes back, not for each new entry object
+    if (news) void inboxActions.seen(entry);
+  }, [entry.environmentId, entry.threadId, entry.key, news]);
   if (entry.type === "wait") return <OtherItem {...props} item={null} />;
   if (!detail)
     return (
@@ -323,6 +353,8 @@ function OpenItem(
     ) : (
       <ClosedQuestion {...props} entry={entry} item={item} />
     );
+  if (item?.type === "comma_draft" && item.forkSettledAs)
+    return <SettledDraft {...props} item={item} />;
   if (item?.type === "comma_draft" || item?.type === "secret_request")
     return <OtherItem key={item.id} {...props} item={item} />;
   return (
@@ -331,6 +363,83 @@ function OpenItem(
         {gt`This is no longer open. ${{ bot: props.bots.name(forkInboxBotKey(entry)) }} changed or closed it.`}
       </AppText>
     </Framed>
+  );
+}
+
+/** What was said about an item, for the page to put on its reply box. */
+function useTalk(
+  props: Pick<Page, "bots" | "nowMs"> & {
+    readonly entry: ForkInboxEntry | ForkInboxHistoryEntry;
+  },
+  item: ForkInboxTalkItem | null,
+  detail: ForkInboxItemResult | null,
+  /** Where the user writes about it, for words that come back to be edited. */
+  draftKey: string | null,
+) {
+  const { entry } = props;
+  const [open, setOpen] = useState(false);
+  const exchange = useInboxExchange(entry, item);
+  const run = detail?.talkRun;
+  const shown = exchange.latest.length > 0;
+  return {
+    open: open && shown,
+    working: exchange.workingSince !== null,
+    before: item && forkInboxBefore(item),
+    onStop: run ? () => void inboxActions.stop(entry, run) : undefined,
+    /** The bot has the words now, so the box is empty for the next ones. */
+    say: (key: string, words: string, attachments: ForkInboxPreparedReply["attachments"]) => {
+      if (!item) return;
+      inboxActions.say(entry, item, words, { text: words, attachments });
+      clearComposerDraft(key);
+    },
+    block: shown ? (
+      <InboxTalk
+        entry={entry}
+        item={item}
+        exchange={exchange}
+        run={run}
+        bots={props.bots}
+        nowMs={props.nowMs}
+        open={open}
+        onOpen={setOpen}
+        onEdit={(words) => draftKey && setComposerDraftText(draftKey, words)}
+      />
+    ) : null,
+  };
+}
+type Talk = ReturnType<typeof useTalk>;
+
+/** One box for the life of an item, so half a message survives a rewrite. */
+const messageDraftKey = (entry: ForkInboxSubject, about: ForkInboxTalkItem | null) =>
+  inboxMessageDraftKey(about ? talkAbout(entry, about) : forkInboxVersionId(entry));
+
+/** The brief, with the words tinted that its bot changed since the user last wrote about it. */
+function Brief(props: {
+  readonly text: string;
+  readonly before: Talk["before"];
+  readonly environmentId: ForkInboxEntry["environmentId"];
+  readonly threadId: ForkInboxEntry["threadId"];
+  readonly workspaceRoot: string | null;
+}) {
+  const { text, before, ...place } = props;
+  return (
+    <View className="px-1 pb-3.5">
+      {before && isPlainProse(text) ? (
+        <InboxTintedText before={before.context} text={text} className="text-base" />
+      ) : (
+        <QuestionMarkdown value={text} {...place} />
+      )}
+    </View>
+  );
+}
+
+/** Whose news it is goes first, then the dates. */
+function TalkFacts(props: { readonly before: Talk["before"]; readonly children: ReactNode }) {
+  return (
+    <View className="flex-row flex-wrap items-center gap-x-4 gap-y-1">
+      {props.before ? <InboxNews news="changed" /> : null}
+      {props.children}
+    </View>
   );
 }
 
@@ -370,6 +479,7 @@ function Framed(
     readonly pinned?: ReactNode;
     readonly scroll?: ReturnType<typeof useOptionsBelow>["scroll"];
     readonly facts?: ReactNode;
+    readonly talk?: Talk | undefined;
     readonly renderReply?: ((onHeight: (height: number) => void) => ReactNode) | undefined;
   },
 ) {
@@ -380,6 +490,8 @@ function Framed(
     <InboxPageFrame
       {...(scroll ? { scrollRef: scroll.ref, onScroll: scroll.onScroll } : {})}
       pinned={props.pinned}
+      talk={props.talk?.block}
+      raised={props.talk?.open === true}
       bot={props.bots.name(forkInboxBotKey(props.entry))}
       kind={kinds(props.entry.category).one}
       title={props.entry.title}
@@ -440,13 +552,17 @@ function MessageReply(props: {
   readonly onSent?: () => void;
   /** How the message names what it is about. */
   readonly write?: (reply: string) => string;
+  /** The item to go back and forth about, where the server keeps that. */
+  readonly about?: ForkInboxTalkItem | null;
+  readonly talk?: Talk;
   readonly onHeight: (height: number) => void;
 }) {
-  const { entry } = props;
+  const { entry, talk } = props;
+  const about = props.about ?? null;
   const gt = useGT();
   const thread = useThreadShell(entry);
   const canOperate = useEnvironmentScope(entry.environmentId, AuthOrchestrationOperateScope);
-  const draftKey = inboxMessageDraftKey(forkInboxVersionId(entry));
+  const draftKey = messageDraftKey(entry, about);
   const draft = useComposerDraft(draftKey);
   if (!thread) return null;
   return (
@@ -456,6 +572,7 @@ function MessageReply(props: {
       draftKey={draftKey}
       ready={draft.text.trim() !== "" || draft.attachments.length > 0}
       disabled={!canOperate}
+      onStop={talk?.onStop}
       onHeightChange={props.onHeight}
       onSend={() => {
         const attachments = uploadedFiles(draftKey, entry.environmentId);
@@ -464,6 +581,7 @@ function MessageReply(props: {
             gt`Attachments are not ready`,
             gt`Wait for uploads to finish, or retry failed uploads.`,
           );
+        if (about && talk) return talk.say(draftKey, draft.text, attachments);
         const text = props.write
           ? props.write(draft.text)
           : forkInboxReply(entry.title, draft.text);
@@ -496,7 +614,11 @@ function QuestionItem(
     createdAt: entry.createdAt,
     canOperate,
   });
-  const { request, single, answers, answerable, blocked, typed, files, outcomeKey } = answer;
+  const { request, single, answers, blocked, typed, files, outcomeKey } = answer;
+  const talk = useTalk(props, item, detail, answer.draftKey ?? messageDraftKey(entry, item));
+  const answerable = answer.answerable && !talk.working;
+  /** Typed words go to the bot and leave the item open. A live picker blocks its run, so it needs an answer. */
+  const talks = detail.talks === true && item.responseMode === "message" && single !== null;
   const outcome = useAtomValue(inboxOutcomesAtom, (outcomes) => outcomes[outcomeKey] ?? "");
   const facts = item.questions[0]?.forkFacts;
   const ready = answerable && answers !== null && !blocked;
@@ -588,12 +710,15 @@ function QuestionItem(
         ) : null
       }
       {...props}
+      talk={talk}
       facts={
-        <InboxFactLine
-          due={single?.forkReportDue}
-          facts={single ? facts : undefined}
-          nowMs={nowMs}
-        />
+        <TalkFacts before={talk.before}>
+          <InboxFactLine
+            due={single?.forkReportDue}
+            facts={single ? facts : undefined}
+            nowMs={nowMs}
+          />
+        </TalkFacts>
       }
       renderReply={(onHeight) =>
         answer.draftKey && thread ? (
@@ -602,17 +727,33 @@ function QuestionItem(
             bot={bot}
             draftKey={answer.draftKey}
             ready={(typed !== "" || files > 0) && !blocked}
-            disabled={!answerable}
+            disabled={talks ? !canOperate : !answerable}
+            onStop={talk.onStop}
             onHeightChange={onHeight}
-            onSend={() => (task ? finish(false) : answers && send(answers))}
+            onSend={() => {
+              if (!talks) return task ? finish(false) : answers && send(answers);
+              const attachments = uploadedFiles(answer.draftKey!, environmentId);
+              if (attachments) return talk.say(answer.draftKey!, draftText(answer), attachments);
+              Dialog.alert(
+                gt`Attachments are not ready`,
+                gt`Wait for uploads to finish, or retry failed uploads.`,
+              );
+            }}
           />
         ) : (
-          <MessageReply entry={entry} bot={bot} onSent={props.onClosed} onHeight={onHeight} />
+          <MessageReply
+            entry={entry}
+            bot={bot}
+            about={talks ? item : null}
+            talk={talk}
+            onSent={props.onClosed}
+            onHeight={onHeight}
+          />
         )
       }
     >
       {props.notice}
-      {text ? <View className="px-1 pb-3.5">{markdown(text)}</View> : null}
+      {text ? <Brief text={text} before={talk.before} {...place} /> : null}
       {picture ? (
         <View className="mb-3.5 overflow-hidden rounded-2xl">{markdown(picture)}</View>
       ) : null}
@@ -737,25 +878,39 @@ const projected = (item: ForkInboxDraftItem | ForkInboxSecretItem) =>
 
 /** A message to send, a secret to enter, or work only the user can finish in the thread. */
 function OtherItem(
-  props: OpenPage & { readonly item: ForkInboxDraftItem | ForkInboxSecretItem | null },
+  props: OpenPage & {
+    readonly detail: ForkInboxItemResult | null;
+    readonly item: ForkInboxDraftItem | ForkInboxSecretItem | null;
+  },
 ) {
-  const { entry, item, bots, nowMs } = props;
+  const { entry, item, bots, nowMs, detail } = props;
   const gt = useGT();
   const { environmentId, threadId } = entry;
+  const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const { workspaceRoot } = useWorkspaceRoot({ environmentId, threadId });
   const { colors } = useControlTheme();
   const bot = bots.name(forkInboxBotKey(entry));
   const draft = item?.type === "comma_draft" ? item : null;
   const secret = item?.type === "secret_request" ? item : null;
-  const context = draft?.forkContext ?? secret?.reason;
+  const about = detail?.talks === true ? draft : null;
+  const talk = useTalk(props, draft, detail, messageDraftKey(entry, about));
+  const asks = draft?.draftStatus === "open" && !talk.working ? draft.forkQuestion : undefined;
+  const context = asks?.forkContext ?? draft?.forkContext ?? secret?.reason;
   return (
     <Framed
       {...props}
-      facts={<InboxFactLine due={entry.due} facts={entry} nowMs={nowMs} />}
+      talk={talk}
+      facts={
+        <TalkFacts before={talk.before}>
+          <InboxFactLine due={entry.due} facts={entry} nowMs={nowMs} />
+        </TalkFacts>
+      }
       renderReply={(onHeight) => (
         <MessageReply
           entry={entry}
           bot={bot}
+          about={about}
+          talk={talk}
           onSent={props.onClosed}
           onHeight={onHeight}
           {...(draft
@@ -766,22 +921,32 @@ function OtherItem(
     >
       {props.notice}
       {context?.trim() ? (
-        <View className="px-1 pb-3.5">
-          <QuestionMarkdown
-            value={context}
-            environmentId={environmentId}
-            threadId={threadId}
-            workspaceRoot={workspaceRoot}
-          />
-        </View>
+        <Brief
+          text={context}
+          before={asks ? null : talk.before}
+          environmentId={environmentId}
+          threadId={threadId}
+          workspaceRoot={workspaceRoot}
+        />
       ) : null}
       <InboxItemError entry={entry} />
-      {draft ? (
+      {draft && asks ? (
+        <InboxDraftQuestion
+          key={asks.question}
+          question={asks}
+          disabled={!canOperate}
+          onAnswer={(words) =>
+            inboxActions.say(entry, draft, words, { text: words, attachments: [] })
+          }
+        />
+      ) : draft ? (
         <CommaDraftCard
           threadId={draft.threadId}
           environmentId={environmentId}
           projectedItem={projected(draft)}
           page={{
+            before: talk.before?.text ?? null,
+            held: talk.working,
             onSend: (action) => {
               inboxActions.sendDraft(entry, draft, action);
               props.onClosed();
@@ -819,7 +984,53 @@ function OtherItem(
           />
         </View>
       )}
+      {draft ? <InboxEarlierDrafts item={draft} bot={bot} nowMs={nowMs} /> : null}
     </Framed>
+  );
+}
+
+/** A draft that was settled without sending it. It stays in Comma as it was. */
+function SettledDraft(
+  props: Omit<OpenPage, "entry" | "notice" | "onClosed" | "actions" | "menus"> &
+    Partial<Pick<OpenPage, "actions" | "menus">> & {
+      readonly entry: ForkInboxEntry | ForkInboxHistoryEntry;
+      readonly item: ForkInboxDraftItem;
+    },
+) {
+  const { entry, item, bots } = props;
+  const { environmentId, threadId } = entry;
+  const { workspaceRoot } = useWorkspaceRoot({ environmentId, threadId });
+  const kinds = useInboxKinds();
+  const bot = bots.name(forkInboxBotKey(entry));
+  const talk = useTalk(props, item, null, messageDraftKey(entry, item));
+  return (
+    <InboxPageFrame
+      bot={bot}
+      kind={kinds(entry.category).one}
+      title={entry.title}
+      {...(props.actions ? { actions: props.actions } : {})}
+      {...(props.menus ? { menus: props.menus } : {})}
+      version={props.version}
+      onBack={props.onBack}
+      talk={talk.block}
+      raised={talk.open}
+      renderReply={(onHeight) => (
+        <MessageReply entry={entry} bot={bot} about={item} talk={talk} onHeight={onHeight} />
+      )}
+      renderFloating={props.toast}
+    >
+      {item.forkContext ? (
+        <View className="px-1 pb-3.5">
+          <QuestionMarkdown
+            value={item.forkContext}
+            environmentId={environmentId}
+            threadId={threadId}
+            workspaceRoot={workspaceRoot}
+          />
+        </View>
+      ) : null}
+      <InboxSettledDraftCard entry={entry} item={item} />
+    </InboxPageFrame>
   );
 }
 
@@ -836,8 +1047,12 @@ function ClosedQuestion(
   const kinds = useInboxKinds();
   const bot = bots.name(forkInboxBotKey(entry));
   const question = item.questions[0];
+  const talked = item.forkTalk ? item : null;
+  const talk = useTalk(props, item, null, messageDraftKey(entry, talked));
   return (
     <InboxPageFrame
+      talk={talk.block}
+      raised={talk.open}
       bot={bot}
       kind={kinds(entry.category).one}
       title={entry.title}
@@ -846,7 +1061,9 @@ function ClosedQuestion(
       trailing={props.trailing}
       version={props.version}
       onBack={props.onBack}
-      renderReply={(onHeight) => <MessageReply entry={entry} bot={bot} onHeight={onHeight} />}
+      renderReply={(onHeight) => (
+        <MessageReply entry={entry} bot={bot} about={talked} talk={talk} onHeight={onHeight} />
+      )}
       renderFloating={props.toast}
       facts={
         item.forkExpired ? (
@@ -870,6 +1087,7 @@ function ClosedQuestion(
         </View>
       ) : null}
       <InboxClosedCard
+        entry={entry}
         item={item}
         bot={bot}
         nowMs={nowMs}
@@ -938,6 +1156,8 @@ function PastItem({ id }: { readonly id: string }) {
       />
     );
   }
+  if (entry && item?.type === "comma_draft" && item.forkSettledAs)
+    return <SettledDraft {...page} entry={entry} item={item} version={id} />;
   return (
     <InboxPageFrame
       bot={bot}

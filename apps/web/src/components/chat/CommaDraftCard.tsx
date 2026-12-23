@@ -263,19 +263,18 @@ function DraftTint(props: { ref: Ref<HTMLDivElement>; before: string; text: stri
       data-draft-tint
       className="pointer-events-none absolute inset-0 z-10 overflow-hidden px-3 py-1.5 text-base whitespace-pre-wrap text-transparent wrap-anywhere sm:text-sm"
     >
-      {parts.map(({ text, fresh }, index) => {
-        const key = `${index}:${text}`;
-        return fresh ? (
+      {parts.map(({ at, text, fresh }) =>
+        fresh ? (
           <mark
-            key={key}
+            key={at}
             className="rounded-xs bg-info/16 box-decoration-clone py-0.5 text-transparent dark:bg-info/28"
           >
             {text}
           </mark>
         ) : (
-          <span key={key}>{text}</span>
-        );
-      })}
+          <span key={at}>{text}</span>
+        ),
+      )}
     </div>
   );
 }

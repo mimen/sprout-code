@@ -1,15 +1,27 @@
 import { useAtomValue } from "@effect/atom-react";
+import type { ForkInboxTalkItem } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import {
   forkInboxClosing,
+  type ForkInboxDraftItem,
   type ForkInboxQuestionItem,
   forkInboxStamp,
   forkInboxVersions,
 } from "@t3tools/client-runtime/state/fork-inbox-text";
 import {
   type ForkInboxEntry,
+  type ForkInboxHistoryEntry,
   forkInboxVersionId,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
+import {
+  buildPendingUserInputAnswers,
+  type PendingUserInputDraftAnswer,
+  togglePendingUserInputOptionSelection,
+} from "@t3tools/client-runtime/state/pending-user-input";
 import { recommendedOption } from "@t3tools/client-runtime/work-log/thread-feed";
+import {
+  AuthOrchestrationOperateScope,
+  type OrchestrationV2UserInputQuestion,
+} from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { useGT, useLocale, useMessages } from "gt-react-native";
 import { type ReactNode, useState } from "react";
@@ -18,9 +30,10 @@ import { Pressable, View } from "react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
-import { inboxSession } from "../../state/fork-inbox-list";
-import { QUESTION_CARD } from "../threads/ForkQuestionCard";
-import { useInboxTime } from "./InboxFacts";
+import { inboxActions, inboxSession } from "../../state/fork-inbox-list";
+import { useEnvironmentScope } from "../../state/session";
+import { AnswerButton, QUESTION_CARD, QuestionBody } from "../threads/ForkQuestionCard";
+import { InboxKindIcon, useInboxTime } from "./InboxFacts";
 import { InboxPill } from "./InboxRow";
 
 export function InboxItemError({ entry }: { readonly entry: ForkInboxEntry }) {
@@ -76,9 +89,17 @@ export function InboxEarlierVersions(props: {
   readonly bot: string;
   readonly nowMs: number;
 }) {
+  if (!props.item.forkPriorQuestions?.length) return null;
+  return (
+    <Earlier>
+      <Versions {...props} />
+    </Earlier>
+  );
+}
+
+function Earlier({ children }: { readonly children: ReactNode }) {
   const gt = useGT();
   const [open, setOpen] = useState(false);
-  if (!props.item.forkPriorQuestions?.length) return null;
   return (
     <View className="px-1">
       <Pressable
@@ -97,13 +118,132 @@ export function InboxEarlierVersions(props: {
           {gt`Earlier versions`}
         </AppText>
       </Pressable>
-      {open ? <Versions {...props} /> : null}
+      {open ? children : null}
+    </View>
+  );
+}
+
+/** How a message read before its bot rewrote it. */
+export function InboxEarlierDrafts(props: {
+  readonly item: ForkInboxDraftItem;
+  readonly bot: string;
+  readonly nowMs: number;
+}) {
+  const stamp = useStamp(props.nowMs);
+  const drafts = props.item.forkTalk?.drafts ?? [];
+  if (drafts.length === 0) return null;
+  return (
+    <Earlier>
+      {drafts.map((draft) => (
+        <HistoryLine key={draft.draftId} by={props.bot} at={stamp(draft.at)} text={draft.text} />
+      ))}
+    </Earlier>
+  );
+}
+
+/** What a bot has to know before it can finish a draft. Its answer goes to the bot, not the draft. */
+export function InboxDraftQuestion(props: {
+  readonly question: OrchestrationV2UserInputQuestion;
+  readonly disabled: boolean;
+  readonly onAnswer: (words: string) => void;
+}) {
+  const question = { ...props.question, multiSelect: props.question.multiSelect ?? false };
+  const [draft, setDraft] = useState<PendingUserInputDraftAnswer | undefined>(undefined);
+  const answer = buildPendingUserInputAnswers([question], draft ? { [question.id]: draft } : {})?.[
+    question.id
+  ];
+  const words = Array.isArray(answer) ? answer.join(", ") : answer;
+  const ready = !props.disabled && typeof words === "string" && words.trim() !== "";
+  return (
+    <View className={QUESTION_CARD}>
+      <QuestionBody
+        question={question}
+        draft={draft}
+        disabled={props.disabled}
+        stopped={false}
+        onSelect={(value) =>
+          setDraft((current) => togglePendingUserInputOptionSelection(question, current, value))
+        }
+        renderPreview={() => null}
+      />
+      <View className="mt-2 min-h-[60px] flex-row items-center justify-end border-t border-border bg-subtle px-2.5 py-2">
+        <AnswerButton
+          sending={false}
+          answered={ready}
+          ready={ready}
+          onPress={() => ready && props.onAnswer(words)}
+        />
+      </View>
+    </View>
+  );
+}
+
+/** How its bot read the words that closed an item, and the way back. */
+function SettledAs(props: {
+  readonly entry: ForkInboxEntry | ForkInboxHistoryEntry;
+  readonly item: ForkInboxTalkItem;
+}) {
+  const { entry, item } = props;
+  const gt = useGT();
+  const [undoing, setUndoing] = useState(false);
+  const canOperate = useEnvironmentScope(entry.environmentId, AuthOrchestrationOperateScope);
+  return (
+    <View className="flex-row items-center gap-2 border-b border-border py-2.5 pl-4 pr-2.5">
+      <SymbolView
+        name="checkmark.circle"
+        size={18}
+        weight="medium"
+        tintColorClassName="accent-adaptive-emerald-600-400"
+      />
+      <View className="min-w-0 flex-1">
+        <AppText textRole="footnote" className="text-foreground-muted">
+          {gt({ context: "followed by how the bot understood the user" })`Settled as`}
+        </AppText>
+        <AppText selectable textRole="body" className="font-t3-medium">
+          {item.forkSettledAs}
+        </AppText>
+      </View>
+      <InboxPill
+        large
+        label={gt`Undo`}
+        disabled={!canOperate || undoing}
+        onPress={() => {
+          setUndoing(true);
+          void inboxActions.undoSettled(entry, item).finally(() => setUndoing(false));
+        }}
+      />
+    </View>
+  );
+}
+
+export function InboxSettledDraftCard(props: {
+  readonly entry: ForkInboxEntry | ForkInboxHistoryEntry;
+  readonly item: ForkInboxDraftItem;
+}) {
+  const { item } = props;
+  const gt = useGT();
+  return (
+    <View className={QUESTION_CARD}>
+      <SettledAs {...props} />
+      <View className="gap-2 px-4 py-3">
+        <View className="flex-row items-center gap-2">
+          <InboxKindIcon category="message" via={item.platform} />
+          <AppText textRole="footnote" numberOfLines={1} className="flex-1 text-foreground-muted">
+            {item.recipientName}
+          </AppText>
+          <AppText textRole="footnote" className="text-foreground-muted">{gt`Not sent`}</AppText>
+        </View>
+        <AppText selectable textRole="body" className="text-foreground-muted">
+          {item.text}
+        </AppText>
+      </View>
     </View>
   );
 }
 
 /** A request that is over: how it ended, what was chosen, and every version it went through. */
 export function InboxClosedCard(props: {
+  readonly entry: ForkInboxEntry | ForkInboxHistoryEntry;
   readonly item: ForkInboxQuestionItem;
   readonly bot: string;
   readonly nowMs: number;
@@ -142,6 +282,7 @@ export function InboxClosedCard(props: {
   );
   return (
     <View className={QUESTION_CARD}>
+      {item.forkSettledAs ? <SettledAs entry={props.entry} item={item} /> : null}
       <View className="flex-row items-start gap-2 px-4 pb-1.5 pt-3.5">
         <View className="h-[23px] justify-center">
           <SymbolView

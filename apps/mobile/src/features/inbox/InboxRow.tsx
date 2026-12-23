@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 
+import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
 import { Menu } from "../../components/ui/Menu";
@@ -15,6 +16,7 @@ import { cn } from "../../lib/cn";
 import type { InboxBots } from "../../state/fork-inbox-list";
 import { ThreadSwipeable } from "../home/thread-swipe-actions";
 import { InboxDue, InboxKindIcon, InboxQuick, InboxWaiting } from "./InboxFacts";
+import { InboxNews } from "./InboxTalk";
 import { useInboxEntryMenu } from "./useInboxEntryMenu";
 
 /** One line of the Inbox, the same for what is open, put off, or closed. */
@@ -63,6 +65,8 @@ export function InboxEntryRow(props: {
   readonly entry: ForkInboxEntry;
   readonly bots: InboxBots;
   readonly nowMs: number;
+  /** Its bot has it, or is about to. */
+  readonly working?: boolean;
   readonly width: number;
   readonly backgroundColor: string;
   readonly onOpen: (entry: ForkInboxEntry) => void;
@@ -112,7 +116,11 @@ export function InboxEntryRow(props: {
           title={entry.title}
           subtitle={bot}
           end={
-            entry.due ? (
+            props.working || entry.talk?.waitingSince ? (
+              <AppActivityIndicator size="small" colorClassName="accent-icon-muted" />
+            ) : entry.talk?.news ? (
+              <InboxNews news={entry.talk.news} />
+            ) : entry.due ? (
               <InboxDue due={entry.due} nowMs={nowMs} />
             ) : entry.waiting ? (
               <InboxWaiting waiting={entry.waiting} />

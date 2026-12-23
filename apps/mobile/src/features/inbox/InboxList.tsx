@@ -141,6 +141,7 @@ export function InboxList(props: {
           <InboxEntryRow
             entry={line.entry}
             bots={bots}
+            working={inbox.bots.includes(line.entry)}
             nowMs={nowMs}
             width={width}
             backgroundColor={colors["--color-screen"]}
@@ -240,9 +241,11 @@ export function InboxList(props: {
         return (
           <InboxAside
             label={
-              line.id === "snoozed"
-                ? gt({ context: "sidebar section" })`Snoozed`
-                : gt`Waiting on others`
+              line.id === "bots"
+                ? gt`Waiting on bots`
+                : line.id === "snoozed"
+                  ? gt({ context: "sidebar section" })`Snoozed`
+                  : gt`Waiting on others`
             }
             count={line.count}
             open={line.open}

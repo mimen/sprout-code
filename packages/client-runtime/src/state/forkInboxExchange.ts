@@ -172,6 +172,8 @@ export function forkInboxBefore(
 }
 
 export interface ForkInboxTintPart {
+  /** Where it starts in the text. */
+  readonly at: number;
   readonly text: string;
   readonly fresh: boolean;
 }
@@ -232,8 +234,9 @@ export function forkInboxTint(before: string, after: string): readonly ForkInbox
     if (fresh * 2 > own.length) kept.fill(false, start, end + 1);
     start = end + 1;
   }
-  const parts: { text: string; fresh: boolean }[] = [];
+  const parts: { at: number; text: string; fresh: boolean }[] = [];
   let at = 0;
+  let offset = 0;
   for (const token of tokens) {
     const space = SPACE.test(token);
     // A gap is marked only between two marked words of one line.
@@ -242,7 +245,8 @@ export function forkInboxTint(before: string, after: string): readonly ForkInbox
       : !kept[at++];
     const last = parts.at(-1);
     if (last?.fresh === fresh) last.text += token;
-    else parts.push({ text: token, fresh });
+    else parts.push({ at: offset, text: token, fresh });
+    offset += token.length;
   }
   return parts;
 }
