@@ -1,3 +1,5 @@
+import { useAtomValue } from "@effect/atom-react";
+import { forkInboxNext, forkInboxUpdateId } from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import {
   type ForkInboxEntry,
   forkInboxEntryId,
@@ -29,7 +31,6 @@ import { isEditableFocused } from "../../lib/editableFocus";
 import { isMacPlatform } from "../../lib/utils";
 import {
   inboxThreadRef,
-  inboxUpdateEntryId,
   useForkInbox,
   useForkInboxHistory,
   useForkInboxItem,
@@ -48,7 +49,7 @@ import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { ClosedDraft, ClosedItem, InboxItem } from "./InboxItem";
 import { InboxHistoryList } from "./InboxHistoryList";
 import { InboxList } from "./InboxList";
-import { inboxSubmissions, useInboxSession } from "./inboxSession";
+import { inboxSession } from "./inboxSession";
 import { InboxUpdates } from "./InboxUpdates";
 import { useInboxActions } from "./useInboxActions";
 
@@ -66,9 +67,9 @@ function useInboxUndoKeys() {
       const modifier = isMacPlatform(navigator.platform) ? event.metaKey : event.ctrlKey;
       if (!modifier || event.shiftKey || event.altKey || event.key.toLowerCase() !== "z") return;
       if (event.defaultPrevented || event.repeat || isEditableFocused(event.target)) return;
-      if (inboxSubmissions.undoLatest()) event.preventDefault();
+      if (inboxSession.undoLatest()) event.preventDefault();
     };
-    const flush = () => inboxSubmissions.flush();
+    const flush = () => inboxSession.flush();
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("pagehide", flush);
     return () => {
@@ -81,7 +82,7 @@ function useInboxUndoKeys() {
 
 function UndoStatus() {
   const gt = useGT();
-  const latest = useInboxSession((state) => state.pending.at(-1));
+  const latest = useAtomValue(inboxSession.stateAtom, (state) => state.pending.at(-1));
   if (!latest) return null;
   const text = {
     answer: gt`Answered`,
@@ -99,7 +100,7 @@ function UndoStatus() {
         size="xs"
         variant="outline"
         title={isMacPlatform(navigator.platform) ? "⌘Z" : "Ctrl+Z"}
-        onClick={() => inboxSubmissions.undoLatest()}
+        onClick={() => inboxSession.undoLatest()}
       >
         <Undo2Icon />
         {gt`Undo`}
@@ -138,7 +139,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
   const [selection, setSelection] = useState<Selection | null>(null);
   const [past, setPast] = useState<ForkInboxHistoryEntry | null>(null);
   const [opened, setOpened] = useState(initial);
-  const returned = useInboxSession((state) => state.returned);
+  const returned = useAtomValue(inboxSession.stateAtom, (state) => state.returned);
   const [seenReturn, setSeenReturn] = useState(returned);
   useInboxUndoKeys();
 
@@ -170,15 +171,14 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
   const pastDetail = useForkInboxItem(view === "history" ? past : null);
 
   const afterClosing = (closed: ForkInboxEntry) => {
-    const next = inbox.open.find((e) => forkInboxEntryId(e) !== forkInboxEntryId(closed));
     if (narrow) setSelection(null);
-    else show(next);
+    else show(forkInboxNext(inbox.open, closed));
   };
   const updates =
     selection?.type === "updates"
       ? selection.only === null
         ? inbox.updates.slice(inbox.updates.length > 1 ? 1 : 0)
-        : inbox.updates.filter((update) => inboxUpdateEntryId(update) === selection.only)
+        : inbox.updates.filter((update) => forkInboxUpdateId(update) === selection.only)
       : [];
   if (selection?.type === "updates" && updates.length === 0)
     show(narrow ? undefined : inbox.open[0]);
@@ -404,7 +404,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
                     onUpdates={(update: ForkInboxUpdateEntry | null) =>
                       setSelection({
                         type: "updates",
-                        only: update && inboxUpdateEntryId(update),
+                        only: update && forkInboxUpdateId(update),
                       })
                     }
                     onSnooze={(target, until) => {

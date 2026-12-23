@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import {
   forkInboxBotKey,
@@ -5,6 +6,16 @@ import {
   type ForkInboxHistoryEntry,
   forkInboxVersionId,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
+import type { ForkInboxSubject } from "@t3tools/client-runtime/state/fork-inbox-actions";
+import {
+  forkInboxClosing,
+  type ForkInboxDraftItem,
+  type ForkInboxQuestionItem,
+  type ForkInboxSecretItem,
+  forkInboxThreadBrief,
+  forkInboxVersions,
+  splitForkInboxPicture,
+} from "@t3tools/client-runtime/state/fork-inbox-text";
 import {
   forkBotDraftClarificationMessage,
   forkTaskAnswer,
@@ -24,7 +35,6 @@ import {
   type ForkInboxFacts,
   type ForkInboxItemResult,
   forkInboxReply,
-  type OrchestrationV2TurnItem,
   type OrchestrationV2UserInputQuestion,
   RuntimeRequestId,
   type ScopedThreadRef,
@@ -32,7 +42,7 @@ import {
 } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import * as DateTime from "effect/DateTime";
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 import {
   AlarmClockOffIcon,
   ArrowLeftIcon,
@@ -76,16 +86,10 @@ import { ScrollArea } from "../ui/scroll-area";
 import { Skeleton } from "../ui/skeleton";
 import { InboxDue, InboxQuick, InboxWaiting, useInboxKinds } from "./InboxFacts";
 import { InboxReply } from "./InboxReply";
-import { useInboxOutcomes, useInboxSession } from "./inboxSession";
+import { inboxSession, useInboxOutcomes } from "./inboxSession";
 import { InboxTaskCard } from "./InboxTaskCard";
-import type {
-  InboxActions,
-  InboxDraftItem,
-  InboxQuestionItem,
-  InboxSubject,
-} from "./useInboxActions";
+import type { InboxActions } from "./useInboxActions";
 
-type InboxSecretItem = Extract<OrchestrationV2TurnItem, { type: "secret_request" }>;
 type Bots = ReturnType<typeof useInboxBots>;
 const NO_DRAFTS = {};
 const LANE = "mx-auto flex w-full max-w-[46rem] flex-col gap-4 px-4 sm:px-6";
@@ -198,44 +202,6 @@ function Prose(props: { text: string; threadRef: ScopedThreadRef }) {
   );
 }
 
-/** What a new thread needs to know, with the bot's words marked as the bot's. */
-function threadBrief(title: string, bot: string, item: OrchestrationV2TurnItem) {
-  const said =
-    item.type === "user_input_request"
-      ? item.questions.flatMap((question) => [
-          question.question,
-          question.forkContext ?? "",
-          question.options.map((option) => `- ${option.label}: ${option.description}`).join("\n"),
-        ])
-      : item.type === "comma_draft"
-        ? [`Draft to ${item.recipientName}:`, item.text, item.forkContext ?? ""]
-        : item.type === "secret_request"
-          ? [
-              `It asks for a secret: ${item.label}`,
-              item.reason,
-              "Never ask for the value in chat. I enter it on the bot's own card.",
-            ]
-          : [];
-  return [
-    `I'm taking this over from the ${bot} bot: ${title}`,
-    "Read what it wrote below and anything it links to. Tell me in a few lines where this stands, then wait for me before you do anything.",
-    `From ${bot}:`,
-    ...said,
-  ]
-    .filter(Boolean)
-    .join("\n\n");
-}
-
-const LAST_IMAGE = /\n\s*(!\[[^\]]*\]\([^)\s]+\))\s*$/;
-
-/** Context that ends in one picture shows it beside what is asked about it. */
-function splitPicture(context: string) {
-  const picture = LAST_IMAGE.exec(context);
-  return picture
-    ? { text: context.slice(0, picture.index), picture: picture[1]! }
-    : { text: context, picture: null };
-}
-
 /** Opens the bot's thread where this was asked, or at `itemId`, what the bot did about it. */
 function ShowInChat(props: {
   entry: ForkInboxEntry | ForkInboxHistoryEntry;
@@ -268,32 +234,20 @@ function ShowInChat(props: {
 }
 
 /** Each wording a request went through, oldest first. */
-function Versions(props: { item: InboxQuestionItem; bot: string; children?: ReactNode }) {
-  const gt = useGT();
+function Versions(props: { item: ForkInboxQuestionItem; bot: string; children?: ReactNode }) {
+  const m = useMessages();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   return (
     <ol className="flex flex-col gap-1.5 text-sm">
-      {[...(props.item.forkPriorQuestions ?? []), ...props.item.questions.slice(0, 1)].map(
-        (version, index) => {
-          // A reported item names no author. It started when its bot first reported it.
-          const askedAt =
-            version.forkAuthor?.at ??
-            (index === 0 && props.item.startedAt
-              ? DateTime.formatIso(props.item.startedAt)
-              : undefined);
-          return (
-            <HistoryLine
-              key={version.id}
-              at={askedAt ? formatDayAwareTimestamp(askedAt, timestampFormat) : ""}
-              by={props.bot}
-            >
-              {index === 0
-                ? gt`Asked: ${{ question: version.question }}`
-                : gt`Revised: ${{ question: version.question }}`}
-            </HistoryLine>
-          );
-        },
-      )}
+      {forkInboxVersions(props.item, m).map(({ id, at, text }) => (
+        <HistoryLine
+          key={id}
+          at={at ? formatDayAwareTimestamp(at, timestampFormat) : ""}
+          by={props.bot}
+        >
+          {text}
+        </HistoryLine>
+      ))}
       {props.children}
     </ol>
   );
@@ -432,7 +386,9 @@ function ItemActions(props: {
 }
 
 function ItemError({ entry }: { entry: ForkInboxEntry }) {
-  const error = useInboxSession((state) => state.errors.get(forkInboxVersionId(entry)));
+  const error = useAtomValue(inboxSession.stateAtom, (state) =>
+    state.errors.get(forkInboxVersionId(entry)),
+  );
   return error ? (
     <p role="alert" className="text-sm text-destructive-foreground">
       {error}
@@ -442,7 +398,7 @@ function ItemError({ entry }: { entry: ForkInboxEntry }) {
 
 /** A decision, a task or a sign-in: everything answered on a request. */
 function QuestionItem(
-  props: InboxItemProps & { detail: ForkInboxItemResult; item: InboxQuestionItem },
+  props: InboxItemProps & { detail: ForkInboxItemResult; item: ForkInboxQuestionItem },
 ) {
   const { entry, item, detail, bots, actions, nowMs } = props;
   const gt = useGT();
@@ -527,7 +483,7 @@ function QuestionItem(
       ? withoutForkFacts(single.forkContext, facts?.facts)
       : single.forkContext
     : (detail.context ?? []).join("\n\n");
-  const { text, picture } = splitPicture(context);
+  const { text, picture } = splitForkInboxPicture(context);
   const chat = <ShowInChat entry={entry} itemId={item.id} />;
 
   return (
@@ -555,7 +511,7 @@ function QuestionItem(
                   const started = await actions.startThread(
                     entry,
                     item,
-                    threadBrief(entry.title, bot, item),
+                    forkInboxThreadBrief(entry.title, bot, item),
                   );
                   if (started) props.onClosed(entry);
                   return started;
@@ -726,7 +682,7 @@ function QuestionItem(
 
 /** The reply box where the entry is not itself a question: it writes to the bot about it. */
 function MessageReply(props: {
-  entry: InboxSubject;
+  entry: ForkInboxSubject;
   actions: InboxActions;
   onSent?: () => void;
   bot: string;
@@ -782,7 +738,7 @@ function MessageReply(props: {
 /** A message to send, a secret to enter, or work only the user can finish in the thread. */
 function OtherItem(
   props: InboxItemProps & {
-    item: InboxDraftItem | InboxSecretItem | null;
+    item: ForkInboxDraftItem | ForkInboxSecretItem | null;
   },
 ) {
   const { entry, item, bots, actions } = props;
@@ -810,7 +766,7 @@ function OtherItem(
               if (until) props.onClosed(entry);
             }}
             onThread={() =>
-              actions.startThread(entry, subject, threadBrief(entry.title, bot, subject))
+              actions.startThread(entry, subject, forkInboxThreadBrief(entry.title, bot, subject))
             }
             onDismiss={() => {
               actions.dismiss(entry, subject);
@@ -865,7 +821,7 @@ function OtherItem(
 /** A request that is over: how it ended, what was chosen, and every version it went through. */
 export function ClosedItem(props: {
   entry: ForkInboxEntry | ForkInboxHistoryEntry;
-  item: InboxQuestionItem;
+  item: ForkInboxQuestionItem;
   bots: Bots;
   nowMs: number;
   actions: InboxActions;
@@ -879,25 +835,12 @@ export function ClosedItem(props: {
   const canOperate = useEnvironmentScope(entry.environmentId, AuthOrchestrationOperateScope);
   const bot = bots.name(forkInboxBotKey(entry));
   const question = item.questions[0];
-  const raw = question && item.questionAnswer?.answers[question.id];
-  const chosen = typeof raw === "string" ? [raw] : Array.isArray(raw) ? raw.map(String) : [];
   const stamp = (iso: string) => formatDayAwareTimestamp(iso, timestampFormat);
-  const closedAt = item.completedAt && DateTime.formatIso(item.completedAt);
-  const canTakeBack =
-    "outcome" in entry &&
-    question?.forkRevision !== undefined &&
-    !question.forkSignInInstanceId &&
-    !item.forkExpired &&
-    !item.forkReopenedAs &&
-    item.forkResolvedBy !== "agent" &&
-    item.forkResolvedBy !== "system";
-  const ending = item.forkExpired
-    ? gt`Expired. Nothing was done`
-    : item.status === "cancelled"
-      ? item.forkResolvedBy === "agent"
-        ? gt`Withdrawn: ${{ reason: item.title ?? "" }}`
-        : gt`Dismissed`
-      : gt`Answered: ${{ answer: chosen.join(", ") }}`;
+  const { chosen, typed, ending, canTakeBack } = forkInboxClosing(item, {
+    bot,
+    fromHistory: "outcome" in entry,
+    m: useMessages(),
+  });
   return (
     <Frame
       entry={entry}
@@ -962,35 +905,18 @@ export function ClosedItem(props: {
               </li>
             );
           })}
-          {chosen
-            .filter(
-              (answer) =>
-                !question?.options.some((option) => (option.value ?? option.label) === answer),
-            )
-            .map((answer) => (
-              <li
-                key={answer}
-                className="py-1.5 ps-6 font-medium whitespace-pre-wrap wrap-anywhere"
-              >
-                {answer}
-              </li>
-            ))}
+          {typed.map((answer) => (
+            <li key={answer} className="py-1.5 ps-6 font-medium whitespace-pre-wrap wrap-anywhere">
+              {answer}
+            </li>
+          ))}
         </ul>
         <div className="mt-2 border-t pt-2.5">
           <h4 className="pb-1 text-xs font-medium text-muted-foreground">{gt`History`}</h4>
           <Versions item={item} bot={bot}>
-            {closedAt && (
-              <HistoryLine
-                at={stamp(closedAt)}
-                by={
-                  item.forkResolvedBy === "agent"
-                    ? bot
-                    : item.forkResolvedBy === "system"
-                      ? "T3 Code"
-                      : gt`You`
-                }
-              >
-                {ending}
+            {ending && (
+              <HistoryLine at={stamp(ending.at)} by={ending.by}>
+                {ending.text}
               </HistoryLine>
             )}
             {item.forkWork && (
@@ -1024,7 +950,7 @@ export function ClosedItem(props: {
 /** A closed draft from the history: the shipped card, which says how it went and can bring it back. */
 export function ClosedDraft(props: {
   entry: ForkInboxHistoryEntry;
-  item: InboxDraftItem;
+  item: ForkInboxDraftItem;
   bots: Bots;
   actions: InboxActions;
   onBack: (() => void) | undefined;

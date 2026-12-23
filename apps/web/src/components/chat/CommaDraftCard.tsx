@@ -31,6 +31,7 @@ import { useRef, useState, type KeyboardEvent } from "react";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useClientSettings } from "../../hooks/useSettings";
 import { GmailIcon, type Icon, IMessageIcon, SlackIcon } from "../Icons";
+import { commaDraftErrorMessage } from "@t3tools/client-runtime/state/fork-inbox-actions";
 import { refreshForkInbox } from "../../state/forkInbox";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -59,17 +60,6 @@ export const COMMA_DRAFT_ICON: Record<ForkCommaDraftPlatform, Icon> = {
   gmail: GmailIcon,
   slack: SlackIcon,
 };
-
-export function commaDraftFailureMessage(failure: unknown): string | null {
-  return typeof failure === "object" &&
-    failure !== null &&
-    "_tag" in failure &&
-    failure._tag === "ForkCommaDraftError" &&
-    "message" in failure &&
-    typeof failure.message === "string"
-    ? failure.message
-    : null;
-}
 
 /** What an open draft's last send or its conversation did since it was written. */
 function CommaDraftNotes({
@@ -171,7 +161,7 @@ export function CommaDraftCard(props: {
     }
     if (isAtomCommandInterrupted(result)) return;
     setError(
-      commaDraftFailureMessage(squashAtomCommandFailure(result)) ??
+      commaDraftErrorMessage(squashAtomCommandFailure(result)) ??
         m(msg("Could not reach Comma. Try again.")),
     );
   };

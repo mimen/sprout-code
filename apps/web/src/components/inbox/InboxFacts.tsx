@@ -1,6 +1,10 @@
 import { forkInboxTone } from "@t3tools/client-runtime/state/fork-inbox-list";
+import {
+  forkInboxDueLabel,
+  forkInboxKindLabels,
+} from "@t3tools/client-runtime/state/fork-inbox-text";
 import { forkBotItemDueMs, type ForkInboxFacts } from "@t3tools/contracts";
-import { useGT, useLocale } from "gt-react";
+import { useGT, useLocale, useMessages } from "gt-react";
 import {
   CalendarDaysIcon,
   EyeIcon,
@@ -45,45 +49,7 @@ export function InboxKindIcon(props: {
   return <kind.icon aria-hidden className={cn(className, kind.tone)} />;
 }
 
-export function useInboxKinds() {
-  const gt = useGT();
-  const kinds: Record<string, { readonly one: string; readonly many: string }> = {
-    decision: { one: gt`Question`, many: gt`Questions` },
-    message: { one: gt`Message to send`, many: gt`Messages to send` },
-    date: { one: gt`Schedule`, many: gt`Schedule` },
-    code: { one: gt`PR review`, many: gt`PR reviews` },
-    command: { one: gt`Command`, many: gt`Commands` },
-    access: { one: gt`Credential`, many: gt`Credentials` },
-    review: { one: gt`Design review`, many: gt`Design reviews` },
-    task: { one: gt`Task for you`, many: gt`Tasks for you` },
-  };
-  // A kind this version does not know is still a question.
-  return (category: string) => kinds[category] ?? kinds.decision!;
-}
-
-const hasTime = (due: string) => due.length > 10;
-
-/** A date as the list says it: a time today, a weekday this week, a date beyond that. */
-function useInboxDate() {
-  const gt = useGT();
-  const locale = useLocale();
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  return (due: string, nowMs: number, options?: { readonly full?: boolean }) => {
-    const at = new Date(forkBotItemDueMs(due));
-    const now = new Date(nowMs);
-    const time = hasTime(due)
-      ? formatShortTimestamp(at.toISOString(), timestampFormat).replace(/:00(?=\s?[AP]M)/i, "")
-      : "";
-    if (at.toDateString() === now.toDateString())
-      return time ? (options?.full ? gt`Today ${{ time }}` : time) : gt`Today`;
-    const soon = at > now && forkInboxTone(due, nowMs) !== "far";
-    const day = at.toLocaleDateString(
-      locale,
-      soon ? { weekday: "short" } : { month: "short", day: "numeric" },
-    );
-    return time && (soon || options?.full) ? `${day} ${time}` : day;
-  };
-}
+export const useInboxKinds = () => forkInboxKindLabels(useMessages());
 
 const TONES = {
   late: "text-destructive-foreground",
@@ -101,7 +67,16 @@ export function InboxDue(props: {
   className?: string;
 }) {
   const gt = useGT();
-  const date = useInboxDate()(props.due, props.nowMs, { full: props.full ?? false });
+  const m = useMessages();
+  const locale = useLocale();
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const date = forkInboxDueLabel(props.due, {
+    nowMs: props.nowMs,
+    full: props.full,
+    locale,
+    formatTime: (iso) => formatShortTimestamp(iso, timestampFormat),
+    m,
+  });
   const passed = forkBotItemDueMs(props.due) < props.nowMs;
   return (
     <span

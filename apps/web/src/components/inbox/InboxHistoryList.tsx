@@ -5,33 +5,28 @@ import {
   type ForkInboxHistoryEntry,
   matchesForkInboxSearch,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
-import { useGT, useLocale } from "gt-react";
+import {
+  forkInboxHistoryDays,
+  forkInboxOutcomeLabels,
+} from "@t3tools/client-runtime/state/fork-inbox-text";
+import { useGT, useLocale, useMessages } from "gt-react";
 import { CircleCheckIcon, CircleMinusIcon, HourglassIcon, SendIcon } from "lucide-react";
 
 import type { useInboxBots } from "../../state/forkInbox";
 import { InboxKindIcon } from "./InboxFacts";
 import { InboxHeading, InboxLine, walkInboxLines } from "./InboxList";
 
-function useOutcomes() {
-  const gt = useGT();
-  const done = "text-success-foreground";
-  const quiet = "text-muted-foreground";
-  const outcomes: Record<string, readonly [string, typeof SendIcon, string]> = {
-    answered: [gt`Answered`, CircleCheckIcon, done],
-    done: [gt({ context: "a task the user finished" })`Done`, CircleCheckIcon, done],
-    handed_back: [gt`Handed back`, CircleMinusIcon, quiet],
-    dismissed: [gt`Dismissed`, CircleMinusIcon, quiet],
-    withdrawn: [gt`Withdrawn`, CircleMinusIcon, quiet],
-    expired: [gt`Expired`, HourglassIcon, "text-destructive-foreground"],
-    sending: [gt`Sending`, SendIcon, quiet],
-    sent: [gt`Sent`, SendIcon, done],
-    delivered: [gt`Delivered`, SendIcon, done],
-    unknown: [gt`Not confirmed`, SendIcon, quiet],
-    replied: [gt`You replied`, CircleCheckIcon, done],
-    discarded: [gt`Discarded`, CircleMinusIcon, quiet],
-  };
-  return (outcome: string) => outcomes[outcome] ?? ([gt`Closed`, CircleMinusIcon, quiet] as const);
-}
+const ICONS = {
+  check: CircleCheckIcon,
+  minus: CircleMinusIcon,
+  hourglass: HourglassIcon,
+  send: SendIcon,
+};
+const TONES = {
+  done: "text-success-foreground",
+  quiet: "text-muted-foreground",
+  late: "text-destructive-foreground",
+};
 
 /** What closed lately, newest first, under the day it closed. */
 export function InboxHistoryList(props: {
@@ -46,29 +41,14 @@ export function InboxHistoryList(props: {
   const { bots, nowMs } = props;
   const gt = useGT();
   const locale = useLocale();
-  const outcomeOf = useOutcomes();
-  const dayOf = (iso: string) => {
-    const date = new Date(iso);
-    if (date.toDateString() === new Date(nowMs).toDateString()) return gt`Today`;
-    const recent = nowMs - date.getTime() < 6 * 24 * 60 * 60 * 1_000;
-    return date.toLocaleDateString(
-      locale,
-      recent ? { weekday: "long" } : { month: "long", day: "numeric" },
-    );
-  };
+  const m = useMessages();
+  const outcomeOf = forkInboxOutcomeLabels(m);
   const rows = props.rows.filter(
     (row) =>
       props.search === "" ||
       matchesForkInboxSearch(row, bots.name(forkInboxBotKey(row)), props.search),
   );
-  const days = new Map<string, ForkInboxHistoryEntry[]>();
-  for (const row of rows) {
-    const day = dayOf(row.closedAt);
-    const entries = days.get(day);
-    if (entries) entries.push(row);
-    else days.set(day, [row]);
-  }
-  const lines = [...days].flatMap(([day, entries]) => [
+  const lines = forkInboxHistoryDays(rows, { nowMs, locale, m }).flatMap(({ day, entries }) => [
     { id: `day:${day}`, day, count: entries.length },
     ...entries.map((entry) => ({ id: forkInboxEntryId(entry), entry })),
   ]);
@@ -89,7 +69,8 @@ export function InboxHistoryList(props: {
         renderItem={({ item: line }) => {
           if (!("entry" in line)) return <InboxHeading label={line.day} count={line.count} />;
           const { entry } = line;
-          const [label, Icon, tone] = outcomeOf(entry.outcome);
+          const { label, icon, tone } = outcomeOf(entry.outcome);
+          const Icon = ICONS[icon];
           return (
             <InboxLine
               icon={<InboxKindIcon category={entry.category} via={entry.via} />}
@@ -97,7 +78,7 @@ export function InboxHistoryList(props: {
               bot={bots.name(forkInboxBotKey(entry))}
               selected={line.id === props.selected}
               end={
-                <span className={`inline-flex items-center gap-1 ${tone}`}>
+                <span className={`inline-flex items-center gap-1 ${TONES[tone]}`}>
                   <Icon aria-hidden className="size-3" />
                   {label}
                 </span>

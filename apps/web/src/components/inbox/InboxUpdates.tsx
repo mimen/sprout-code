@@ -1,3 +1,5 @@
+import { useAtomValue } from "@effect/atom-react";
+import { forkInboxUpdateId } from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import {
   forkInboxBotKey,
   type ForkInboxUpdateEntry,
@@ -15,11 +17,11 @@ import {
 import { useState } from "react";
 
 import { cn } from "../../lib/utils";
-import { inboxUpdateEntryId, type useInboxBots } from "../../state/forkInbox";
+import type { useInboxBots } from "../../state/forkInbox";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { ScrollArea } from "../ui/scroll-area";
-import { useInboxSession } from "./inboxSession";
+import { inboxSession } from "./inboxSession";
 import type { InboxActions } from "./useInboxActions";
 
 /** News that asks nothing: read it, answer it if you like, and it is gone. */
@@ -33,7 +35,7 @@ export function InboxUpdates(props: {
   const gt = useGT();
   const [replying, setReplying] = useState<string | null>(null);
   const [reply, setReply] = useState("");
-  const errors = useInboxSession((state) => state.errors);
+  const errors = useAtomValue(inboxSession.stateAtom, (state) => state.errors);
   const send = (update: ForkInboxUpdateEntry) => {
     if (!reply.trim()) return;
     actions.acknowledge([update], update.text, forkInboxReply(update.text, reply));
@@ -55,7 +57,7 @@ export function InboxUpdates(props: {
           <div className="overflow-hidden rounded-2xl border bg-card shadow-xs">
             <ul className="divide-y">
               {updates.map((update) => {
-                const id = inboxUpdateEntryId(update);
+                const id = forkInboxUpdateId(update);
                 const error = errors.get(id);
                 const Icon = /\$\s?\d/.test(update.text) ? BanknoteIcon : MessageSquareIcon;
                 return (

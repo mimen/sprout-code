@@ -1,3 +1,7 @@
+import {
+  forkInboxFactAction,
+  forkInboxFactLines,
+} from "@t3tools/client-runtime/state/fork-inbox-text";
 import type { ForkInboxFacts, OrchestrationV2UserInputQuestion } from "@t3tools/contracts";
 import { useGT, useLocale } from "gt-react";
 import { ArrowUpRightIcon, CheckIcon, MapPinIcon, PhoneIcon, Undo2Icon } from "lucide-react";
@@ -7,34 +11,21 @@ import { Button } from "../ui/button";
 import { Textarea } from "../ui/textarea";
 import { InboxKindIcon } from "./InboxFacts";
 
-const PHONE = /^\+?[\d\s().-]{7,}(?:\s*(?:x|ext\.?)\s*\d+)?$/i;
-const PLACE = /\b(?:address|where|location|place|venue|directions)\b/i;
-const LINK = /^https?:\/\/\S+$/i;
-
 /** A number to call, a place to find or a page to open gets its button beside it. */
 function FactAction({ label, value }: { label: string; value: string }) {
   const gt = useGT();
-  const [href, text, icon] = PHONE.test(value)
-    ? [
-        `tel:${value.replace(/[^\d+]/g, "")}`,
-        gt({ context: "verb, phone" })`Call`,
-        <PhoneIcon key="i" />,
-      ]
-    : LINK.test(value)
-      ? [value, gt({ context: "verb, open a link" })`Open`, <ArrowUpRightIcon key="i" />]
-      : PLACE.test(label)
-        ? [
-            `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(value)}`,
-            gt`Directions`,
-            <MapPinIcon key="i" />,
-          ]
-        : [];
-  if (!href) return null;
+  const action = forkInboxFactAction(label, value);
+  if (!action) return null;
+  const [text, icon] = {
+    call: [gt({ context: "verb, phone" })`Call`, <PhoneIcon key="i" />] as const,
+    open: [gt({ context: "verb, open a link" })`Open`, <ArrowUpRightIcon key="i" />] as const,
+    directions: [gt`Directions`, <MapPinIcon key="i" />] as const,
+  }[action.type];
   return (
     <Button
       size="xs"
       variant="outline"
-      render={<a href={href} target="_blank" rel="noopener noreferrer" />}
+      render={<a href={action.href} target="_blank" rel="noopener noreferrer" />}
     >
       {icon}
       {text}
@@ -87,9 +78,9 @@ export function InboxTaskCard(props: {
         )}
       </header>
       <dl className="flex flex-col gap-3 px-4 pt-1.5 pb-3.5">
-        {(facts.facts ?? []).map(({ label, value }) => (
+        {forkInboxFactLines(facts.facts).map(({ label, lines }) => (
           <Fact key={label} label={label}>
-            {(typeof value === "string" ? [value] : value).map((line) => (
+            {lines.map((line) => (
               <span key={line} className="flex min-h-6 flex-wrap items-center gap-2">
                 <span dir="auto" className="wrap-anywhere">
                   {line}
