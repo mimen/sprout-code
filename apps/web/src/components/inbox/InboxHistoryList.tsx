@@ -11,6 +11,7 @@ import {
 } from "@t3tools/client-runtime/state/fork-inbox-text";
 import { useGT, useLocale, useMessages } from "gt-react";
 import { CircleCheckIcon, CircleMinusIcon, HourglassIcon, SendIcon } from "lucide-react";
+import type { MouseEvent } from "react";
 
 import type { useInboxBots } from "../../state/forkInbox";
 import { InboxKindIcon } from "./InboxFacts";
@@ -37,6 +38,9 @@ export function InboxHistoryList(props: {
   search: string;
   selected: string | null;
   onSelect: (entry: ForkInboxHistoryEntry) => void;
+  onContextMenu?:
+    | ((entry: ForkInboxHistoryEntry, event: MouseEvent<HTMLButtonElement>) => void)
+    | undefined;
 }) {
   const { bots, nowMs } = props;
   const gt = useGT();
@@ -84,6 +88,9 @@ export function InboxHistoryList(props: {
                 </span>
               }
               onClick={() => props.onSelect(entry)}
+              onContextMenu={
+                props.onContextMenu ? (event) => props.onContextMenu!(entry, event) : undefined
+              }
             />
           );
         }}

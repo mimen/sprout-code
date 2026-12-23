@@ -262,11 +262,24 @@ export const forkInboxSuccessor = <T extends ForkInboxEntry>(
           entry.environmentId === previous.environmentId,
       );
 
-/** Whether a queue entry supports snoozing (reported items, drafts, and async Inbox questions). */
+/** Whether a queue entry supports snoozing (reported items, drafts, secrets, and async questions). */
 export function canSnoozeForkInboxEntry(entry: ForkInboxEntry): boolean {
   if (entry.reported) return entry.itemId !== undefined;
-  if (entry.type === "draft") return true;
+  if (entry.type === "draft" || entry.type === "secret") return true;
   if (entry.type === "question") return Boolean(entry.version);
+  return false;
+}
+
+/** Whether a queue entry can be dismissed directly (everything except background waits). */
+export function canDismissForkInboxEntry(entry: ForkInboxEntry): boolean {
+  return entry.type !== "wait";
+}
+
+/** Whether a queue entry can spawn a handed-off user thread from the Inbox. */
+export function canStartForkInboxThread(entry: ForkInboxEntry): boolean {
+  if (entry.startedThreadId) return false;
+  if (entry.type === "draft" || entry.type === "secret") return true;
+  if (entry.type === "question") return entry.reported === true || Boolean(entry.version);
   return false;
 }
 

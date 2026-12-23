@@ -162,9 +162,12 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           AND json_extract(i.payload_json, '$.requestId') = r.runtime_request_id
         WHERE r.status = 'pending' AND r.kind = 'user_input' AND ${botThread}
         ORDER BY r.created_at, r.runtime_request_id LIMIT ${LIMIT + 1}`,
-      sql<DraftRow & { readonly snoozedUntil: string | null }>`
+      sql<
+        DraftRow & { readonly snoozedUntil: string | null; readonly startedThreadId: string | null }
+      >`
         SELECT ${draftColumns}, json_extract(i.payload_json, '$.startedAt') AS at,
-          json_extract(i.payload_json, '$.forkSnoozedUntil') AS "snoozedUntil"
+          json_extract(i.payload_json, '$.forkSnoozedUntil') AS "snoozedUntil",
+          json_extract(i.payload_json, '$.forkThreadId') AS "startedThreadId"
         FROM orchestration_v2_projection_turn_items i
         JOIN orchestration_v2_projection_threads t ON t.thread_id = i.thread_id
         WHERE i.turn_item_id GLOB 'comma-draft:*' AND i.type = 'comma_draft' AND ${botThread}
@@ -239,9 +242,14 @@ export const makeForkInboxIndex = Effect.gen(function* () {
     }
     for (const draft of drafts.slice(0, LIMIT)) {
       if (!draft.at) continue;
+      const startedThreadId = draft.startedThreadId
+        ? ThreadId.make(draft.startedThreadId)
+        : undefined;
+      if (startedThreadId) started.add(startedThreadId);
       rows.push({
         ...describeDraft(draft),
         createdAt: draft.at,
+        ...(startedThreadId ? { startedThreadId } : {}),
         ...awake(draft.snoozedUntil, nowMs),
       });
     }

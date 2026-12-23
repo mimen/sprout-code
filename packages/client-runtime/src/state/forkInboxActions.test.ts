@@ -140,6 +140,18 @@ it("returns what the server refused, with the reason", async () => {
   expect(notify).toHaveBeenCalledOnce();
 });
 
+it("hands a question or a draft to the thread started on it, and leaves a secret in the list", async () => {
+  const { actions, sent } = app(false);
+  const started = (item: object) => actions.startThread(entry, item as never, "Read up on this.");
+  expect(await started({ type: "user_input_request", requestId: "q" })).toBe(true);
+  expect(await started({ type: "comma_draft", id: "comma-draft:d" })).toBe(true);
+  expect(await started({ type: "secret_request", id: "s" })).toBe(true);
+  expect(sent.flatMap(({ name, input }) => (name === "actOnInbox" ? [input] : []))).toMatchObject([
+    { change: { type: "hand_off", requestId: "q" } },
+    { change: { type: "hand_off", requestId: "comma-draft:d" } },
+  ]);
+});
+
 it("without a store, brings back what found no connection, as the web app does", async () => {
   const { actions, sent, results, state, notify } = app(false);
   results.respond = [lost()];

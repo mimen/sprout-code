@@ -1,6 +1,5 @@
 import { LegendList } from "@legendapp/list/react";
 import {
-  canSnoozeForkInboxEntry,
   forkInboxBotKey,
   type ForkInboxEntry,
   forkInboxEntryId,
@@ -12,13 +11,7 @@ import {
   holdForkInboxLines,
   matchesForkInboxSearch,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
-import { settlePromise } from "@t3tools/client-runtime/state/runtime";
-import {
-  AuthOrchestrationOperateScope,
-  type ContextMenuItem,
-  type EnvironmentId,
-} from "@t3tools/contracts";
-import { useGT, useMessages } from "gt-react";
+import { useGT } from "gt-react";
 import {
   CheckIcon,
   ChevronDownIcon,
@@ -29,14 +22,9 @@ import {
 } from "lucide-react";
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useState } from "react";
 
-import { useClientSettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
-import { readLocalApi } from "../../localApi";
 import type { useForkInbox, useInboxBots } from "../../state/forkInbox";
-import { readEnvironmentScope } from "../../state/session";
-import { requestCustomSnooze } from "../customSnoozeDialogStore";
 import { ForkBotIcon } from "../Sidebar.forkBots";
-import { pickSnoozePreset, resolveSnoozePresets, snoozeWakeLabel } from "../Sidebar.snooze";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { InboxDue, InboxKindIcon, InboxQuick, InboxWaiting, useInboxKinds } from "./InboxFacts";
@@ -173,19 +161,20 @@ export function InboxList(props: {
   updatesOpen: boolean;
   /** Without an update, opens all of them. */
   onUpdates: (update: ForkInboxUpdateEntry | null) => void;
-  onSnooze: (entry: ForkInboxEntry, until: string) => void;
   onWake: (entry: ForkInboxEntry) => void;
   onTakeBack: (entry: ForkInboxEntry) => void;
-  onOpenThread: (entry: ForkInboxEntry) => void;
-  canOperate?: (environmentId: EnvironmentId) => boolean;
+  onEntryContextMenu?:
+    | ((entry: ForkInboxEntry, event: MouseEvent<HTMLButtonElement>) => void)
+    | undefined;
+  onUpdateContextMenu?:
+    | ((update: ForkInboxUpdateEntry, event: MouseEvent<HTMLButtonElement>) => void)
+    | undefined;
   /** What could not be read, under the list. */
   notice: ReactNode;
 }) {
   const { inbox, bots, search, grouping } = props;
   const { nowMs } = inbox;
   const gt = useGT();
-  const messages = useMessages();
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const kinds = useInboxKinds();
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   const [resting, setResting] = useState(false);
@@ -193,99 +182,6 @@ export function InboxList(props: {
     view: "",
     lines: [],
   });
-
-  const openEntryMenu = async (entry: ForkInboxEntry, event: MouseEvent<HTMLButtonElement>) => {
-    const api = readLocalApi();
-    if (!api) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const canOperate = props.canOperate
-      ? props.canOperate(entry.environmentId)
-      : readEnvironmentScope(entry.environmentId, AuthOrchestrationOperateScope);
-    const now = new Date();
-    const snoozable = canSnoozeForkInboxEntry(entry);
-    const presets = snoozable
-      ? resolveSnoozePresets(now, timestampFormat, entry.environmentId, messages).filter(
-          (preset) => preset.id !== "indefinite",
-        )
-      : [];
-    const items: ContextMenuItem<string>[] = [];
-    if (entry.snoozedUntil) {
-      items.push({
-        id: "wake",
-        label: gt({ context: "verb, end a snooze now" })`Wake`,
-        icon: "clock",
-        detail: snoozeWakeLabel(entry.snoozedUntil, { now: now.toISOString() }, messages),
-        disabled: !canOperate,
-      });
-    }
-    if (snoozable) {
-      items.push({
-        id: "snooze",
-        label: gt({ context: "verb, snooze the thread" })`Snooze`,
-        icon: "clock",
-        disabled: !canOperate,
-        children: [
-          ...presets.map((preset) => ({
-            id: `snooze:${preset.id}`,
-            label: preset.label,
-            detail: preset.whenLabel,
-            disabled: !canOperate,
-          })),
-          {
-            id: "snooze:custom",
-            label: gt`Custom…`,
-            separatorBefore: presets.length > 0,
-            disabled: !canOperate,
-          },
-        ],
-      });
-    }
-    if (entry.startedThreadId) {
-      items.push({
-        id: "take-back",
-        label: gt`Take back`,
-        disabled: !canOperate,
-      });
-    }
-    items.push({
-      id: "open-thread",
-      label: gt`Open thread`,
-      icon: "message-square",
-      separatorBefore: items.length > 0,
-    });
-    const clicked = await settlePromise(() =>
-      api.contextMenu.show(items, { x: event.clientX, y: event.clientY }, "mouse"),
-    );
-    if (clicked._tag !== "Success" || clicked.value === null) return;
-    if (clicked.value === "wake") {
-      props.onWake(entry);
-      return;
-    }
-    if (clicked.value === "take-back") {
-      props.onTakeBack(entry);
-      return;
-    }
-    if (clicked.value === "open-thread") {
-      props.onOpenThread(entry);
-      return;
-    }
-    if (clicked.value === "snooze:custom") {
-      const choice = await requestCustomSnooze();
-      if (choice) props.onSnooze(entry, choice.snoozedUntil);
-      return;
-    }
-    if (clicked.value.startsWith("snooze:")) {
-      const picked = pickSnoozePreset(
-        presets,
-        clicked.value.slice("snooze:".length),
-        timestampFormat,
-        entry.environmentId,
-        messages,
-      );
-      if (picked) props.onSnooze(entry, picked.snoozedUntil);
-    }
-  };
 
   const quick = inbox.open.filter((entry) => entry.quick);
   const visible = (props.quickOnly ? quick : inbox.open).filter(
@@ -368,6 +264,11 @@ export function InboxList(props: {
             bot={bots.name(forkInboxBotKey(first))}
             selected={props.updatesOpen && more.length === 0}
             onClick={() => props.onUpdates(first)}
+            onContextMenu={
+              props.onUpdateContextMenu
+                ? (event) => props.onUpdateContextMenu!(first, event)
+                : undefined
+            }
           />
           {more.length > 0 && (
             <button
@@ -453,7 +354,7 @@ export function InboxList(props: {
                 selected={line.id === props.selected}
                 closed={line.closed}
                 onSelect={props.onSelect}
-                onContextMenu={(target, event) => void openEntryMenu(target, event)}
+                onContextMenu={props.onEntryContextMenu}
               />
             )
           }
@@ -467,7 +368,7 @@ export function InboxList(props: {
             entries={inbox.snoozed}
             action={gt({ context: "verb, end a snooze now" })`Wake`}
             onAction={props.onWake}
-            onContextMenu={(target, event) => void openEntryMenu(target, event)}
+            onContextMenu={props.onEntryContextMenu}
             {...{ bots, nowMs, selected: props.selected, onSelect: props.onSelect }}
           />
           <PutAside
@@ -475,7 +376,7 @@ export function InboxList(props: {
             entries={inbox.waiting}
             action={gt`Take back`}
             onAction={props.onTakeBack}
-            onContextMenu={(target, event) => void openEntryMenu(target, event)}
+            onContextMenu={props.onEntryContextMenu}
             {...{ bots, nowMs, selected: props.selected, onSelect: props.onSelect }}
           />
         </div>

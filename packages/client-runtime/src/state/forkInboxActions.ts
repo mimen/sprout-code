@@ -14,7 +14,7 @@ import {
   type ProviderInteractionMode,
   type ProviderUserInputAnswers,
   type RuntimeMode,
-  type RuntimeRequestId,
+  RuntimeRequestId,
   type ScheduledTaskUpsertInput,
   type ScopedThreadRef,
   type SecretRequestAnswerInput,
@@ -47,10 +47,11 @@ import type {
   ForkInboxSession,
   ForkInboxSubmissionKind,
 } from "./forkInboxSession.ts";
-import type {
-  ForkInboxDraftItem,
-  ForkInboxQuestionItem,
-  ForkInboxSecretItem,
+import {
+  type ForkInboxDraftItem,
+  type ForkInboxQuestionItem,
+  type ForkInboxSecretItem,
+  forkInboxThreadBrief,
 } from "./forkInboxText.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import {
@@ -511,6 +512,16 @@ export function createForkInboxActions(
     return null;
   };
 
+  /** What an entry asks for, read for something done to it from its row. */
+  const openItem = async (entry: ForkInboxEntry): Promise<OpenItem | null> => {
+    const item = (await client.readItem(entry))?.item;
+    return item?.type === "user_input_request" ||
+      item?.type === "comma_draft" ||
+      item?.type === "secret_request"
+      ? item
+      : null;
+  };
+
   const actions = {
     answer(
       entry: ForkInboxEntry,
@@ -661,9 +672,15 @@ export function createForkInboxActions(
         report(started);
         return false;
       }
-      // A draft or secret stays in the list: only its own card can finish it.
+      // Secrets stay in the list: only their own card can collect the credential.
+      const handedId =
+        item.type === "user_input_request"
+          ? item.requestId
+          : item.type === "comma_draft"
+            ? RuntimeRequestId.make(item.id)
+            : null;
       const handed =
-        item.type !== "user_input_request"
+        handedId === null
           ? null
           : failure(
               await client.actOnInbox({
@@ -672,7 +689,7 @@ export function createForkInboxActions(
                   threadId: entry.threadId,
                   change: {
                     type: "hand_off",
-                    requestId: item.requestId,
+                    requestId: handedId,
                     startedThreadId: threadId,
                   },
                 },
@@ -765,6 +782,17 @@ export function createForkInboxActions(
     async snoozeEntry(entry: ForkInboxEntry, snoozedUntil: string | null) {
       const item = entry.reported ? null : ((await client.readItem(entry))?.item ?? null);
       await actions.snooze(entry, item, snoozedUntil);
+    },
+    async dismissEntry(entry: ForkInboxEntry) {
+      const item = await openItem(entry);
+      if (item) actions.dismiss(entry, item);
+      return item !== null;
+    },
+    async startThreadForEntry(entry: ForkInboxEntry, botName: string) {
+      const item = await openItem(entry);
+      return item
+        ? actions.startThread(entry, item, forkInboxThreadBrief(entry.title, botName, item))
+        : false;
     },
     async wake(entry: ForkInboxEntry) {
       await actions.snoozeEntry(entry, null);

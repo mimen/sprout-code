@@ -5,6 +5,7 @@ import {
   type ForkInboxPreparedAnswer,
 } from "@t3tools/client-runtime/state/fork-inbox-actions";
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
+import type { ThreadId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
 
@@ -22,7 +23,11 @@ import { inboxSession } from "./inboxSession";
 
 export type PreparedAnswer = ForkInboxPreparedAnswer;
 export type InboxActions = ForkInboxActions & {
-  readonly openThread: (entry: ForkInboxEntry) => void;
+  readonly openThread: (
+    target: Pick<ForkInboxEntry, "environmentId" | "threadId"> & {
+      readonly startedThreadId?: ThreadId | undefined;
+    },
+  ) => void;
 };
 
 const QUIET = { reportFailure: false } as const;

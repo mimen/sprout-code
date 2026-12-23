@@ -52,6 +52,7 @@ import { InboxList } from "./InboxList";
 import { inboxSession } from "./inboxSession";
 import { InboxUpdates } from "./InboxUpdates";
 import { useInboxActions } from "./useInboxActions";
+import { useInboxEntryMenu } from "./useInboxEntryMenu";
 
 const groupingSchema = Schema.Literals(["priority", "kind", "bot"]);
 type Selection =
@@ -174,6 +175,16 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
     if (narrow) setSelection(null);
     else show(forkInboxNext(inbox.open, closed));
   };
+  const closeIfSelected = (closed: ForkInboxEntry) => {
+    if (
+      selection?.type === "entry" &&
+      entry &&
+      forkInboxEntryId(closed) === forkInboxEntryId(entry)
+    ) {
+      afterClosing(closed);
+    }
+  };
+  const entryMenu = useInboxEntryMenu({ bots, actions, onClosed: closeIfSelected });
   const updates =
     selection?.type === "updates"
       ? selection.only === null
@@ -386,6 +397,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
                   <InboxPast
                     selected={past && forkInboxEntryId(past)}
                     onSelect={setPast}
+                    onContextMenu={entryMenu.openThreadMenu}
                     {...{ bots, search, nowMs: inbox.nowMs }}
                   />
                 ) : (
@@ -407,18 +419,10 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
                         only: update && forkInboxUpdateId(update),
                       })
                     }
-                    onSnooze={(target, until) => {
-                      void actions.snoozeEntry(target, until);
-                      if (
-                        selection?.type === "entry" &&
-                        forkInboxEntryId(target) === forkInboxEntryId(selection.entry)
-                      ) {
-                        afterClosing(target);
-                      }
-                    }}
                     onWake={(sleeping) => void actions.wake(sleeping)}
                     onTakeBack={(taken) => void actions.takeBack(taken)}
-                    onOpenThread={(target) => actions.openThread(target)}
+                    onEntryContextMenu={entryMenu.openEntryMenu}
+                    onUpdateContextMenu={entryMenu.openThreadMenu}
                     notice={notice}
                   />
                 )}
