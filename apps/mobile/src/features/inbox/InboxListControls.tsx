@@ -1,8 +1,8 @@
 import type { ForkInboxGrouping } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { GlassView } from "expo-glass-effect";
 import { useGT } from "gt-react-native";
-import type { ReactNode } from "react";
-import { Pressable, View } from "react-native";
+import { type ReactNode, useState } from "react";
+import { type LayoutChangeEvent, Pressable, ScrollView, View } from "react-native";
 import { withUniwind } from "uniwind";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -14,7 +14,7 @@ import { NATIVE_LIQUID_GLASS_SUPPORTED } from "../../native/native-glass";
 
 // oxlint-disable-next-line t3code/no-mobile-pull-request-glyph-literals -- layers here are the groups of a list
 const GROUP_ICON = "square.3.layers.3d";
-const PILL = "h-8 flex-row items-center gap-1.5 rounded-full px-3";
+const PILL = "min-h-8 flex-row items-center gap-1.5 rounded-full px-3";
 const Glass = withUniwind(GlassView, { style: { fromClassName: "className" } });
 
 function Pill(props: { readonly selected?: boolean; readonly children: ReactNode }) {
@@ -35,95 +35,147 @@ function Pill(props: { readonly selected?: boolean; readonly children: ReactNode
 const label = (selected: boolean) =>
   cn("font-t3-medium", selected ? "text-foreground" : "text-foreground-muted");
 
-/** All or only the quick ones, and what the list is grouped by. */
+export type InboxFilter = "all" | "quick" | "reports";
+
+/** Between two pills, and between what is in one. */
+const GAP = 8;
+const PILL_GAP = 6;
+/** The grouping pill without its word: its sides, the two symbols and the gap between them. */
+const MENU_ICONS = 24 + 16 + PILL_GAP + 9;
+
+const widthOf = (set: (width: number) => void) => (event: LayoutChangeEvent) =>
+  set(Math.ceil(event.nativeEvent.layout.width));
+
+/** All, the quick ones or the reports, and what the list is grouped by. */
 export function InboxListControls(props: {
   readonly total: number;
   readonly quick: number;
-  readonly quickOnly: boolean;
-  readonly onQuickOnly: (quick: boolean) => void;
+  readonly reports: number;
+  readonly filter: InboxFilter;
+  readonly onFilter: (filter: InboxFilter) => void;
   readonly grouping: ForkInboxGrouping;
   readonly onGrouping: (grouping: ForkInboxGrouping) => void;
 }) {
   const gt = useGT();
-  const { quickOnly } = props;
+  const { filter } = props;
+  const [row, setRow] = useState(0);
+  const [chips, setChips] = useState(0);
+  const [menuWord, setMenuWord] = useState(0);
   const groupings = [
     ["priority", gt`Priority`],
     ["kind", gt`Kind`],
     ["bot", gt`Bot`],
   ] as const;
-  const count = (value: number) => (
-    <AppText textRole="footnote" className="tabular-nums text-foreground-muted">
-      {String(value)}
-    </AppText>
+  const grouped = groupings.find(([id]) => id === props.grouping)![1];
+  // The word gives way first, and then the chips scroll.
+  const tight = chips + GAP + MENU_ICONS > row;
+  const named = chips + GAP + MENU_ICONS + menuWord + PILL_GAP <= row;
+  const chip = (id: InboxFilter, name: string, count: number, icon?: ReactNode) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: filter === id }}
+      hitSlop={6}
+      onPress={() => props.onFilter(id)}
+    >
+      <Pill selected={filter === id}>
+        {icon}
+        <AppText textRole="footnote" className={label(filter === id)}>
+          {name}
+        </AppText>
+        <AppText textRole="footnote" className="tabular-nums text-foreground-muted">
+          {String(count)}
+        </AppText>
+      </Pill>
+    </Pressable>
   );
   return (
-    <View className="flex-row items-center gap-2 px-4 pb-2 pt-1">
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ selected: !quickOnly }}
-        hitSlop={6}
-        onPress={() => props.onQuickOnly(false)}
+    <View className="px-4 pb-2 pt-1">
+      <View
+        className="flex-row items-center justify-between"
+        style={{ gap: GAP }}
+        onLayout={widthOf(setRow)}
       >
-        <Pill selected={!quickOnly}>
-          <AppText textRole="footnote" className={label(!quickOnly)}>
-            {gt({ context: "every inbox item" })`All`}
-          </AppText>
-          {count(props.total)}
-        </Pill>
-      </Pressable>
-      {props.quick > 0 || quickOnly ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ selected: quickOnly }}
-          hitSlop={6}
-          onPress={() => props.onQuickOnly(true)}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          scrollEnabled={tight}
+          keyboardShouldPersistTaps="handled"
+          className={cn("shrink grow-0", !tight && "overflow-visible")}
+          contentContainerStyle={{ gap: GAP }}
+          onContentSizeChange={(width) => setChips(Math.ceil(width))}
         >
-          <Pill selected={quickOnly}>
-            <SymbolView
-              name="bolt.fill"
-              size={12}
-              tintColorClassName={quickOnly ? "accent-foreground" : "accent-foreground-muted"}
-            />
-            <AppText textRole="footnote" className={label(quickOnly)}>
-              {gt`Quick`}
-            </AppText>
-            {count(props.quick)}
-          </Pill>
-        </Pressable>
-      ) : null}
-      <View className="flex-1" />
-      <Menu
-        title={gt`Group by`}
-        actions={groupings.map(([id, title]) => ({
-          id,
-          title,
-          state: id === props.grouping ? ("on" as const) : ("off" as const),
-        }))}
-        onPressAction={({ nativeEvent }) => {
-          const picked = groupings.find(([id]) => id === nativeEvent.event);
-          if (picked) props.onGrouping(picked[0]);
-        }}
+          {chip("all", gt({ context: "every inbox item" })`All`, props.total)}
+          {props.quick > 0 || filter === "quick"
+            ? chip(
+                "quick",
+                gt`Quick`,
+                props.quick,
+                <SymbolView
+                  name="bolt.fill"
+                  size={12}
+                  tintColorClassName={
+                    filter === "quick" ? "accent-foreground" : "accent-foreground-muted"
+                  }
+                />,
+              )
+            : null}
+          {props.reports > 0 ? chip("reports", gt`Reports`, props.reports) : null}
+        </ScrollView>
+        {filter === "reports" ? null : (
+          <Menu
+            title={gt`Group by`}
+            actions={groupings.map(([id, title]) => ({
+              id,
+              title,
+              state: id === props.grouping ? ("on" as const) : ("off" as const),
+            }))}
+            onPressAction={({ nativeEvent }) => {
+              const picked = groupings.find(([id]) => id === nativeEvent.event);
+              if (picked) props.onGrouping(picked[0]);
+            }}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={gt`Group by`}
+              accessibilityValue={{ text: grouped }}
+              hitSlop={6}
+            >
+              <Pill>
+                <SymbolView
+                  name={GROUP_ICON}
+                  size={16}
+                  weight="medium"
+                  tintColorClassName="accent-foreground-muted"
+                />
+                {named ? (
+                  <AppText textRole="footnote" className={label(false)}>
+                    {grouped}
+                  </AppText>
+                ) : null}
+                <SymbolView
+                  name="chevron.down"
+                  size={9}
+                  weight="semibold"
+                  tintColorClassName="accent-foreground-muted"
+                />
+              </Pill>
+            </Pressable>
+          </Menu>
+        )}
+      </View>
+      {/* How wide the word would be, read where nothing makes it narrower. */}
+      <View
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        className="absolute left-0 top-0 h-0 w-[1000px] flex-row overflow-hidden"
       >
-        <Pressable accessibilityRole="button" accessibilityLabel={gt`Group by`} hitSlop={6}>
-          <Pill>
-            <SymbolView
-              name={GROUP_ICON}
-              size={16}
-              weight="medium"
-              tintColorClassName="accent-foreground-muted"
-            />
-            <AppText textRole="footnote" className={label(false)}>
-              {groupings.find(([id]) => id === props.grouping)![1]}
-            </AppText>
-            <SymbolView
-              name="chevron.down"
-              size={9}
-              weight="semibold"
-              tintColorClassName="accent-foreground-muted"
-            />
-          </Pill>
-        </Pressable>
-      </Menu>
+        <View onLayout={widthOf(setMenuWord)}>
+          <AppText textRole="footnote" className={label(false)}>
+            {grouped}
+          </AppText>
+        </View>
+      </View>
     </View>
   );
 }

@@ -5,7 +5,6 @@ import {
   forkBotDraftClarificationMessage,
   forkTaskAnswer,
 } from "@t3tools/client-runtime/state/fork-bots";
-import type { ForkInboxSubject } from "@t3tools/client-runtime/state/fork-inbox-actions";
 import { forkInboxNeighbors, forkInboxNext } from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import {
   forkInboxBotKey,
@@ -26,7 +25,6 @@ import {
 import {
   AuthOrchestrationOperateScope,
   type ForkInboxItemResult,
-  forkInboxReply,
   type OrchestrationV2ProjectedTurnItem,
   type ProviderUserInputAnswers,
   type ScopedThreadRef,
@@ -51,7 +49,6 @@ import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import type { AppBarAction, AppBarMenu, AppBarMenuItem } from "../../components/ui/AppBar.types";
 import { AppText, AppTextInput } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
-import * as Dialog from "../../components/ui/Dialog";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { GlassSurface } from "../../components/ui/GlassSurface";
 import { cn } from "../../lib/cn";
@@ -63,14 +60,12 @@ import { useProject, useThreadShell } from "../../state/entities";
 import {
   inboxActions,
   type InboxBots,
-  inboxMessageDraftKey,
   useForkInbox,
   useForkInboxHistory,
   useForkInboxItem,
   useInboxBots,
 } from "../../state/fork-inbox-list";
 import { useEnvironmentScope } from "../../state/session";
-import { useComposerDraft } from "../../state/use-composer-drafts";
 import { questionPicture, QuestionPicture, useQuestionImages } from "../threads/forkQuestionImages";
 import { CommaDraftCard } from "../threads/CommaDraftCard";
 import { CustomSnoozeSheet } from "../threads/CustomSnoozeSheet";
@@ -88,17 +83,21 @@ import { InboxFactLine, InboxKindIcon, useInboxKinds } from "./InboxFacts";
 import { InboxClosedCard, InboxEarlierVersions, InboxItemError } from "./InboxItemParts";
 import { inboxGroupingAtom } from "./InboxList";
 import { InboxPageFrame } from "./InboxPageFrame";
-import { InboxReplyBox } from "./InboxReplyBox";
+import { InboxMessageReply, InboxReplyBox } from "./InboxReplyBox";
+import { InboxReportItem } from "./InboxReportScreen";
 import { InboxTaskCard } from "./InboxTaskCard";
 import { InboxToast } from "./InboxToast";
-import { inboxOutcomesAtom, uploadedFiles, useInboxAnswer } from "./useInboxAnswer";
+import { inboxOutcomesAtom, useInboxAnswer } from "./useInboxAnswer";
 import { useInboxEntryMenu } from "./useInboxEntryMenu";
 import { useInboxNavigation } from "./useInboxNavigation";
+import { inboxStopId, useInboxStep } from "./useInboxStep";
 
 export type InboxItemParams = {
   readonly item: string;
   /** It is in the history rather than in the list. */
   readonly past?: boolean;
+  /** It is an unread report, which asks nothing. */
+  readonly report?: boolean;
 };
 
 type Go = ReturnType<typeof useInboxNavigation>;
@@ -121,7 +120,9 @@ interface OpenPage extends Page {
 }
 
 export function InboxItemScreen({ route }: StaticScreenProps<InboxItemParams>) {
-  return route.params.past ? (
+  return route.params.report ? (
+    <InboxReportItem id={route.params.item} />
+  ) : route.params.past ? (
     <PastItem id={route.params.item} />
   ) : (
     <QueueItem id={route.params.item} />
@@ -137,9 +138,7 @@ function usePage(nowMs: number): Page {
     nowMs,
     onBack: () =>
       go.navigation.canGoBack() ? go.navigation.goBack() : go.navigation.navigate("Home"),
-    toast: (bottom) => (
-      <InboxToast bottom={bottom} onReturned={go.openEntry} onOpenThread={go.openThread} />
-    ),
+    toast: (bottom) => <InboxToast bottom={bottom} />,
   };
 }
 
@@ -163,26 +162,13 @@ function QueueItem({ id }: { readonly id: string }) {
   const around = entry
     ? forkInboxNeighbors(order, entry)
     : { previous: undefined, next: undefined };
-  const step = (
-    icon: "chevron.up" | "chevron.down",
-    accessibilityLabel: string,
-    to: ForkInboxEntry | undefined,
-  ): AppBarAction => ({
-    icon,
-    accessibilityLabel,
-    disabled: !to,
-    separateBackground: false,
-    onPress: () => {
-      if (!to) return;
-      Keyboard.dismiss();
-      go.openEntry(forkInboxEntryId(to));
-    },
-  });
+  const step = useInboxStep();
+  const next = around.next ?? inbox.briefings[0];
   /** The most urgent one left opens, wherever in the list this one was. */
   const onClosed = () => {
     Keyboard.dismiss();
-    const next = entry && forkInboxNext(inbox.open, entry);
-    if (next) go.openEntry(forkInboxEntryId(next));
+    const urgent = entry && forkInboxNext(inbox.open, entry);
+    if (urgent) go.openEntry(forkInboxEntryId(urgent));
     else page.onBack();
   };
   if (!entry)
@@ -218,15 +204,12 @@ function QueueItem({ id }: { readonly id: string }) {
             entry={entry}
             detail={detail}
             failed={failed}
-            actions={[
-              step("chevron.up", gt`Previous item`, around.previous),
-              step("chevron.down", gt`Next item`, around.next),
-            ]}
+            actions={[step("previous", around.previous), step("next", next)]}
             menus={menus}
             version={JSON.stringify([
               forkInboxVersionId(entry),
               around.previous && forkInboxEntryId(around.previous),
-              around.next && forkInboxEntryId(around.next),
+              next && inboxStopId(next),
               menuVersion,
             ])}
             onClosed={onClosed}
@@ -433,47 +416,6 @@ function useWorkspaceRoot(ref: ScopedThreadRef) {
   return { thread, workspaceRoot: thread?.worktreePath ?? project?.workspaceRoot ?? null };
 }
 
-/** The reply box where the entry is not itself a question: it writes to the bot about it. */
-function MessageReply(props: {
-  readonly entry: ForkInboxSubject;
-  readonly bot: string;
-  readonly onSent?: () => void;
-  /** How the message names what it is about. */
-  readonly write?: (reply: string) => string;
-  readonly onHeight: (height: number) => void;
-}) {
-  const { entry } = props;
-  const gt = useGT();
-  const thread = useThreadShell(entry);
-  const canOperate = useEnvironmentScope(entry.environmentId, AuthOrchestrationOperateScope);
-  const draftKey = inboxMessageDraftKey(forkInboxVersionId(entry));
-  const draft = useComposerDraft(draftKey);
-  if (!thread) return null;
-  return (
-    <InboxReplyBox
-      thread={thread}
-      bot={props.bot}
-      draftKey={draftKey}
-      ready={draft.text.trim() !== "" || draft.attachments.length > 0}
-      disabled={!canOperate}
-      onHeightChange={props.onHeight}
-      onSend={() => {
-        const attachments = uploadedFiles(draftKey, entry.environmentId);
-        if (attachments === null)
-          return Dialog.alert(
-            gt`Attachments are not ready`,
-            gt`Wait for uploads to finish, or retry failed uploads.`,
-          );
-        const text = props.write
-          ? props.write(draft.text)
-          : forkInboxReply(entry.title, draft.text);
-        inboxActions.reply(entry, { text, attachments });
-        props.onSent?.();
-      }}
-    />
-  );
-}
-
 /** A decision, a task or a sign-in: everything answered on a request. */
 function QuestionItem(
   props: OpenPage & {
@@ -607,7 +549,7 @@ function QuestionItem(
             onSend={() => (task ? finish(false) : answers && send(answers))}
           />
         ) : (
-          <MessageReply entry={entry} bot={bot} onSent={props.onClosed} onHeight={onHeight} />
+          <InboxMessageReply entry={entry} bot={bot} onSent={props.onClosed} onHeight={onHeight} />
         )
       }
     >
@@ -753,7 +695,7 @@ function OtherItem(
       {...props}
       facts={<InboxFactLine due={entry.due} facts={entry} nowMs={nowMs} />}
       renderReply={(onHeight) => (
-        <MessageReply
+        <InboxMessageReply
           entry={entry}
           bot={bot}
           onSent={props.onClosed}
@@ -846,7 +788,7 @@ function ClosedQuestion(
       trailing={props.trailing}
       version={props.version}
       onBack={props.onBack}
-      renderReply={(onHeight) => <MessageReply entry={entry} bot={bot} onHeight={onHeight} />}
+      renderReply={(onHeight) => <InboxMessageReply entry={entry} bot={bot} onHeight={onHeight} />}
       renderFloating={props.toast}
       facts={
         item.forkExpired ? (
@@ -948,7 +890,7 @@ function PastItem({ id }: { readonly id: string }) {
       renderFloating={page.toast}
       renderReply={
         entry
-          ? (onHeight) => <MessageReply entry={entry} bot={bot} onHeight={onHeight} />
+          ? (onHeight) => <InboxMessageReply entry={entry} bot={bot} onHeight={onHeight} />
           : undefined
       }
     >

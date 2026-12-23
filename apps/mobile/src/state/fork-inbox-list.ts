@@ -4,6 +4,7 @@ import {
   forkInboxBotNames,
   viewForkInbox,
 } from "@t3tools/client-runtime/state/fork-inbox-atoms";
+import type { ForkInboxBriefingEntry } from "@t3tools/client-runtime/state/fork-inbox-briefings";
 import type {
   ForkInboxEntry,
   ForkInboxHistoryEntry,
@@ -128,6 +129,11 @@ export function useForkInboxItem(entry: ForkInboxEntry | ForkInboxHistoryEntry |
 }
 
 export const useForkInboxHistory = () => useAtomValue(inboxAtoms.historyAtom);
+
+/** One bot's past reports, newest first, read while they are on screen. */
+export const useForkPastReports = (
+  bot: Pick<ForkInboxBriefingEntry, "environmentId" | "threadId">,
+) => useAtomValue(inboxAtoms.pastBriefingsAtom(bot));
 
 const botsAtom = forkInboxDirectory(forkInbox);
 export function useInboxBots() {

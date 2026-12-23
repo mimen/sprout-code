@@ -38,7 +38,7 @@ export function InboxUpdatesScreen({
   const inbox = useForkInbox();
   const bots = useInboxBots();
   const errors = useAtomValue(inboxSession.stateAtom, (state) => state.errors);
-  const { navigation, openEntry, openThread } = useInboxNavigation();
+  const { navigation } = useInboxNavigation();
   const [replying, setReplying] = useState<string | null>(null);
   const [reply, setReply] = useState("");
   const only = route.params?.only;
@@ -150,7 +150,7 @@ export function InboxUpdatesScreen({
             ) : null}
           </View>
         </ScreenScrollView>
-        <InboxToast bottom={insets.bottom + 16} onReturned={openEntry} onOpenThread={openThread} />
+        <InboxToast bottom={insets.bottom + 16} />
       </ScreenContent>
     </>
   );

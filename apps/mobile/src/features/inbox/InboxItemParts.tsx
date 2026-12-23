@@ -5,10 +5,7 @@ import {
   forkInboxStamp,
   forkInboxVersions,
 } from "@t3tools/client-runtime/state/fork-inbox-text";
-import {
-  type ForkInboxEntry,
-  forkInboxVersionId,
-} from "@t3tools/client-runtime/state/fork-inbox-list";
+import { forkInboxVersionId } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { recommendedOption } from "@t3tools/client-runtime/work-log/thread-feed";
 import * as DateTime from "effect/DateTime";
 import { useGT, useLocale, useMessages } from "gt-react-native";
@@ -23,7 +20,11 @@ import { QUESTION_CARD } from "../threads/ForkQuestionCard";
 import { useInboxTime } from "./InboxFacts";
 import { InboxPill } from "./InboxRow";
 
-export function InboxItemError({ entry }: { readonly entry: ForkInboxEntry }) {
+export function InboxItemError({
+  entry,
+}: {
+  readonly entry: Parameters<typeof forkInboxVersionId>[0];
+}) {
   const error = useAtomValue(inboxSession.stateAtom, (state) =>
     state.errors.get(forkInboxVersionId(entry)),
   );
@@ -34,7 +35,7 @@ export function InboxItemError({ entry }: { readonly entry: ForkInboxEntry }) {
   ) : null;
 }
 
-function useStamp(nowMs: number) {
+export function useInboxStamp(nowMs: number) {
   const m = useMessages();
   const locale = useLocale();
   const formatTime = useInboxTime();
@@ -64,7 +65,7 @@ function Versions(props: {
   readonly bot: string;
   readonly nowMs: number;
 }) {
-  const stamp = useStamp(props.nowMs);
+  const stamp = useInboxStamp(props.nowMs);
   return forkInboxVersions(props.item, useMessages()).map(({ id, at, text }) => (
     <HistoryLine key={id} by={props.bot} at={at ? stamp(at) : ""} text={text} />
   ));
@@ -112,7 +113,7 @@ export function InboxClosedCard(props: {
   const { item, bot, nowMs } = props;
   const gt = useGT();
   const m = useMessages();
-  const stamp = useStamp(nowMs);
+  const stamp = useInboxStamp(nowMs);
   const question = item.questions[0];
   const { chosen, typed, ending } = forkInboxClosing(item, { bot, fromHistory: true, m });
   const done = item.status === "completed";

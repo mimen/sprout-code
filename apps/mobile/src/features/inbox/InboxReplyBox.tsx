@@ -1,18 +1,26 @@
+import { useAtomValue } from "@effect/atom-react";
+import type { ForkInboxSubject } from "@t3tools/client-runtime/state/fork-inbox-actions";
+import { forkInboxVersionId } from "@t3tools/client-runtime/state/fork-inbox-list";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import { AuthOrchestrationOperateScope, forkInboxReply } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
-import type { RefObject } from "react";
-import { Keyboard } from "react-native";
+import { useRef } from "react";
 
 import type { ComposerEditorHandle } from "../../components/ComposerEditor";
 import { useComposerBottomInset } from "../../components/ComposerSurface";
-import { useEnvironmentServerConfig } from "../../state/entities";
+import * as Dialog from "../../components/ui/Dialog";
+import { useEnvironmentServerConfig, useThreadShell } from "../../state/entities";
+import { inboxActions, inboxMessageDraftKey, inboxSession } from "../../state/fork-inbox-list";
 import { useEnvironmentPresentation } from "../../state/presentation";
+import { useEnvironmentScope } from "../../state/session";
 import {
   removeComposerDraftAttachment,
   setComposerDraftText,
+  useComposerDraft,
 } from "../../state/use-composer-drafts";
 import { useReplyFiles } from "../threads/ForkReplyComposer";
 import { ThreadComposer } from "../threads/ThreadComposer";
+import { uploadedFiles } from "./useInboxAnswer";
 
 const nothing = () => {};
 
@@ -25,16 +33,17 @@ export function InboxReplyBox(props: {
   readonly disabled: boolean;
   readonly onSend: () => void;
   readonly onHeightChange: (height: number) => void;
-  readonly editorRef?: RefObject<ComposerEditorHandle | null>;
+  readonly onFocusChange?: ((focused: boolean) => void) | undefined;
 }) {
   const gt = useGT();
   const { thread, draftKey } = props;
+  const editor = useRef<ComposerEditorHandle | null>(null);
   const { presentation } = useEnvironmentPresentation(thread.environmentId);
   const serverConfig = useEnvironmentServerConfig(thread.environmentId);
   const files = useReplyFiles(draftKey, serverConfig);
   return (
     <ThreadComposer
-      {...(props.editorRef ? { editorRef: props.editorRef } : {})}
+      editorRef={editor}
       canOperateThread={!props.disabled}
       placeholder={gt`Reply to ${{ bot: props.bot }}`}
       promptSuggestion={null}
@@ -69,15 +78,64 @@ export function InboxReplyBox(props: {
       onShowUsageLimits={nothing}
       canSwitchProvider={false}
       onHeightChange={props.onHeightChange}
+      {...(props.onFocusChange ? { onEditorFocusChange: props.onFocusChange } : {})}
       forkReply={{
         settingsDraftKey: undefined,
         hidesModel: true,
         ready: props.ready,
         bar: null,
         send: async () => {
-          Keyboard.dismiss();
+          // `Keyboard.dismiss` does not reach the native editor.
+          editor.current?.blur();
           props.onSend();
         },
+      }}
+    />
+  );
+}
+
+/** The reply box where the entry is not itself a question: it writes to the bot about it. */
+export function InboxMessageReply(props: {
+  readonly entry: ForkInboxSubject;
+  readonly bot: string;
+  readonly onSent?: () => void;
+  /** How the message names what it is about. */
+  readonly write?: (reply: string) => string;
+  readonly onHeight: (height: number) => void;
+  readonly onFocusChange?: (focused: boolean) => void;
+}) {
+  const { entry } = props;
+  const gt = useGT();
+  const thread = useThreadShell(entry);
+  const canOperate = useEnvironmentScope(entry.environmentId, AuthOrchestrationOperateScope);
+  const draftKey = inboxMessageDraftKey(forkInboxVersionId(entry));
+  const draft = useComposerDraft(draftKey);
+  // The words stay in the box until they leave, where the page stays open. Once is enough.
+  const sending = useAtomValue(inboxSession.stateAtom, (state) =>
+    state.pending.some(({ kind, label }) => kind === "reply" && label === entry.title),
+  );
+  if (!thread) return null;
+  return (
+    <InboxReplyBox
+      thread={thread}
+      bot={props.bot}
+      draftKey={draftKey}
+      ready={!sending && (draft.text.trim() !== "" || draft.attachments.length > 0)}
+      disabled={!canOperate}
+      onHeightChange={props.onHeight}
+      onFocusChange={props.onFocusChange}
+      onSend={() => {
+        const attachments = uploadedFiles(draftKey, entry.environmentId);
+        if (attachments === null)
+          return Dialog.alert(
+            gt`Attachments are not ready`,
+            gt`Wait for uploads to finish, or retry failed uploads.`,
+          );
+        const text = props.write
+          ? props.write(draft.text)
+          : forkInboxReply(entry.title, draft.text);
+        inboxActions.reply(entry, { text, attachments });
+        props.onSent?.();
       }}
     />
   );

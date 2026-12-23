@@ -47,6 +47,12 @@ export function InboxKindIcon(props: {
   );
 }
 
+export function InboxReportIcon() {
+  return (
+    <SymbolView name="doc.text" size={18} weight="medium" tintColorClassName="accent-icon-muted" />
+  );
+}
+
 export const useInboxKinds = () => forkInboxKindLabels(useMessages());
 
 export function useInboxTime() {

@@ -1,6 +1,12 @@
 import { LegendList } from "@legendapp/list/react-native";
 import { forkInboxStanding } from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import {
+  forkInboxBriefingId,
+  type ForkInboxBriefingLine,
+  forkInboxBriefingLines,
+  matchesForkInboxBriefing,
+} from "@t3tools/client-runtime/state/fork-inbox-briefings";
+import {
   type ForkInboxPhoneLine,
   forkInboxPhoneLines,
 } from "@t3tools/client-runtime/state/fork-inbox-phone";
@@ -12,7 +18,6 @@ import {
   matchesForkInboxSearch,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { forkInboxStamp } from "@t3tools/client-runtime/state/fork-inbox-text";
-import type { ScopedThreadRef } from "@t3tools/contracts";
 import IconServerOff from "@tabler/icons-react-native/IconServerOff";
 import { Atom } from "effect/reactivity";
 import { useAtom } from "@effect/atom-react";
@@ -33,8 +38,8 @@ import { inboxActions, inboxAtoms, useForkInbox, useInboxBots } from "../../stat
 import { useAtomCommand } from "../../state/use-atom-command";
 import { SwipeableScrollGateProvider, useSwipeableScrollGate } from "../home/thread-swipe-actions";
 import { CustomSnoozeSheet } from "../threads/CustomSnoozeSheet";
-import { useInboxKinds, useInboxTime } from "./InboxFacts";
-import { InboxListControls } from "./InboxListControls";
+import { InboxReportIcon, useInboxKinds, useInboxTime } from "./InboxFacts";
+import { type InboxFilter, InboxListControls } from "./InboxListControls";
 import {
   InboxAside,
   InboxEntryRow,
@@ -42,11 +47,18 @@ import {
   InboxHeading,
   InboxLine,
   InboxPill,
+  InboxReportRow,
 } from "./InboxRow";
 import { InboxToast } from "./InboxToast";
 
 /** How the list is grouped, which is also the order the arrows on an entry follow. */
 export const inboxGroupingAtom = Atom.make<ForkInboxGrouping>("priority").pipe(Atom.keepAlive);
+
+type Line =
+  | ForkInboxPhoneLine
+  | { readonly type: "reports"; readonly id: "reports"; readonly count: number }
+  | ForkInboxBriefingLine;
+
 const ServerOff = withUniwind(IconServerOff);
 /** Everything bots need the user for, in one list. Its host brings the bar and the search. */
 export function InboxList(props: {
@@ -58,8 +70,8 @@ export function InboxList(props: {
   readonly onOpen: (entryId: string) => void;
   /** Null opens every update but the one already in the list. */
   readonly onOpenUpdates: (only: string | null) => void;
+  readonly onOpenReport: (reportId: string) => void;
   readonly onShowInChat: (entry: ForkInboxEntry) => void;
-  readonly onOpenThread: (ref: ScopedThreadRef) => void;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -71,7 +83,8 @@ export function InboxList(props: {
   const bots = useInboxBots();
   const kinds = useInboxKinds();
   const [grouping, setGrouping] = useAtom(inboxGroupingAtom);
-  const [quickOnly, setQuickOnly] = useState(false);
+  const [chosen, setFilter] = useState<InboxFilter>("all");
+  const [allReports, setAllReports] = useState(false);
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   const [openAsides, setOpenAsides] = useState<ReadonlySet<string>>(new Set());
   const [snoozing, setSnoozing] = useState<ForkInboxEntry | null>(null);
@@ -84,21 +97,45 @@ export function InboxList(props: {
 
   const { nowMs } = inbox;
   const search = props.search.trim();
+  const standing = forkInboxStanding(inbox);
+  // The Reports chip goes with the last report, and with the requests it sets reports apart from.
+  if (chosen === "reports" && inbox.briefings.length === 0) setFilter("all");
+  const filter = chosen === "reports" && standing !== "open" ? "all" : chosen;
+  const quickOnly = filter === "quick";
   const quick = inbox.open.filter((entry) => entry.quick);
   const visible = (quickOnly ? quick : inbox.open).filter(
     (entry) =>
       search === "" || matchesForkInboxSearch(entry, bots.name(forkInboxBotKey(entry)), search),
   );
-  const standing = forkInboxStanding(inbox);
   const plain = search === "" && !quickOnly;
-  const lines = forkInboxPhoneLines(inbox, {
-    visible,
-    grouping,
-    searching: search !== "",
-    quickOnly,
-    unfolded,
-    openAsides,
-  });
+  const reports = quickOnly
+    ? []
+    : inbox.briefings.filter(
+        (briefing) =>
+          search === "" ||
+          matchesForkInboxBriefing(briefing, bots.name(forkInboxBotKey(briefing)), search),
+      );
+  const reportLines: readonly Line[] =
+    search !== "" || filter === "reports"
+      ? forkInboxBriefingLines(reports, true).filter(({ type }) => type === "briefing")
+      : forkInboxBriefingLines(reports, allReports);
+  const lines: readonly Line[] =
+    filter === "reports"
+      ? reportLines
+      : [
+          ...forkInboxPhoneLines(inbox, {
+            visible,
+            grouping,
+            searching: search !== "",
+            quickOnly,
+            unfolded,
+            openAsides,
+          }),
+          ...(reports.length
+            ? [{ type: "reports" as const, id: "reports" as const, count: reports.length }]
+            : []),
+          ...reportLines,
+        ];
   const toggle = (set: typeof setUnfolded, id: string) =>
     set((current) => {
       const next = new Set(current);
@@ -120,7 +157,10 @@ export function InboxList(props: {
       : forkInboxStamp(iso, { nowMs, locale, formatTime, m });
   };
 
-  const renderLine = (line: ForkInboxPhoneLine) => {
+  const listKey = JSON.stringify([filter, search, visible.length > 0]);
+  const [firstKey] = useState(listKey);
+
+  const renderLine = (line: Line) => {
     switch (line.type) {
       case "group":
         return <InboxHeading label={groupLabel(line.key)} count={line.count} />;
@@ -236,6 +276,26 @@ export function InboxList(props: {
             {gt`${{ count: line.count }} more are not shown.`}
           </AppText>
         );
+      case "reports":
+        return <InboxHeading label={gt`Reports`} count={line.count} />;
+      case "briefing":
+        return (
+          <InboxReportRow
+            icon={<InboxReportIcon />}
+            title={line.briefing.report}
+            takeaway={line.briefing.takeaway}
+            bot={bots.name(forkInboxBotKey(line.briefing))}
+            onPress={() => props.onOpenReport(forkInboxBriefingId(line.briefing))}
+          />
+        );
+      case "briefings":
+        return (
+          <InboxFold
+            label={line.open ? gt`Show fewer` : gt`${{ count: line.count }} more`}
+            open={line.open}
+            onPress={() => setAllReports(!line.open)}
+          />
+        );
       case "aside":
         return (
           <InboxAside
@@ -254,12 +314,12 @@ export function InboxList(props: {
   };
 
   const nothing =
-    standing === "loading" ? (
+    reports.length > 0 ? null : standing === "loading" ? (
       <AppActivityIndicator
         colorClassName="accent-icon-muted"
         accessibilityLabel={gt`Loading inbox…`}
       />
-    ) : standing === "clear" ? (
+    ) : standing === "clear" && inbox.briefings.length === 0 ? (
       <>
         <SymbolView
           name="checkmark"
@@ -269,7 +329,7 @@ export function InboxList(props: {
         />
         <AppText textRole="title" className="font-t3-medium">{gt`Inbox cleared`}</AppText>
       </>
-    ) : standing === "open" && visible.length === 0 && !plain ? (
+    ) : (standing === "open" || inbox.briefings.length > 0) && visible.length === 0 && !plain ? (
       <AppText className="text-foreground-muted">{gt`No results`}</AppText>
     ) : null;
   const controls = standing === "open" || quickOnly;
@@ -281,8 +341,9 @@ export function InboxList(props: {
           <InboxListControls
             total={inbox.open.length}
             quick={quick.length}
-            quickOnly={quickOnly}
-            onQuickOnly={setQuickOnly}
+            reports={inbox.briefings.length}
+            filter={filter}
+            onFilter={setFilter}
             grouping={grouping}
             onGrouping={setGrouping}
           />
@@ -290,7 +351,9 @@ export function InboxList(props: {
       </View>
       {lines.length === 0 ? null : (
         <SwipeableScrollGateProvider enabled={swipeEnabled}>
-          <LegendList<ForkInboxPhoneLine>
+          <LegendList<Line>
+            // A sticky heading that moves up without a scroll stays drawn where it was.
+            key={listKey}
             data={lines}
             renderItem={({ item }) => renderLine(item)}
             keyExtractor={(line) => line.id}
@@ -298,13 +361,13 @@ export function InboxList(props: {
             estimatedItemSize={56}
             drawDistance={400}
             recycleItems
-            extraData={[nowMs, unfolded]}
+            extraData={[nowMs, unfolded, allReports]}
             stickyHeaderIndices={lines.flatMap((line, index) =>
-              line.type === "group" ? [index] : [],
+              line.type === "group" || line.type === "reports" ? [index] : [],
             )}
             renderScrollComponent={Platform.OS === "ios" ? NativeScrollView : undefined}
             contentInsetAdjustmentBehavior="never"
-            initialScrollOffset={props.initialScrollOffset}
+            initialScrollOffset={listKey === firstKey ? props.initialScrollOffset : 0}
             contentContainerStyle={{ paddingBottom: props.bottomInset }}
             keyboardDismissMode="on-drag"
             keyboardShouldPersistTaps="handled"
@@ -324,11 +387,7 @@ export function InboxList(props: {
           {nothing}
         </View>
       ) : null}
-      <InboxToast
-        bottom={props.bottomInset}
-        onReturned={props.onOpen}
-        onOpenThread={props.onOpenThread}
-      />
+      <InboxToast bottom={props.bottomInset} />
       {snoozing ? (
         <CustomSnoozeSheet
           onClose={() => setSnoozing(null)}
