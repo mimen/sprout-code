@@ -35,7 +35,10 @@ export function InboxOpenRequests({ count }: { count: number }) {
 }
 
 /** The questions a report leads to, under its page. */
-export function InboxReportRequests(props: {
+export function InboxReportRequests({
+  ref,
+  ...props
+}: {
   ref: Ref<HTMLElement>;
   requests: readonly ForkInboxBriefingRequest[];
   bot: string;
@@ -50,7 +53,7 @@ export function InboxReportRequests(props: {
   if (requests.length === 0) return null;
   return (
     <section
-      ref={props.ref}
+      ref={ref}
       tabIndex={-1}
       aria-label={gt`Requests`}
       className="flex scroll-mt-5 flex-col gap-4 pt-4 outline-none"
@@ -87,14 +90,17 @@ export function InboxReportRequests(props: {
   );
 }
 
-function Request(props: {
+function Request({
+  ref,
+  ...props
+}: {
   ref?: Ref<HTMLElement>;
   title: string;
   end?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <article ref={props.ref} aria-label={props.title} className="flex scroll-my-5 flex-col gap-3">
+    <article ref={ref} aria-label={props.title} className="flex scroll-my-5 flex-col gap-3">
       <div className="flex min-h-6 flex-wrap items-center gap-x-5 gap-y-1">
         <h4 dir="auto" className="min-w-0 text-base/5.5 font-semibold wrap-anywhere">
           {props.title}
