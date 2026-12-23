@@ -1,6 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { ForkInboxTalkItem } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import {
+  type ForkInboxBriefingEntry,
+  forkInboxBriefingId,
+} from "@t3tools/client-runtime/state/fork-inbox-briefings";
+import {
   forkInboxClosing,
   type ForkInboxDraftItem,
   type ForkInboxQuestionItem,
@@ -29,12 +33,14 @@ import { Pressable, View } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
+import { GlassSurface } from "../../components/ui/GlassSurface";
 import { cn } from "../../lib/cn";
-import { inboxActions, inboxSession } from "../../state/fork-inbox-list";
+import { inboxActions, inboxSession, useForkInbox } from "../../state/fork-inbox-list";
 import { useEnvironmentScope } from "../../state/session";
 import { AnswerButton, QUESTION_CARD, QuestionBody } from "../threads/ForkQuestionCard";
 import { InboxKindIcon, useInboxTime } from "./InboxFacts";
 import { InboxPill } from "./InboxRow";
+import { useInboxNavigation } from "./useInboxNavigation";
 
 export function InboxItemError({
   entry,
@@ -49,6 +55,74 @@ export function InboxItemError({
       {error}
     </AppText>
   ) : null;
+}
+
+/** Floats over the page and leads to what is further down. */
+export function InboxJumpButton(props: {
+  readonly label: string;
+  /** It counts what waits for the user. */
+  readonly counts?: boolean;
+  readonly onPress: () => void;
+}) {
+  return (
+    <View pointerEvents="box-none" className="items-center">
+      <GlassSurface style={{ borderRadius: 22 }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={props.label}
+          className="min-h-11 flex-row items-center gap-2 px-5 py-1 active:opacity-60"
+          onPress={props.onPress}
+        >
+          <SymbolView
+            name="arrow.down"
+            size={15}
+            weight="medium"
+            tintColorClassName="accent-foreground"
+          />
+          <AppText
+            textRole="footnote"
+            className={cn(
+              "font-t3-medium tabular-nums",
+              props.counts && "text-adaptive-indigo-600-300",
+            )}
+          >
+            {props.label}
+          </AppText>
+        </Pressable>
+      </GlassSurface>
+    </View>
+  );
+}
+
+/** From a question to the newest report that names it, unread or past. */
+export function InboxReportLink({ report }: { readonly report: ForkInboxBriefingEntry }) {
+  const { briefings } = useForkInbox();
+  const { openPastReports, openReportOver } = useInboxNavigation();
+  const id = forkInboxBriefingId(report);
+  const unread = briefings.some((briefing) => forkInboxBriefingId(briefing) === id);
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={report.report}
+      hitSlop={12}
+      className="ml-auto shrink flex-row items-center gap-1 active:opacity-60"
+      onPress={() => (unread ? openReportOver(id) : openPastReports(report, id))}
+    >
+      <SymbolView
+        name="doc.text"
+        size={13}
+        weight="medium"
+        tintColorClassName="accent-primary-text"
+      />
+      <AppText
+        textRole="footnote"
+        numberOfLines={1}
+        className="shrink font-t3-medium text-primary-text"
+      >
+        {report.report}
+      </AppText>
+    </Pressable>
+  );
 }
 
 export function useInboxStamp(nowMs: number) {
@@ -269,20 +343,17 @@ export function InboxUnseenOptions(props: {
   );
 }
 
-/** A request that is over: how it ended, what was chosen, and every version it went through. */
-export function InboxClosedCard(props: {
+/** What a request that is over asked, and what was chosen. `children` close the card. */
+export function InboxClosedAnswer(props: {
   readonly entry: ForkInboxEntry | ForkInboxHistoryEntry;
   readonly item: ForkInboxQuestionItem;
   readonly bot: string;
-  readonly nowMs: number;
-  readonly onShowInChat: (itemId: string) => void;
+  readonly children?: ReactNode;
 }) {
-  const { item, bot, nowMs } = props;
-  const gt = useGT();
+  const { item, bot } = props;
   const m = useMessages();
-  const stamp = useInboxStamp(nowMs);
   const question = item.questions[0];
-  const { chosen, typed, ending } = forkInboxClosing(item, { bot, fromHistory: true, m });
+  const { chosen, typed } = forkInboxClosing(item, { bot, fromHistory: true, m });
   const done = item.status === "completed";
   const option = (label: string, picked: boolean): ReactNode => (
     <View
@@ -309,7 +380,7 @@ export function InboxClosedCard(props: {
     </View>
   );
   return (
-    <View className={QUESTION_CARD}>
+    <View className={cn(QUESTION_CARD, !props.children && "pb-2.5")}>
       {item.forkSettledAs ? <SettledAs entry={props.entry} item={item} /> : null}
       <View className="flex-row items-start gap-2 px-4 pb-1.5 pt-3.5">
         <View className="h-[23px] justify-center">
@@ -333,6 +404,26 @@ export function InboxClosedCard(props: {
         ),
       )}
       {done ? typed.map((answer) => option(answer, true)) : null}
+      {props.children}
+    </View>
+  );
+}
+
+/** A request that is over: how it ended, what was chosen, and every version it went through. */
+export function InboxClosedCard(props: {
+  readonly entry: ForkInboxEntry | ForkInboxHistoryEntry;
+  readonly item: ForkInboxQuestionItem;
+  readonly bot: string;
+  readonly nowMs: number;
+  readonly onShowInChat: (itemId: string) => void;
+}) {
+  const { item, bot, nowMs } = props;
+  const gt = useGT();
+  const m = useMessages();
+  const stamp = useInboxStamp(nowMs);
+  const { ending } = forkInboxClosing(item, { bot, fromHistory: true, m });
+  return (
+    <InboxClosedAnswer entry={props.entry} item={item} bot={bot}>
       <View className="mt-2.5 border-t border-border px-4 pb-1.5 pt-2.5">
         <AppText textRole="footnote" className="font-t3-medium text-foreground-muted">
           {gt`History`}
@@ -374,6 +465,6 @@ export function InboxClosedCard(props: {
           />
         ) : null}
       </View>
-    </View>
+    </InboxClosedAnswer>
   );
 }

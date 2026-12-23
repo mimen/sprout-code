@@ -24,6 +24,12 @@ import {
   type ForkInboxUpdateEntry,
   forkInboxVersionId,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
+import {
+  forkInboxBriefingHas,
+  forkInboxBriefingOf,
+  forkInboxBriefingOpen,
+  forkInboxUndoesIn,
+} from "@t3tools/client-runtime/state/fork-inbox-requests";
 import type { EnvironmentId } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { useGT } from "gt-react";
@@ -64,7 +70,7 @@ import { SidebarInset } from "../ui/sidebar";
 import { Spinner } from "../ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
-import { ClosedDraft, ClosedItem, InboxItem, SettledDraft } from "./InboxItem";
+import { ClosedDraft, ClosedItem, InboxItem, InboxReportLink, SettledDraft } from "./InboxItem";
 import { InboxHistoryList } from "./InboxHistoryList";
 import { filterInbox, InboxList } from "./InboxList";
 import { InboxPastReports, InboxReport, InboxReports } from "./InboxReports";
@@ -75,7 +81,12 @@ import { useInboxEntryMenu } from "./useInboxEntryMenu";
 
 const groupingSchema = Schema.Literals(["priority", "kind", "bot"]);
 type Selection =
-  | { readonly type: "entry"; readonly entry: ForkInboxEntry }
+  | {
+      readonly type: "entry";
+      readonly entry: ForkInboxEntry;
+      /** The report it was opened from, which comes back once it is closed. */
+      readonly from?: ForkInboxBriefingEntry | undefined;
+    }
   /** Null shows every update but the one already in the list. */
   | {
       readonly type: "updates";
@@ -112,11 +123,16 @@ function useInboxUndoKeys() {
   }, []);
 }
 
-function UndoStatus() {
+function UndoStatus({ reading }: { reading: ForkInboxBriefingEntry | null }) {
   const gt = useGT();
   const latest = useAtomValue(inboxSession.stateAtom, (state) => state.pending.at(-1));
+  // The report that is open says it itself, beside the question.
+  const said = useAtomValue(
+    inboxSession.stateAtom,
+    (state) => reading !== null && forkInboxUndoesIn(reading, state),
+  );
   // An update marked less offers its own Undo, in its row.
-  if (!latest || latest.kind === "less") return null;
+  if (!latest || said || latest.kind === "less") return null;
   const text = {
     answer: gt`Answered`,
     dismiss: gt`Dismissed`,
@@ -182,8 +198,8 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
 
   const all = [...inbox.open, ...inbox.bots, ...inbox.snoozed, ...inbox.waiting];
   const count = inbox.open.length;
-  const show = (entry: ForkInboxEntry | undefined) => {
-    setSelection(entry ? { type: "entry", entry } : null);
+  const show = (entry: ForkInboxEntry | undefined, from?: ForkInboxBriefingEntry) => {
+    setSelection(entry ? { type: "entry", entry, from } : null);
     // An item its bot still has leaves the list once the user moves on.
     setStaying((item) => (item && entry && forkInboxTalkId(entry) === item ? item : null));
   };
@@ -199,14 +215,6 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
     setOpened(undefined);
     show(linked);
   }
-  // What was undone is on screen again.
-  if (returned !== seenReturn) {
-    setSeenReturn(returned);
-    const entry = returned && all.find((candidate) => forkInboxVersionId(candidate) === returned);
-    const report = inbox.briefings.find((entry) => forkInboxBriefingId(entry) === returned);
-    if (entry) show(entry);
-    else if (report) showReport(report);
-  }
   // The most urgent one is open to begin with, where there is room beside the list.
   if (!selection && !narrow && opened === undefined && inbox.open[0]) show(inbox.open[0]);
 
@@ -214,7 +222,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
   const followed = chosen && followForkInboxEntry(all, forkInboxEntryId(chosen), chosen);
   const entry = followed?.entry ?? null;
   if (followed?.remember && followed.remember !== chosen)
-    setSelection({ type: "entry", entry: followed.remember });
+    setSelection({ ...selection, type: "entry", entry: followed.remember });
   const detail = useForkInboxItem(view === "queue" ? entry : null);
   const shownItem = detail.data?.item;
   const settled =
@@ -227,6 +235,8 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
 
   /** The next one down opens, a request or a report, and after the last one what is above it. */
   const afterClosing = (closed: ForkInboxStop) => {
+    const from = selection?.type === "entry" ? selection.from : undefined;
+    if (from) return showReport(from);
     if (narrow) return show(undefined);
     const words = search.trim();
     const shown = filterInbox(inbox.open, bots, { quickOnly, search: words });
@@ -255,23 +265,53 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
       : null;
   if (updates?.rows.length === 0) show(narrow ? undefined : inbox.open[0]);
 
-  const report = selection?.type === "report" ? selection.briefing : null;
+  const latestOf = (known: readonly ForkInboxBriefingEntry[], briefing: ForkInboxBriefingEntry) =>
+    known.find((other) => forkInboxBriefingId(other) === forkInboxBriefingId(briefing));
+  const selected = selection?.type === "report" ? selection.briefing : null;
   // One finished elsewhere, or followed by a newer issue, stays open to read.
-  const unread =
-    report !== null &&
-    inbox.briefings.some((other) => forkInboxBriefingId(other) === forkInboxBriefingId(report));
+  const unread = selected && latestOf(inbox.briefings, selected);
+  const report = unread ?? selected;
   const pastRead = useForkPastReports(pastReports && pastReports.of);
   // The newest of the same report is open to begin with, where there is room beside the list.
   const pastReport =
-    pastReports?.open ??
+    (pastReports?.open && (latestOf(pastRead.briefings, pastReports.open) ?? pastReports.open)) ??
     (pastReports && !narrow
       ? (pastRead.briefings.find((issue) => issue.report === pastReports.of.report) ??
         pastRead.briefings[0])
       : null) ??
     null;
-  const showPastReports = (of: ForkInboxBriefingEntry, from: PastReports["from"]) => {
-    setPastReports({ of, open: null, from });
+  const reading = view === "history" ? pastReport : report;
+  // What was undone is on screen again. A question answered in a report comes back in the report.
+  if (returned !== seenReturn) {
+    setSeenReturn(returned);
+    const entry = returned && all.find((candidate) => forkInboxVersionId(candidate) === returned);
+    const back = inbox.briefings.find((entry) => forkInboxBriefingId(entry) === returned);
+    if (entry && !(reading && forkInboxBriefingHas(reading, entry))) show(entry);
+    else if (back) showReport(back);
+  }
+  const showPastReports = (
+    of: ForkInboxBriefingEntry,
+    from: PastReports["from"],
+    open: ForkInboxBriefingEntry | null = null,
+  ) => {
+    setPastReports({ of, open, from });
     setView("history");
+  };
+  const openRequest = (asked: ForkInboxEntry) => {
+    const from = view === "queue" ? report : null;
+    setView("queue");
+    show(asked, from ?? undefined);
+  };
+  /** From a question to the report that names it, wherever that report is by now. */
+  const reportLink = (item: typeof detail.data, of: Pick<ForkInboxEntry, "environmentId">) => {
+    const named = forkInboxBriefingOf(item, of);
+    if (!named) return undefined;
+    const open = () => {
+      if (!latestOf(inbox.briefings, named)) return showPastReports(named, view, named);
+      setView("queue");
+      showReport(named);
+    };
+    return <InboxReportLink report={named.report} onOpen={open} />;
   };
   const finishReport = (briefing: ForkInboxBriefingEntry) => {
     actions.finishBriefing(briefing);
@@ -312,6 +352,8 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
         <InboxReport
           key={forkInboxBriefingId(pastReport)}
           briefing={pastReport}
+          openRequests={forkInboxBriefingOpen(pastReport, inbox.open)}
+          onOpen={openRequest}
           bots={bots}
           nowMs={inbox.nowMs}
           actions={actions}
@@ -328,6 +370,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
           bots={bots}
           actions={actions}
           nowMs={inbox.nowMs}
+          report={reportLink(pastDetail.data, past)}
           onBack={narrow ? () => setPast(null) : undefined}
         />
       );
@@ -356,6 +399,8 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
       <InboxReport
         key={forkInboxBriefingId(report)}
         briefing={report}
+        openRequests={forkInboxBriefingOpen(report, inbox.open)}
+        onOpen={openRequest}
         bots={bots}
         nowMs={inbox.nowMs}
         actions={actions}
@@ -390,6 +435,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
         onBack={onBack}
         onClosed={afterClosing}
         onSaid={(item) => setStaying(forkInboxTalkId(item))}
+        report={reportLink(detail.data, entry)}
         notice={
           followed?.replaced && (
             <p role="status" className="text-sm text-muted-foreground">
@@ -451,6 +497,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
   const reports = (
     <InboxReports
       briefings={inbox.briefings}
+      requests={inbox.open}
       bots={bots}
       search={search.trim()}
       selected={report && forkInboxBriefingId(report)}
@@ -493,7 +540,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
             </ToggleGroupItem>
           </ToggleGroup>
           <div className="flex min-w-0 flex-1 items-center justify-end gap-2 [-webkit-app-region:no-drag]">
-            <UndoStatus />
+            <UndoStatus reading={reading} />
             {searching ? (
               <div className="flex w-56 min-w-0 items-center gap-1">
                 <Input
@@ -583,7 +630,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
                     onGrouping={setGrouping}
                     settled={settled}
                     selected={selection?.type === "entry" && entry ? forkInboxEntryId(entry) : null}
-                    onSelect={show}
+                    onSelect={(chosenEntry) => show(chosenEntry)}
                     updates={inbox.updates}
                     updatesOpen={selection?.type === "updates"}
                     onUpdates={(update: ForkInboxUpdateEntry | null) => {

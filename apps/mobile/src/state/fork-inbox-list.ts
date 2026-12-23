@@ -11,6 +11,11 @@ import {
   forkInboxEntryId,
   type ForkInboxHistoryEntry,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
+import {
+  forkInboxBriefingOpen,
+  forkInboxBriefingRequests,
+  forkInboxBriefingWorking,
+} from "@t3tools/client-runtime/state/fork-inbox-requests";
 import { createForkInboxPhone } from "@t3tools/client-runtime/state/fork-inbox-phone";
 import {
   type AtomCommand,
@@ -144,6 +149,30 @@ export function useForkInboxItem(entry: ForkInboxEntry | ForkInboxHistoryEntry |
 
 export const warmForkInboxItem = (entry: ForkInboxEntry) =>
   inboxAtoms.warmItem(appAtomRegistry, entry);
+
+/** A report's questions as they stand, read while it is on screen, and those the Inbox counts. */
+export function useForkReportRequests(briefing: ForkInboxBriefingEntry) {
+  const { open, bots, snoozed, waiting } = useForkInbox();
+  const requests = forkInboxBriefingRequests(
+    briefing,
+    [...open, ...bots, ...snoozed, ...waiting],
+    useAtomValue(inboxAtoms.briefingItemsAtom(briefing)),
+    useAtomValue(inboxSession.stateAtom),
+  );
+  const working = forkInboxBriefingWorking(requests);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls the server for the report on screen, for as long as its bot has one of its questions
+  useEffect(
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- a new object for the same report must not restart the watch
+    () => (working ? inboxAtoms.watchBriefing(appAtomRegistry, briefing) : undefined),
+    [working, briefing.id],
+  );
+  return {
+    requests,
+    open: (briefing.requests ?? []).filter(
+      (id) => forkInboxBriefingOpen({ ...briefing, requests: [id] }, open) > 0,
+    ),
+  };
+}
 
 export const useForkInboxHistory = () => useAtomValue(inboxAtoms.historyAtom);
 

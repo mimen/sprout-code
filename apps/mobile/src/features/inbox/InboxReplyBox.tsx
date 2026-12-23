@@ -7,7 +7,7 @@ import { forkInboxVersionId } from "@t3tools/client-runtime/state/fork-inbox-lis
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { AuthOrchestrationOperateScope, forkInboxReply } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
-import { useRef } from "react";
+import { type ReactNode, type RefObject, useRef } from "react";
 
 import type { ComposerEditorHandle } from "../../components/ComposerEditor";
 import { useComposerBottomInset } from "../../components/ComposerSurface";
@@ -26,6 +26,7 @@ import { ThreadComposer } from "../threads/ThreadComposer";
 import { uploadedFiles } from "./useInboxAnswer";
 
 const nothing = () => {};
+export type InboxEditorRef = RefObject<ComposerEditorHandle | null>;
 
 /** The thread's own composer, writing to a bot about one entry. */
 export function InboxReplyBox(props: {
@@ -39,10 +40,15 @@ export function InboxReplyBox(props: {
   readonly onStop?: (() => void) | undefined;
   readonly onHeightChange: (height: number) => void;
   readonly onFocusChange?: ((focused: boolean) => void) | undefined;
+  /** For a page that moves the focus itself. */
+  readonly editorRef?: InboxEditorRef | undefined;
+  /** What the reply is to, where the page has more than one thing to reply to. */
+  readonly target?: ReactNode;
 }) {
   const gt = useGT();
   const { thread, draftKey } = props;
-  const editor = useRef<ComposerEditorHandle | null>(null);
+  const ownEditor = useRef<ComposerEditorHandle | null>(null);
+  const editor = props.editorRef ?? ownEditor;
   const { presentation } = useEnvironmentPresentation(thread.environmentId);
   const serverConfig = useEnvironmentServerConfig(thread.environmentId);
   const files = useReplyFiles(draftKey, serverConfig);
@@ -88,7 +94,7 @@ export function InboxReplyBox(props: {
         settingsDraftKey: undefined,
         hidesModel: true,
         ready: props.ready,
-        bar: null,
+        bar: props.target ?? null,
         send: async () => {
           // `Keyboard.dismiss` does not reach the native editor.
           editor.current?.blur();
@@ -120,6 +126,7 @@ export function InboxMessageReply(props: {
   readonly draftKey?: string;
   readonly onHeight: (height: number) => void;
   readonly onFocusChange?: (focused: boolean) => void;
+  readonly editorRef?: InboxEditorRef;
 }) {
   const { entry, talk } = props;
   const gt = useGT();
@@ -142,6 +149,7 @@ export function InboxMessageReply(props: {
       onStop={talk?.onStop}
       onHeightChange={props.onHeight}
       onFocusChange={props.onFocusChange}
+      editorRef={props.editorRef}
       onSend={() => {
         const attachments = uploadedFiles(draftKey, entry.environmentId);
         if (attachments === null)

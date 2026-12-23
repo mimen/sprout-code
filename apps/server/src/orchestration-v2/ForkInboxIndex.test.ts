@@ -57,16 +57,33 @@ it.layer(SqlitePersistence.layerMemory)("ForkInboxIndex", (it) => {
         threadId: string,
         id: string,
         question: Partial<OrchestrationV2UserInputQuestion>,
+        closed?: object,
       ) =>
         Effect.all([
           sql`INSERT INTO orchestration_v2_projection_runtime_requests (
               runtime_request_id, thread_id, node_id, kind, status, created_at, payload_json
-            ) VALUES (${id}, ${threadId}, ${`node:${id}`}, 'user_input', 'pending', ${AT},
+            ) VALUES (${id}, ${threadId}, ${`node:${id}`}, 'user_input',
+              ${closed ? "resolved" : "pending"}, ${AT},
               ${JSON.stringify({ responseCapability: { type: "message" } })})`,
           sql`INSERT INTO orchestration_v2_projection_turn_items (
               turn_item_id, thread_id, node_id, ordinal, type, status, updated_at, payload_json
             ) VALUES (${`item:${id}`}, ${threadId}, ${`node:${id}`}, 1, 'user_input_request',
               'waiting', ${AT}, ${JSON.stringify({
+                id: `item:${id}`,
+                threadId,
+                runId: null,
+                nodeId: `node:${id}`,
+                providerThreadId: null,
+                providerTurnId: null,
+                nativeItemRef: null,
+                parentItemId: null,
+                ordinal: 1,
+                status: "waiting",
+                title: null,
+                startedAt: AT,
+                completedAt: null,
+                updatedAt: AT,
+                ...closed,
                 type: "user_input_request",
                 requestId: id,
                 questions: [
@@ -91,10 +108,20 @@ it.layer(SqlitePersistence.layerMemory)("ForkInboxIndex", (it) => {
           ],
           updates: [{ id: "u1", text: "Ana booked Friday", at: AT }],
           briefings: [
-            briefing("fees-nov", "Fees", "2026-11-01T10:00:00.000Z"),
-            briefing("holds", "Holds", "2026-11-02T10:00:00.000Z", AT),
-            briefing("fees-dec", "Fees", "2026-12-01T10:00:00.000Z"),
+            {
+              ...briefing("fees-nov", "Fees", "2026-11-01T10:00:00.000Z"),
+              requests: ["paid", "dropped"],
+            },
+            {
+              ...briefing("holds", "Holds", "2026-11-02T10:00:00.000Z", AT),
+              requests: ["asked", "held"],
+            },
+            {
+              ...briefing("fees-dec", "Fees", "2026-12-01T10:00:00.000Z"),
+              requests: ["held", "fork:inbox:direct:0"],
+            },
           ],
+          withdrawnItems: [{ item: item("dropped"), at: AT }],
         },
       );
       yield* thread(
@@ -115,6 +142,9 @@ it.layer(SqlitePersistence.layerMemory)("ForkInboxIndex", (it) => {
         forkThreadId: ThreadId.make("started"),
       });
       yield* request("mine", "fork:inbox:mine:0", {});
+      const over = { status: "completed", completedAt: AT };
+      yield* request("talent", "fork:inbox:item:paid", { forkReportItemId: "paid" }, over);
+      yield* request("talent", "fork:inbox:direct:0", { forkFacts: { title: "Rent it" } }, over);
 
       const index = yield* makeForkInboxIndex;
       const list = yield* index.list();
@@ -172,6 +202,40 @@ it.layer(SqlitePersistence.layerMemory)("ForkInboxIndex", (it) => {
         opened.item?.type === "user_input_request" && opened.item.questions[0]?.forkContext,
         "It arrived **today**.",
       );
+      // A briefing names a question by an id that stays, and the question finds the newest one.
+      const named = (id: string) =>
+        Effect.map(index.item({ threadId, key: id }), ({ item: found, title, briefing: by }) => [
+          found?.type === "user_input_request" ? found.requestId : null,
+          found?.status,
+          title,
+          by?.id,
+        ]);
+      assert.deepStrictEqual(opened.briefing?.id, "fees-dec");
+      assert.deepStrictEqual(list.briefings?.[0]?.requests, ["held", "fork:inbox:direct:0"]);
+      assert.deepStrictEqual(yield* named("held"), [key, "waiting", "Price the pass", "fees-dec"]);
+      assert.deepStrictEqual(yield* named("asked"), [
+        "fork:inbox:tent:0",
+        "waiting",
+        "Accept the tent quote",
+        "holds",
+      ]);
+      assert.deepStrictEqual(yield* named("paid"), [
+        "fork:inbox:item:paid",
+        "completed",
+        "Accept the tent quote",
+        "fees-nov",
+      ]);
+      assert.deepStrictEqual(yield* named("fork:inbox:direct:0"), [
+        "fork:inbox:direct:0",
+        "completed",
+        "Rent it",
+        "fees-dec",
+      ]);
+      assert.deepStrictEqual((yield* named("dropped")).slice(1), [
+        "cancelled",
+        "Accept dropped",
+        "fees-nov",
+      ]);
       const changed = forkInboxItemRequestId(threadId, item("held", { question: "Accept both?" }));
       assert.isNull((yield* index.item({ threadId, key: changed })).item);
 

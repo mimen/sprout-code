@@ -12,6 +12,10 @@ import {
   type ForkInboxHistoryEntry,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
 import type { ForkInboxBriefingEntry } from "@t3tools/client-runtime/state/fork-inbox-briefings";
+import {
+  forkInboxBriefingRequests,
+  forkInboxBriefingWorking,
+} from "@t3tools/client-runtime/state/fork-inbox-requests";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { useEffect } from "react";
@@ -60,6 +64,25 @@ export function useForkInboxItem(entry: ForkInboxEntry | ForkInboxHistoryEntry |
       ? null
       : atoms.itemAtom(entry),
   );
+}
+
+/** A report's questions as they stand, read while the report is on screen. */
+export function useForkReportRequests(briefing: ForkInboxBriefingEntry) {
+  const { open, bots, snoozed, waiting } = useForkInbox();
+  const requests = forkInboxBriefingRequests(
+    briefing,
+    [...open, ...bots, ...snoozed, ...waiting],
+    useAtomValue(atoms.briefingItemsAtom(briefing)),
+    useAtomValue(inboxSession.stateAtom),
+  );
+  const working = forkInboxBriefingWorking(requests);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls the server for the report on screen, for as long as its bot has one of its questions
+  useEffect(
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- a new object for the same report must not restart the watch
+    () => (working ? atoms.watchBriefing(appAtomRegistry, briefing) : undefined),
+    [working, briefing.id],
+  );
+  return requests;
 }
 
 /** One bot's past reports, read while they are on screen. */

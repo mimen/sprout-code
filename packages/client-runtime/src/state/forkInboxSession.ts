@@ -1,7 +1,9 @@
 // oxlint-disable effecttsgo/global-timers, effecttsgo/global-date -- The undo window belongs to a screen, outside an Effect runtime.
 
-import type { ChatAttachment } from "@t3tools/contracts";
+import type { ChatAttachment, ProviderUserInputAnswers } from "@t3tools/contracts";
 import { Atom, type AtomRegistry } from "effect/reactivity";
+
+import type { ForkInboxEntry } from "./forkInboxList.ts";
 
 /** How long an answer waits before it leaves, so it can be taken back. */
 const FORK_INBOX_UNDO_WINDOW_MS = 6_000;
@@ -16,8 +18,20 @@ export type ForkInboxSubmissionKind =
   | "less"
   | "done";
 
+/** What the user did with a question, for whoever still shows it. */
+export interface ForkInboxSubmitted {
+  readonly kind: "answer" | "dismiss";
+  readonly about: Pick<
+    ForkInboxEntry,
+    "environmentId" | "threadId" | "key" | "itemId" | "version" | "title"
+  >;
+  readonly answers?: ProviderUserInputAnswers | undefined;
+  readonly at: string;
+}
+
 export interface ForkInboxPending {
   readonly id: string;
+  readonly closes: readonly string[];
   readonly kind: ForkInboxSubmissionKind;
   readonly label: string;
   /** The undo window is over, and it waits for its machine to come back. */
@@ -62,6 +76,8 @@ export interface ForkInboxSubmission<Job> {
   readonly closes: readonly string[];
   /** The entry stays open on the server, as a draft does while its bot reads a reply. */
   readonly staysOpen?: boolean | undefined;
+  /** Kept with the first of what it closes. */
+  readonly submitted?: ForkInboxSubmitted | undefined;
   /** Resolves once the list was read again after the attempt. */
   readonly dispatch: () => Promise<ForkInboxOutcome>;
   /** The same submission as data, so it outlives the app. Without it, it lives in memory only. */
@@ -75,6 +91,7 @@ export interface ForkInboxSavedSubmission<Job> {
   readonly label: string;
   readonly closes: readonly string[];
   readonly staysOpen?: boolean | undefined;
+  readonly submitted?: ForkInboxSubmitted | undefined;
   readonly job: Job;
   /** It was handed to the connection at least once, so it can no longer be taken back. */
   readonly attempted: boolean;
@@ -83,6 +100,8 @@ export interface ForkInboxSavedSubmission<Job> {
 export interface ForkInboxSessionState {
   /** Versions of entries this client closed. */
   readonly closed: ReadonlySet<string>;
+  /** What this client did with a question, by version, for as long as it was not undone or refused. */
+  readonly submitted: ReadonlyMap<string, ForkInboxSubmitted>;
   /** Why an entry came back, by version. */
   readonly errors: ReadonlyMap<string, string>;
   /** What can still be taken back, oldest first. */
@@ -126,11 +145,23 @@ export interface ForkInboxHolding<Job> {
 
 const EMPTY: ForkInboxSessionState = {
   closed: new Set(),
+  submitted: new Map(),
   errors: new Map(),
   pending: [],
   returned: null,
   outgoing: [],
 };
+
+const withSubmitted = (
+  known: ForkInboxSessionState["submitted"],
+  made: readonly Pick<ForkInboxSubmission<never>, "closes" | "submitted">[],
+) =>
+  new Map([
+    ...known,
+    ...made.flatMap(({ closes: [id], submitted }) =>
+      id !== undefined && submitted ? [[id, submitted] as const] : [],
+    ),
+  ]);
 
 /**
  * Submissions wait out the undo window in the order they were made. Each leaves once: undoing takes
@@ -167,6 +198,7 @@ export function createForkInboxSession<Job = never>(options: {
                 id,
                 kind: submission.kind,
                 label: submission.label,
+                closes: submission.closes,
                 ...(phase === "held" ? { held: true as const } : {}),
               },
             ],
@@ -200,6 +232,7 @@ export function createForkInboxSession<Job = never>(options: {
               closes: submission.closes,
               ...(submission.staysOpen ? { staysOpen: true } : {}),
               ...(submission.message ? { message: submission.message } : {}),
+              ...(submission.submitted ? { submitted: submission.submitted } : {}),
               job: submission.job,
               attempted,
             },
@@ -220,6 +253,7 @@ export function createForkInboxSession<Job = never>(options: {
       }
       return {
         closed: new Set([...state.closed].filter((id) => !closes.includes(id))),
+        submitted: new Map([...state.submitted].filter(([id]) => !closes.includes(id))),
         errors,
         // A failure waits in the list. The user may be reading the next entry by now.
         returned: error === null ? (closes[0] ?? null) : state.returned,
@@ -313,7 +347,12 @@ export function createForkInboxSession<Job = never>(options: {
       update((state) => {
         const errors = new Map(state.errors);
         for (const closed of submission.closes) errors.delete(closed);
-        return { closed: new Set([...state.closed, ...submission.closes]), errors, returned: null };
+        return {
+          closed: new Set([...state.closed, ...submission.closes]),
+          submitted: withSubmitted(state.submitted, [submission]),
+          errors,
+          returned: null,
+        };
       });
       waiting.set(id, {
         submission,
@@ -378,6 +417,7 @@ export function createForkInboxSession<Job = never>(options: {
       for (const [id, entry] of made) waiting.set(id, entry);
       update((state) => ({
         closed: new Set([...state.closed, ...saved.flatMap(({ closes }) => closes)]),
+        submitted: withSubmitted(state.submitted, saved),
       }));
       publish();
       resume();

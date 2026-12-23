@@ -142,6 +142,18 @@ export function createForkInboxListAtoms(input: {
     });
   });
 
+  /** The reads of a report's questions, by the ids it names them with. */
+  const briefingItemsAtom = Atom.family((key: string) => {
+    const [environmentId, threadId, ids] = JSON.parse(key) as [
+      EnvironmentId,
+      ThreadId,
+      readonly string[],
+    ];
+    return Atom.make((get) =>
+      ids.map((id) => get(queries.inboxItem({ environmentId, input: { threadId, key: id } }))),
+    );
+  });
+
   const settled = <A, E>(
     registry: AtomRegistry.AtomRegistry,
     atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>,
@@ -161,6 +173,10 @@ export function createForkInboxListAtoms(input: {
       readonly environmentId: EnvironmentId;
       readonly threadId: ThreadId;
     }) => pastBriefingsAtom(JSON.stringify([bot.environmentId, bot.threadId])),
+    briefingItemsAtom: (briefing: ForkInboxBriefingEntry) =>
+      briefingItemsAtom(
+        JSON.stringify([briefing.environmentId, briefing.threadId, briefing.requests ?? []]),
+      ),
     /** Reads the list again, and resolves once it shows what was just done. */
     async refresh(registry: AtomRegistry.AtomRegistry, environmentId: EnvironmentId) {
       const list = listAtom(environmentId);
@@ -176,6 +192,17 @@ export function createForkInboxListAtoms(input: {
       registry.refresh(item);
       if (!entry.talk?.waitingSince) return () => undefined;
       const timer = setInterval(() => registry.refresh(item), WORK_POLL_MS);
+      return () => clearInterval(timer);
+    },
+    /** The same for a report's questions, while its bot has one of them. */
+    watchBriefing(
+      registry: AtomRegistry.AtomRegistry,
+      { environmentId, threadId, requests }: ForkInboxBriefingEntry,
+    ): () => void {
+      const timer = setInterval(() => {
+        for (const id of requests ?? [])
+          registry.refresh(queries.inboxItem({ environmentId, input: { threadId, key: id } }));
+      }, WORK_POLL_MS);
       return () => clearInterval(timer);
     },
     /** Reads an entry a finger is moving towards, so it is there when the page arrives. */

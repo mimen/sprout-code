@@ -305,7 +305,9 @@ export function forkInboxClosing(
       ? m(msg("Expired. Nothing was done"))
       : item.status === "cancelled"
         ? item.forkResolvedBy === "agent"
-          ? m(msg`Withdrawn: ${{ reason: item.title ?? "" }}`)
+          ? item.title
+            ? m(msg`Withdrawn: ${{ reason: item.title }}`)
+            : m(msg("Withdrawn"))
           : m(msg("Dismissed"))
         : landing
           ? forkInboxLandingLine(landing, m)
@@ -325,6 +327,8 @@ export function forkInboxClosing(
     ending: item.completedAt
       ? { at: DateTime.formatIso(item.completedAt), by, text: ending }
       : undefined,
+    /** A pull request's own end closed it, which no option says. */
+    ended: pullRequest !== null,
     /** Its bot read the user's words, so the item itself can come back as it was. */
     settledAs,
     canTakeBack:

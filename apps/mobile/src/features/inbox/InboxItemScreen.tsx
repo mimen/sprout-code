@@ -1,10 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { isPendingUserInputOptionSelected } from "@t3tools/client-runtime/state/pending-user-input";
 import { recommendedOption } from "@t3tools/client-runtime/work-log/thread-feed";
-import {
-  forkBotDraftClarificationMessage,
-  forkTaskAnswer,
-} from "@t3tools/client-runtime/state/fork-bots";
+import { forkBotDraftClarificationMessage } from "@t3tools/client-runtime/state/fork-bots";
 import type {
   ForkInboxPreparedReply,
   ForkInboxSubject,
@@ -14,9 +11,11 @@ import {
   type ForkInboxTalkItem,
 } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import {
+  type ForkInboxBriefingEntry,
   forkInboxStopId,
   forkInboxStopsAround,
 } from "@t3tools/client-runtime/state/fork-inbox-briefings";
+import { forkInboxBriefingOf } from "@t3tools/client-runtime/state/fork-inbox-requests";
 import {
   forkInboxBotKey,
   type ForkInboxEntry,
@@ -39,38 +38,20 @@ import {
   AuthOrchestrationOperateScope,
   type ForkInboxItemResult,
   type OrchestrationV2ProjectedTurnItem,
-  type ProviderUserInputAnswers,
-  type ScopedThreadRef,
   withoutForkFacts,
 } from "@t3tools/contracts";
 import type { StaticScreenProps } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
-import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
-import {
-  Keyboard,
-  type LayoutChangeEvent,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
-  Platform,
-  Pressable,
-  type ScrollViewInstance,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { type ReactElement, type ReactNode, useEffect, useState } from "react";
+import { Keyboard, Platform, View } from "react-native";
 
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import type { AppBarAction, AppBarMenu, AppBarMenuItem } from "../../components/ui/AppBar.types";
 import { AppText, AppTextInput } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
-import * as Dialog from "../../components/ui/Dialog";
-import { SymbolView } from "../../components/ui/AppSymbol";
-import { GlassSurface } from "../../components/ui/GlassSurface";
-import { cn } from "../../lib/cn";
-import { filePreviewKey } from "../../lib/filePreviewGallery";
 import { Toolbar } from "../../components/ui/Toolbar";
 import { useControlTheme } from "../../components/ui/useControlTheme";
 import { appAtomRegistry } from "../../state/atom-registry";
-import { useProject, useThreadShell } from "../../state/entities";
 import {
   inboxActions,
   type InboxBots,
@@ -82,18 +63,12 @@ import {
 } from "../../state/fork-inbox-list";
 import { useEnvironmentScope } from "../../state/session";
 import { clearComposerDraft, setComposerDraftText } from "../../state/use-composer-drafts";
-import { questionPicture, QuestionPicture, useQuestionImages } from "../threads/forkQuestionImages";
 import { CommaDraftCard } from "../threads/CommaDraftCard";
 import { CustomSnoozeSheet } from "../threads/CustomSnoozeSheet";
 import { ForkInboxSignIn } from "../threads/ForkInboxSignIn";
 import { ForkPreparedAction } from "../threads/ForkPreparedAction";
 import { ForkPriorAnswers } from "../threads/ForkPriorAnswers";
-import {
-  AnswerButton,
-  QUESTION_CARD,
-  QuestionBody,
-  QuestionMarkdown,
-} from "../threads/ForkQuestionCard";
+import { QUESTION_CARD, QuestionMarkdown } from "../threads/ForkQuestionCard";
 import { SecretRequestCard } from "../threads/SecretRequestCard";
 import { InboxFactLine, InboxKindIcon, useInboxKinds } from "./InboxFacts";
 import {
@@ -102,6 +77,8 @@ import {
   InboxEarlierDrafts,
   InboxEarlierVersions,
   InboxItemError,
+  InboxJumpButton,
+  InboxReportLink,
   InboxSettledDraftCard,
   InboxUnseenOptions,
 } from "./InboxItemParts";
@@ -113,6 +90,12 @@ import {
   useInboxPullRequest,
   useSettleInboxPullRequest,
 } from "./InboxPullRequest";
+import {
+  InboxAnswerButton,
+  InboxAnswerRow,
+  InboxQuestionCard,
+  useInboxPictures,
+} from "./InboxQuestionCard";
 import { InboxMessageReply, InboxReplyBox } from "./InboxReplyBox";
 import { InboxReportItem } from "./InboxReportScreen";
 import { InboxNews, InboxTalk, talkAbout, useInboxExchange } from "./InboxTalk";
@@ -120,9 +103,11 @@ import { InboxSwipe } from "./InboxSwipe";
 import { InboxTaskCard } from "./InboxTaskCard";
 import { InboxTintedText, isPlainProse } from "./InboxTint";
 import { InboxToast } from "./InboxToast";
-import { inboxOutcomesAtom, uploadedFiles, useInboxAnswer } from "./useInboxAnswer";
+import { inboxOutcomesAtom } from "./useInboxAnswer";
 import { useInboxEntryMenu } from "./useInboxEntryMenu";
+import { useInboxJump } from "./useInboxJump";
 import { useInboxNavigation } from "./useInboxNavigation";
+import { useInboxQuestion, useWorkspaceRoot } from "./useInboxQuestion";
 import { useInboxStep, useInboxTurn } from "./useInboxStep";
 
 export type InboxItemParams = {
@@ -131,10 +116,9 @@ export type InboxItemParams = {
   readonly past?: boolean;
   /** It is an unread report, which asks nothing. */
   readonly report?: boolean;
+  /** It was opened from its report, which is under it and comes back once it is closed. */
+  readonly over?: boolean;
 };
-
-const draftText = (answer: { readonly draft: { readonly customAnswer?: string } | undefined }) =>
-  answer.draft?.customAnswer ?? "";
 
 type Go = ReturnType<typeof useInboxNavigation>;
 
@@ -144,7 +128,7 @@ interface Page {
   readonly bots: InboxBots;
   readonly nowMs: number;
   readonly onBack: () => void;
-  readonly toast: (bottom: number) => ReactNode;
+  readonly toast: (bottom: number, above?: ReactNode) => ReactNode;
 }
 interface OpenPage extends Page {
   readonly entry: ForkInboxEntry;
@@ -161,7 +145,7 @@ export function InboxItemScreen({ route }: StaticScreenProps<InboxItemParams>) {
   ) : route.params.past ? (
     <PastItem id={route.params.item} />
   ) : (
-    <QueueItem id={route.params.item} />
+    <QueueItem id={route.params.item} over={route.params.over === true} />
   );
 }
 
@@ -174,11 +158,11 @@ function usePage(nowMs: number): Page {
     nowMs,
     onBack: () =>
       go.navigation.canGoBack() ? go.navigation.goBack() : go.navigation.navigate("Home"),
-    toast: (bottom) => <InboxToast bottom={bottom} />,
+    toast: (bottom, above) => <InboxToast bottom={bottom} above={above} />,
   };
 }
 
-function QueueItem({ id }: { readonly id: string }) {
+function QueueItem({ id, over }: { readonly id: string; readonly over: boolean }) {
   const gt = useGT();
   const inbox = useForkInbox();
   const page = usePage(inbox.nowMs);
@@ -209,7 +193,7 @@ function QueueItem({ id }: { readonly id: string }) {
   /** The next one down opens, a request or a report. After the last one, the list. */
   const onClosed = () => {
     Keyboard.dismiss();
-    if (around.next) turnTo(around.next);
+    if (around.next && !over) turnTo(around.next);
     else page.onBack();
   };
   if (!entry)
@@ -220,7 +204,7 @@ function QueueItem({ id }: { readonly id: string }) {
         title=""
         version={id}
         onBack={page.onBack}
-        renderFloating={page.toast}
+        renderFloating={(bottom) => page.toast(bottom)}
       >
         {inbox.reach.pending ? (
           <AppActivityIndicator className="my-12" colorClassName="accent-icon" />
@@ -353,7 +337,7 @@ function OpenItem(
     return item.status === "waiting" ? (
       <QuestionItem key={item.requestId} {...props} detail={detail} item={item} />
     ) : (
-      <ClosedQuestion {...props} entry={entry} item={item} />
+      <ClosedQuestion {...props} detail={detail} item={item} />
     );
   if (item?.type === "comma_draft" && item.forkSettledAs)
     return <SettledDraft {...props} item={item} />;
@@ -445,41 +429,26 @@ function TalkFacts(props: { readonly before: Talk["before"]; readonly children: 
   );
 }
 
-/** The bar over an item, with the status bar. */
-const BAR = 103;
-
-/** Whether the choices are still below what is on screen, and the way down to them. */
-function useOptionsBelow(enabled: boolean) {
-  const ref = useRef<ScrollViewInstance>(null);
-  const [top, setTop] = useState<number | null>(null);
-  const [below, setBelow] = useState(true);
-  const { height } = useWindowDimensions();
-  // UIKit starts the page a bar's height above zero. What shows ends above the reply box, and one
-  // line of the question is not enough to have seen it.
-  const seen = height - 142;
-  const atRest = seen - BAR;
-  return {
-    onLayout: ({ nativeEvent }: LayoutChangeEvent) => setTop(nativeEvent.layout.y),
-    scroll: enabled
-      ? {
-          ref,
-          onScroll: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
-            if (top !== null) setBelow(top > nativeEvent.contentOffset.y + seen);
-          },
-          below: below && top !== null && top > atRest,
-          show: () => {
-            if (top !== null) ref.current?.scrollTo({ y: top - BAR - 12, animated: true });
-          },
-        }
-      : undefined,
-  };
+/** Under a title: what is known of the question, and the report it came out of. */
+function FactsAndReport(props: {
+  readonly report: ForkInboxBriefingEntry | undefined;
+  readonly children: ReactNode;
+}) {
+  return props.report ? (
+    <View className="flex-row flex-wrap items-center justify-between gap-x-4">
+      {props.children}
+      <InboxReportLink report={props.report} />
+    </View>
+  ) : (
+    props.children
+  );
 }
 
 function Framed(
   props: Pick<OpenPage, "entry" | "bots" | "onBack" | "toast" | "version" | "actions" | "menus"> & {
     readonly children: ReactNode;
     readonly pinned?: ReactNode;
-    readonly scroll?: ReturnType<typeof useOptionsBelow>["scroll"];
+    readonly jump?: ReturnType<typeof useInboxJump> | undefined;
     readonly facts?: ReactNode;
     readonly talk?: Talk | undefined;
     readonly renderReply?: ((onHeight: (height: number) => void) => ReactNode) | undefined;
@@ -487,10 +456,10 @@ function Framed(
 ) {
   const gt = useGT();
   const kinds = useInboxKinds();
-  const { scroll } = props;
+  const { jump } = props;
   return (
     <InboxPageFrame
-      {...(scroll ? { scrollRef: scroll.ref, onScroll: scroll.onScroll } : {})}
+      {...(jump ? { scrollRef: jump.ref, onScroll: jump.onScroll } : {})}
       pinned={props.pinned}
       talk={props.talk?.block}
       raised={props.talk?.open === true}
@@ -503,48 +472,16 @@ function Framed(
       version={props.version}
       onBack={props.onBack}
       renderReply={props.renderReply}
-      renderFloating={(bottom) => (
-        <>
-          {scroll?.below ? (
-            <View
-              pointerEvents="box-none"
-              className="absolute inset-x-0 items-center"
-              style={{ bottom }}
-            >
-              <GlassSurface style={{ borderRadius: 22 }}>
-                <Pressable
-                  accessibilityRole="button"
-                  className="h-11 flex-row items-center gap-2 px-5 active:opacity-60"
-                  onPress={scroll.show}
-                >
-                  <SymbolView
-                    name="arrow.down"
-                    size={15}
-                    weight="medium"
-                    tintColorClassName="accent-foreground"
-                  />
-                  <AppText textRole="footnote" className="font-t3-medium">
-                    {gt`Show options`}
-                  </AppText>
-                </Pressable>
-              </GlassSurface>
-            </View>
-          ) : null}
-          {props.toast(bottom)}
-        </>
-      )}
+      renderFloating={(bottom) =>
+        props.toast(
+          bottom,
+          jump?.below ? <InboxJumpButton label={gt`Show options`} onPress={jump.show} /> : null,
+        )
+      }
     >
       {props.children}
     </InboxPageFrame>
   );
-}
-
-function useWorkspaceRoot(ref: ScopedThreadRef) {
-  const thread = useThreadShell(ref);
-  const project = useProject(
-    thread ? { environmentId: ref.environmentId, projectId: thread.projectId } : null,
-  );
-  return { thread, workspaceRoot: thread?.worktreePath ?? project?.workspaceRoot ?? null };
 }
 
 /** A decision, a task or a sign-in: everything answered on a request. */
@@ -558,39 +495,12 @@ function QuestionItem(
   const gt = useGT();
   const { environmentId, threadId } = entry;
   const threadRef = { environmentId, threadId };
-  const { thread, workspaceRoot } = useWorkspaceRoot(threadRef);
   const bot = bots.name(forkInboxBotKey(entry));
-  const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
-  const answer = useInboxAnswer({
-    item,
-    detail,
-    threadRef,
-    thread,
-    createdAt: entry.createdAt,
-    canOperate,
-  });
-  const { request, single, answers, blocked, typed, files, outcomeKey } = answer;
-  const talk = useTalk(props, item, detail, answer.draftKey ?? messageDraftKey(entry, item));
-  const answerable = answer.answerable && !talk.working;
-  /** Typed words go to the bot and leave the item open. A live picker blocks its run, so it needs an answer. */
-  const talks = detail.talks === true && item.responseMode === "message" && single !== null;
-  const outcome = useAtomValue(inboxOutcomesAtom, (outcomes) => outcomes[outcomeKey] ?? "");
+  const question = useInboxQuestion({ entry, item, detail, onClosed: props.onClosed });
+  const { request, single, answerable, blocked, typed, files, thread, stopped } = question;
+  const { talks, canOperate } = question;
+  const talk = useTalk(props, item, detail, question.draftKey ?? messageDraftKey(entry, item));
   const facts = item.questions[0]?.forkFacts;
-  const ready = answerable && answers !== null && !blocked;
-  const send = (values: ProviderUserInputAnswers) => {
-    const prepared = answer.prepare(values);
-    if (!prepared) return;
-    inboxActions.answer(entry, item.requestId, prepared);
-    props.onClosed();
-  };
-  /** A task takes its outcome with whatever closes it. */
-  const finish = (done: boolean) => {
-    if (!single || !answerable || blocked) return;
-    const words = [outcome.trim(), typed].filter(Boolean).join("\n\n");
-    send({
-      [single.id]: forkTaskAnswer(words || (done ? "" : gt`Handing this back to you.`), done),
-    });
-  };
   const signIn = single?.forkSignInInstanceId;
   const task = single?.forkTask === true && !signIn;
   const context = single?.forkContext
@@ -610,60 +520,18 @@ function QuestionItem(
   const { text, picture } = review
     ? { text: context, picture: null }
     : splitForkInboxPicture(context + forkInboxPullRequestLink(item));
-  const markdown = (value: string) => (
-    <QuestionMarkdown
-      value={value}
-      environmentId={environmentId}
-      threadId={threadId}
-      workspaceRoot={workspaceRoot}
-    />
-  );
-  const stopped = request.responseCapability === "not_resumable";
-  const place = { environmentId, threadId, workspaceRoot };
-  const images = useQuestionImages(place);
-  const { width } = useWindowDimensions();
-  // An option that is one picture shows it as wide as the card, and the pictures open as a set.
-  const pictures = new Map(
-    (single && !task && !review ? single.options : []).flatMap((option) => {
-      const picture = option.preview ? questionPicture(option.preview, place) : null;
-      const label = recommendedOption(option).label;
-      return picture
-        ? [[option.value ?? option.label.trim(), { ...picture, name: label }] as const]
-        : [];
-    }),
-  );
-  const openPicture = (value: string) => {
-    const picture = pictures.get(value);
-    if (!picture) return;
-    images.open({
-      ...picture,
-      gallery: [...pictures.values()],
-      forkChoose: (chosen) => {
-        const found = [...pictures].find(
-          ([, each]) => filePreviewKey(each) === filePreviewKey(chosen),
-        );
-        const option = found && isPendingUserInputOptionSelected(single!, answer.draft, found[0]);
-        if (found && !option) answer.select(single!, found[0]);
-      },
-    });
-  };
+  const markdown = (value: string) => <QuestionMarkdown value={value} {...question.place} />;
+  const images = useInboxPictures(question, review !== null);
+  const pictured = images.pictures.size > 0;
   const picked = single?.options.filter((option) =>
-    isPendingUserInputOptionSelected(single, answer.draft, option.value ?? option.label.trim()),
+    isPendingUserInputOptionSelected(single, question.draft, option.value ?? option.label.trim()),
   );
-  const answerButton = (
-    <AnswerButton
-      sending={false}
-      answered={answers !== null}
-      ready={ready}
-      onPress={() => answers && send(answers)}
-    />
-  );
-  const cardWidth = Math.min(width, 720) - 32;
   // The choices can start below a tall picture, out of sight.
-  const options = useOptionsBelow(picture !== null && single !== null && !task);
+  const jump = useInboxJump();
+  const jumps = picture !== null && single !== null && !task;
   return (
     <Framed
-      scroll={options.scroll}
+      jump={jumps ? jump : undefined}
       // The card runs on under the page, and its last row stays in view above the reply box.
       pinned={
         review?.pr ? (
@@ -672,45 +540,39 @@ function QuestionItem(
             pr={review.pr}
             approve={answerable ? approve : null}
           />
-        ) : pictures.size > 0 ? (
+        ) : pictured ? (
           <View className="h-[60px] flex-row items-center gap-3 rounded-b-[20px] border border-border bg-subtle pl-4 pr-2.5">
             <AppText textRole="body" numberOfLines={1} className="min-w-0 flex-1">
               {picked?.map((option) => recommendedOption(option).label).join(", ")}
             </AppText>
-            {answerButton}
+            <InboxAnswerButton question={question} />
           </View>
         ) : null
       }
       {...props}
       talk={talk}
       facts={
-        <TalkFacts before={talk.before}>
-          <InboxFactLine
-            due={single?.forkReportDue}
-            facts={single ? facts : undefined}
-            nowMs={nowMs}
-          />
-        </TalkFacts>
+        <FactsAndReport report={forkInboxBriefingOf(detail, entry)}>
+          <TalkFacts before={talk.before}>
+            <InboxFactLine
+              due={single?.forkReportDue}
+              facts={single ? facts : undefined}
+              nowMs={nowMs}
+            />
+          </TalkFacts>
+        </FactsAndReport>
       }
       renderReply={(onHeight) =>
-        answer.draftKey && thread ? (
+        question.draftKey && thread ? (
           <InboxReplyBox
             thread={thread}
             bot={bot}
-            draftKey={answer.draftKey}
+            draftKey={question.draftKey}
             ready={(typed !== "" || files > 0) && !blocked}
             disabled={talks ? !canOperate : !answerable}
             onStop={talk.onStop}
             onHeightChange={onHeight}
-            onSend={() => {
-              if (!talks) return task ? finish(false) : answers && send(answers);
-              const attachments = uploadedFiles(answer.draftKey!, environmentId);
-              if (attachments) return talk.say(answer.draftKey!, draftText(answer), attachments);
-              Dialog.alert(
-                gt`Attachments are not ready`,
-                gt`Wait for uploads to finish, or retry failed uploads.`,
-              );
-            }}
+            onSend={question.reply}
           />
         ) : (
           <InboxMessageReply
@@ -725,7 +587,7 @@ function QuestionItem(
       }
     >
       {props.notice}
-      {text ? <Brief text={text} before={talk.before} {...place} /> : null}
+      {text ? <Brief text={text} before={talk.before} {...question.place} /> : null}
       {picture ? (
         <View className="mb-3.5 overflow-hidden rounded-2xl">{markdown(picture)}</View>
       ) : null}
@@ -744,59 +606,40 @@ function QuestionItem(
           threadRef={threadRef}
           requestId={item.requestId}
           question={single}
-          page={{ disabled: !answerable, onDone: () => finish(true) }}
+          page={{ disabled: !answerable, onDone: () => question.finish(true) }}
         />
       ) : task && single ? (
         <InboxTaskCard
           question={single}
-          outcome={outcome}
+          outcome={question.outcome}
           onOutcome={(value) =>
             appAtomRegistry.update(inboxOutcomesAtom, (outcomes) => ({
               ...outcomes,
-              [outcomeKey]: value,
+              [question.outcomeKey]: value,
             }))
           }
           disabled={!answerable || blocked}
-          onDone={() => finish(true)}
-          onHandBack={() => finish(false)}
+          onDone={() => question.finish(true)}
+          onHandBack={() => question.finish(false)}
         />
       ) : (
-        <View className="gap-3" onLayout={options.onLayout}>
-          {request.questions.map((question) => (
-            <View
-              key={question.id}
-              className={cn(QUESTION_CARD, pictures.size > 0 && "rounded-b-none border-b-0 pb-1")}
+        <View className="gap-3" onLayout={({ nativeEvent }) => jump.setPlace(nativeEvent.layout.y)}>
+          {request.questions.map((asked) => (
+            <InboxQuestionCard
+              key={asked.id}
+              question={question}
+              asked={asked}
+              images={images}
+              openEnded={pictured}
             >
-              <QuestionBody
-                question={question}
-                draft={answer.drafts[question.id]}
-                disabled={!answerable}
-                stopped={stopped}
-                onSelect={(value) => answer.select(question, value)}
-                renderPreview={(preview, value) => {
-                  const shown = pictures.get(value);
-                  return shown ? (
-                    <View className="pb-2">
-                      <QuestionPicture
-                        picture={shown}
-                        width={cardWidth - 34}
-                        label={shown.name}
-                        onPress={() => openPicture(value)}
-                      />
-                    </View>
-                  ) : (
-                    <View className="pb-2 pl-8">{markdown(preview)}</View>
-                  );
-                }}
-              />
-              {single === null && question.allowCustomAnswer !== false ? (
+              {single === null && asked.allowCustomAnswer !== false ? (
                 <View className="px-4 pb-3">
                   <AppTextInput
-                    accessibilityLabel={gt`Other answer for ${{ header: question.header }}`}
+                    accessibilityLabel={gt`Other answer for ${{ header: asked.header }}`}
                     placeholder={gt`Write your own answer`}
-                    value={answer.drafts[question.id]?.customAnswer ?? ""}
+                    value={question.drafts[asked.id]?.customAnswer ?? ""}
                     editable={answerable}
-                    onChangeText={(value) => answer.type(question.id, value)}
+                    onChangeText={(value) => question.type(asked.id, value)}
                   />
                 </View>
               ) : null}
@@ -805,16 +648,14 @@ function QuestionItem(
                   <ForkInboxSignIn
                     threadRef={threadRef}
                     requestId={item.requestId}
-                    questionId={question.id}
+                    questionId={asked.id}
                     instanceId={signIn}
                   />
                 </View>
-              ) : single && pictures.size === 0 ? (
-                <View className="mt-2 min-h-[60px] flex-row items-center justify-end border-t border-border bg-subtle px-2.5 py-2">
-                  {answerButton}
-                </View>
+              ) : single && !pictured ? (
+                <InboxAnswerRow question={question} />
               ) : null}
-            </View>
+            </InboxQuestionCard>
           ))}
           {single === null ? (
             <View className="flex-row justify-end">
@@ -822,8 +663,8 @@ function QuestionItem(
                 size="compact"
                 tone="primary"
                 label={gt`Submit answers`}
-                disabled={!ready}
-                onPress={() => answers && send(answers)}
+                disabled={!question.ready}
+                onPress={question.submit}
               />
             </View>
           ) : null}
@@ -1025,6 +866,7 @@ function ClosedQuestion(
   props: Omit<OpenPage, "entry" | "notice" | "onClosed"> & {
     readonly entry: ForkInboxEntry | ForkInboxHistoryEntry;
     readonly item: ForkInboxQuestionItem;
+    readonly detail: ForkInboxItemResult;
     readonly trailing?: ReactNode;
   },
 ) {
@@ -1058,16 +900,18 @@ function ClosedQuestion(
           onHeight={onHeight}
         />
       )}
-      renderFloating={props.toast}
+      renderFloating={(bottom) => props.toast(bottom)}
       facts={
-        item.forkExpired ? (
-          <InboxFactLine
-            due={question?.forkReportDue}
-            facts={question?.forkFacts}
-            nowMs={nowMs}
-            expired
-          />
-        ) : null
+        <FactsAndReport report={forkInboxBriefingOf(props.detail, entry)}>
+          {item.forkExpired ? (
+            <InboxFactLine
+              due={question?.forkReportDue}
+              facts={question?.forkFacts}
+              nowMs={nowMs}
+              expired
+            />
+          ) : null}
+        </FactsAndReport>
       }
     >
       {question?.forkContext ? (
@@ -1113,7 +957,7 @@ function PastItem({ id }: { readonly id: string }) {
   const kinds = useInboxKinds();
   const item = detail?.item;
   const bot = entry ? page.bots.name(forkInboxBotKey(entry)) : gt`History`;
-  if (entry && item?.type === "user_input_request") {
+  if (entry && detail && item?.type === "user_input_request") {
     const { canTakeBack } = forkInboxClosing(item, { bot, fromHistory: true, m });
     const undo = () => {
       setUndoing(true);
@@ -1124,6 +968,7 @@ function PastItem({ id }: { readonly id: string }) {
         {...page}
         entry={entry}
         item={item}
+        detail={detail}
         menus={[]}
         // A word says what this does where an arrow alone would not.
         {...(canTakeBack && Platform.OS === "ios"
@@ -1164,7 +1009,7 @@ function PastItem({ id }: { readonly id: string }) {
       title={entry?.title ?? ""}
       version={id}
       onBack={page.onBack}
-      renderFloating={page.toast}
+      renderFloating={(bottom) => page.toast(bottom)}
       renderReply={
         entry
           ? (onHeight) => <InboxMessageReply entry={entry} bot={bot} onHeight={onHeight} />

@@ -4,7 +4,7 @@ import {
 } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { useGT } from "gt-react-native";
 import type { ReactNode } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, useWindowDimensions, View } from "react-native";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
@@ -15,7 +15,13 @@ import { RowPressable } from "../../components/ui/RowPressable";
 import { cn } from "../../lib/cn";
 import type { InboxBots } from "../../state/fork-inbox-list";
 import { ThreadSwipeable } from "../home/thread-swipe-actions";
-import { InboxDue, InboxKindIcon, InboxQuick, InboxWaiting } from "./InboxFacts";
+import {
+  InboxDue,
+  InboxKindIcon,
+  InboxQuick,
+  InboxWaiting,
+  useInboxRequestCount,
+} from "./InboxFacts";
 import { InboxNews } from "./InboxTalk";
 import { useInboxEntryMenu } from "./useInboxEntryMenu";
 
@@ -23,6 +29,8 @@ import { useInboxEntryMenu } from "./useInboxEntryMenu";
 export function InboxLine(props: {
   readonly icon?: ReactNode;
   readonly title: string;
+  /** Beside the title alone, so what is below keeps the whole width. */
+  readonly titleEnd?: ReactNode;
   /** What a report says, in one sentence. */
   readonly takeaway?: string;
   readonly subtitle?: string;
@@ -32,6 +40,8 @@ export function InboxLine(props: {
   readonly small?: boolean;
   readonly trailing?: ReactNode;
 }) {
+  // Text this large leaves no room beside the title.
+  const stacked = useWindowDimensions().fontScale >= 1.5;
   return (
     <View className="flex-row gap-3 px-5 py-[7px]">
       {props.icon ? (
@@ -40,13 +50,16 @@ export function InboxLine(props: {
         </View>
       ) : null}
       <View className="min-w-0 flex-1">
-        <AppText
-          numberOfLines={2}
-          textRole={props.small ? "footnote" : "body"}
-          className="font-t3-medium text-foreground"
-        >
-          {props.title}
-        </AppText>
+        <View className={stacked ? undefined : "flex-row gap-3"}>
+          <AppText
+            numberOfLines={2}
+            textRole={props.small ? "footnote" : "body"}
+            className={cn("font-t3-medium text-foreground", !stacked && "min-w-0 flex-1")}
+          >
+            {props.title}
+          </AppText>
+          {props.titleEnd}
+        </View>
         {props.takeaway ? (
           <AppText textRole="footnote" numberOfLines={3}>
             {props.takeaway}
@@ -184,17 +197,33 @@ export function InboxReportRow(props: {
   readonly title: string;
   readonly takeaway: string;
   readonly bot?: string;
+  /** How many of its requests are open. */
+  readonly requests?: number;
   readonly onPress: () => void;
 }) {
-  const { onPress, bot, ...line } = props;
+  const { onPress, bot, requests = 0, ...line } = props;
+  const countLabel = useInboxRequestCount();
+  const count = requests > 0 ? countLabel(requests) : undefined;
   return (
     <RowPressable
       accessibilityRole="button"
-      accessibilityLabel={[props.title, props.takeaway, bot].filter(Boolean).join(", ")}
+      accessibilityLabel={[props.title, count, props.takeaway, bot].filter(Boolean).join(", ")}
       className="active:bg-subtle"
       onPress={onPress}
     >
-      <InboxLine {...line} {...(bot ? { subtitle: bot } : {})} />
+      <InboxLine
+        {...line}
+        {...(bot ? { subtitle: bot } : {})}
+        titleEnd={
+          count ? (
+            <View className="min-h-[23px] justify-center">
+              <AppText textRole="footnote" className="tabular-nums text-adaptive-indigo-600-300">
+                {count}
+              </AppText>
+            </View>
+          ) : null
+        }
+      />
     </RowPressable>
   );
 }

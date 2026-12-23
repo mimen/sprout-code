@@ -7,7 +7,7 @@ import { clampFileAttachmentUploadBytes } from "@t3tools/client-runtime/state/at
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import { AsyncResult } from "effect/reactivity";
 import { useGT } from "gt-react-native";
-import { useLayoutEffect, type ComponentProps } from "react";
+import { useLayoutEffect, type ComponentProps, type ReactNode } from "react";
 import { Keyboard, Pressable, View } from "react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
@@ -116,6 +116,63 @@ export function ForkReplyComposer({ questions, ...props }: Props) {
   );
 }
 
+function BarControl(props: {
+  readonly icon: "chevron.left" | "chevron.right" | "xmark";
+  readonly label: string;
+  readonly onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={props.label}
+      className="size-[44px] items-center justify-center active:opacity-60"
+      onPress={props.onPress}
+    >
+      <SymbolView
+        name={props.icon}
+        size={14}
+        weight="semibold"
+        tintColorClassName="accent-icon-muted"
+      />
+    </Pressable>
+  );
+}
+
+/** The question a reply goes to, and the way out of replying to it. */
+export function ForkReplyTarget(props: {
+  readonly topic: string;
+  readonly onShow: () => void;
+  readonly onClear: () => void;
+  readonly children?: ReactNode;
+}) {
+  const gt = useGT();
+  return (
+    <View className="flex-row items-center pl-4 pr-1">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityHint={gt`Goes to the question`}
+        className="min-h-[44px] min-w-0 flex-1 flex-row items-center gap-2 active:opacity-60"
+        onPress={props.onShow}
+      >
+        <SymbolView
+          name="arrow.turn.down.right"
+          size={14}
+          tintColorClassName="accent-adaptive-indigo-600-300"
+        />
+        <AppText
+          textRole="footnote"
+          numberOfLines={1}
+          className="shrink font-t3-medium text-adaptive-indigo-600-300"
+        >
+          {gt`Reply to ${{ topic: props.topic }}`}
+        </AppText>
+      </Pressable>
+      {props.children}
+      <BarControl icon="xmark" label={gt`Stop replying to this question`} onPress={props.onClear} />
+    </View>
+  );
+}
+
 /** Names the question the composer is answering. Without it, the composer sends to the thread. */
 export function ReplyBar({
   questions,
@@ -133,45 +190,20 @@ export function ReplyBar({
       answered: gt`Already answered somewhere else. Your reply was not sent`,
       closed: gt`This question was closed. Your reply was not sent`,
     }[conflict];
-  const control = (
-    icon: "chevron.left" | "chevron.right" | "xmark",
-    label: string,
-    onPress: () => void,
-  ) => (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      className="size-[44px] items-center justify-center active:opacity-60"
-      onPress={onPress}
-    >
-      <SymbolView name={icon} size={14} weight="semibold" tintColorClassName="accent-icon-muted" />
-    </Pressable>
-  );
   return (
     <View>
-      <View className="flex-row items-center pl-4 pr-1">
-        <Pressable
-          accessibilityRole="button"
-          accessibilityHint={gt`Goes to the question`}
-          className="min-h-[44px] min-w-0 flex-1 flex-row items-center gap-2 active:opacity-60"
-          onPress={() => questions.show(attached.requestId)}
-        >
-          <SymbolView
-            name="arrow.turn.down.right"
-            size={14}
-            tintColorClassName="accent-adaptive-indigo-600-300"
-          />
-          <AppText
-            textRole="footnote"
-            numberOfLines={1}
-            className="shrink font-t3-medium text-adaptive-indigo-600-300"
-          >
-            {gt`Reply to ${{ topic: forkInboxLabel(attached) ?? "" }}`}
-          </AppText>
-        </Pressable>
+      <ForkReplyTarget
+        topic={forkInboxLabel(attached) ?? ""}
+        onShow={() => questions.show(attached.requestId)}
+        onClear={questions.onClear}
+      >
         {position.total > 1 && (!conflict || conflict === "revised") ? (
           <View className="flex-row items-center">
-            {control("chevron.left", gt`Previous question`, () => questions.onStep(-1))}
+            <BarControl
+              icon="chevron.left"
+              label={gt`Previous question`}
+              onPress={() => questions.onStep(-1)}
+            />
             <AppText
               accessibilityLiveRegion="polite"
               textRole="footnote"
@@ -179,11 +211,14 @@ export function ReplyBar({
             >
               {gt`${{ index: position.index + 1 }} of ${{ total: position.total }}`}
             </AppText>
-            {control("chevron.right", gt`Next question`, () => questions.onStep(1))}
+            <BarControl
+              icon="chevron.right"
+              label={gt`Next question`}
+              onPress={() => questions.onStep(1)}
+            />
           </View>
         ) : null}
-        {control("xmark", gt`Stop replying to this question`, questions.onClear)}
-      </View>
+      </ForkReplyTarget>
       {notice ? (
         <View
           accessibilityLiveRegion="polite"

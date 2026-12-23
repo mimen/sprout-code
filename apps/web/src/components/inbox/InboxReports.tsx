@@ -9,7 +9,11 @@ import {
   groupForkInboxBriefings,
   matchesForkInboxBriefing,
 } from "@t3tools/client-runtime/state/fork-inbox-briefings";
-import { forkInboxBotKey } from "@t3tools/client-runtime/state/fork-inbox-list";
+import {
+  forkInboxBotKey,
+  type ForkInboxEntry,
+} from "@t3tools/client-runtime/state/fork-inbox-list";
+import { forkInboxBriefingOpen } from "@t3tools/client-runtime/state/fork-inbox-requests";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
@@ -21,16 +25,18 @@ import {
   FileTextIcon,
   HistoryIcon,
 } from "lucide-react";
-import { type MouseEvent, useState } from "react";
+import { type MouseEvent, useRef, useState } from "react";
 
 import { cn } from "../../lib/utils";
-import { inboxThreadRef, type useInboxBots } from "../../state/forkInbox";
+import { inboxThreadRef, useForkReportRequests, type useInboxBots } from "../../state/forkInbox";
 import { useEnvironmentScope } from "../../state/session";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { HtmlRenderFrame } from "../chat/HtmlRenderFrame";
+import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { ScrollArea } from "../ui/scroll-area";
 import { INBOX_LANE, MessageReply } from "./InboxItem";
+import { InboxOpenRequests, InboxReportRequests, InboxRequestReply } from "./InboxReportRequests";
 import { InboxFoldLine, InboxHeading, InboxLine, walkInboxLines } from "./InboxList";
 import { inboxSession } from "./inboxSession";
 import type { InboxActions } from "./useInboxActions";
@@ -42,6 +48,8 @@ export function InboxReports(props: {
   briefings: readonly ForkInboxBriefingEntry[];
   bots: Bots;
   search: string;
+  /** Everything the Inbox counts, for how much of it belongs to each report. */
+  requests: readonly ForkInboxEntry[];
   selected: string | null;
   onSelect: (briefing: ForkInboxBriefingEntry) => void;
   onContextMenu: (briefing: ForkInboxBriefingEntry, event: MouseEvent<HTMLButtonElement>) => void;
@@ -67,14 +75,17 @@ export function InboxReports(props: {
       onKeyDown={walkInboxLines}
     >
       <InboxHeading label={gt`Reports`} count={shown.length} />
-      {forkInboxBriefingLines(shown, open || search !== "").map((line) =>
-        line.type === "briefing" ? (
+      {forkInboxBriefingLines(shown, open || search !== "").map((line) => {
+        const requests =
+          line.type === "briefing" ? forkInboxBriefingOpen(line.briefing, props.requests) : 0;
+        return line.type === "briefing" ? (
           <InboxLine
             key={line.id}
             icon={<FileTextIcon aria-hidden className="size-4" />}
             title={line.briefing.report}
             takeaway={line.briefing.takeaway}
             bot={bots.name(forkInboxBotKey(line.briefing))}
+            end={requests > 0 && <InboxOpenRequests count={requests} />}
             selected={line.id === props.selected}
             onClick={() => props.onSelect(line.briefing)}
             onContextMenu={(event) => props.onContextMenu(line.briefing, event)}
@@ -86,8 +97,8 @@ export function InboxReports(props: {
             label={line.open ? gt`Show fewer` : gt`${{ count: line.count }} more`}
             onClick={() => setOpen(!open)}
           />
-        ) : null,
-      )}
+        ) : null;
+      })}
     </section>
   );
 }
@@ -159,6 +170,10 @@ export function InboxReport(props: {
   bots: Bots;
   nowMs: number;
   actions: InboxActions;
+  /** How many of its questions the Inbox counts as open. */
+  openRequests: number;
+  /** Opens one of its questions on a page of its own. */
+  onOpen: (entry: ForkInboxEntry) => void;
   /** Set where the page takes the whole width. */
   onBack: (() => void) | undefined;
   onPast?: (() => void) | undefined;
@@ -176,6 +191,14 @@ export function InboxReport(props: {
   );
   const narrow = onBack !== undefined;
   const past = gt`Past reports`;
+  const [replyId, setReplyId] = useState<string | null>(null);
+  const requests = useForkReportRequests(briefing);
+  const replyTo = requests.find((request) => request.state === "open" && request.id === replyId);
+  const section = useRef<HTMLElement>(null);
+  const showRequests = () => {
+    section.current?.scrollIntoView({ block: "start" });
+    section.current?.focus({ preventScroll: true });
+  };
   return (
     <section aria-label={briefing.report} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex min-h-11 shrink-0 items-center gap-x-2 border-b px-3 text-sm sm:px-5">
@@ -209,7 +232,26 @@ export function InboxReport(props: {
           {forkInboxBriefingDate(briefing.at, { nowMs: props.nowMs, locale })}
         </span>
         <span className="flex-1" />
-        <div className="flex shrink-0 items-center gap-2">
+        <div className={cn("flex shrink-0 items-center", narrow ? "gap-1" : "gap-2")}>
+          {props.openRequests > 0 && (
+            <Button
+              size="xs"
+              variant="ghost"
+              aria-label={gt`Open requests: ${{ count: props.openRequests }}`}
+              onClick={showRequests}
+            >
+              {narrow ? (
+                <InboxOpenRequests count={props.openRequests} />
+              ) : (
+                <>
+                  {gt`Requests`}
+                  <Badge size="sm" variant="input">
+                    {props.openRequests}
+                  </Badge>
+                </>
+              )}
+            </Button>
+          )}
           {onPast && (
             <Button
               size={narrow ? "icon-sm" : "xs"}
@@ -244,15 +286,37 @@ export function InboxReport(props: {
               threadRef={threadRef}
             />
           </div>
+          <InboxReportRequests
+            ref={section}
+            requests={requests}
+            bots={props.bots}
+            bot={bot}
+            nowMs={props.nowMs}
+            actions={props.actions}
+            onOpen={props.onOpen}
+            replyTo={replyTo?.id ?? null}
+            onReply={setReplyId}
+          />
         </div>
       </ScrollArea>
       <div className={`${INBOX_LANE} shrink-0 pb-4 sm:pb-5`}>
-        <MessageReply
-          entry={forkInboxBriefingSubject(briefing)}
-          actions={props.actions}
-          bot={bot}
-          write={(reply) => forkInboxBriefingReply(briefing, reply)}
-        />
+        {replyTo?.state === "open" ? (
+          <InboxRequestReply
+            key={replyTo.item.requestId}
+            request={replyTo}
+            bot={bot}
+            actions={props.actions}
+            onShow={showRequests}
+            onClear={() => setReplyId(null)}
+          />
+        ) : (
+          <MessageReply
+            entry={forkInboxBriefingSubject(briefing)}
+            actions={props.actions}
+            bot={bot}
+            write={(reply) => forkInboxBriefingReply(briefing, reply)}
+          />
+        )}
       </div>
     </section>
   );

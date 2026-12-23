@@ -5,7 +5,7 @@ import {
   forkInboxKindLabels,
 } from "@t3tools/client-runtime/state/fork-inbox-text";
 import { forkBotItemDueMs, type ForkInboxFacts } from "@t3tools/contracts";
-import { useGT, useLocale, useMessages } from "gt-react-native";
+import { part, plural, useGT, useLocale, useMessages } from "gt-react-native";
 import { View } from "react-native";
 
 import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
@@ -51,6 +51,13 @@ export function InboxReportIcon() {
   return (
     <SymbolView name="doc.text" size={18} weight="medium" tintColorClassName="accent-icon-muted" />
   );
+}
+
+/** "2 requests", for what a report has open. */
+export function useInboxRequestCount() {
+  const gt = useGT();
+  return (count: number) =>
+    gt`${plural({ count }, { one: part`${{ count }} request`, other: part`${{ count }} requests` })}`;
 }
 
 export const useInboxKinds = () => forkInboxKindLabels(useMessages());
@@ -140,14 +147,18 @@ export function InboxFactLine(props: {
   readonly facts: Pick<ForkInboxFacts, "afterDue" | "waiting" | "quick"> | undefined;
   readonly nowMs: number;
   readonly expired?: boolean;
+  /** The date itself is beside the title. */
+  readonly dated?: boolean;
 }) {
-  const { due, facts, nowMs } = props;
-  if (!due && !facts?.waiting && !facts?.quick) return null;
+  const { due, facts, nowMs, dated } = props;
+  if (!(dated ? facts?.afterDue : due) && !facts?.waiting && !facts?.quick) return null;
   return (
     <View className="flex-row flex-wrap items-center gap-x-4 gap-y-0.5">
       {due ? (
         <View className="flex-row flex-wrap items-center gap-x-2">
-          <InboxDue full due={due} nowMs={nowMs} expired={props.expired === true} />
+          {dated ? null : (
+            <InboxDue full due={due} nowMs={nowMs} expired={props.expired === true} />
+          )}
           {facts?.afterDue ? (
             <AppText textRole="footnote" className="text-foreground-muted">
               {facts.afterDue}

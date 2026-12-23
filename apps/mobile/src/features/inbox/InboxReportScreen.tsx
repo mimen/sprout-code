@@ -11,14 +11,19 @@ import {
   forkInboxStopId,
   forkInboxStopsAround,
 } from "@t3tools/client-runtime/state/fork-inbox-briefings";
-import { forkInboxBotKey, groupForkInbox } from "@t3tools/client-runtime/state/fork-inbox-list";
+import {
+  forkInboxBotKey,
+  forkInboxEntryId,
+  groupForkInbox,
+} from "@t3tools/client-runtime/state/fork-inbox-list";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { useGT, useLocale } from "gt-react-native";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Keyboard, Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import type { ComposerEditorHandle } from "../../components/ComposerEditor";
 import { COMPOSER_BOTTOM_GUTTER, useComposerBottomInset } from "../../components/ComposerSurface";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { AppBar } from "../../components/ui/AppBar";
@@ -32,19 +37,23 @@ import {
   inboxActions,
   useForkInbox,
   useForkPastReports,
+  useForkReportRequests,
   useInboxBots,
 } from "../../state/fork-inbox-list";
 import { useEnvironmentScope } from "../../state/session";
 import { ThreadHtmlRender } from "../threads/HtmlRenderWebView";
-import { InboxItemError, useInboxStamp } from "./InboxItemParts";
+import { useInboxRequestCount } from "./InboxFacts";
+import { InboxItemError, InboxJumpButton, useInboxStamp } from "./InboxItemParts";
 import { inboxGroupingAtom } from "./InboxList";
 import { InboxPageFrame } from "./InboxPageFrame";
 import { InboxMessageReply } from "./InboxReplyBox";
+import { InboxReportRequests, InboxRequestReply } from "./InboxReportRequests";
 import { InboxHeading, InboxReportRow } from "./InboxRow";
 import { InboxToast } from "./InboxToast";
 import { useInboxNavigation } from "./useInboxNavigation";
 import { InboxSwipe } from "./InboxSwipe";
 import { useInboxStep, useInboxTurn } from "./useInboxStep";
+import { useReportPlaces } from "./useReportPlaces";
 
 /** What a page keeps clear at each side of its own accord. */
 const PAGE_GUTTER = 8;
@@ -134,11 +143,25 @@ function Report(props: {
   const gt = useGT();
   const stamp = useInboxStamp(props.nowMs);
   const { colors } = useControlTheme();
-  const { openThread } = useInboxNavigation();
-  const bot = useInboxBots().name(forkInboxBotKey(report));
+  const { openThread, openEntryOver } = useInboxNavigation();
+  const bots = useInboxBots();
+  const bot = bots.name(forkInboxBotKey(report));
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const bottomInset = useComposerBottomInset();
-  const [typing, setTyping] = useState(false);
+  const editor = useRef<ComposerEditorHandle | null>(null);
+  const { requests, open } = useForkReportRequests(report);
+  const places = useReportPlaces(
+    requests.map(({ id }) => id),
+    open,
+  );
+  const { jump } = places;
+  const countLabel = useInboxRequestCount();
+  const [replyId, setReplyId] = useState<string | null>(null);
+  const replyTo = requests.find((request) => request.state === "open" && request.id === replyId);
+  // A box that goes away does not say it lost the focus, so what is kept is which one has it.
+  const box = replyTo?.id ?? "report";
+  const [focusedBox, setFocusedBox] = useState<string | null>(null);
+  const onFocusChange = (focused: boolean) => setFocusedBox(focused ? box : null);
   const subject = forkInboxBriefingSubject(report);
   return (
     <InboxPageFrame
@@ -146,6 +169,8 @@ function Report(props: {
       kind={gt({ context: "a page a bot wrote to be read" })`Report`}
       title={report.report}
       version={props.version}
+      scrollRef={jump.ref}
+      onScroll={jump.onScroll}
       {...(props.actions ? { actions: props.actions } : {})}
       menus={[
         {
@@ -188,15 +213,33 @@ function Report(props: {
           onLayout={({ nativeEvent }) => onHeight(nativeEvent.layout.height)}
         >
           <View className="min-w-0 flex-1">
-            <InboxMessageReply
-              entry={subject}
-              bot={bot}
-              write={(reply) => forkInboxBriefingReply(report, reply)}
-              onHeight={() => {}}
-              onFocusChange={setTyping}
-            />
+            {replyTo?.state === "open" ? (
+              <InboxRequestReply
+                key={replyTo.item.requestId}
+                request={replyTo}
+                bot={bot}
+                editorRef={editor}
+                onShow={() => places.show(replyTo.id)}
+                onClear={() => setReplyId(null)}
+                onAnswered={() => {
+                  setReplyId(null);
+                  places.onAnswered(replyTo.id);
+                }}
+                onSaid={() => places.onSaid(replyTo.id)}
+                onFocusChange={onFocusChange}
+              />
+            ) : (
+              <InboxMessageReply
+                entry={subject}
+                bot={bot}
+                write={(reply) => forkInboxBriefingReply(report, reply)}
+                onHeight={() => {}}
+                onFocusChange={onFocusChange}
+                editorRef={editor}
+              />
+            )}
           </View>
-          {onDone && !typing ? (
+          {onDone && focusedBox !== box ? (
             <Pressable
               accessibilityRole="button"
               disabled={!canOperate}
@@ -214,7 +257,17 @@ function Report(props: {
           ) : null}
         </View>
       )}
-      renderFloating={toast}
+      renderFloating={(bottom) => (
+        <InboxToast
+          bottom={bottom}
+          reading={report}
+          above={
+            jump.below && open.length > 0 ? (
+              <InboxJumpButton counts label={countLabel(open.length)} onPress={jump.show} />
+            ) : null
+          }
+        />
+      )}
     >
       <InboxItemError entry={{ ...report, key: report.id }} />
       <InboxItemError entry={subject} />
@@ -230,6 +283,25 @@ function Report(props: {
           />
         </View>
       </View>
+      <InboxReportRequests
+        requests={requests}
+        bots={bots}
+        bot={bot}
+        onOpen={(entry) => openEntryOver(forkInboxEntryId(entry))}
+        nowMs={props.nowMs}
+        replyTo={replyTo?.id ?? null}
+        onReply={(id) => {
+          setReplyId(id);
+          editor.current?.focus();
+        }}
+        onAnswered={(id) => {
+          places.onAnswered(id);
+          // The Undo is under the keyboard, and `Keyboard.dismiss` does not reach the native editor.
+          Keyboard.dismiss();
+          editor.current?.blur();
+        }}
+        places={places}
+      />
     </InboxPageFrame>
   );
 }

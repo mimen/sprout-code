@@ -39,6 +39,12 @@ export function useInboxNavigation() {
           ...(report === undefined ? {} : { report }),
         }),
       ),
+    /** From a question to its report, on top of it, so the way back leads to the question. */
+    openReportOver: (report: string) =>
+      navigation.dispatch(StackActions.push("ForkInboxItem", { item: report, report: true })),
+    /** From a report to a question that is answered on its own page, with the report under it. */
+    openEntryOver: (item: string) =>
+      navigation.dispatch(StackActions.push("ForkInboxItem", { item, over: true })),
     openUpdates: (only: string | null, act?: "reply") =>
       navigation.navigate("ForkInboxUpdates", {
         ...(only === null ? {} : { only }),

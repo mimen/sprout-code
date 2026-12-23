@@ -271,6 +271,8 @@ export function InboxTalk(props: {
   readonly open: boolean;
   readonly onOpen: (open: boolean) => void;
   readonly onEdit: (text: string) => void;
+  /** Runs on in the page, under the question it is about, rather than over the page. */
+  readonly inline?: boolean;
 }) {
   const { entry, bots, exchange, open } = props;
   const { earlier, latest, workingSince } = exchange;
@@ -336,6 +338,29 @@ export function InboxTalk(props: {
         bots={bots}
       />
     ) : null;
+  if (props.inline)
+    return (
+      <View className="gap-3.5 px-1 pt-3.5">
+        {earlier.length > 0 ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: open }}
+            hitSlop={12}
+            className="self-start active:opacity-60"
+            onPress={() => props.onOpen(!open)}
+          >
+            <AppText textRole="footnote" className="text-foreground-muted">
+              {earlier.length === 1
+                ? gt`1 earlier message`
+                : gt`${{ count: earlier.length }} earlier messages`}
+            </AppText>
+          </Pressable>
+        ) : null}
+        {[...(open ? earlier : []), ...latest].map((said) => word(said, false))}
+        {working}
+        {images.viewer}
+      </View>
+    );
   if (open)
     return (
       <View>

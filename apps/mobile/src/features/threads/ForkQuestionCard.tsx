@@ -150,8 +150,6 @@ function QuestionCard({
   readonly explained: boolean;
   readonly workspaceRoot: string | null;
 }) {
-  const gt = useGT();
-  const [contextOpen, setContextOpen] = useState(false);
   const { environmentId, threadId } = questions.ref!;
   const question = request.questions[0]!;
   const answer = useForkQuestionAnswer(questions, request);
@@ -228,26 +226,7 @@ function QuestionCard({
               instanceId={signIn}
             />
           ) : null}
-          {context && explained ? (
-            <>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ expanded: contextOpen }}
-                className="min-h-[36px] flex-row items-center gap-1 self-start active:opacity-60"
-                onPress={() => setContextOpen(!contextOpen)}
-              >
-                <AppText textRole="footnote" className="text-foreground-muted">
-                  {gt`Context`}
-                </AppText>
-                <SymbolView
-                  name={contextOpen ? "chevron.up" : "chevron.down"}
-                  size={10}
-                  tintColorClassName="accent-foreground-muted"
-                />
-              </Pressable>
-              {contextOpen ? markdown(context) : null}
-            </>
-          ) : null}
+          {context && explained ? <QuestionContext>{markdown(context)}</QuestionContext> : null}
           {(question.forkRevision ?? 0) > 1 && !(attached && questions.conflict) ? (
             <ForkPriorAnswers
               disabled={disabled}
@@ -260,43 +239,14 @@ function QuestionCard({
         {signIn ? null : (
           <View className="min-h-[60px] flex-row items-center gap-2 border-t border-border bg-subtle px-2 py-2">
             {takesReply(request) ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={gt`Reply to ${{ topic: topic ?? "" }}`}
-                accessibilityState={{ disabled, selected: attached }}
+              <ReplyButton
+                topic={topic ?? ""}
+                attached={attached}
                 disabled={disabled}
-                className="min-h-[44px] flex-row items-center gap-1.5 px-2 active:opacity-60"
                 onPress={() => questions.onReply(request, true)}
-              >
-                <SymbolView
-                  name="arrow.turn.down.right"
-                  size={14}
-                  tintColorClassName={
-                    attached ? "accent-adaptive-indigo-600-300" : "accent-icon-muted"
-                  }
-                />
-                <AppText
-                  textRole="footnote"
-                  className={cn(
-                    "font-t3-medium",
-                    attached ? "text-adaptive-indigo-600-300" : "text-foreground-muted",
-                  )}
-                >
-                  {attached ? gt`Replying` : gt`Reply`}
-                </AppText>
-              </Pressable>
+              />
             ) : null}
-            <AppText
-              textRole="footnote"
-              numberOfLines={1}
-              className="min-w-0 flex-1 text-foreground-muted"
-            >
-              {!attached && (text || files > 0)
-                ? [gt`Not sent`, text, files > 0 && gt`Files: ${{ count: files }}`]
-                    .filter(Boolean)
-                    .join(" · ")
-                : ""}
-            </AppText>
+            <UnsentAnswer text={attached ? "" : text} files={attached ? 0 : files} />
             {question.forkTask ? (
               <View className="w-44">
                 <TaskActions
@@ -317,6 +267,82 @@ function QuestionCard({
         )}
       </Pressable>
     </View>
+  );
+}
+
+/** What the question rests on, folded away where the page around it already tells it. */
+export function QuestionContext({ children }: { readonly children: ReactNode }) {
+  const gt = useGT();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        className="min-h-[36px] flex-row items-center gap-1 self-start active:opacity-60"
+        onPress={() => setOpen(!open)}
+      >
+        <AppText textRole="footnote" className="text-foreground-muted">
+          {gt`Context`}
+        </AppText>
+        <SymbolView
+          name={open ? "chevron.up" : "chevron.down"}
+          size={10}
+          tintColorClassName="accent-foreground-muted"
+        />
+      </Pressable>
+      {open ? children : null}
+    </>
+  );
+}
+
+/** Points the reply box at a question. */
+export function ReplyButton(props: {
+  readonly topic: string;
+  readonly attached: boolean;
+  readonly disabled: boolean;
+  readonly onPress: () => void;
+}) {
+  const gt = useGT();
+  const { attached, disabled } = props;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={gt`Reply to ${{ topic: props.topic }}`}
+      accessibilityState={{ disabled, selected: attached }}
+      disabled={disabled}
+      className="min-h-[44px] flex-row items-center gap-1.5 px-2 active:opacity-60"
+      onPress={props.onPress}
+    >
+      <SymbolView
+        name="arrow.turn.down.right"
+        size={14}
+        tintColorClassName={attached ? "accent-adaptive-indigo-600-300" : "accent-icon-muted"}
+      />
+      <AppText
+        textRole="footnote"
+        className={cn(
+          "font-t3-medium",
+          attached ? "text-adaptive-indigo-600-300" : "text-foreground-muted",
+        )}
+      >
+        {attached ? gt`Replying` : gt`Reply`}
+      </AppText>
+    </Pressable>
+  );
+}
+
+/** What was typed for a question while the reply box is elsewhere. Takes the room that is left. */
+export function UnsentAnswer({ text, files }: { readonly text: string; readonly files: number }) {
+  const gt = useGT();
+  return (
+    <AppText textRole="footnote" numberOfLines={1} className="min-w-0 flex-1 text-foreground-muted">
+      {text || files > 0
+        ? [gt`Not sent`, text, files > 0 && gt`Files: ${{ count: files }}`]
+            .filter(Boolean)
+            .join(" · ")
+        : ""}
+    </AppText>
   );
 }
 

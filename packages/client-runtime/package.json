@@ -156,6 +156,7 @@
     "./state/fork-inbox-exchange": "./src/state/forkInboxExchange.ts",
     "./state/fork-inbox-pull-request": "./src/state/forkInboxPullRequest.ts",
     "./state/fork-inbox-phone": "./src/state/forkInboxPhone.ts",
+    "./state/fork-inbox-requests": "./src/state/forkInboxRequests.ts",
     "./state/fork-inbox-session": "./src/state/forkInboxSession.ts",
     "./state/fork-inbox-swipe": "./src/state/forkInboxSwipe.ts",
     "./state/fork-inbox-text": "./src/state/forkInboxText.ts",

@@ -10,6 +10,7 @@ import {
   acknowledgeForkBotUpdates,
   type ForkBotItem,
   ForkBotItems,
+  type ForkBotReport,
   ForkBotReportedItems,
   forkBotDueNow,
   forkBotItemDueMs,
@@ -183,6 +184,28 @@ describe("briefings", () => {
     expect(forkBotShellReport(again)).not.toHaveProperty("briefingCount");
     // A run with nothing to send keeps what was there.
     expect(send(again, 4).briefings).toEqual(done.briefings);
+  });
+
+  it("changes only the questions of an issue sent again, and keeps what a dropped one said", () => {
+    const linked = (...requests: string[]) => ({ ...issue("mon"), requests });
+    const ask = (id: string, summary = id) => ({ id, kind: "decide" as const, summary });
+    const report = (previous: ForkBotReport | null, day: number, items: ForkBotItem[], page = {}) =>
+      forkBotReport(
+        { asks: 0, status: "", due: false, items, briefings: [{ ...issue("mon"), ...page }] },
+        at(day),
+        previous,
+      );
+    const sent = report(null, 1, [ask("a"), ask("b"), ask("c")], linked("a", "b"));
+    const done = acknowledgeForkBotUpdates(sent, [sent.briefings![0]!.id], at(2));
+    expect(report(done, 3, [ask("a"), ask("b")]).briefings).toEqual(done.briefings);
+    // `c` was in no report, so nothing needs what it said.
+    expect(report(done, 3, [ask("a"), ask("b")])).not.toHaveProperty("withdrawnItems");
+    const fewer = report(done, 3, [ask("b", "reworded")], linked("b"));
+    expect(fewer.briefings).toEqual([{ ...done.briefings![0], requests: ["b"] }]);
+    const dropped = report(fewer, 4, []);
+    expect(dropped.withdrawnItems).toMatchObject([{ item: { id: "b", summary: "reworded" } }]);
+    expect(forkBotShellReport(dropped)).not.toHaveProperty("withdrawnItems");
+    expect(report(dropped, 5, [], linked()).briefings![0]).not.toHaveProperty("requests");
   });
 
   it("drops the oldest issue of a full series and nothing of the others", () => {

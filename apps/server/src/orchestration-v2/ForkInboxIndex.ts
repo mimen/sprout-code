@@ -2,6 +2,7 @@ import {
   ForkBotReport,
   ForkCommaDraftDelivery,
   type ForkCommaDraftStatus,
+  forkBriefingNames,
   forkCommaDraftState,
   type ForkInboxBriefingRow,
   type ForkInboxBriefingsInput,
@@ -35,7 +36,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 
-import { reportItemRequest } from "./ForkInboxAct.ts";
+import { reportItemRequest, withdrawnItemRequest } from "./ForkInboxAct.ts";
 import { talkRunOf } from "./ForkInboxTalk.ts";
 import {
   inboxDraftTitle,
@@ -412,8 +413,63 @@ export const makeForkInboxIndex = Effect.gen(function* () {
     } satisfies ForkInboxTalkRun;
   });
 
+  /** What an id a briefing names stands for now: the open version, or else the last one closed. */
+  const namedItem = Effect.fn("ForkInboxIndex.namedItem")(function* (
+    threadId: ThreadId,
+    itemId: string,
+    report: ForkBotReport | null | undefined,
+  ) {
+    const [asked] = yield* sql<{
+      readonly key: string;
+      readonly status: string;
+      readonly closedAt: string | null;
+    }>`
+      SELECT r.runtime_request_id AS key, r.status AS status,
+        json_extract(i.payload_json, '$.completedAt') AS "closedAt"
+      FROM orchestration_v2_projection_runtime_requests r
+      JOIN orchestration_v2_projection_turn_items i
+        ON i.thread_id = r.thread_id AND i.node_id = r.node_id AND i.type = 'user_input_request'
+      WHERE r.thread_id = ${threadId} AND r.kind = 'user_input'
+        AND json_extract(i.payload_json, '$.questions[0].forkReportItemId') = ${itemId}
+      ORDER BY r.status = 'pending' DESC, i.ordinal DESC LIMIT 1`;
+    // As in the list: once it is asked, that question speaks for the item.
+    if (asked?.status === "pending") return { key: asked.key };
+    const reported = report?.items?.find(({ id }) => id === itemId);
+    if (reported) return { key: forkInboxItemRequestId(threadId, reported) };
+    const withdrawn = report?.withdrawnItems?.find(({ item }) => item.id === itemId);
+    // Asked and closed once, then reported again and dropped.
+    return withdrawn && (!asked || (asked.closedAt && asked.closedAt < withdrawn.at))
+      ? { withdrawn: withdrawnItemRequest(threadId, withdrawn) }
+      : { key: asked?.key };
+  });
+
   const item = Effect.fn("ForkInboxIndex.item")(function* (input: typeof ForkInboxItemInput.Type) {
-    const { threadId, key } = input;
+    const { threadId } = input;
+    const [bot] = yield* botReports(sql`t.thread_id = ${threadId}`);
+    if (!bot) return { item: null } satisfies ForkInboxItemResult;
+    const report = Option.getOrUndefined(decodeReport(bot.report));
+    const about = (
+      question: OrchestrationV2UserInputQuestion | undefined,
+      key: string,
+    ): Pick<ForkInboxItemResult, "title" | "briefing"> => {
+      if (!question) return {};
+      const names = { key, itemId: question.forkReportItemId };
+      const briefing = report?.briefings?.findLast((entry) => forkBriefingNames(entry, names));
+      return {
+        title: inboxQuestionTitle(question),
+        ...(briefing ? { briefing: { ...briefing, threadId, botId: bot.botId } } : {}),
+      };
+    };
+    const named = report?.briefings?.some(({ requests }) => requests?.includes(input.key))
+      ? yield* namedItem(threadId, input.key, report)
+      : undefined;
+    if (named?.withdrawn)
+      return {
+        item: named.withdrawn,
+        responseCapability: "message",
+        ...about(named.withdrawn.questions[0], named.withdrawn.requestId),
+      } satisfies ForkInboxItemResult;
+    const key = named?.key ?? input.key;
     const [row] = yield* sql<{ readonly payload: string; readonly capability: string | null }>`
       SELECT i.payload_json AS payload,
         json_extract(r.payload_json, '$.responseCapability.type') AS capability
@@ -438,25 +494,28 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           : undefined;
       const run =
         talk?.waitingSince && talk.awaiting ? yield* talkRun(threadId, talk.awaiting) : undefined;
-      const about = { ...(run ? { talkRun: run } : {}), talks: true as const };
+      const exchange = { ...(run ? { talkRun: run } : {}), talks: true as const };
       if (found.type !== "user_input_request")
-        return { item: found, ...about } satisfies ForkInboxItemResult;
+        return { item: found, ...exchange } satisfies ForkInboxItemResult;
       return {
         item: found,
-        ...about,
+        ...exchange,
         responseCapability,
+        ...about(found.questions[0], found.requestId),
         ...(found.questions[0]?.forkRevision
           ? {}
           : { context: yield* saidBefore(threadId, found.ordinal) }),
       } satisfies ForkInboxItemResult;
     }
     if (!isForkInboxItemRequest(key)) return { item: null } satisfies ForkInboxItemResult;
-    const [bot] = yield* botReports(sql`t.thread_id = ${threadId}`);
-    const botReport = Option.getOrUndefined(decodeReport(bot?.report ?? "null"));
+    const reported = reportItemRequest({ id: threadId, botReport: report }, key);
     return {
-      item: reportItemRequest({ id: threadId, botReport }, key)?.item ?? null,
+      item: reported?.item ?? null,
       responseCapability: "message",
       talks: true,
+      ...(reported
+        ? { ...about(reported.item.questions[0], key), title: inboxItemTitle(reported.entry) }
+        : {}),
     } satisfies ForkInboxItemResult;
   });
 
@@ -601,7 +660,9 @@ export const makeForkInboxIndex = Effect.gen(function* () {
     );
   return {
     list: () => readable(list()),
-    item: (input: typeof ForkInboxItemInput.Type) => readable(item(input)),
+    item: (
+      input: typeof ForkInboxItemInput.Type,
+    ): Effect.Effect<ForkInboxItemResult, ForkInboxReadError> => readable(item(input)),
     history: () => readable(history()),
     briefings: (input: typeof ForkInboxBriefingsInput.Type) => readable(briefings(input)),
   };

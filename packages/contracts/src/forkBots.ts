@@ -8,6 +8,7 @@ import {
   addForkBriefings,
   finishForkBriefings,
   ForkBriefing,
+  forkBriefingNames,
   type ForkBriefingIssue,
   unreadForkBriefings,
 } from "./forkBriefings.ts";
@@ -499,6 +500,10 @@ export const ForkBotReport = Schema.Struct({
   updateCount: Schema.optional(NonNegativeInt),
   /** The reports it wrote for the user, read ones too, oldest first. */
   briefings: Schema.optional(Schema.Array(ForkBriefing)),
+  /** Items a briefing names that the bot dropped unanswered, so it can still show them. */
+  withdrawnItems: Schema.optional(
+    Schema.Array(Schema.Struct({ item: ForkBotItem, at: IsoDateTime })),
+  ),
   /** How many of them are unread, which is all that a client gets with a thread. */
   briefingCount: Schema.optional(NonNegativeInt),
   /**
@@ -615,6 +620,7 @@ export function forkBotReport(
       ? { asks: input.asks, ...(input.owed ? { owed: input.owed } : {}), due: input.due }
       : forkBotItemCounts(items, nowMs);
   const briefings = addForkBriefings(previous?.briefings ?? [], input.briefings ?? [], now);
+  const withdrawnItems = forkBotWithdrawnItems(items, briefings, now, previous);
   return {
     ...counts,
     ...(previous?.resolvedItems ? { resolvedItems: previous.resolvedItems } : {}),
@@ -628,8 +634,32 @@ export function forkBotReport(
     ...(items === undefined ? {} : { items }),
     ...forkBotUpdates(input.updates ?? [], now, previous),
     ...(briefings.length ? { briefings } : {}),
+    ...(withdrawnItems.length ? { withdrawnItems } : {}),
     reportedAt: DateTime.formatIso(now),
   };
+}
+
+/** A dropped item was never asked, so nothing else keeps what it said. */
+function forkBotWithdrawnItems(
+  items: ReadonlyArray<ForkBotItem> | undefined,
+  briefings: ReadonlyArray<ForkBriefing>,
+  now: DateTime.Utc,
+  previous: ForkBotReport | null | undefined,
+): NonNullable<ForkBotReport["withdrawnItems"]> {
+  const kept = previous?.withdrawnItems ?? [];
+  if (items === undefined) return kept;
+  const open = new Set(items.map(({ id }) => id));
+  const dropped = (previous?.items ?? []).filter(
+    ({ id }) =>
+      !open.has(id) &&
+      briefings.some((briefing) => forkBriefingNames(briefing, { key: id, itemId: id })),
+  );
+  if (!dropped.length) return kept;
+  const ids = new Set(dropped.map(({ id }) => id));
+  return [
+    ...kept.filter(({ item }) => !ids.has(item.id)),
+    ...dropped.map((item) => ({ item, at: DateTime.formatIso(now) })),
+  ].slice(-FORK_BOT_MAX_ITEMS);
 }
 
 function forkBotUpdates(
@@ -789,7 +819,7 @@ export function forkBotSnoozeItem(
 /** A report as a client gets it with its thread. The Inbox reads the briefings on their own. */
 export function forkBotWireReport(report: ForkBotReport): ForkBotReport {
   if (!report.briefings) return report;
-  const { briefings, ...rest } = report;
+  const { briefings, withdrawnItems: _withdrawn, ...rest } = report;
   const briefingCount = unreadForkBriefings(briefings).length;
   return briefingCount ? { ...rest, briefingCount } : rest;
 }

@@ -95,6 +95,7 @@ export const ForkInboxBriefingsResult = Schema.Struct({
 });
 export type ForkInboxBriefingsResult = typeof ForkInboxBriefingsResult.Type;
 
+/** `key` is a row's key, or an id a briefing names, which reads the latest version of it. */
 export const ForkInboxItemInput = Schema.Struct({ threadId: ThreadId, key: TrimmedNonEmptyString });
 
 /** Everything one entry shows once opened, or null when no such version exists any more. */
@@ -108,6 +109,10 @@ export const ForkInboxItemResult = Schema.Struct({
   talkRun: Schema.optional(ForkInboxTalkRun),
   /** This server keeps the exchange. Without it, typing answers the question, as it always did. */
   talks: Schema.optional(Schema.Literal(true)),
+  /** A question's title as the list words it, for one that is no longer in the list. */
+  title: Schema.optional(TrimmedNonEmptyString),
+  /** The newest briefing that names a question, unread or past. */
+  briefing: Schema.optional(ForkInboxBriefingRow),
 });
 export type ForkInboxItemResult = typeof ForkInboxItemResult.Type;
 

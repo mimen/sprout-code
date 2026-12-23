@@ -1227,7 +1227,7 @@ it.effect("answers a reported item once, on the version shown, and never acts on
     status: "Mixing",
     items: [mix, hold, later],
     updates: [{ text: "The studio confirmed Friday" }],
-    briefings: [page],
+    briefings: [{ ...page, requests: [forkInboxItemRequestId(tid, mix)] }],
   }));
   const answer = (item: ForkBotItem) =>
     send("answer", (tid, commandId) => ({
@@ -1322,6 +1322,11 @@ it.effect("answers a reported item once, on the version shown, and never acts on
         p.runtimeRequests.filter((r) => again?.nodeId === r.nodeId && r.status === "pending"),
         1,
       );
+    }),
+    bot((thread) => {
+      // The report follows the question to the one the user can answer now.
+      const [moved] = thread.botReport?.briefings?.[0]?.requests ?? [];
+      assert.match(moved ?? "", /^fork:inbox:.*reopen/);
     }),
     Story.when(reopen("reopen-again")),
     Story.rejected("OrchestratorDispatchError", /no longer be taken back/),
