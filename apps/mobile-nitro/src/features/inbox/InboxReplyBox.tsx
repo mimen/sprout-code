@@ -4,7 +4,7 @@ import { msg } from "gt-i18n";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Text, View } from "nitro-ui-renderer";
 
-import { useMessages } from "../../i18n/messages.ts";
+import { m as mNow, useMessages } from "../../i18n/messages.ts";
 import {
   addPastedImages,
   attachmentSendBlockReason,
@@ -28,7 +28,6 @@ import { Icon } from "../../ui/Icon.tsx";
 import { MenuOverlay } from "../../ui/MenuButton.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { alert, dismissKeyboard } from "../../ui/uikit.ts";
-import { m as mNow } from "../../i18n/messages.ts";
 import { AttachButton, AttachmentStrip } from "../thread/AttachmentStrip.tsx";
 
 const LINE = 23;
@@ -47,8 +46,6 @@ export function InboxReplyBox(props: {
   readonly environmentId: EnvironmentId;
   readonly bot: string;
   readonly draftKey: string;
-  /** An answer is picked, which this sends without a word typed. */
-  readonly answered?: boolean;
   readonly disabled: boolean;
   readonly onSend: () => void;
 }) {
@@ -81,7 +78,7 @@ export function InboxReplyBox(props: {
     );
   }, [text]);
   const written = text.trim() !== "" || attachments.length > 0;
-  const ready = !disabled && !blocked && !importing && (written || props.answered === true);
+  const ready = !disabled && !blocked && !importing && written;
   const send = () => {
     if (!ready) return;
     dismissKeyboard();

@@ -13,6 +13,7 @@ import {
 } from "@t3tools/client-runtime/state/fork-inbox-phone";
 import { forkInboxStamp } from "@t3tools/client-runtime/state/fork-inbox-text";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { themeColorWithAlpha } from "@t3tools/shared/mobileTheme";
 import { Atom } from "effect/reactivity";
 import { msg } from "gt-i18n";
 import { createContext, use, useLayoutEffect, useState } from "react";
@@ -372,7 +373,11 @@ function InboxListControls(props: Controls) {
     return (
       <View
         layout={PILL}
-        style={{ background: selected ? theme.subtleStrong : theme.subtle, cornerRadius: 16 }}
+        style={{
+          // The theme's own quiet fills hardly show on a light screen.
+          background: selected ? themeColorWithAlpha(theme.foreground, 0.1) : theme.subtle,
+          cornerRadius: 16,
+        }}
       >
         {quick ? <Icon name="bolt.fill" size={12} color={color} /> : null}
         <Text fontSize={14} fontWeight="medium" color={color}>

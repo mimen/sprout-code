@@ -52,7 +52,7 @@ import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
 import { Button } from "../../ui/Button.tsx";
 import type { HeaderMenu } from "../../ui/NavigationBar.tsx";
 import { useTheme } from "../../ui/theme.ts";
-import { dismissKeyboard } from "../../ui/uikit.ts";
+import { chooseOption, dismissKeyboard } from "../../ui/uikit.ts";
 import { SecretRequestCard } from "../thread/AgentRequestCards.tsx";
 import { CommaDraftCard } from "../thread/CommaDraftCard.tsx";
 import { useThreadContentInsets } from "../thread/embedWidth.ts";
@@ -170,7 +170,10 @@ function QueueItem({ id }: { readonly id: string }) {
   );
 }
 
-/** The same menu a row has, as the page's bar shows it. The bar's menus hold no menus. */
+/**
+ * The same menu a row has, as the page's bar shows it. The bar's menu holds no menus, so
+ * the snooze times are chosen from a list of their own.
+ */
 function useEntryMenus(props: Omit<OpenPage, "actions" | "notice">): ReadonlyArray<HeaderMenu> {
   const m = useMessages();
   const menu = useInboxEntryMenu({
@@ -188,22 +191,27 @@ function useEntryMenus(props: Omit<OpenPage, "actions" | "notice">): ReadonlyArr
     disabled: entry.disabled === true,
     onPress: () => menu.run(entry.id),
   });
+  const chooseSnooze = async () => {
+    const chosen = await chooseOption(
+      m(msg({ context: "verb, snooze the thread" })`Snooze`),
+      menu.snooze.map(({ title, subtitle }) => ({
+        title: [title, subtitle].filter(Boolean).join(" · "),
+        selected: false,
+      })),
+    );
+    const preset = menu.snooze[chosen];
+    if (preset) menu.run(preset.id);
+  };
   return [
-    ...(menu.snooze.length
-      ? [
-          {
-            id: "snooze",
-            title: m(msg({ context: "verb, snooze the thread" })`Snooze`),
-            icon: "clock",
-            items: menu.snooze.map(toItem),
-          },
-        ]
-      : []),
     {
       id: "more",
       title: m(msg("More actions")),
       icon: "ellipsis",
-      items: menu.entries.filter(({ id }) => id !== "snooze").map(toItem),
+      items: menu.entries.map((entry) =>
+        entry.id === "snooze"
+          ? { ...toItem(entry), onPress: () => void chooseSnooze() }
+          : toItem(entry),
+      ),
     },
   ];
 }
@@ -406,7 +414,6 @@ function QuestionItem(
             environmentId={environmentId}
             bot={bot}
             draftKey={answer.draftKey}
-            answered={!task && answers !== null}
             disabled={!answerable || sending}
             onSend={() => (task ? finish(false) : answers && void send(answers))}
           />
