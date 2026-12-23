@@ -1313,8 +1313,8 @@ function turnItemText(item: OrchestrationV2TurnItem): string | null {
         .filter((line): line is string => line !== undefined)
         .join("\n");
     case "user_input_request": {
-      // fork: inbox. A calendar is for the Inbox item alone.
-      if (item.questionAnswer === undefined) return jsonText(item.questions.map(withoutCalendar));
+      const questions = item.questions.map(withoutCalendar); // fork: inbox
+      if (item.questionAnswer === undefined) return jsonText(questions);
       const attachmentsByQuestionId = Object.fromEntries(
         Object.entries(item.questionAnswer.attachmentsByQuestionId).flatMap(
           ([questionId, attachments]) =>
@@ -1337,7 +1337,7 @@ function turnItemText(item: OrchestrationV2TurnItem): string | null {
       return jsonText({
         answers: item.questionAnswer.answers,
         ...(Object.keys(attachmentsByQuestionId).length === 0 ? {} : { attachmentsByQuestionId }),
-        questions: item.questions,
+        questions, // fork: inbox
       });
     }
     case "file_change":
