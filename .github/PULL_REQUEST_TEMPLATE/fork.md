@@ -9,8 +9,8 @@
 <!-- Before and after pictures. A short clip when it moves. Mac and iPhone if both changed. -->
 
 | Before | After |
-|---|---|
-| | |
+| ------ | ----- |
+|        |       |
 
 ## Check it yourself
 
