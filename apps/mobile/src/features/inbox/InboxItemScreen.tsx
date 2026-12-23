@@ -1,10 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { isPendingUserInputOptionSelected } from "@t3tools/client-runtime/state/pending-user-input";
 import { recommendedOption } from "@t3tools/client-runtime/work-log/thread-feed";
-import {
-  forkBotDraftClarificationMessage,
-  forkTaskAnswer,
-} from "@t3tools/client-runtime/state/fork-bots";
+import { forkBotDraftClarificationMessage } from "@t3tools/client-runtime/state/fork-bots";
 import { forkInboxNeighbors, forkInboxNext } from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import {
   forkInboxBotKey,
@@ -26,8 +23,6 @@ import {
   AuthOrchestrationOperateScope,
   type ForkInboxItemResult,
   type OrchestrationV2ProjectedTurnItem,
-  type ProviderUserInputAnswers,
-  type ScopedThreadRef,
   withoutForkFacts,
 } from "@t3tools/contracts";
 import type { StaticScreenProps } from "@react-navigation/native";
@@ -51,12 +46,9 @@ import { AppText, AppTextInput } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { GlassSurface } from "../../components/ui/GlassSurface";
-import { cn } from "../../lib/cn";
-import { filePreviewKey } from "../../lib/filePreviewGallery";
 import { Toolbar } from "../../components/ui/Toolbar";
 import { useControlTheme } from "../../components/ui/useControlTheme";
 import { appAtomRegistry } from "../../state/atom-registry";
-import { useProject, useThreadShell } from "../../state/entities";
 import {
   inboxActions,
   type InboxBots,
@@ -66,30 +58,31 @@ import {
   useInboxBots,
 } from "../../state/fork-inbox-list";
 import { useEnvironmentScope } from "../../state/session";
-import { questionPicture, QuestionPicture, useQuestionImages } from "../threads/forkQuestionImages";
 import { CommaDraftCard } from "../threads/CommaDraftCard";
 import { CustomSnoozeSheet } from "../threads/CustomSnoozeSheet";
 import { ForkInboxSignIn } from "../threads/ForkInboxSignIn";
 import { ForkPreparedAction } from "../threads/ForkPreparedAction";
 import { ForkPriorAnswers } from "../threads/ForkPriorAnswers";
-import {
-  AnswerButton,
-  QUESTION_CARD,
-  QuestionBody,
-  QuestionMarkdown,
-} from "../threads/ForkQuestionCard";
+import { QUESTION_CARD, QuestionMarkdown } from "../threads/ForkQuestionCard";
 import { SecretRequestCard } from "../threads/SecretRequestCard";
 import { InboxFactLine, InboxKindIcon, useInboxKinds } from "./InboxFacts";
 import { InboxClosedCard, InboxEarlierVersions, InboxItemError } from "./InboxItemParts";
 import { inboxGroupingAtom } from "./InboxList";
 import { InboxPageFrame } from "./InboxPageFrame";
+import {
+  InboxAnswerButton,
+  InboxAnswerRow,
+  InboxQuestionCard,
+  useInboxPictures,
+} from "./InboxQuestionCard";
 import { InboxMessageReply, InboxReplyBox } from "./InboxReplyBox";
 import { InboxReportItem } from "./InboxReportScreen";
 import { InboxTaskCard } from "./InboxTaskCard";
 import { InboxToast } from "./InboxToast";
-import { inboxOutcomesAtom, useInboxAnswer } from "./useInboxAnswer";
+import { inboxOutcomesAtom } from "./useInboxAnswer";
 import { useInboxEntryMenu } from "./useInboxEntryMenu";
 import { useInboxNavigation } from "./useInboxNavigation";
+import { useInboxQuestion, useWorkspaceRoot } from "./useInboxQuestion";
 import { inboxStopId, useInboxStep } from "./useInboxStep";
 
 export type InboxItemParams = {
@@ -408,14 +401,6 @@ function Framed(
   );
 }
 
-function useWorkspaceRoot(ref: ScopedThreadRef) {
-  const thread = useThreadShell(ref);
-  const project = useProject(
-    thread ? { environmentId: ref.environmentId, projectId: thread.projectId } : null,
-  );
-  return { thread, workspaceRoot: thread?.worktreePath ?? project?.workspaceRoot ?? null };
-}
-
 /** A decision, a task or a sign-in: everything answered on a request. */
 function QuestionItem(
   props: OpenPage & {
@@ -427,35 +412,10 @@ function QuestionItem(
   const gt = useGT();
   const { environmentId, threadId } = entry;
   const threadRef = { environmentId, threadId };
-  const { thread, workspaceRoot } = useWorkspaceRoot(threadRef);
   const bot = bots.name(forkInboxBotKey(entry));
-  const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
-  const answer = useInboxAnswer({
-    item,
-    detail,
-    threadRef,
-    thread,
-    createdAt: entry.createdAt,
-    canOperate,
-  });
-  const { request, single, answers, answerable, blocked, typed, files, outcomeKey } = answer;
-  const outcome = useAtomValue(inboxOutcomesAtom, (outcomes) => outcomes[outcomeKey] ?? "");
+  const question = useInboxQuestion({ entry, item, detail, onClosed: props.onClosed });
+  const { request, single, answerable, blocked, typed, files, thread, stopped } = question;
   const facts = item.questions[0]?.forkFacts;
-  const ready = answerable && answers !== null && !blocked;
-  const send = (values: ProviderUserInputAnswers) => {
-    const prepared = answer.prepare(values);
-    if (!prepared) return;
-    inboxActions.answer(entry, item.requestId, prepared);
-    props.onClosed();
-  };
-  /** A task takes its outcome with whatever closes it. */
-  const finish = (done: boolean) => {
-    if (!single || !answerable || blocked) return;
-    const words = [outcome.trim(), typed].filter(Boolean).join("\n\n");
-    send({
-      [single.id]: forkTaskAnswer(words || (done ? "" : gt`Handing this back to you.`), done),
-    });
-  };
   const signIn = single?.forkSignInInstanceId;
   const task = single?.forkTask === true && !signIn;
   const context = single?.forkContext
@@ -464,55 +424,12 @@ function QuestionItem(
       : single.forkContext
     : (detail.context ?? []).join("\n\n");
   const { text, picture } = splitForkInboxPicture(context);
-  const markdown = (value: string) => (
-    <QuestionMarkdown
-      value={value}
-      environmentId={environmentId}
-      threadId={threadId}
-      workspaceRoot={workspaceRoot}
-    />
-  );
-  const stopped = request.responseCapability === "not_resumable";
-  const place = { environmentId, threadId, workspaceRoot };
-  const images = useQuestionImages(place);
-  const { width } = useWindowDimensions();
-  // An option that is one picture shows it as wide as the card, and the pictures open as a set.
-  const pictures = new Map(
-    (single && !task ? single.options : []).flatMap((option) => {
-      const picture = option.preview ? questionPicture(option.preview, place) : null;
-      const label = recommendedOption(option).label;
-      return picture
-        ? [[option.value ?? option.label.trim(), { ...picture, name: label }] as const]
-        : [];
-    }),
-  );
-  const openPicture = (value: string) => {
-    const picture = pictures.get(value);
-    if (!picture) return;
-    images.open({
-      ...picture,
-      gallery: [...pictures.values()],
-      forkChoose: (chosen) => {
-        const found = [...pictures].find(
-          ([, each]) => filePreviewKey(each) === filePreviewKey(chosen),
-        );
-        const option = found && isPendingUserInputOptionSelected(single!, answer.draft, found[0]);
-        if (found && !option) answer.select(single!, found[0]);
-      },
-    });
-  };
+  const markdown = (value: string) => <QuestionMarkdown value={value} {...question.place} />;
+  const images = useInboxPictures(question);
+  const pictured = images.pictures.size > 0;
   const picked = single?.options.filter((option) =>
-    isPendingUserInputOptionSelected(single, answer.draft, option.value ?? option.label.trim()),
+    isPendingUserInputOptionSelected(single, question.draft, option.value ?? option.label.trim()),
   );
-  const answerButton = (
-    <AnswerButton
-      sending={false}
-      answered={answers !== null}
-      ready={ready}
-      onPress={() => answers && send(answers)}
-    />
-  );
-  const cardWidth = Math.min(width, 720) - 32;
   // The choices can start below a tall picture, out of sight.
   const options = useOptionsBelow(picture !== null && single !== null && !task);
   return (
@@ -520,12 +437,12 @@ function QuestionItem(
       scroll={options.scroll}
       // The card runs on under the page, and its last row stays in view above the reply box.
       pinned={
-        pictures.size > 0 ? (
+        pictured ? (
           <View className="h-[60px] flex-row items-center gap-3 rounded-b-[20px] border border-border bg-subtle pl-4 pr-2.5">
             <AppText textRole="body" numberOfLines={1} className="min-w-0 flex-1">
               {picked?.map((option) => recommendedOption(option).label).join(", ")}
             </AppText>
-            {answerButton}
+            <InboxAnswerButton question={question} />
           </View>
         ) : null
       }
@@ -538,15 +455,15 @@ function QuestionItem(
         />
       }
       renderReply={(onHeight) =>
-        answer.draftKey && thread ? (
+        question.draftKey && thread ? (
           <InboxReplyBox
             thread={thread}
             bot={bot}
-            draftKey={answer.draftKey}
+            draftKey={question.draftKey}
             ready={(typed !== "" || files > 0) && !blocked}
             disabled={!answerable}
             onHeightChange={onHeight}
-            onSend={() => (task ? finish(false) : answers && send(answers))}
+            onSend={() => (task ? question.finish(false) : question.submit())}
           />
         ) : (
           <InboxMessageReply entry={entry} bot={bot} onSent={props.onClosed} onHeight={onHeight} />
@@ -564,59 +481,40 @@ function QuestionItem(
           threadRef={threadRef}
           requestId={item.requestId}
           question={single}
-          page={{ disabled: !answerable, onDone: () => finish(true) }}
+          page={{ disabled: !answerable, onDone: () => question.finish(true) }}
         />
       ) : task && single ? (
         <InboxTaskCard
           question={single}
-          outcome={outcome}
+          outcome={question.outcome}
           onOutcome={(value) =>
             appAtomRegistry.update(inboxOutcomesAtom, (outcomes) => ({
               ...outcomes,
-              [outcomeKey]: value,
+              [question.outcomeKey]: value,
             }))
           }
           disabled={!answerable || blocked}
-          onDone={() => finish(true)}
-          onHandBack={() => finish(false)}
+          onDone={() => question.finish(true)}
+          onHandBack={() => question.finish(false)}
         />
       ) : (
         <View className="gap-3" onLayout={options.onLayout}>
-          {request.questions.map((question) => (
-            <View
-              key={question.id}
-              className={cn(QUESTION_CARD, pictures.size > 0 && "rounded-b-none border-b-0 pb-1")}
+          {request.questions.map((asked) => (
+            <InboxQuestionCard
+              key={asked.id}
+              question={question}
+              asked={asked}
+              images={images}
+              openEnded={pictured}
             >
-              <QuestionBody
-                question={question}
-                draft={answer.drafts[question.id]}
-                disabled={!answerable}
-                stopped={stopped}
-                onSelect={(value) => answer.select(question, value)}
-                renderPreview={(preview, value) => {
-                  const shown = pictures.get(value);
-                  return shown ? (
-                    <View className="pb-2">
-                      <QuestionPicture
-                        picture={shown}
-                        width={cardWidth - 34}
-                        label={shown.name}
-                        onPress={() => openPicture(value)}
-                      />
-                    </View>
-                  ) : (
-                    <View className="pb-2 pl-8">{markdown(preview)}</View>
-                  );
-                }}
-              />
-              {single === null && question.allowCustomAnswer !== false ? (
+              {single === null && asked.allowCustomAnswer !== false ? (
                 <View className="px-4 pb-3">
                   <AppTextInput
-                    accessibilityLabel={gt`Other answer for ${{ header: question.header }}`}
+                    accessibilityLabel={gt`Other answer for ${{ header: asked.header }}`}
                     placeholder={gt`Write your own answer`}
-                    value={answer.drafts[question.id]?.customAnswer ?? ""}
+                    value={question.drafts[asked.id]?.customAnswer ?? ""}
                     editable={answerable}
-                    onChangeText={(value) => answer.type(question.id, value)}
+                    onChangeText={(value) => question.type(asked.id, value)}
                   />
                 </View>
               ) : null}
@@ -625,16 +523,14 @@ function QuestionItem(
                   <ForkInboxSignIn
                     threadRef={threadRef}
                     requestId={item.requestId}
-                    questionId={question.id}
+                    questionId={asked.id}
                     instanceId={signIn}
                   />
                 </View>
-              ) : single && pictures.size === 0 ? (
-                <View className="mt-2 min-h-[60px] flex-row items-center justify-end border-t border-border bg-subtle px-2.5 py-2">
-                  {answerButton}
-                </View>
+              ) : single && !pictured ? (
+                <InboxAnswerRow question={question} />
               ) : null}
-            </View>
+            </InboxQuestionCard>
           ))}
           {single === null ? (
             <View className="flex-row justify-end">
@@ -642,8 +538,8 @@ function QuestionItem(
                 size="compact"
                 tone="primary"
                 label={gt`Submit answers`}
-                disabled={!ready}
-                onPress={() => answers && send(answers)}
+                disabled={!question.ready}
+                onPress={question.submit}
               />
             </View>
           ) : null}
