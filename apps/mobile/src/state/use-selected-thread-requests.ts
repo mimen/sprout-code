@@ -2,14 +2,9 @@ import * as Dialog from "../components/ui/Dialog";
 import { useMessages, msg } from "gt-react-native";
 import { useForkQuestionSelection } from "./use-fork-question-selection"; // fork: inbox
 import { questionReplies, withoutReplyMirror } from "./fork-question-replies"; // fork: inbox
-// fork: inbox
-import {
-  answersFor,
-  seededDraft,
-  setUserInputDraftCustomAnswer,
-  userInputDraftsByRequestKeyAtom,
-  useRequestDrafts,
-} from "./fork-answer-drafts";
+import { answersFor, useRequestDrafts } from "./fork-answer-drafts"; // fork: inbox
+import { seededDraft, setUserInputDraftCustomAnswer } from "./fork-answer-drafts"; // fork: inbox
+import { userInputDraftsByRequestKeyAtom } from "./fork-answer-drafts"; // fork: inbox
 
 import { useEnvironmentServerConfig } from "./entities";
 import {
