@@ -10,6 +10,7 @@ import { useEnvironmentScope } from "../../state/session";
 import { threadEnvironment } from "../../state/threads";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { requestCustomSnooze } from "../customSnoozeDialogStore";
+import { ForkSnoozeField } from "../ForkSnoozeField";
 import { pickSnoozePreset, resolveSnoozePresets, snoozeWakeLabel } from "../Sidebar.snooze";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuItemDetail, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
@@ -126,7 +127,17 @@ export function SnoozeMenu(props: {
     : [];
   const items = (
     <>
-      {" "}
+      <ForkSnoozeField
+        variant="menu"
+        autoFocus
+        environmentId={environmentId}
+        timestampFormat={timestampFormat}
+        onSnooze={(snoozedUntil) => {
+          setOpen(false);
+          snooze(snoozedUntil);
+        }}
+      />
+      <MenuSeparator />
       {presets.map((preset) => (
         <MenuItem
           key={preset.id}
