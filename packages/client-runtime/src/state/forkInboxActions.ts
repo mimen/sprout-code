@@ -820,8 +820,8 @@ export function createForkInboxActions(
      * through. A refusal says why, and the page reads the pull request again.
      */
     async approveLanding(
-      entry: ForkInboxEntry,
-      item: ForkInboxQuestionItem,
+      entry: Pick<ForkInboxEntry, "environmentId" | "threadId" | "title">,
+      item: Pick<ForkInboxQuestionItem, "requestId">,
       land: ForkInboxLand,
     ): Promise<boolean> {
       const outcome = await runForkInboxJob(client, {

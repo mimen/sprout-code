@@ -1,3 +1,4 @@
+import { ThreadLanding } from "../inbox/InboxPullRequest";
 import { forkInboxLabel, takesReply } from "@t3tools/client-runtime/state/thread-requests";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts";
 import { useGT } from "gt-react";
@@ -118,6 +119,7 @@ function ForkQuestionCard({
             disabled={disabled}
             context={explained ? context : undefined}
             attached={attached}
+            inThread
           />
         </BackgroundThreadContext>
       </div>
@@ -133,6 +135,7 @@ export function QuestionBody({
   context,
   attached,
   footer,
+  inThread,
 }: {
   questions: Pick<
     ForkQuestions,
@@ -152,6 +155,7 @@ export function QuestionBody({
   attached: boolean;
   /** What a page around the card adds beside its answer button. */
   footer?: ReactNode;
+  inThread?: boolean;
 }) {
   const gt = useGT();
   const threadRef = questions.threadRef!;
@@ -167,6 +171,7 @@ export function QuestionBody({
   const text = draft?.customAnswer?.trim() ?? "";
   const files = draft?.attachmentCount ?? 0;
   const ready = activePendingResolvedAnswers !== null && !draft?.attachmentsBlocked;
+  const landing = inThread && question.forkFacts?.pullRequest?.botLands;
   const replyable = takesReply(request) && !question.forkSignInInstanceId;
   return (
     <>
@@ -225,7 +230,15 @@ export function QuestionBody({
                 .join(" · ")}
             </span>
           )}
-          <div className="ms-auto shrink-0">
+          <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+            {landing && (
+              <ThreadLanding
+                key={question.id}
+                thread={threadRef}
+                request={request}
+                disabled={disabled || request.responseCapability === "not_resumable"}
+              />
+            )}
             {question.forkTask ? (
               <ForkTaskActions
                 reply={Boolean(text) || files > 0}
@@ -239,7 +252,7 @@ export function QuestionBody({
                   })
                 }
               />
-            ) : (
+            ) : landing && !ready ? null : (
               <Button
                 size="sm"
                 variant={attached ? "default" : "outline"}
@@ -248,7 +261,9 @@ export function QuestionBody({
               >
                 {questions.sending.has(request.requestId)
                   ? gt`Submitting...`
-                  : gt({ context: "verb, sends the answer to a question" })`Answer`}
+                  : landing
+                    ? gt`Reply only`
+                    : gt({ context: "verb, sends the answer to a question" })`Answer`}
               </Button>
             )}
           </div>
