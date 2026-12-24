@@ -43,6 +43,12 @@ export const CommaDraftInput = Schema.Struct({
       description: "Replace an unsent draft the user typed in Comma. Only when the user asked.",
     }),
   ),
+  wakeOnSend: Schema.optional(
+    Schema.Boolean.annotate({
+      description:
+        "Queue one run with the sent text and conversation id when sent. Leave off unless you must act right after.",
+    }),
+  ),
 });
 
 export const CommaDraftResult = Schema.Struct({
@@ -84,6 +90,7 @@ export const CommaDraftToolkit = Toolkit.make(
       recipientAddress: TrimmedNonEmptyString,
       context: CommaDraftInput.fields.context,
       title: CommaDraftInput.fields.title,
+      wakeOnSend: CommaDraftInput.fields.wakeOnSend,
     }),
     success: CommaDraftResult,
   })
