@@ -1546,6 +1546,8 @@ export function createAntigravityPromptSteerBoundary(): AcpPromptSteerBoundary {
   // `usage_update` precedes the tool calls of its own model step, so a reply that ended in text is
   // complete only once the next step starts without one.
   let awaitingOwnToolCall = false;
+  let stepHadTextOrThoughtWithoutTool = false; // fork: live-turn-guard
+  let awaitingOwnToolAfterUsage = false;
   return {
     onSteerQueued: ({ previousPromptSettled, hasPendingSteers, hasAssistantReply }) => {
       if (!replyOpen && !hasPendingSteers && (hasAssistantReply || answeredSteer)) {
@@ -1572,6 +1574,8 @@ export function createAntigravityPromptSteerBoundary(): AcpPromptSteerBoundary {
         replyEndsInText = false;
         const previousReplyComplete = awaitingOwnToolCall && !answered;
         awaitingOwnToolCall = answered;
+        awaitingOwnToolAfterUsage = stepHadTextOrThoughtWithoutTool; // fork: live-turn-guard
+        stepHadTextOrThoughtWithoutTool = false;
         if (hasPendingSteers) return "mark_reply_complete";
         if (previousReplyComplete) return "finalize_substantive_reply";
         if (!answeringSteer || !answered) return "none";
@@ -1590,15 +1594,26 @@ export function createAntigravityPromptSteerBoundary(): AcpPromptSteerBoundary {
       replyOpen = true;
       answeredSteer = false;
       if (update.sessionUpdate === "agent_message_chunk") replyEndsInText = true;
+      if (
+        update.sessionUpdate === "agent_message_chunk" ||
+        update.sessionUpdate === "agent_thought_chunk"
+      )
+        stepHadTextOrThoughtWithoutTool = true; // fork: live-turn-guard
       if (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") {
         replyEndsInText = false;
+        stepHadTextOrThoughtWithoutTool = false; // fork: live-turn-guard
       }
       const previousReplyComplete =
         awaitingOwnToolCall &&
         (update.sessionUpdate === "agent_message_chunk" ||
           update.sessionUpdate === "agent_thought_chunk");
       awaitingOwnToolCall = false;
-      if (!hasCompletedPreSteerReply || !hasPendingSteers) {
+      const ownTool =
+        awaitingOwnToolAfterUsage &&
+        (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update"); // fork: live-turn-guard
+      awaitingOwnToolAfterUsage = false;
+      if (!hasCompletedPreSteerReply || !hasPendingSteers || ownTool) {
+        // fork: live-turn-guard
         return previousReplyComplete ? "finalize_substantive_reply" : "none";
       }
       answeringSteer = true;

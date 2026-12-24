@@ -125,9 +125,13 @@ const layerHost = Layer.mergeAll(
   } as unknown as ProjectService.ProjectService["Service"]),
   pullRequestServiceTestLayer({
     withSharedProjectReads: (effect) => effect,
-    // GitHub's summary has no head, only its detail does.
-    summary: ({ number }) =>
-      readFake(number).pipe(Effect.map(({ headSha: _head, ...summary }) => summary)),
+    // GitHub's summary has no head, only its detail does; polls must bypass stale cache (G1).
+    summary: ({ number }, options) =>
+      options?.bypassCache === true
+        ? readFake(number).pipe(Effect.map(({ headSha: _head, ...summary }) => summary))
+        : Effect.fail(
+            new PullRequestOperationError({ operation: "summary", detail: "Stale cache read." }),
+          ),
     detail: ({ number }) => readFake(number).pipe(Effect.map((pr) => pr as PullRequestDetail)),
     invalidate: () => Effect.void,
   }),

@@ -1,6 +1,7 @@
 import { type MessageId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 
 import {
   type ForkBotRunTrigger,
@@ -57,20 +58,54 @@ const runTrigger = Effect.fn("ForkPickerPush.runTrigger")(
   Effect.orElseSucceed(() => null),
 );
 
-/** Drops the waiting state of a picker that should not push, so the relay never sees it. */
+const forkWithoutPicker = <T extends { readonly pendingRuntimeRequest?: unknown }>(
+  thread: Option.Option<T>,
+) => Option.map(thread, (value) => ({ ...value, pendingRuntimeRequest: null }));
+
+export const forkResolvePickerPush = Effect.fnUntraced(function* <
+  E extends string,
+  T extends PickerThread,
+  P,
+  R,
+  RE,
+  S extends { readonly state: { readonly phase: string } | null },
+>(
+  threads: Option.Option<ThreadManagement.ThreadManagementService["Service"]>,
+  base: {
+    readonly environmentId: E;
+    readonly thread: Option.Option<T>;
+    readonly project: Option.Option<P>;
+  },
+  loadSubagent: Effect.Effect<R, RE>,
+  resolve: (arg: typeof base & { readonly pendingSubagentRequest: R }) => S,
+) {
+  const input = { ...base, pendingSubagentRequest: yield* loadSubagent };
+  const snapshot = resolve(input);
+  return Option.isSome(threads)
+    ? yield* forkGatePickerPush(threads.value, Option.getOrNull(input.thread), snapshot, () =>
+        resolve({ ...input, thread: forkWithoutPicker(input.thread) }),
+      )
+    : snapshot;
+});
+
+/** Drops the waiting state of a picker that should not push, re-projecting non-blocking pickers. */
 export const forkGatePickerPush = Effect.fnUntraced(function* <
   S extends { readonly state: { readonly phase: string } | null },
 >(
   threads: ThreadManagement.ThreadManagementService["Service"],
   thread: PickerThread | null,
   snapshot: S,
+  fallback?: () => S,
 ) {
   if (thread === null || snapshot.state?.phase !== "waiting_for_input" || !isPicker(thread)) {
     return snapshot;
   }
   const trigger =
     thread.id === CHIEF_OF_STAFF_THREAD_ID ? yield* runTrigger(threads, thread) : null;
-  return forkPickerPushes({ threadId: thread.id, trigger })
-    ? snapshot
-    : { ...snapshot, state: null };
+  if (forkPickerPushes({ threadId: thread.id, trigger })) return snapshot;
+  // Non-blocking Inbox pickers stay open across runs; re-project so run/subagent alerts still push.
+  if (thread.pendingRuntimeRequest?.blocking === false && fallback !== undefined) {
+    return fallback();
+  }
+  return { ...snapshot, state: null };
 });

@@ -1710,3 +1710,37 @@ it.effect("hands off an open Comma draft card to a user thread and clears it on 
     assert.isUndefined(takenBack.forkThreadId);
   }),
 );
+
+it.effect.each(["into a running turn", "to an idle thread"] as const)(
+  "delivers an answer sent %s that a restart cut off",
+  (sent) => {
+    const askId = CommandId.make("before-restart");
+    const running = sent === "into a running turn";
+    return Story.make({ name: "fork-inbox-restart", continueThreadsAfterServerUpdate: true })(
+      Story.runningTurn(threadId, "Prepare the mix"),
+      Story.when(command(askId, { type: "ask", questions: [question] })),
+      ...(running ? [] : [Story.emit(Provider.turnCompleted(threadId))]),
+      Story.when(
+        Thread.respond(threadId, forkInboxRequestId(askId, 0), {
+          answers: { "decision-1": "The second mix" },
+        }),
+      ),
+      Story.call(running ? Provider.steerTurn : Provider.startTurn, { threadId }),
+      ...(running
+        ? [
+            Story.succeed(Provider.steerTurn),
+            Story.emit(Provider.steerUpdated(threadId, { status: "pending" })),
+          ]
+        : []),
+      Story.reconcile("startup", { abortInFlightCalls: true }),
+      ...(running
+        ? [Story.turnStarts(threadId), Story.emit(Provider.turnCompleted(threadId))]
+        : []),
+      Story.turnStarts(threadId, /The second mix/),
+      Story.emit(Provider.turnCompleted(threadId)),
+      Story.projection(threadId, (p) =>
+        assert.isFalse(p.runs.some((run) => run.status === "queued")),
+      ),
+    );
+  },
+);

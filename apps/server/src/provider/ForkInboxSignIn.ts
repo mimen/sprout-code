@@ -67,7 +67,9 @@ export const waitForInboxSignIn = Effect.fn("ForkInboxSignIn.wait")(function* (
     type: "runtime-request.respond" as const,
     createdBy: "system" as const,
     creationSource: "server" as const,
-    commandId: CommandId.make("inbox-sign-in:" + target.requestId + ":" + target.questionId),
+    commandId: CommandId.make(
+      "inbox-sign-in:" + target.requestId + ":" + target.questionId + ":" + started.flowId,
+    ),
     threadId: target.threadId,
     requestId: target.requestId,
     answers: { [target.questionId]: "Signed in to " + started.instanceId + "." },
@@ -115,7 +117,9 @@ export const startInboxSignIn = Effect.fn("ForkInboxSignIn.start")(function* (
           yield* threads.dispatch(command);
         }),
       ),
-      Effect.catchCause(() => Effect.logWarning("Inbox sign-in could not resume the request.")),
+      Effect.catchCause((cause) =>
+        Effect.logWarning("Inbox sign-in could not resume the request.", { cause }),
+      ),
       Effect.forkDetach,
     );
   }

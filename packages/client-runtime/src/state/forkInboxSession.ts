@@ -223,8 +223,8 @@ export function createForkInboxSession<Job = never>(options: {
       ],
     }));
     if (!holding) return;
-    const saved = Array.from(waiting).flatMap(([id, { submission, attempted }]) =>
-      submission.job === undefined
+    const saved = Array.from(waiting).flatMap(([id, { submission, attempted, phase }]) =>
+      submission.job === undefined || phase === "failed"
         ? []
         : [
             {

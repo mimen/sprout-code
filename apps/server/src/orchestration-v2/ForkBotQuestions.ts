@@ -143,6 +143,7 @@ export const makeForkBotQuestions = Effect.gen(function* () {
       WHERE r.status = 'pending'
         AND r.kind = 'user_input'
         AND t.archived_at IS NULL AND t.deleted_at IS NULL
+        AND (json_extract(t.payload_json, '$.botId') IS NULL OR json_extract(t.payload_json, '$.settledOverride') IS NOT 'settled')
         AND (json_extract(t.payload_json, '$.botId') IS NOT NULL OR json_extract(r.payload_json, '$.responseCapability.type') = 'message')
         ${cursor ? sql`AND (r.created_at,r.runtime_request_id) > (${cursor.createdAt},${cursor.requestId})` : sql``}
       ORDER BY r.created_at, r.runtime_request_id LIMIT ${limit}
@@ -207,8 +208,10 @@ export const makeForkBotQuestions = Effect.gen(function* () {
       JOIN orchestration_v2_projection_threads t ON t.thread_id=i.thread_id
       WHERE i.turn_item_id GLOB 'comma-draft:*' AND i.type = 'comma_draft'
         AND t.archived_at IS NULL AND t.deleted_at IS NULL
+        AND (json_extract(t.payload_json, '$.botId') IS NULL OR json_extract(t.payload_json, '$.settledOverride') IS NOT 'settled')
         AND NOT EXISTS (SELECT 1 FROM orchestration_v2_projection_runs r WHERE r.run_id=i.run_id AND r.status='rolled_back')
         AND json_extract(i.payload_json, '$.draftStatus') = 'open'
+        AND json_extract(i.payload_json, '$.forkSettledAs') IS NULL
         ${cursor ? sql`AND (i.ordinal,i.turn_item_id) > (${cursor.ordinal},${cursor.turnItemId})` : sql``}
       ORDER BY i.ordinal,i.turn_item_id LIMIT ${limit}
     `;
@@ -269,6 +272,7 @@ export const makeForkBotQuestions = Effect.gen(function* () {
       WHERE i.status='waiting' AND json_extract(i.payload_json,'$.secretStatus')='pending'
         AND i.type='secret_request' AND r.status IN ('preparing','starting','running','waiting')
         AND t.archived_at IS NULL AND t.deleted_at IS NULL
+        AND (json_extract(t.payload_json, '$.botId') IS NULL OR json_extract(t.payload_json, '$.settledOverride') IS NOT 'settled')
         ${after?.secrets ? sql`AND i.thread_id > ${after.secrets}` : sql``}
     )
     SELECT thread_id AS "threadId", turn_item_id AS "turnItemId" FROM pending

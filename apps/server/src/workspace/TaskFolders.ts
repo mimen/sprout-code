@@ -1897,8 +1897,13 @@ const make = Effect.gen(function* () {
   ) {
     // Read again under the lease: another add or remove may have changed the folder.
     const found = initialFound === null ? null : yield* store.findContaining(target);
+    // fork: live-turn-guard
+    const cmp = found === null ? "" : yield* comparable(target);
     const taskFolder =
-      found !== null && (target === found.root || target === found.projectPath) ? found : null;
+      found !== null &&
+      (cmp === (yield* comparable(found.root)) || cmp === (yield* comparable(found.projectPath)))
+        ? found
+        : null; // fork: live-turn-guard
     if (initialFound !== null && found === null && !(yield* exists(target))) return;
     // A project added through a symbolic link into the worktree only matches once resolved.
     const removedPaths = (yield* Effect.forEach(

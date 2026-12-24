@@ -308,6 +308,8 @@ import * as VcsStatusBroadcaster from "./vcs/VcsStatusBroadcaster.ts";
 import * as VcsProvisioningService from "./vcs/VcsProvisioningService.ts";
 import * as GitWorkflowService from "./git/GitWorkflowService.ts";
 import { assertCheckoutIdle } from "./git/sharedCheckoutGuard.ts";
+// fork: live-turn-guard
+import { forkCaptureWorktreeRefreshGuard } from "./git/forkReusedWorktreeGuard.ts";
 import { refreshPushedPullRequests } from "./git/refreshPushedPullRequests.ts";
 import { linkCreatedPullRequest } from "./git/linkCreatedPullRequest.ts";
 import * as ReviewService from "./review/ReviewService.ts";
@@ -4992,7 +4994,11 @@ const layerWsRpc = (
                 ),
               ),
           [WS_METHODS.vcsPull]: (input) =>
-            gitWorkflow.pullCurrentBranch(input.cwd).pipe(
+            // fork: live-turn-guard
+            captureBeforeCheckout("GitWorkflowService.pullCurrentBranch", input.cwd).pipe(
+              Effect.flatMap((beforeCheckout) =>
+                gitWorkflow.pullCurrentBranch(input.cwd, { beforeCheckout }),
+              ),
               Effect.matchCauseEffect({
                 onFailure: (cause) => Effect.failCause(cause),
                 onSuccess: (result) =>
@@ -5056,7 +5062,10 @@ const layerWsRpc = (
                     gitWorkflow.preparePullRequestThread(input, { beforeCheckout }),
                   ),
                 )
-              : gitWorkflow.preparePullRequestThread(input)
+              : // fork: live-turn-guard
+                forkCaptureWorktreeRefreshGuard((wt) =>
+                  assertCheckoutIdle("GitWorkflowService.preparePullRequestThread", wt),
+                ).pipe(Effect.flatMap((opts) => gitWorkflow.preparePullRequestThread(input, opts)))
             ).pipe(Effect.tap(() => refreshStatusForCwd(input.cwd))),
           [WS_METHODS.vcsListRefs]: (input) => gitWorkflow.listRefs(input),
           [WS_METHODS.vcsCreateWorktree]: (input) =>

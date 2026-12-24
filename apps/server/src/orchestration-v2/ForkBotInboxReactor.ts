@@ -56,6 +56,9 @@ const make = Effect.gen(function* () {
   const threads = yield* ThreadManagementService.ThreadManagementService;
 
   const wokenAnchors = new Set<string>();
+  const deferredAutoWake = new Set<ThreadId>();
+  const RETRY_PREFIX =
+    "[T3 Code: this inbox message was queued when the previous run ended. Handle it only if not already processed.]\n\n";
   const firstWake = (key: string) => {
     if (wokenAnchors.has(key)) return false;
     wokenAnchors.add(key);
@@ -65,7 +68,10 @@ const make = Effect.gen(function* () {
 
   const deliver = Effect.fn("ForkBotInboxReactor.deliver")(
     function* (threadId: ThreadId) {
-      const { thread, runs } = yield* projections.getThreadRecords(threadId, ["runs"]);
+      const { thread, runs, messages } = yield* projections.getThreadRecords(threadId, [
+        "runs",
+        "messages",
+      ]);
       // Any thread's inbox: bots get messages here, and sent Comma drafts leave a note (fork: comma-drafts).
       if (thread.archivedAt !== null || thread.lineage.relationshipToParent === "subagent") return;
       const activeRun =
@@ -76,7 +82,34 @@ const make = Effect.gen(function* () {
         );
       // Defer inbox flush during transient retry probes so a failing retry cannot churn inbox items.
       if (activeRun?.userMessageId?.startsWith("fork-bot-retry:")) return;
+      // Claude keeps running an unread steer after a failed turn as a follow-up provider wake; skip
+      // flushing its :retry:<failedOrdinal> copy back into that very wake run.
+      const activeMessage =
+        activeRun === undefined
+          ? undefined
+          : messages?.find((message) => message.id === activeRun.userMessageId);
+      const isProviderWake =
+        activeRun !== undefined &&
+        (activeMessage?.creationSource === "provider" ||
+          activeRun.userMessageId?.startsWith("provider-continuation:"));
+      const prevFailedOrdinal =
+        isProviderWake && activeRun.ordinal !== undefined
+          ? runs
+              .filter(
+                (run) =>
+                  run.status === "failed" &&
+                  run.ordinal !== undefined &&
+                  run.ordinal < activeRun.ordinal!,
+              )
+              .reduce<number | undefined>(
+                (max, run) => (max === undefined || run.ordinal! > max ? run.ordinal : max),
+                undefined,
+              )
+          : undefined;
+      const skipRetrySuffix =
+        prevFailedOrdinal === undefined ? undefined : `:retry:${prevFailedOrdinal}`;
       for (const message of thread.botInbox ?? []) {
+        if (skipRetrySuffix !== undefined && message.messageId.endsWith(skipRetrySuffix)) continue;
         // Scope deterministic ids by threadId so a child thread can never collide with its parent.
         const steered = yield* threads
           .sendToThread({
@@ -145,7 +178,7 @@ const make = Effect.gen(function* () {
           threadId,
           add: {
             messageId: requeuedId,
-            text: item.text,
+            text: item.text.startsWith(RETRY_PREFIX) ? item.text : `${RETRY_PREFIX}${item.text}`,
             ...(item.senderThreadId === undefined ? {} : { senderThreadId: item.senderThreadId }),
           },
         });
@@ -177,8 +210,15 @@ const make = Effect.gen(function* () {
       }
       // fork: collab. Notes about shared threads wait for the bot's own next run.
       const waiting = countedInbox(thread.botInbox);
-      if (waiting.length < FORK_BOT_INBOX_AUTO_WAKE_THRESHOLD) return;
-      if (runs.some((run) => BUSY_RUN_STATUSES.has(run.status))) return;
+      if (waiting.length < FORK_BOT_INBOX_AUTO_WAKE_THRESHOLD) {
+        deferredAutoWake.delete(threadId);
+        return;
+      }
+      if (runs.some((run) => BUSY_RUN_STATUSES.has(run.status))) {
+        deferredAutoWake.add(threadId);
+        return;
+      }
+      deferredAutoWake.delete(threadId);
       const latestRun = runs.reduce<OrchestrationV2Run | undefined>(
         (latest, run) => (!latest || (run.ordinal ?? 0) > (latest.ordinal ?? 0) ? run : latest),
         undefined,
@@ -258,6 +298,13 @@ const make = Effect.gen(function* () {
         }
         if (
           event.type === "run.updated" &&
+          event.payload.status === "completed" &&
+          deferredAutoWake.delete(event.threadId)
+        ) {
+          return worker.enqueue({ kind: "auto-wake", threadId: event.threadId });
+        }
+        if (
+          event.type === "run.updated" &&
           ENDED_UNREAD_RUN_STATUSES.has(event.payload.status) &&
           firstEndedRun(event.payload.id)
         ) {
@@ -271,10 +318,13 @@ const make = Effect.gen(function* () {
           event.type === "thread.bot-set" &&
           event.payload.botId != null &&
           event.payload.archivedAt === null &&
-          event.payload.lineage.relationshipToParent !== "subagent" &&
-          countedInbox(event.payload.botInbox).length >= FORK_BOT_INBOX_AUTO_WAKE_THRESHOLD
+          event.payload.lineage.relationshipToParent !== "subagent"
         ) {
-          return worker.enqueue({ kind: "auto-wake", threadId: event.threadId });
+          if (countedInbox(event.payload.botInbox).length >= FORK_BOT_INBOX_AUTO_WAKE_THRESHOLD) {
+            deferredAutoWake.add(event.threadId);
+            return worker.enqueue({ kind: "auto-wake", threadId: event.threadId });
+          }
+          deferredAutoWake.delete(event.threadId);
         }
         return Effect.void;
       }).pipe(

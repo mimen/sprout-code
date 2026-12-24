@@ -229,6 +229,7 @@ export const inboxHandlers = {
           );
           if (
             item?.type === "user_input_request" &&
+            !item.forkReopenedAs &&
             item.status === "completed" &&
             item.questionAnswer &&
             item.questions[0]?.forkRevision

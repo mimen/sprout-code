@@ -16,6 +16,8 @@ import {
 } from "@t3tools/contracts/forkBots"; // fork: bots
 import { editForkOwners, forkOwnerFields } from "@t3tools/contracts/forkCollab"; // fork: collab
 import { graphemeSegmenter } from "@t3tools/shared/graphemes";
+import { isForkInboxAnswer } from "@t3tools/contracts/forkInbox"; // fork: inbox
+import { forkParentAbandonedSubagent } from "./forkLimitRecoveryParentGuard.ts"; // fork: live-turn-guard
 
 import {
   type GuestShareId,
@@ -4268,7 +4270,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const { messages } = projection;
     const unattended = new Set(
       messages
-        .filter((message) => message.createdBy !== "user" || message.scheduledTaskId !== undefined)
+        .filter(
+          (message) =>
+            message.createdBy !== "user" ||
+            message.scheduledTaskId !== undefined ||
+            isForkInboxAnswer(message), // fork: inbox
+        )
         .map((message) => message.id),
     );
     const now = yield* DateTime.now;
@@ -5984,6 +5991,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }
 
     let workspaceChanged = false;
+    if (command.type === "thread.bot.inbox" && command.add !== undefined)
+      yield* refuseMovedThread(command, thread.handoff); // fork: bots
     if (command.type === "thread.workspace.move") {
       yield* refuseMovedThread(command, thread.handoff);
       const reject = (cause: string) =>
@@ -9098,7 +9107,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const run = usageLimitBlockedRun(projection.runs, projection.turnItems, null);
       const recovery = projection.thread.limitRecovery;
       const now = yield* DateTime.now;
+      const parentAbandoned = yield* forkParentAbandonedSubagent(projection.thread, (id) =>
+        projectionStore.getThreadRecords(id, []).pipe(
+          Effect.map((r) => r.thread),
+          Effect.orElseSucceed(() => undefined),
+        ),
+      ); // fork: live-turn-guard
       if (
+        parentAbandoned || // fork: live-turn-guard
         run?.id !== command.usageLimitContinuationOfRunId ||
         threadShellFromProjection(projection).lastErrorClass !== "usage_limit" ||
         !recovery?.autoResume ||
@@ -14867,7 +14883,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         nodeId: queuedRootNode.id,
         providerInstanceId: queuedRun.providerInstanceId,
         occurredAt: now,
-        payload: { ...queuedRun, queuePosition: 1 },
+        payload: { ...queuedRun, queuePosition: 1, queueHeld: false }, // fork: live-turn-guard
       });
       const stops =
         isLiveRun(target) && !(yield* stopReachedRun(command, command.threadId, target.id));
@@ -14935,7 +14951,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         queuedRunsInDeliveryOrder(projection).find(
           (run) => !isAutomaticCompletionRun(projection, run),
         )?.id === queuedRun.id;
-      if (!stops && alreadyFirst) {
+      if (!stops && alreadyFirst && queuedRun.queueHeld !== true) {
+        // fork: live-turn-guard
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
           commandType: command.type,
@@ -14951,7 +14968,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         nodeId: queuedRootNode.id,
         providerInstanceId: queuedRun.providerInstanceId,
         occurredAt: now,
-        payload: { ...queuedRun, queuePosition: 1 },
+        payload: { ...queuedRun, queuePosition: 1, queueHeld: false }, // fork: live-turn-guard
       });
       return yield* stopRunForQueuedCommand({
         command,

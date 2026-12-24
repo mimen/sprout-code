@@ -50,6 +50,8 @@ import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ForkBots from "./ForkBots.ts"; // fork: bots
 import { forkCollabInstructions } from "./ForkCollabReactor.ts"; // fork: collab
+import { withForkFinalRunRetry } from "./forkFinalizationRetry.ts"; // fork: live-turn-guard
+import { forkServedTurn } from "./forkDelegateQuotaRevalidate.ts"; // fork: live-turn-guard
 import * as CheckpointService from "./CheckpointService.ts";
 import { ThreadViewers } from "./ThreadViewers.ts";
 import { makeTurnUsageCheckpoints } from "./turnUsageCheckpoints.ts";
@@ -1384,7 +1386,14 @@ export const layer: Layer.Layer<
                   activeAttemptId: input.attemptId,
                   expectedStatus: "running",
                 },
-              });
+              }).pipe(
+                withForkFinalRunRetry({
+                  scope,
+                  runId: input.run.id,
+                  attemptId: input.attemptId,
+                  isPermanent: hasUniqueViolation,
+                }), // fork: live-turn-guard
+              );
               return null;
             }),
           ),
@@ -2379,7 +2388,12 @@ export const layer: Layer.Layer<
           }
           if (event.type === "turn.terminal") {
             yield* Ref.set(rootTerminalSeen, true);
-            yield* launches.finish(input.attempt.id, event.status === "completed");
+            const rootTurn = yield* Ref.get(latestRootProviderTurn); // fork: live-turn-guard
+            yield* launches.finish(
+              input.attempt.id,
+              event.status === "completed",
+              forkServedTurn(input.run, event.providerTurnId, rootTurn),
+            );
             yield* finalizeRootRun(event);
           }
           if (event.type === "background_work.updated") {
@@ -2843,7 +2857,14 @@ export const layer: Layer.Layer<
                           ),
                           failureItemPersisted: false,
                           refreshAfterTurn,
-                        }),
+                        }).pipe(
+                          withForkFinalRunRetry({
+                            scope,
+                            runId: input.run.id,
+                            attemptId: input.attempt.id,
+                            isPermanent: hasUniqueViolation,
+                          }), // fork: live-turn-guard
+                        ),
                       ),
                     ),
                   ),

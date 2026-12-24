@@ -117,6 +117,7 @@ function app(holds: boolean) {
   });
   return {
     actions: createForkInboxActions(client, session),
+    recreate: () => createForkInboxActions(client, session),
     state: () => registry.get(session.stateAtom),
     sent,
     results,
@@ -524,4 +525,91 @@ it("shows how a pull request ended, with nothing to take back", () => {
     ending: { by: "You", text: "Approved #42 to land. It has merged" },
     canTakeBack: false,
   });
+});
+
+it("sets resendAfterSocketLoss false on held phone messages, surfaces interrupted web submits, and keeps ratings across recreated actions (J2, J3, J6)", async () => {
+  // J2: held phone message jobs fail fast on socket loss instead of hanging nextSession.
+  const phone = app(true);
+  phone.actions.reply(entry, { text: "Check the status", attachments: [] });
+  await vi.advanceTimersByTimeAsync(1_000);
+  const startTurnCall = phone.sent.find((call) => call.name === "startTurn");
+  expect(startTurnCall?.input).toMatchObject({ resendAfterSocketLoss: false });
+
+  // J3: interrupted web RPC reopens the item with an error instead of silently finishing.
+  const web = app(false);
+  web.results.respond = [AsyncResult.failure(Cause.interrupt(1))];
+  web.actions.answer(entry, RuntimeRequestId.make("fork:inbox:q:1"), {
+    answers: { "decision-1": "Yes" },
+  });
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(web.notify).toHaveBeenCalledWith(expect.objectContaining({ type: "error" }));
+
+  // J6: recreating actions against the same session preserves server-confirmed ratings.
+  const web2 = app(false);
+  const update = { environmentId, threadId, botId: "bot", id: "u1", text: "Merged #1", at: "2027" };
+  web2.actions.rate(update, "more");
+  await vi.advanceTimersByTimeAsync(1_000);
+  const recreated = web2.recreate();
+  expect(await recreated.unrate(update)).toBe(true);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(web2.sent.filter((call) => call.name === "actOnInbox")).toHaveLength(2);
+});
+
+it("reports snooze/takeBack failures, keeps hand_off error visible, and wakes phone badge counts on snooze expiry (K7, K9)", async () => {
+  // K9: snooze failure returns false and notifies; takeBack failure notifies; startThread hand_off error is not overwritten by Thread started.
+  const web = app(false);
+  web.results.snoozeItem = [AsyncResult.failure(Cause.fail(new Error("Snooze failed")))];
+  const reportedEntry = { ...entry, reported: true as const, itemId: "item-1" };
+  expect(await web.actions.snooze(reportedEntry, null, "2027-01-01T15:00:00.000Z")).toBe(false);
+  expect(web.notify).toHaveBeenCalledWith(
+    expect.objectContaining({ type: "error", description: "Snooze failed" }),
+  );
+
+  web.notify.mockClear();
+  web.results.actOnInbox = [AsyncResult.failure(Cause.fail(new Error("Take back failed")))];
+  expect(await web.actions.takeBack(entry)).toBe(false);
+  expect(web.notify).toHaveBeenCalledWith(
+    expect.objectContaining({ type: "error", description: "Take back failed" }),
+  );
+
+  web.notify.mockClear();
+  web.results.actOnInbox = [AsyncResult.failure(Cause.fail(new Error("Hand-off failed")))];
+  const qItem = {
+    type: "user_input_request",
+    requestId: RuntimeRequestId.make("q"),
+    questions: [],
+  } as unknown as Parameters<typeof web.actions.startThread>[1];
+  expect(await web.actions.startThread(entry, qItem, "Brief")).toBe(false);
+  expect(web.notify).toHaveBeenCalledTimes(1);
+  expect(web.notify).toHaveBeenCalledWith(
+    expect.objectContaining({ type: "error", description: "Hand-off failed" }),
+  );
+
+  // K7: snoozed entry wakes up in phone countAtom when wall clock passes snoozedUntil.
+  vi.setSystemTime(Date.parse("2027-01-01T12:00:00.000Z"));
+  const registry = AtomRegistry.make();
+  const machines = Atom.make([{ environmentId, connectionState: "connected" }] as never[]);
+  const snoozedEntry = { ...entry, snoozedUntil: "2027-01-01T12:02:00.000Z" };
+  const phone = createForkInboxPhone({
+    registry,
+    machinesAtom: machines,
+    list: {
+      inboxAtom: Atom.make({
+        entries: [snoozedEntry],
+        updates: [],
+        briefings: [],
+        more: 0,
+        reach: { pending: false, unreached: [] },
+      }),
+      refresh: async () => {},
+    } as never,
+    commands: { newId: () => "id", messages: mSource, readThread: () => null } as never,
+    read: async () => null,
+    write: async () => {},
+  });
+  const uninstall = phone.install(() => () => {});
+  expect(registry.get(phone.countAtom)).toBe(0);
+  await vi.advanceTimersByTimeAsync(121_000);
+  expect(registry.get(phone.countAtom)).toBe(1);
+  uninstall();
 });

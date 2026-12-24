@@ -14,7 +14,12 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 
 import { forkParked } from "../serverActivation.ts";
-import { forkBotOriginRun, forkBotRetrySource, forkBotTakeoverSource } from "./ForkBotLimits.ts";
+import {
+  forkBotOriginRun,
+  forkBotRetrySource,
+  forkBotTakeoverSource,
+  forkCrashResumeOrigin,
+} from "./ForkBotLimits.ts";
 import { isForkAgentSentMessage } from "./ForkBotsShell.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
@@ -54,9 +59,13 @@ const make = Effect.gen(function* () {
     function* (input: { readonly threadId: ThreadId; readonly run: OrchestrationV2Run }) {
       const { run } = input;
       if (run.completedAt === null) return;
-      // A run that retried or took over the user's work answers the message that started it.
+      // A run that retried, crash-resumed, continued, or took over the user's work answers the message that started it.
       const continues =
-        forkBotTakeoverSource(run.userMessageId) ?? forkBotRetrySource(run.userMessageId);
+        forkBotTakeoverSource(run.userMessageId) ??
+        forkBotRetrySource(run.userMessageId) ??
+        forkCrashResumeOrigin(run.userMessageId) ??
+        run.restartContinuationOfRunId ??
+        null;
       const openingId =
         continues === null
           ? run.userMessageId

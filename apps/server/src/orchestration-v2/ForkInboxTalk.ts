@@ -521,8 +521,12 @@ export const returnInboxTalk = Effect.fn("ForkInboxTalk.return")(function* (
       ),
     ];
   }
-  // It already changed, so an unfinished run takes nothing from the user.
-  if (!talk.waitingSince) return [];
+  // It already changed, so an unfinished run takes nothing from the user; clear awaiting once over.
+  if (!talk.waitingSince) {
+    if (run?.status === "queued" || talk.news === "unfinished") return [];
+    const { awaiting: _done, ...rest } = talk;
+    return [updated({ ...item, forkTalk: rest }, now)];
+  }
   const { waitingSince: _since, ...rest } = talk;
   const note =
     run === undefined

@@ -26,10 +26,8 @@ import type * as ServerConfig from "../config.ts";
 import type * as ServerSettings from "../serverSettings.ts";
 import { makeIsManagedWorktreePath } from "../worktreesDirectory.ts";
 import * as TaskFolders from "../workspace/TaskFolders.ts";
-import {
-  withCheckpointRestoreReservation,
-  withWorkspaceLease,
-} from "../workspace/workspaceLease.ts";
+// fork: live-turn-guard
+import { forkMakeRollbackWorkspaceLeaser } from "./forkRollbackWorkspaceLease.ts";
 import {
   isCheckpointRestoreIsolated,
   SHARED_WORKSPACE_RESTORE_MESSAGE,
@@ -146,6 +144,8 @@ export const layer: Layer.Layer<
     const projects = yield* ProjectStore.ProjectStoreV2;
     const path = yield* Path.Path;
     const taskFolders = yield* TaskFolders.TaskFolders;
+    // fork: live-turn-guard
+    const withRollbackLeases = forkMakeRollbackWorkspaceLeaser(fileSystem, path, taskFolders);
     const threadCommands = yield* ThreadCommandExecutor.ThreadCommandExecutor;
     const isManagedWorktreePath = yield* makeIsManagedWorktreePath;
 
@@ -699,13 +699,8 @@ export const layer: Layer.Layer<
           const thread = yield* projections.getThread(input.threadId);
           if (thread.worktreePath === null) return yield* execute(input);
           const worktreePath = path.resolve(thread.worktreePath);
-          const rollback = withWorkspaceLease(worktreePath, execute(input));
-          // Shared-workspace restores are rejected and conversation-only rewinds
-          // touch no files; reserving for them would stall turn starts on the
-          // slow provider rollback for nothing.
-          yield* input.restoreFiles === false
-            ? rollback
-            : withCheckpointRestoreReservation(fileSystem, path, worktreePath, rollback);
+          // fork: live-turn-guard
+          yield* withRollbackLeases(worktreePath, input.restoreFiles !== false, execute(input));
         },
         (effect, input) =>
           effect.pipe(

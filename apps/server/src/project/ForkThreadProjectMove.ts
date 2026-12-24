@@ -83,7 +83,11 @@ export const moveThreadToProject = Effect.fn("ForkThreadProjectMove.move")(funct
   }
   const folder = thread.worktreePath;
   const alreadyMoved = thread.projectId === input.projectId;
-  if (folder === null || !(alreadyMoved || (yield* isScratch(thread.projectId)))) {
+  if (
+    thread.lineage.sideChat === true ||
+    folder === null ||
+    !(alreadyMoved || (yield* isScratch(thread.projectId)))
+  ) {
     return yield* new ThreadProjectMoveError({
       reason: "Only a No project thread with its own folder can move to another project.",
     });
@@ -95,6 +99,7 @@ export const moveThreadToProject = Effect.fn("ForkThreadProjectMove.move")(funct
   const moveSet = new Map<ThreadId, OrchestrationV2ThreadShell>();
   if (!alreadyMoved) moveSet.set(thread.id, thread);
   for (const candidate of [...snapshot.threads, ...snapshot.archivedThreads]) {
+    if (candidate.lineage.sideChat === true) continue;
     if (yield* isScratch(candidate.projectId)) moveSet.set(candidate.id, candidate);
   }
 
