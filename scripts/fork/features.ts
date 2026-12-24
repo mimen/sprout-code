@@ -291,6 +291,12 @@ export const FEATURES: ReadonlyArray<Feature> = [
     tests: ["apps/mobile/app.config.fork.test.ts"],
   },
   {
+    id: "scheduled-task-gate-script",
+    does: "An authorized agent can read and change the script that decides whether a scheduled task runs.",
+    labels: ["scheduled-task-gate-script"],
+    tests: [`${server}/mcp/OrchestratorMcpService.forkGateScript.test.ts`],
+  },
+  {
     id: "scheduled-task-model",
     does: "A scheduled task keeps the model it was given.",
     labels: ["scheduled-task-model"],
