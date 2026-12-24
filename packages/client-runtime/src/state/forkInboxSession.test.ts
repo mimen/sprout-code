@@ -226,3 +226,38 @@ it("keeps words that were refused for the user to send again or take back", asyn
   expect(session.recall(read()[0]!.id)).toBe("a");
   expect(read()).toEqual([]);
 });
+
+it("does not persist refused messages to disk or auto-replay them on relaunch", async () => {
+  const device = phone();
+  const first = device.start();
+  const saved: Array<readonly ForkInboxSavedSubmission<string>[]> = [];
+  const registry = AtomRegistry.make();
+  let calls = 0;
+  const session = createForkInboxSession<string>({
+    registry,
+    holding: {
+      reachable: () => true,
+      replay: async () => SENT,
+      stillOpen: () => true,
+      save: async (entries) => {
+        saved.push(entries);
+      },
+    },
+  });
+  session.submit({
+    kind: "reply",
+    label: "a",
+    closes: [],
+    job: "job-1",
+    message: { about: "item", messageId: "m1", text: "hi", at: "2027-01-01T12:00:00.000Z" },
+    dispatch: async () => {
+      calls += 1;
+      return { type: "refused", error: "Already closed." };
+    },
+  });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(calls).toBe(1);
+  expect(registry.get(session.stateAtom).outgoing).toMatchObject([{ phase: "failed" }]);
+  expect(saved.at(-1)).toEqual([]);
+  first.kill();
+});

@@ -25,6 +25,7 @@ import * as RunFinalizationService from "./RunFinalizationService.ts";
 import * as ResourceCleanupService from "./ResourceCleanupService.ts";
 import { DelegateLaunches, type LaunchSlot } from "./DelegateLaunches.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
+import { watchShutdownSignal } from "./forkShutdownSignal.ts"; // fork: live-turn-guard
 import * as ProjectionMaintenance from "./ProjectionMaintenance.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as CheckpointRollbackService from "./CheckpointRollbackService.ts";
@@ -1155,6 +1156,7 @@ export const runDaemonWithOptions = (options: OrchestrationEffectDaemonOptions =
       const worker = yield* OrchestrationEffectWorkerV2;
       const launches = Option.getOrUndefined(yield* Effect.serviceOption(DelegateLaunches));
       const scope = yield* Effect.scope;
+      const shutdownSignal = yield* watchShutdownSignal; // fork: live-turn-guard
       const requestedLivenessPollIntervalMs =
         options.livenessPollIntervalMs ?? DEFAULT_EFFECT_WORKER_LIVENESS_POLL_INTERVAL_MS;
       const livenessPollIntervalMs = Number.isFinite(requestedLivenessPollIntervalMs)
@@ -1178,6 +1180,8 @@ export const runDaemonWithOptions = (options: OrchestrationEffectDaemonOptions =
 
         const runWorker = Effect.gen(function* () {
           while (true) {
+            // fork: live-turn-guard -- do not start new turns after SIGINT/SIGTERM arrives.
+            if (lane === "turns" && shutdownSignal.received) return yield* Effect.never;
             // Masked so the permit always passes to the forked attempt, which releases it on exit.
             const outcome = yield* Effect.uninterruptibleMask((restore) =>
               Effect.gen(function* () {

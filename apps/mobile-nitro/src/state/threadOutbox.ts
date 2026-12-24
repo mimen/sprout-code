@@ -410,6 +410,7 @@ async function deliver(chat: QueuedNewChat) {
               : {}),
           },
           createdAt: chat.createdAt,
+          resendAfterSocketLoss: false, // fork: live-turn-guard
         },
       },
       { reportFailure: false, signal },
@@ -585,7 +586,7 @@ export function retryQueuedChat(messageId: MessageId): Promise<boolean> {
     const chats = readOutbox().map((chat) => {
       if (chat.messageId !== messageId) return chat;
       const { failure: _failure, ...retry } = chat;
-      return retry;
+      return { ...retry, commandId: CommandId.make(`${chat.commandId}:retry:${Date.now()}`) }; // fork: live-turn-guard
     });
     try {
       await writeOutbox(chats);

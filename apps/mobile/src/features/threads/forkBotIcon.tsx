@@ -4,7 +4,7 @@ import { forkSampleOwner } from "@t3tools/client-runtime/thread-row-layout";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ForkBot } from "@t3tools/contracts/forkBots";
 import { useGT } from "gt-react-native";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Pressable, View } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -34,6 +34,20 @@ export function ForkThreadBotMark(props: {
   readonly botId: string;
 }) {
   return <ForkBotIcon bot={useAtomValue(forkBotOf(props))} size={16} />;
+}
+
+/** A row's title with its bot's icon before it. */
+export function ForkBotTitle(props: {
+  readonly environmentId: EnvironmentId;
+  readonly botId: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <View className="flex-row items-center gap-2">
+      <ForkThreadBotMark environmentId={props.environmentId} botId={props.botId} />
+      {props.children}
+    </View>
+  );
 }
 
 interface OwnerProps {

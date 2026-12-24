@@ -76,6 +76,15 @@ describe("forkGatePickerPush", () => {
       // A secret card is not a picker; only the user can answer it, so it still pushes.
       const secret = picker(ThreadId.make("other-thread"), true);
       assert.isNotNull((yield* forkGatePickerPush(scheduled, secret, waiting)).state);
+
+      // Non-blocking suppressed pickers fall back to underlying run/subagent state (I1),
+      // while blocking suppressed pickers stay null.
+      const running = { state: { phase: "running" } };
+      assert.deepStrictEqual(
+        yield* forkGatePickerPush(here, inbox, waiting, () => running),
+        running,
+      );
+      assert.isNull((yield* forkGatePickerPush(here, other, waiting, () => running)).state);
     }),
   );
 });

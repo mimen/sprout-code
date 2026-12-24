@@ -15,6 +15,8 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import * as CheckpointService from "./CheckpointService.ts";
+// fork: live-turn-guard
+import { forkCleanupRolledBackCapture } from "./forkRolledBackCaptureCleanup.ts";
 import * as EventSink from "./EventSink.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProjectionStore from "./ProjectionStore.ts";
@@ -65,6 +67,8 @@ export const layer: Layer.Layer<
     const ids = yield* IdAllocator.IdAllocatorV2;
     const projections = yield* ProjectionStore.ProjectionStoreV2;
     const threadCommands = yield* ThreadCommandExecutor.ThreadCommandExecutor;
+    // fork: live-turn-guard
+    const cleanupRolledBack = forkCleanupRolledBackCapture(projections, checkpoints);
 
     const execute = Effect.fn("orchestrationV2.checkpointCapture.execute")(function* (input: {
       readonly threadId: ThreadId;
@@ -262,6 +266,10 @@ export const layer: Layer.Layer<
             currentRun.status !== "cancelled" &&
             currentRun.status !== "failed"
           ) {
+            // fork: live-turn-guard
+            if (currentRun.status === "rolled_back") {
+              yield* cleanupRolledBack(input.threadId, run, scope, checkpoint, context.thread);
+            }
             return;
           }
           // A Stop accepted once the provider's turn had ended stored only its request: the

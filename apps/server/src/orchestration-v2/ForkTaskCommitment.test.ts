@@ -137,6 +137,17 @@ it("requires the current option on the specific decision the human answered", ()
       questionAnswer: { ...answer.questionAnswer, answers: { "decision-2": message.text } },
     },
     { ...answer, questions: [{ ...answer.questions[0], forkTask: true }] },
+    { ...answer, forkReopenedAs: RuntimeRequestId.make("fork:inbox:reopened") },
   ];
   expect(taskCommitments({ thread, turnItems })).toEqual([]);
+  // Commenting on an unrelated Inbox item must not invalidate an earlier commitment (G11).
+  const inboxComment = {
+    ...message,
+    ordinal: 3,
+    completedAt: DateTime.makeUnsafe(200),
+    text: "[Inbox reply · Unrelated item · rev 1]\nLooks good.",
+  };
+  expect(taskCommitments({ thread, turnItems: [answer, inboxComment] })).toEqual([
+    { itemId: answer.id, quote: label, sourceQuestion: question },
+  ]);
 });

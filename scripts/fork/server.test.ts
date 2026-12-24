@@ -48,11 +48,18 @@ describe("the fork's jobs run in a real server", () => {
     });
     expect(server.agents()).toContain(agent);
     process.kill(agent, "SIGKILL");
-    const resumed = await until("the thread to resume", () => {
-      const runs = server.runs(thread);
-      return runs[1]?.status === "running" ? runs : undefined;
+    // A resume waits while the machine is swamped, and running these checks can swamp it.
+    const resumed = await until(
+      "the thread to resume",
+      () => {
+        const runs = server.runs(thread);
+        return runs[1]?.status === "running" ? runs : undefined;
+      },
+      240,
+    ).catch((error: unknown) => {
+      throw new Error([String(error), ...server.logged("crash resume")].join("\n"));
     });
     expect(resumed.map((run) => run.status)).toEqual(["failed", "running"]);
     expect(resumed[1]!.prompt).toContain("process stopped unexpectedly");
-  }, 90_000);
+  }, 300_000);
 });

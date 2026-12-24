@@ -225,7 +225,7 @@ function forkInboxOutcomeOf(
   explain: (failure: unknown) => string,
 ): ForkInboxOutcome {
   if (result._tag === "Success") return SENT;
-  if (isAtomCommandInterrupted(result)) return { type: "unknown", error: null };
+  if (isAtomCommandInterrupted(result)) return { type: "unknown", error: explain(null) };
   const failure = squashAtomCommandFailure(result);
   const error = explain(failure);
   if (isAtomCommandOutcomeUnknown(result)) return { type: "unknown", error };
@@ -280,6 +280,7 @@ async function runForkInboxJob(
             runtimeMode: job.runtimeMode,
             interactionMode: job.interactionMode,
             ...(job.talk ? { forkInboxTalk: job.talk } : {}),
+            ...(client.holds ? { resendAfterSocketLoss: false } : {}),
             dispatchMode: "auto",
           },
         }),
@@ -375,8 +376,17 @@ export type ForkInboxSubject = Pick<
   "environmentId" | "threadId" | "key" | "version" | "title"
 >;
 
-/** Requests this app closed for their pull request, which a page sees end from several reads. */
-const settled = new Set<string>();
+/** Per-session sets so React re-renders keep server-confirmed ratings without leaking across sessions. */
+const settledBySession = new WeakMap<object, Set<string>>();
+const ratedBySession = new WeakMap<object, Set<string>>();
+const sessionSet = (map: WeakMap<object, Set<string>>, session: object) => {
+  let set = map.get(session);
+  if (set === undefined) {
+    set = new Set<string>();
+    map.set(session, set);
+  }
+  return set;
+};
 
 type OpenItem = ForkInboxQuestionItem | ForkInboxDraftItem | ForkInboxSecretItem;
 
@@ -402,8 +412,9 @@ export function createForkInboxActions(
       ),
     );
   const failureOf = (outcome: ForkInboxOutcome) => (outcome.type === "sent" ? null : outcome.error);
+  const settled = sessionSet(settledBySession, session);
   /** Updates whose rating the server has, so taking back a later change of it is not enough. */
-  const rated = new Set<string>();
+  const rated = sessionSet(ratedBySession, session);
 
   const submit = (
     subject: { readonly label: string; readonly closes: readonly string[] },
@@ -908,9 +919,18 @@ export function createForkInboxActions(
       snoozedUntil: string | null,
     ) {
       const { environmentId, threadId } = entry;
+      let ok = true;
       if (entry.reported && entry.itemId) {
         const input = { threadId, itemId: entry.itemId, snoozedUntil };
-        await client.snoozeItem({ environmentId, input });
+        const error = failure(await client.snoozeItem({ environmentId, input }));
+        if (error !== null) {
+          ok = false;
+          client.notify({
+            type: "error",
+            title: m(msg("Could not snooze it")),
+            description: error,
+          });
+        }
       } else if (item?.type === "comma_draft") {
         const error = failureOf(
           await runForkInboxJob(
@@ -918,10 +938,14 @@ export function createForkInboxActions(
             draft(environmentId, item, { type: "snooze", snoozedUntil }),
           ),
         );
-        if (error) client.notify({ type: "error", title: error });
+        if (error) {
+          ok = false;
+          client.notify({ type: "error", title: error });
+        }
       } else if (item?.type === "secret_request") {
-        if (!snoozedUntil) return;
+        if (!snoozedUntil) return false;
         const error = await putOffSecret(entry, item, snoozedUntil);
+        if (error) ok = false;
         client.notify(
           error
             ? { type: "error", title: m(msg("Could not snooze it")), description: error }
@@ -933,11 +957,22 @@ export function createForkInboxActions(
         );
       } else if (item?.type === "user_input_request") {
         const revision = item.questions[0]?.forkRevision;
-        if (!revision) return;
+        if (!revision) return false;
         const input = { threadId, requestId: item.requestId, revision, snoozedUntil };
-        await client.snoozeQuestion({ environmentId, input });
+        const error = failure(await client.snoozeQuestion({ environmentId, input }));
+        if (error !== null) {
+          ok = false;
+          client.notify({
+            type: "error",
+            title: m(msg("Could not snooze it")),
+            description: error,
+          });
+        }
+      } else {
+        return false;
       }
       void client.refresh(environmentId);
+      return ok;
     },
 
     /** Opens a thread of the user's own on the request, which waits for them once it has read up. */
@@ -1013,13 +1048,14 @@ export function createForkInboxActions(
               }),
             );
       if (handed !== null) report(handed);
+      else
+        client.notify({
+          type: "success",
+          title: m(msg("Thread started")),
+          description: entry.title,
+          thread: scopeThreadRef(environmentId, threadId),
+        });
       void client.refresh(environmentId);
-      client.notify({
-        type: "success",
-        title: m(msg("Thread started")),
-        description: entry.title,
-        thread: scopeThreadRef(environmentId, threadId),
-      });
       return handed === null;
     },
 
@@ -1044,18 +1080,28 @@ export function createForkInboxActions(
     },
 
     async takeBack(entry: ForkInboxEntry) {
-      await client.actOnInbox({
-        environmentId: entry.environmentId,
-        input: {
-          threadId: entry.threadId,
-          change: {
-            type: "hand_off",
-            requestId: entry.key as RuntimeRequestId,
-            startedThreadId: null,
+      const error = failure(
+        await client.actOnInbox({
+          environmentId: entry.environmentId,
+          input: {
+            threadId: entry.threadId,
+            change: {
+              type: "hand_off",
+              requestId: entry.key as RuntimeRequestId,
+              startedThreadId: null,
+            },
           },
-        },
-      });
+        }),
+      );
+      if (error !== null) {
+        client.notify({
+          type: "error",
+          title: m(msg("Could not take it back")),
+          description: error,
+        });
+      }
       void client.refresh(entry.environmentId);
+      return error === null;
     },
 
     acknowledge(updates: readonly ForkInboxUpdateEntry[], label: string, reply?: string) {
@@ -1137,7 +1183,7 @@ export function createForkInboxActions(
     },
     async snoozeEntry(entry: ForkInboxEntry, snoozedUntil: string | null) {
       const item = entry.reported ? null : ((await client.readItem(entry))?.item ?? null);
-      await actions.snooze(entry, item, snoozedUntil);
+      return await actions.snooze(entry, item, snoozedUntil);
     },
     async dismissEntry(entry: ForkInboxEntry) {
       const item = await openItem(entry);

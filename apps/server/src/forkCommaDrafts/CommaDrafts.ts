@@ -548,6 +548,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
           if (item.draftId === draftId && item.draftUpdatedAt === updatedAt) {
             if (
               item.draftStatus !== "open" ||
+              item.forkSettledAs !== undefined ||
               item.recipientAddress !== recipientAddress ||
               item.platform !== saved.platform ||
               item.subject !== saved.subject ||
@@ -567,7 +568,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
                 ...(nextWake ? { wakeOnSend: true } : {}),
               });
             }
-          } else if (item.draftStatus === "open") {
+          } else if (item.draftStatus === "open" && item.forkSettledAs === undefined) {
             return yield* failed("A different version is already open in this thread.");
           }
         }
@@ -608,7 +609,12 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
     const shell = yield* threads
       .getThreadShell(item.threadId)
       .pipe(Effect.orElseSucceed(() => null));
-    if (shell === null) return;
+    if (
+      shell === null ||
+      shell.handoff?.state === "departing" ||
+      shell.handoff?.state === "departed"
+    )
+      return;
     if (note.wake === true) {
       const woken = yield* threads
         .sendToThread({
@@ -929,6 +935,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
     if (!item || !targetOf(item)) return yield* new ForkCommaDraftError({ reason: "not_found" });
     if (
       item.draftStatus !== "open" ||
+      item.forkSettledAs !== undefined ||
       item.draftId !== input.expected.draftId ||
       item.draftUpdatedAt !== input.expected.draftUpdatedAt
     ) {
@@ -1022,13 +1029,15 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
       return { outcome: "changed" as const, moved };
     });
 
+    const knowsDelivery =
+      reportsDelivery === true || (reportsDelivery !== false && item.draftDelivery !== undefined);
     const answers = yield* askStatus([item]).pipe(
       Effect.timeout("10 seconds"),
       Effect.catch((error) =>
         // Only a Comma known to report delivery refuses a stale send by itself.
         error._tag === "ForkCommaDraftError" && error.reason === "not_configured"
           ? Effect.fail(error)
-          : reportsDelivery === true
+          : knowsDelivery
             ? Effect.succeed(new Map<string, never>())
             : Effect.fail(failed("Comma did not answer.")),
       ),
@@ -1192,13 +1201,16 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
           });
           return { outcome: "restored" as const };
         }
-        if (item.draftStatus !== "open") {
+        if (item.draftStatus !== "open" || item.forkSettledAs !== undefined) {
           return yield* new ForkCommaDraftError({ reason: "not_open" });
         }
+        const knowsDelivery =
+          reportsDelivery === true ||
+          (reportsDelivery !== false && item.draftDelivery !== undefined);
         const ids = {
           conversationId: item.conversationId,
           draftId: item.draftId,
-          ...(reportsDelivery === true ? { clientKey: commaClientKey(item) } : {}),
+          ...(knowsDelivery ? { clientKey: commaClientKey(item) } : {}),
         };
         const isFailed = item.draftDelivery?.state === "failed";
         switch (action.type) {

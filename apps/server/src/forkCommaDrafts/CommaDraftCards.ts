@@ -113,11 +113,15 @@ const make = Effect.gen(function* () {
     }),
     open: Effect.fn("CommaDraftCards.open")((conversationId) =>
       read(sql`json_extract(i.payload_json, '$.draftStatus') = 'open'
+        AND json_extract(i.payload_json, '$.forkSettledAs') IS NULL
         AND json_extract(i.payload_json, '$.conversationId') = ${conversationId}`),
     ),
     unsettled: Effect.fn("CommaDraftCards.unsettled")(({ since, threadId }) =>
       read(sql`(
-          json_extract(i.payload_json, '$.draftStatus') = 'open'
+          (
+            json_extract(i.payload_json, '$.draftStatus') = 'open'
+            AND json_extract(i.payload_json, '$.forkSettledAs') IS NULL
+          )
           OR (
             json_extract(i.payload_json, '$.draftStatus') = 'sent' AND (
               json_extract(i.payload_json, '$.draftDelivery.state') = 'sending'

@@ -57,7 +57,7 @@ import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.t
 import { isSnoozed } from "../orchestration-v2/ThreadSettlementService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import { forkParked } from "../serverActivation.ts";
-import { forkGatePickerPush } from "./ForkPickerPush.ts"; // fork: urgent-picker-push
+import { forkResolvePickerPush } from "./ForkPickerPush.ts"; // fork: urgent-picker-push
 
 export class AgentAwarenessRelay extends Context.Service<
   AgentAwarenessRelay,
@@ -600,6 +600,7 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
     yield* Effect.sleep(retryAfterSeconds * 1_000).pipe(
       Effect.andThen(
         Effect.suspend(() => {
+          publishPausedUntilMs = 0; // fork: urgent-picker-push
           const threads = [...pausedThreads];
           pausedThreads.clear();
           return Effect.forEach(threads, (id) => enqueueTopLevelPublish(id), { discard: true });
@@ -750,20 +751,12 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
     const project = Option.isSome(thread)
       ? yield* projects.getById(thread.value.projectId)
       : Option.none<Project>();
-    const resolvedSnapshot = resolveAgentAwarenessRelayPublishSnapshot({
-      environmentId,
-      thread,
-      project,
-      pendingSubagentRequest: yield* currentSubagentRequestFor(threadId),
-    });
-    // fork: urgent-picker-push
-    const snapshot = Option.isSome(forkPickerThreads)
-      ? yield* forkGatePickerPush(
-          forkPickerThreads.value,
-          Option.getOrNull(thread),
-          resolvedSnapshot,
-        )
-      : resolvedSnapshot;
+    const snapshot = yield* forkResolvePickerPush(
+      forkPickerThreads,
+      { environmentId, thread, project },
+      currentSubagentRequestFor(threadId),
+      resolveAgentAwarenessRelayPublishSnapshot,
+    ); // fork: urgent-picker-push
     const publishIdentity = agentAwarenessPublishIdentity(
       snapshot.state,
       snapshot.waitRequestId,
@@ -831,6 +824,7 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
         return;
       }
       if (nowMs < deadline) {
+        yield* schedulePublishConfirm(threadId); // fork: urgent-picker-push
         return;
       }
       yield* Effect.logInfo("agent activity deferred publish confirmed", {

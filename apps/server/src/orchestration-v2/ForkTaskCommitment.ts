@@ -40,6 +40,7 @@ export function commitmentAction(quote: string) {
 }
 
 function decisionQuote(item: Decision) {
+  if (item.forkReopenedAs) return;
   const question = item.questions[0];
   if (
     item.forkResolvedBy !== "user" ||
@@ -115,11 +116,12 @@ export function taskCommitments({ thread, turnItems }: Inputs) {
     if (item.type === "user_input_request") {
       quote = decisionQuote(item);
     } else if (item.type === "user_message" && directHuman(item)) {
-      if (at > latest || (at === latest && item.ordinal > ordinal)) {
+      const inboxReply = /^\[Inbox reply · /.test(item.text);
+      if (!inboxReply && (at > latest || (at === latest && item.ordinal > ordinal))) {
         latest = at;
         ordinal = item.ordinal;
       }
-      quote = messageQuote(item, thread);
+      quote = inboxReply ? undefined : messageQuote(item, thread);
     }
     if (!quote) continue;
     const action = commitmentAction(quote);

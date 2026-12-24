@@ -14,6 +14,17 @@ export function dismissKeyboard(): void {
   native.dismiss();
 }
 
+/** See T3UIKit.bottomBarLine. */
+export function bottomBarLine(): number | undefined {
+  native ??= new T3UIKit();
+  return native.bottomBarLine();
+}
+
+export function isListScrolling(): boolean {
+  native ??= new T3UIKit();
+  return native.isListScrolling();
+}
+
 /** fork: inbox. See T3UIKit.setContentBackSwipe. */
 export function setContentBackSwipe(view: ViewRef, enabled: boolean): void {
   native ??= new T3UIKit();
@@ -24,17 +35,6 @@ export function setContentBackSwipe(view: ViewRef, enabled: boolean): void {
 export function prefersReducedMotion(): boolean {
   native ??= new T3UIKit();
   return native.prefersReducedMotion();
-}
-
-/** See T3UIKit.bottomBarLine. */
-export function bottomBarLine(): number | undefined {
-  native ??= new T3UIKit();
-  return native.bottomBarLine();
-}
-
-export function isListScrolling(): boolean {
-  native ??= new T3UIKit();
-  return native.isListScrolling();
 }
 
 export function waitForScrollIdle(): Promise<void> {

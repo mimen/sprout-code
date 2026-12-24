@@ -81,7 +81,7 @@ export const make = Effect.gen(function* () {
       const { thread, messages } = yield* projections.getThreadRecords(created.id, ["messages"], {
         messageRoles: ["user"],
       });
-      const launchedByThreadId = messages[0]?.senderThreadId;
+      const launchedByThreadId = thread.launchedFrom?.threadId ?? messages[0]?.senderThreadId;
       if (!announcesNewThread({ thread, targetThreadId, launchedByThreadId })) return;
       // The command's receipt is the lasting record that this thread was announced.
       const commandId = CommandId.make(announcementId(thread.id));

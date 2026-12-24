@@ -29,8 +29,10 @@ import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 
-/** Backoff schedule (ms) for transient 429/503 retries on bot threads: 30s, 90s, 3m. */
-const FORK_BOT_TRANSIENT_RETRY_DELAYS_MS = [30_000, 90_000, 180_000] as const;
+/** Backoff (ms) for transient retries on bot threads: 30s, 90s, 3m, then 10m, 30m, 1h for an outage. */
+const FORK_BOT_TRANSIENT_RETRY_DELAYS_MS = [
+  30_000, 90_000, 180_000, 600_000, 1_800_000, 3_600_000,
+] as const;
 
 /** Work that could not be handed over is tried again after this. */
 const HANDOVER_RETRY_MS = 60_000;
@@ -55,6 +57,9 @@ const TRANSIENT_ERROR_CODES = new Set([
   "overloaded",
   "auth_unavailable",
 ]);
+
+/** What the local gateway answers while it has no account to serve a model with. */
+const NO_ACCOUNT_RE = /\bunknown provider for model\b|^Claude could not authenticate\b/i;
 
 const TRANSIENT_MESSAGE_RE =
   /\b(?:HTTP(?: status)?[: ]*(?:429|503|529)|API Error:\s*(?:429|503|529)|Request rejected \((?:429|503|529)\)|429 Too Many Requests|503\s+auth_unavailable|503 Service Unavailable|auth_unavailable|rate limit(?:ed| exceeded| reached)?)\b/i;
@@ -105,12 +110,14 @@ export function classifyTransientBotFailure(
   const code = failure.code ?? "";
   const matched =
     TRANSIENT_ERROR_CODES.has(code) ||
-    (failure.class === "provider_error" && TRANSIENT_MESSAGE_RE.test(failure.message));
+    (failure.class === "provider_error" &&
+      (TRANSIENT_MESSAGE_RE.test(failure.message) || NO_ACCOUNT_RE.test(failure.message)));
   if (!matched) return null;
 
   const lower = `${code} ${failure.message}`.toLowerCase();
-  const label =
-    lower.includes("503") || lower.includes("auth_unavailable")
+  const label = NO_ACCOUNT_RE.test(failure.message)
+    ? "sign-in outage"
+    : lower.includes("503") || lower.includes("auth_unavailable")
       ? "503 service unavailable"
       : lower.includes("529") || lower.includes("overloaded")
         ? "529 overloaded"
@@ -180,13 +187,18 @@ function buildTakeoverPrompt(input: {
   }`;
 }
 
+/** The run the thread got to last. Messages still queued behind it have not run. */
 function latestRunOf(runs: ReadonlyArray<OrchestrationV2Run>): OrchestrationV2Run | undefined {
   let latest: OrchestrationV2Run | undefined;
   for (const run of runs) {
-    if (!latest || run.ordinal > latest.ordinal) latest = run;
+    if (run.status !== "queued" && (!latest || run.ordinal > latest.ordinal)) latest = run;
   }
   return latest;
 }
+
+/** A held message waits for the thread to get going again, which is what a retry does. */
+const isBusyRun = (run: OrchestrationV2Run) =>
+  BUSY_RUN_STATUSES.has(run.status) && !(run.status === "queued" && run.queueHeld === true);
 
 /**
  * Counts prior retry attempts across the contiguous failed-run streak so intervening
@@ -195,17 +207,19 @@ function latestRunOf(runs: ReadonlyArray<OrchestrationV2Run>): OrchestrationV2Ru
 function resolveRetryStreak(
   runs: ReadonlyArray<OrchestrationV2Run>,
   failedRun: OrchestrationV2Run,
-  maxAttempts: number,
+  delaysMs: ReadonlyArray<number>,
 ): { readonly originRunId: RunId; readonly nextAttempt: number } | null {
+  const maxAttempts = delaysMs.length;
+  const windowMs = STREAK_WINDOW_MS + Math.max(0, ...delaysMs);
   const ordered = runs
-    .filter((run) => run.ordinal <= failedRun.ordinal)
+    .filter((run) => run.ordinal <= failedRun.ordinal && run.status !== "queued")
     .toSorted((left, right) => right.ordinal - left.ordinal);
   const streak: Array<OrchestrationV2Run> = [];
   let prevTimeMs = DateTime.toEpochMillis(failedRun.completedAt ?? failedRun.requestedAt);
   for (const run of ordered) {
     if (run.status !== "failed") break;
     const runTimeMs = DateTime.toEpochMillis(run.completedAt ?? run.requestedAt);
-    if (streak.length > 0 && prevTimeMs - runTimeMs > STREAK_WINDOW_MS) break;
+    if (streak.length > 0 && prevTimeMs - runTimeMs > windowMs) break;
     streak.push(run);
     prevTimeMs = runTimeMs;
   }
@@ -226,9 +240,10 @@ function resolveRetryStreak(
 }
 
 /**
- * Fork: keeps a bot's work going when its run fails. A transient 429/503 is retried with bounded
- * backoff, cancelled if a newer run starts or the thread is archived or settled first. A usage
- * limit hands the work to the provider `ForkBotLimits` picks, or holds it until one takes it.
+ * Fork: keeps a bot's work going when its run fails. A transient failure is retried with bounded
+ * backoff, cancelled if a newer run starts or the thread is archived or settled first. Startup picks
+ * up the retries a restart cut short. A usage limit hands the work to the provider `ForkBotLimits`
+ * picks, or holds it until one takes it.
  */
 export class ForkBotRetryReactor extends Context.Service<
   ForkBotRetryReactor,
@@ -299,7 +314,7 @@ export const makeLayer = (options?: { readonly delaysMs?: ReadonlyArray<number> 
           ) {
             return;
           }
-          if (runs.some((run) => BUSY_RUN_STATUSES.has(run.status))) return;
+          if (runs.some(isBusyRun)) return;
           const latest = latestRunOf(runs);
           if (!latest || latest.id !== input.failedRunId || latest.status !== "failed") return;
           if (
@@ -356,7 +371,7 @@ export const makeLayer = (options?: { readonly delaysMs?: ReadonlyArray<number> 
       );
 
       const evaluate = Effect.fn("ForkBotRetryReactor.evaluate")(
-        function* (input: { readonly threadId: ThreadId; readonly run: OrchestrationV2Run }) {
+        function* (input: { readonly threadId: ThreadId; readonly runId: RunId }) {
           if (isRestartContinuationDisabled(serverConfig)) return;
           const scope = reactorScope;
           if (!scope) return;
@@ -364,7 +379,7 @@ export const makeLayer = (options?: { readonly delaysMs?: ReadonlyArray<number> 
           const { thread, runs, turnItems, runtimeRequests } = yield* projections.getThreadRecords(
             input.threadId,
             ["runs", "turnItems", "runtimeRequests"],
-            { turnItemRunIds: [input.run.id] },
+            { turnItemRunIds: [input.runId] },
           );
           if (
             !thread.botId ||
@@ -378,9 +393,9 @@ export const makeLayer = (options?: { readonly delaysMs?: ReadonlyArray<number> 
           if (ForkBotLimits.limitedForkBotRun({ thread, runs, turnItems }) !== null) {
             return yield* requestSweep;
           }
-          if (runs.some((run) => BUSY_RUN_STATUSES.has(run.status))) return;
+          // What is queued behind the failure is about to start or be held; the retry looks again.
           const latest = latestRunOf(runs);
-          if (!latest || latest.id !== input.run.id || latest.status !== "failed") return;
+          if (!latest || latest.id !== input.runId || latest.status !== "failed") return;
           if (
             runtimeRequests.some(
               (req) => req.status === "pending" && req.responseCapability.type === "live",
@@ -393,12 +408,14 @@ export const makeLayer = (options?: { readonly delaysMs?: ReadonlyArray<number> 
           const classified = classifyTransientBotFailure(turnItems, latest.id, failedAtMs);
           if (!classified) return;
 
-          const streak = resolveRetryStreak(runs, latest, delaysMs.length);
+          const streak = resolveRetryStreak(runs, latest, delaysMs);
           if (!streak) return;
           const { originRunId, nextAttempt } = streak;
 
           const baseDelayMs = delaysMs[nextAttempt - 1]!;
-          const delayMs = Math.max(baseDelayMs, classified.resetWaitMs ?? 0);
+          const waitMs = Math.max(baseDelayMs, classified.resetWaitMs ?? 0);
+          const waitedMs = DateTime.toEpochMillis(yield* DateTime.now) - failedAtMs;
+          const delayMs = waitMs - Math.min(waitMs, Math.max(0, waitedMs));
 
           yield* cancelPending(input.threadId);
           const fiber = yield* Effect.forkIn(
@@ -431,7 +448,7 @@ export const makeLayer = (options?: { readonly delaysMs?: ReadonlyArray<number> 
               (cause) =>
                 Effect.logWarning("bots: transient retry evaluation failed", {
                   threadId: input.threadId,
-                  runId: input.run.id,
+                  runId: input.runId,
                   cause: Cause.pretty(cause),
                 }),
             ),
@@ -544,7 +561,7 @@ export const makeLayer = (options?: { readonly delaysMs?: ReadonlyArray<number> 
             | {
                 readonly type: "failed";
                 readonly threadId: ThreadId;
-                readonly run: OrchestrationV2Run;
+                readonly runId: RunId;
               },
         ) =>
           task.type === "failed"
@@ -576,6 +593,24 @@ export const makeLayer = (options?: { readonly delaysMs?: ReadonlyArray<number> 
         function* () {
           reactorScope = yield* Effect.scope;
           yield* forkParked(requestSweep);
+          yield* forkParked(
+            limits.recentFailures.pipe(
+              Effect.flatMap(
+                Effect.forEach(
+                  (failed) =>
+                    firstScheduled(failed.runId)
+                      ? worker.enqueue({ type: "failed", ...failed })
+                      : Effect.void,
+                  { discard: true },
+                ),
+              ),
+              Effect.catchCause((cause) =>
+                Effect.logWarning("bots: could not read the retries a restart cut short", {
+                  cause: Cause.pretty(cause),
+                }),
+              ),
+            ),
+          );
           yield* forkParked(Stream.runForEach(settings.streamChanges, () => sweepIfAffected));
           if (registry !== undefined) {
             yield* forkParked(Stream.runForEach(registry.streamChanges, () => sweepIfAffected));
@@ -583,7 +618,10 @@ export const makeLayer = (options?: { readonly delaysMs?: ReadonlyArray<number> 
           yield* forkParked(
             Stream.runForEach(orchestrator.streamDomainEvents, (event) => {
               if (event.type === "run.created") {
-                return cancelPending(event.threadId);
+                // A failure requeues what its run never read, which starts nothing.
+                return event.payload.status === "queued"
+                  ? Effect.void
+                  : cancelPending(event.threadId);
               }
               if (limitMarkerMoved(event)) return requestSweep;
               if (event.type !== "run.updated" || BUSY_RUN_STATUSES.has(event.payload.status)) {
@@ -593,7 +631,7 @@ export const makeLayer = (options?: { readonly delaysMs?: ReadonlyArray<number> 
                 return worker.enqueue({
                   type: "failed",
                   threadId: event.threadId,
-                  run: event.payload,
+                  runId: event.payload.id,
                 });
               }
               return sweepIfAffected;

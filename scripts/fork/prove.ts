@@ -3,7 +3,7 @@
 // Proves that taking an upstream update is painless. Each test can be started by hand:
 //
 //   node scripts/fork/prove.ts lost-edits <research.json> <judge.json> <controls.json>
-//   node scripts/fork/prove.ts lost-features [feature...]
+//   node scripts/fork/prove.ts lost-features [--by-file] [feature...]
 //   node scripts/fork/prove.ts resume-once <crashes: 1 or 2> [times] [model...]   uses a real model
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
@@ -16,11 +16,18 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Argument from "effect/cli/Argument";
 import * as Command from "effect/cli/Command";
+import * as Flag from "effect/cli/Flag";
 
 import { proveLostEdits } from "./lostEdits.ts";
-import ts from "typescript-legacy";
-
-import { assertClean, runTests, withFiles, withoutEdits } from "./checkout.ts";
+import {
+  assertClean,
+  editsOf,
+  isEvidence,
+  runTests,
+  withFiles,
+  withoutEdits,
+  withUses,
+} from "./checkout.ts";
 import { forkEdits, git } from "./edits.ts";
 import { FEATURES, featureOfEdits, forkReasons } from "./features.ts";
 import { resumeOnce } from "./resumeOnce.ts";
@@ -28,19 +35,11 @@ import { resumeFleet } from "./resumeFleet.ts";
 
 const root = NodePath.resolve(NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)), "../..");
 
-// A single hunk can bring in bindings for several unrelated features. Keep named
-// imports so another feature can still load. Side-effect imports remain removable.
-function bindingsOnly(lines: ReadonlyArray<string>): boolean {
-  if (!lines.some((line) => line.startsWith("import "))) return false;
-  const { statements } = ts.createSourceFile("edit.ts", lines.join("\n"), ts.ScriptTarget.Latest);
-  return (
-    statements.length > 0 &&
-    statements.every((node) => ts.isImportDeclaration(node) && node.importClause !== undefined)
-  );
-}
-
-/** Takes each feature's edits out of upstream's files and expects its own tests to notice. */
-function lostFeatures(only: ReadonlyArray<string>): boolean {
+/**
+ * Takes each feature's edits out of upstream's files and expects its own tests to notice. `byFile`
+ * then does it one file at a time, to show which hooks no test would miss. That never fails.
+ */
+function lostFeatures(only: ReadonlyArray<string>, byFile = false): boolean {
   assertClean(root);
   const upstream = git(root, "merge-base", "HEAD", "upstream/main").trim();
   const owners = featureOfEdits(forkEdits(root, upstream, "HEAD"), forkReasons(root));
@@ -57,35 +56,53 @@ function lostFeatures(only: ReadonlyArray<string>): boolean {
   console.log(
     `Nothing removed: ${intact.passed.size} passed, ${intact.failed.length} failed, ${intact.seconds} s`,
   );
-  for (const name of [...intact.failed, ...intact.errors]) console.log(`  FAIL ${name}`);
+  for (const name of intact.failed) console.log(`  FAIL ${name}: ${intact.reasons.get(name)}`);
+  for (const error of intact.errors) console.log(`  FAIL ${error}`);
 
   if (intact.failed.length || intact.errors.length || !intact.passed.size) return false;
+
+  if (byFile) {
+    for (const feature of features) {
+      const groups = Map.groupBy(editsOf(feature, owners), (edit) => edit.path);
+      let seen = 0;
+      for (const [path, own] of groups) {
+        const edits = withUses(root, "HEAD", own, [...owners.keys()]);
+        // No app imports another, so only its own tests and the real server can see its edits.
+        const app = /^apps\/[^/]+\//.exec(path)?.[0];
+        const tests = feature.tests.filter(
+          (test) => app === undefined || test.startsWith(app) || test.startsWith("scripts/"),
+        );
+        if (tests.length === 0) {
+          console.log(`UNSEEN ${feature.id} ${path} (${edits.length} edits): no test of this app`);
+          continue;
+        }
+        const run = withFiles(root, withoutEdits(root, "HEAD", edits), () => runTests(root, tests));
+        const by = run.failed.find(
+          (name) => intact.passed.has(name) && isEvidence(name, intact, run),
+        );
+        if (by !== undefined) seen += 1;
+        const broke = run.failed.length + run.errors.length;
+        console.log(
+          `${by !== undefined ? "SEEN  " : broke > 0 ? "BROKE " : "UNSEEN"} ${feature.id} ${path} (${edits.length} edits)${by === undefined ? "" : `: ${by}`}`,
+        );
+      }
+      console.log(`${feature.id}: an assertion sees ${seen} of ${groups.size} files`);
+    }
+    return true;
+  }
 
   let missed = 0;
   for (const feature of features) {
     const tests = feature.tests;
-    // A test file is evidence, so losing an edit in one is not losing the feature.
-    const edits = [...owners].flatMap(([edit, owner]) => {
-      if (/\.(test|story)\.tsx?$/.test(edit.path)) return [];
-      if (edit.removed.length === 0 && bindingsOnly(edit.added)) return [];
-      if (Array.isArray(owner) && owner.includes(feature)) return [edit];
-
-      // Git groups adjacent additions. A marked field can belong to a different
-      // feature from the surrounding command. Never splice out a replacement.
-      if (edit.removed.length || (feature.paths && !feature.paths.test(edit.path))) return [];
-      return edit.added.flatMap((line, index) => {
-        const label = /^\s*\w+: .+,\s*\/\/ fork: ([a-z][a-z0-9-]*)\s*$/.exec(line)?.[1];
-        return label && feature.labels.includes(label)
-          ? [{ ...edit, line: edit.line + index, added: [line] }]
-          : [];
-      });
-    });
+    const edits = withUses(root, "HEAD", editsOf(feature, owners), [...owners.keys()]);
     const run =
       tests.length === 0 || edits.length === 0
         ? undefined
         : withFiles(root, withoutEdits(root, "HEAD", edits), () => runTests(root, tests));
-    const evidence = run?.failed.find((name) => intact.passed.has(name));
-    const noticed = evidence !== undefined && run?.errors.length === 0;
+    const broken = run?.failed.filter((name) => intact.passed.has(name)) ?? [];
+    const said = (name: string) => `${name}\n      ${run?.reasons.get(name)?.slice(0, 300)}`;
+    const evidence = broken.filter((name) => run !== undefined && isEvidence(name, intact, run));
+    const noticed = evidence.length > 0 && run?.errors.length === 0;
     if (!noticed) missed += 1;
     const why =
       tests.length === 0
@@ -93,9 +110,14 @@ function lostFeatures(only: ReadonlyArray<string>): boolean {
         : edits.length === 0
           ? "no edit"
           : noticed
-            ? evidence
-            : (run?.errors[0] ?? `No previously passing test failed (${run?.passed.size} passed)`);
+            ? `${evidence.length} of ${broken.length} failures are assertions, ${run?.passed.size} passed`
+            : (run?.errors[0] ??
+              (broken.length > 0
+                ? "Tests broke without an assertion failing"
+                : `No previously passing test failed (${run?.passed.size} passed)`));
     console.log(`${noticed ? "NOTICED" : "MISSED "} ${feature.id} (${edits.length} edits): ${why}`);
+    for (const name of [...evidence, ...broken.filter((name) => !evidence.includes(name))])
+      console.log(`    ${said(name)}`);
   }
   console.log(`${features.length - missed} of ${features.length} lost features noticed`);
   return missed === 0;
@@ -127,8 +149,11 @@ const command = Command.make("prove").pipe(
     ),
     Command.make(
       "lost-features",
-      { ids: Argument.String("feature").pipe(Argument.variadic()) },
-      ({ ids }) => runTrial(() => lostFeatures(ids)),
+      {
+        ids: Argument.String("feature").pipe(Argument.variadic()),
+        byFile: Flag.Boolean("by-file").pipe(Flag.withDefault(false)),
+      },
+      ({ ids, byFile }) => runTrial(() => lostFeatures(ids, byFile)),
     ),
     Command.make("feature-tests", {}, () =>
       runTrial(() => {

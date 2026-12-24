@@ -16,4 +16,6 @@ vp run check
 vp test run apps/desktop/src scripts/build-desktop-artifact.test.ts scripts/lib \
   -t '^(?!.*(skips the primary native probe for cross-architecture Windows payloads|installs both app id spellings without creating an icon cache|replaces same-length stale icons and refreshes an existing cache once))'
 vp test run scripts/fork/guard.test.ts
+# The browser tests need the browser this Playwright version is pinned to. A no-op once it is there.
+(cd apps/web && node_modules/.bin/playwright install --only-shell chromium)
 node scripts/fork/prove.ts feature-tests

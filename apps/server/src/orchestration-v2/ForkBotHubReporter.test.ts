@@ -112,6 +112,25 @@ describe("forkBotRunPost", () => {
     });
     assert.strictEqual(post("completed", true)?.exit, "ok");
     assert.strictEqual(post("waiting", true), null);
+
+    // Pre-start failed runs fall back to requestedAt; unstarted cancelled runs stay silent (H14).
+    const preStartFailed = ForkBotHubReporter.forkBotRunPost({
+      botId: "ops-watch",
+      run: { ...run("failed"), startedAt: null },
+      trigger: "scheduled",
+      finished: true,
+    });
+    assert.strictEqual(preStartFailed?.exit, "error");
+    assert.strictEqual(preStartFailed?.started_at, startedAt);
+    assert.strictEqual(
+      ForkBotHubReporter.forkBotRunPost({
+        botId: "ops-watch",
+        run: { ...run("cancelled"), startedAt: null },
+        trigger: "scheduled",
+        finished: true,
+      }),
+      null,
+    );
   });
 });
 

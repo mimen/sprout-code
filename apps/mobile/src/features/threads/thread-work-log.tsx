@@ -1,4 +1,5 @@
-import { ForkDecisionLink, ForkDecisionBody, ForkQuestionLead } from "./ForkDecisionLink"; // fork: inbox
+import { ForkDecisionBody, ForkDecisionLink } from "./ForkDecisionLink"; // fork: inbox
+import { ForkQuestionLead, forkQuestionLead } from "./ForkDecisionLink"; // fork: inbox
 import { ProviderIcon } from "../../components/ProviderIcon";
 import { Button } from "../../components/ui/Button";
 import { ProposedPlanCard } from "./ProposedPlanCard";
@@ -1327,18 +1328,11 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
   const history = answer
     ? getQuestionAnswerHistory(answer, userInputRequestQuestions(row.projectedItem.item), messages)
     : null;
-  if (row.forkLink?.delivery)
-    return <ForkDecisionLink row={row} environmentId={props.environmentId} />; // fork: inbox
-  const lead =
-    shownItem.type === "user_input_request" && shownItem.questions[0]?.forkRevision
-      ? shownItem.questions[0]?.question
-      : undefined; // fork: inbox
-  const answerPreview =
-    history?.preview ?? (lead && shownItem.status === "cancelled" ? shownItem.title : undefined); // fork: inbox
+  const answerPreview = history?.preview;
   const displayText =
     readTitle ?? row.groupStandIn?.label ?? workEntryRowLabel(workEntry, expanded, messages);
   const expandedRetry = expanded && notice.type === "error" && notice.retry !== undefined;
-  const accessiblePreview = [lead ?? previewText, expandedRetry ? displayText : answerPreview]
+  const accessiblePreview = [previewText, expandedRetry ? displayText : answerPreview]
     .filter(Boolean)
     .join(": ");
   const commandNotice =
@@ -1350,13 +1344,15 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
     row.projectedItem.item.type === "error" &&
     row.projectedItem.item.failure.class === "usage_limit" &&
     row.projectedItem.item.status !== "completed";
+  if (row.forkLink?.delivery)
+    return <ForkDecisionLink row={row} environmentId={props.environmentId} />; // fork: inbox
+  // fork: inbox. A question row says its question, then its answer or how it closed.
+  const lead = forkQuestionLead(shownItem, answerPreview, history !== null);
   const iconIsDestructive =
     !isSystemNotice && !isUsageLimit && (row.icon === "alert" || row.icon === "warning");
   const failed = row.status === "failure";
   const toolIcon = row.workEntry.toolIcon ?? row.workEntry.toolSource?.icon ?? serverIcon;
-  const icon: WorkContentIcon = reasoning
-    ? "brain"
-    : (toolPresentation?.icon ?? workRowSymbolName(row.icon));
+  const icon = reasoning ? "brain" : (toolPresentation?.icon ?? workRowSymbolName(row.icon));
 
   return (
     <Animated.View
@@ -1415,6 +1411,12 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
                   : gt`Double tap to show full details. Long press to copy.`
                 : gt`Long press to copy.`
         }
+        // fork: inbox
+        {...(lead && {
+          accessibilityLabel: failed
+            ? gt`${{ preview: lead.label }}, tool call failed`
+            : lead.label,
+        })}
         accessibilityState={canExpand ? { expanded } : undefined}
         onPress={() => {
           if (notifiedSubagentThreadId !== undefined) {
@@ -1449,12 +1451,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
         }
       >
         {lead ? (
-          <ForkQuestionLead
-            question={lead}
-            preview={answerPreview}
-            answered={history !== null}
-            expanded={expanded}
-          />
+          <ForkQuestionLead {...lead} expanded={expanded} /> // fork: inbox
         ) : row.live && !expanded ? (
           <ShimmeringWorkContent
             environmentId={props.environmentId}

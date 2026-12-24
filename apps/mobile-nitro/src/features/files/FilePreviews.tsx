@@ -572,8 +572,8 @@ function GalleryPreview(props: {
   readonly forkChoice?: string | undefined; // fork: inbox
 }) {
   const theme = useTheme();
-  const m = useMessages();
   const forkChoose = useForkPictureChoice(props.forkChoice); // fork: inbox
+  const m = useMessages();
   const insets = useSafeArea("left", "right", "top");
   const bottomInset = useBottomInset();
   const clampedInitial = Math.max(0, Math.min(props.items.length - 1, props.initialIndex));

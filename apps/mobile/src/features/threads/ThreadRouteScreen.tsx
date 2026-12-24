@@ -31,7 +31,6 @@ import {
   type ComponentProps,
   type ReactNode,
 } from "react";
-import { forkBotWaitingLine } from "@t3tools/client-runtime/state/fork-bots-section"; // fork: bots
 import { msg, useGT, useMessages } from "gt-react-native";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
@@ -42,6 +41,7 @@ import {
   AuthTerminalOperateScope,
   AuthTerminalReadScope,
 } from "@t3tools/contracts/auth";
+import { forkBotWaitingLine } from "@t3tools/client-runtime/state/fork-bots-section"; // fork: bots
 import { EnvironmentId, MessageId, ThreadId, type RunId } from "@t3tools/contracts/baseSchemas";
 import { isProviderNativeSubagentThread } from "@t3tools/contracts/orchestrationV2";
 import type { ProjectScript } from "@t3tools/contracts/project";

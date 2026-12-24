@@ -8,6 +8,7 @@ import {
   type MessageId,
   type ProviderTurnId,
 } from "@t3tools/contracts/baseSchemas";
+import { forkLoadUndeliveredNote } from "./forkUndeliveredDelegatedTasks.ts"; // fork: live-turn-guard
 import { PROVIDER_SEND_TURN_MAX_INPUT_CHARS } from "@t3tools/contracts/chatAttachment";
 import {
   WORKSPACE_MISSING_ERROR_CODE,
@@ -2071,6 +2072,13 @@ export const layer: Layer.Layer<
             pullRequests: projection.thread.pullRequests,
             compactionMessageIds: compactionMessageIds(),
           });
+      const undeliveredDelegatedNote = yield* forkLoadUndeliveredNote(
+        projectionStore,
+        projection,
+        run,
+        providerThread.id,
+        compactionMessageIds(),
+      ); // fork: live-turn-guard
       const turnContext = [
         !compactionMessageIds().has(run.userMessageId) &&
         previousTurnInterruptedOnFailure({ run, runs: projection.runs, providerTurns })
@@ -2080,6 +2088,7 @@ export const layer: Layer.Layer<
           ? ""
           : restartCancelledBackgroundWorkNote(restartCancelledWork),
         stoppedTasks.length === 0 ? "" : stoppedDelegatedTasksNote(stoppedTasks),
+        undeliveredDelegatedNote, // fork: live-turn-guard
         stoppedPullRequestWatches.length === 0
           ? ""
           : stoppedPullRequestWatchesNote(stoppedPullRequestWatches),

@@ -72,7 +72,13 @@ export function forkBotRetrySource(
   return { originRunId: RunId.make(match[1]!), attempt };
 }
 
-/** The run whose message started this work, behind any retries and takeovers of it. */
+const CRASH_RESUME_MESSAGE_ID = /^message:fork-crash-resume:\d+:(.+)$/;
+export function forkCrashResumeOrigin(messageId: string): RunId | null {
+  const match = CRASH_RESUME_MESSAGE_ID.exec(messageId);
+  return match === null ? null : RunId.make(match[1]!);
+}
+
+/** The run whose message started this work, behind any retries, crash resumes, continuations, and takeovers of it. */
 export function forkBotOriginRun(
   run: OrchestrationV2Run,
   runs: ReadonlyArray<OrchestrationV2Run>,
@@ -81,7 +87,9 @@ export function forkBotOriginRun(
   for (const _ of runs) {
     const source =
       forkBotTakeoverSource(origin.userMessageId) ??
-      forkBotRetrySource(origin.userMessageId)?.originRunId;
+      forkBotRetrySource(origin.userMessageId)?.originRunId ??
+      forkCrashResumeOrigin(origin.userMessageId) ??
+      origin.restartContinuationOfRunId;
     const previous = runs.find((candidate) => candidate.id === source);
     if (previous === undefined) return origin;
     origin = previous;
@@ -294,6 +302,11 @@ export class ForkBotLimits extends Context.Service<
     ) => Effect.Effect<ReadonlyArray<string>>;
     /** Bot threads that are marked, or whose work a limit stopped lately, longest waiting first. */
     readonly affectedThreads: Effect.Effect<ReadonlyArray<ThreadId>, SqlError.SqlError>;
+    /** Bot runs that failed lately. Most have newer runs, so check before acting on one. */
+    readonly recentFailures: Effect.Effect<
+      ReadonlyArray<{ readonly threadId: ThreadId; readonly runId: RunId }>,
+      SqlError.SqlError
+    >;
   }
 >()("t3/orchestration-v2/ForkBotLimits") {}
 
@@ -342,14 +355,26 @@ const make = Effect.gen(function* () {
         AND run.provider_instance_id IN ${sql.in(instances)}
     `;
     if (rows.length === 0) return { gate: OPEN, provider, instances };
-    const failures = rows.map((row) => ({
-      at: Date.parse(row.at),
-      resetAt: row.resetAt === null ? null : Date.parse(row.resetAt) || null,
-      model: row.model,
-    }));
+    const failures = rows
+      .map((row) => ({
+        at: Date.parse(row.at),
+        resetAt: row.resetAt === null ? null : Date.parse(row.resetAt) || null,
+        model: row.model,
+      }))
+      .filter(
+        (failure) =>
+          failure.model === selection.model ||
+          !exhaustedUsageWindow(provider, now, failure.model) ||
+          exhaustedUsageWindow(provider, now, selection.model) !== undefined,
+      );
+    if (failures.length === 0) return { gate: OPEN, provider, instances };
     const latestAt = iso(Math.max(...failures.map(({ at }) => at)));
-    const [accepted] = yield* sql<{ readonly startedAt: string | null }>`
-      SELECT min(json_extract(payload_json, '$.startedAt')) AS "startedAt"
+    const acceptedRows = yield* sql<{
+      readonly model: string | null;
+      readonly startedAt: string | null;
+    }>`
+      SELECT json_extract(payload_json, '$.modelSelection.model') AS model,
+        min(json_extract(payload_json, '$.startedAt')) AS "startedAt"
       FROM orchestration_v2_projection_runs
       WHERE provider_instance_id IN ${sql.in(instances)}
         AND (completed_at IS NULL OR completed_at > ${latestAt})
@@ -359,7 +384,20 @@ const make = Effect.gen(function* () {
           OR (status IN ('running', 'waiting')
             AND json_extract(payload_json, '$.startedAt') <= ${iso(now - ACCEPTED_AFTER_MS)})
         )
+      GROUP BY model
     `;
+    const modelSpecificFailure = failures.some((failure) => failure.model === selection.model);
+    const matchingStarts = acceptedRows
+      .filter((row) => {
+        if (row.startedAt === null) return false;
+        if (row.model === selection.model) return true;
+        if (modelSpecificFailure) return false;
+        return row.model !== null && exhaustedUsageWindow(provider, now, row.model) === undefined;
+      })
+      .map((row) => Date.parse(row.startedAt!))
+      .filter(Number.isFinite);
+    const accepted =
+      matchingStarts.length === 0 ? undefined : { startedAt: iso(Math.min(...matchingStarts)) };
     return {
       gate: subscriptionGate({
         failures,
@@ -549,9 +587,12 @@ const make = Effect.gen(function* () {
               retryAt,
             );
       }
-      return options?.idle === true
-        ? result(home, null, null)
-        : result(home, { ...names, on: null }, retryAt ?? now + ACCEPTED_AFTER_MS);
+      if (options?.idle === true) {
+        return previous?.on != null
+          ? result(thread.modelSelection, previous, retryAt ?? now + ACCEPTED_AFTER_MS)
+          : result(home, null, null);
+      }
+      return result(home, { ...names, on: null }, retryAt ?? now + ACCEPTED_AFTER_MS);
     },
   );
 
@@ -575,6 +616,25 @@ const make = Effect.gen(function* () {
     return rows.map((row) => ThreadId.make(row.threadId));
   }).pipe(Effect.withSpan("ForkBotLimits.affectedThreads"));
 
+  const recentFailures = Effect.gen(function* () {
+    const now = DateTime.toEpochMillis(yield* DateTime.now);
+    const rows = yield* sql<{ readonly threadId: string; readonly runId: string }>`
+      SELECT run.thread_id AS "threadId", run.run_id AS "runId"
+      FROM orchestration_v2_projection_threads thread
+      -- In this order, so the thread and status index finds each bot's failed runs.
+      CROSS JOIN orchestration_v2_projection_runs run
+        ON run.thread_id = thread.thread_id AND run.status = 'failed'
+      WHERE thread.archived_at IS NULL AND thread.deleted_at IS NULL
+        AND json_extract(thread.payload_json, '$.botId') IS NOT NULL
+        AND run.completed_at > ${iso(now - UNMARKED_WORK_MS)}
+      ORDER BY run.completed_at, run.run_id
+    `;
+    return rows.map((row) => ({
+      threadId: ThreadId.make(row.threadId),
+      runId: RunId.make(row.runId),
+    }));
+  }).pipe(Effect.withSpan("ForkBotLimits.recentFailures"));
+
   const names: ForkBotLimits["Service"]["names"] = Effect.fn("ForkBotLimits.names")(
     function* (instanceIds) {
       const settings = yield* serverSettings.getSettings.pipe(Effect.orDie);
@@ -589,7 +649,7 @@ const make = Effect.gen(function* () {
     },
   );
 
-  return ForkBotLimits.of({ place, names, affectedThreads });
+  return ForkBotLimits.of({ place, names, affectedThreads, recentFailures });
 });
 
 export const layer = Layer.effect(ForkBotLimits, make);

@@ -18,6 +18,7 @@ import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { buildThreadRouteParams } from "../../threadRoutes";
+import { commaDraftEdit, useCommaDraftEdits } from "../chat/commaDraftEdits";
 import { settleSentAnswer } from "../chat/forkQuestionDrafts";
 import { toastManager } from "../ui/toast";
 import { inboxSession } from "./inboxSession";
@@ -78,6 +79,23 @@ export function useInboxActions(): InboxActions {
       readTimes: (target, item) => {
         const { changed, windows } = readForkTimes(target, item);
         return changed ? windows : undefined;
+      },
+      readDraftEdit: (environmentId, item) => {
+        const edit = commaDraftEdit(useCommaDraftEdits.getState().edits, {
+          environmentId,
+          threadId: item.threadId,
+          turnItemId: item.id,
+          version: { draftId: item.draftId, draftUpdatedAt: item.draftUpdatedAt },
+          text: item.text,
+          ...(item.subject === undefined ? {} : { subject: item.subject }),
+        });
+        if (edit.text === item.text && edit.subject === undefined) return null;
+        return {
+          version: item.draftUpdatedAt,
+          text: edit.text,
+          subject: edit.subject ?? item.subject ?? "",
+          originalSubject: item.subject,
+        };
       },
       newId: randomUUID,
       messages,

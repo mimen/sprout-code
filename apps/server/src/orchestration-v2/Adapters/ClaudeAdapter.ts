@@ -17802,13 +17802,9 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               restore(send).pipe(Effect.tap(() => Effect.sync(commitOffer))),
             ).pipe(
               Effect.onError(() =>
-                currentTurn.pendingSteers.delete(steerUuid)
-                  ? // A steer Claude did not take was not read; a person's steer shows the failure.
-                    emitSteerStatus(
-                      currentTurn,
-                      messageId,
-                      requeuedIfUnread ? "cancelled" : "completed",
-                    )
+                currentTurn.pendingSteers.delete(steerUuid) && requeuedIfUnread
+                  ? // fork: live-turn-guard -- keep rejected user steers pending so failed/stopped turns rescue them.
+                    emitSteerStatus(currentTurn, messageId, "cancelled")
                   : Effect.void,
               ),
             );

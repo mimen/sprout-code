@@ -15,6 +15,7 @@ import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Result from "effect/Result";
 import * as McpSchema from "effect/ai/McpSchema";
 import * as McpServer from "effect/ai/McpServer";
 
@@ -240,6 +241,44 @@ it.effect("schedule_task sets, keeps, updates, clears, and lists gateScript", ()
   }).pipe(Effect.provide(layerServer())),
 );
 
+it.effect("a scheduled task keeps the model it was given, also through a later edit", () =>
+  Effect.gen(function* () {
+    const projectId = yield* seedProject;
+    const server = yield* McpServer.McpServer;
+    const call = (name: string, args: Record<string, unknown>) =>
+      server
+        .callTool({ name, arguments: args })
+        .pipe(
+          Effect.provideService(
+            McpInvocationContext.McpInvocationContext,
+            clientScopeFor({ access: "full-access" }),
+          ),
+          Effect.provideService(McpSchema.McpServerClient, mcpClient),
+          Effect.result,
+        );
+    const modelSelection = { instanceId: "claudeAgent", model: "claude-haiku-5-5" };
+
+    const created = yield* call("schedule_task", {
+      projectId,
+      prompt: "Check calendar changes",
+      schedule: { type: "interval", everyMs: 7_200_000 },
+      modelSelection,
+    });
+    // Without it the task runs on the project's own model, codex here.
+    expect(created).toMatchObject({
+      _tag: "Success",
+      success: { isError: false, structuredContent: { modelSelection } },
+    });
+    const { scheduledTaskId } = Result.getOrThrow(created).structuredContent as {
+      scheduledTaskId: string;
+    };
+    yield* call("schedule_task", { scheduledTaskId, enabled: false });
+    expect(yield* call("list_scheduled_tasks", { projectId })).toMatchObject({
+      success: { structuredContent: { tasks: [{ enabled: false, modelSelection }] } },
+    });
+  }).pipe(Effect.provide(layerServer())),
+);
+
 it.effect("setting gateScript requires full-access/default within server ceiling", () => {
   const autoThreadId = ThreadId.make("gate-thread-auto");
   const planThreadId = ThreadId.make("gate-thread-plan");
@@ -358,6 +397,14 @@ it.effect("setting gateScript requires full-access/default within server ceiling
       gateScript: "evil-cmd",
     });
     expect(declaredFailure(autoRewriteDenied)).toMatchObject({
+      code: "runtime_mode_escalation_denied",
+    });
+
+    const autoClearDenied = yield* callWith(threadScopeFor(autoThreadId), {
+      scheduledTaskId: autoTask.id,
+      gateScript: null,
+    });
+    expect(declaredFailure(autoClearDenied)).toMatchObject({
       code: "runtime_mode_escalation_denied",
     });
 

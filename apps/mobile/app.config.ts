@@ -2,7 +2,7 @@ import type { ExpoConfig } from "expo/config";
 
 import { BRAND_ASSET_PATHS } from "../../scripts/lib/brand-assets.ts";
 import { loadRepoEnv } from "../../scripts/lib/public-config.ts";
-import { FORK_MOBILE, SPROUT_ASSETS } from "./app.config.fork.ts"; // fork: mobile-channel
+import { FORK_MOBILE, SPROUT_ASSETS, withSproutBrand } from "./app.config.fork.ts"; // fork: mobile-channel
 
 type AppVariant = "development" | "preview" | "production" | "fork"; // fork: mobile-channel
 
@@ -245,7 +245,7 @@ const sharingPlugin: NonNullable<ExpoConfig["plugins"]>[number] = [
 // Match iOS PostScript names on Android so RN and the native composer share fonts before runtime loading.
 
 const microphonePermission =
-  "Allow SproutCode to use your microphone for voice input and video recording.";
+  "Allow T3 Code to use your microphone for voice input and video recording.";
 
 const config: ExpoConfig = {
   name: variant.appName,
@@ -430,7 +430,7 @@ const config: ExpoConfig = {
       "expo-camera",
       {
         cameraPermission:
-          "Allow SproutCode to use your camera to scan pairing QR codes and capture photos and videos to attach.",
+          "Allow T3 Code to use your camera to scan pairing QR codes and capture photos and videos to attach.",
         microphonePermission,
         barcodeScannerEnabled: true,
         recordAudioAndroid: true,
@@ -454,11 +454,11 @@ const config: ExpoConfig = {
         // The welcome animation starts from this exact frame (WelcomeIntro). The legacy
         // full-screen mode is the only way to fit it to the screen width.
         ios: {
-          image: "./assets/sprout/splash-light.png",
+          image: "./assets/splash/welcome-light.png",
           resizeMode: "contain",
           enableFullScreenImage_legacy: true,
           dark: {
-            image: "./assets/sprout/splash-dark.png",
+            image: "./assets/splash/welcome-dark.png",
             backgroundColor: "#000000",
           },
         },
@@ -538,4 +538,4 @@ const config: ExpoConfig = {
   },
 };
 
-export default config;
+export default withSproutBrand(config); // fork: branding

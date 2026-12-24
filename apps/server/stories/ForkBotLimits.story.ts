@@ -413,3 +413,63 @@ describe("Spec: bots keep working when a subscription runs out", () => {
     );
   });
 });
+
+describe("Spec: bots try again after an outage", () => {
+  const story = Story.make({
+    name: "fork-bot-outage",
+    forkBots: true,
+    defaultModel: claudeModel,
+    providers: { claude: { driver: "claudeAgent" } },
+  });
+  const noAccount = (threadId: ThreadId) =>
+    Story.emit(
+      Provider.turnFailed(threadId, {
+        message: "API Error: 400 unknown provider for model claude-opus-5-5",
+        class: "provider_error",
+        code: "api_error_400",
+        retryable: null,
+      }),
+    );
+  const idleBot = (threadId: ThreadId) => [
+    Story.runningTurn(threadId, "Hello"),
+    Story.when(setBot(threadId)),
+    Story.emit(Provider.turnCompleted(threadId)),
+  ];
+
+  it.effect("retries when the gateway had no account, though a message is held behind it", () => {
+    const bot = Thread.ref("outage-held");
+    return story(
+      ...idleBot(bot),
+      Story.when(Thread.send(bot, "ADS-1: Approved")),
+      Story.turnStarts(bot, "ADS-1: Approved"),
+      Story.when(Thread.queue(bot, "A teammate's note", { createdBy: "agent" })),
+      noAccount(bot),
+      Story.runs(bot, ["completed", "failed", "queued:held"]),
+
+      Story.advance("31 seconds"),
+      Story.turnStarts(bot, /ADS-1: Approved/),
+      Story.emit(Provider.turnCompleted(bot)),
+      Story.turnStarts(bot, "A teammate's note"),
+      Story.emit(Provider.turnCompleted(bot)),
+    );
+  });
+
+  it.effect("keeps a retry that a restart cuts short", () => {
+    const bot = Thread.ref("outage-restart");
+    return story(
+      ...idleBot(bot),
+      Story.when(Thread.send(bot, "ADS-1: Approved")),
+      Story.turnStarts(bot, "ADS-1: Approved"),
+      noAccount(bot),
+      Story.advance("10 seconds"),
+      Story.reconcile("startup"),
+      Story.runs(bot, ["completed", "failed"]),
+
+      Story.advance("21 seconds"),
+      Story.turnStarts(bot, /ADS-1: Approved/),
+      Story.emit(Provider.turnCompleted(bot)),
+      Story.advance("2 hours"),
+      Story.runs(bot, ["completed", "failed", "completed"]),
+    );
+  });
+});

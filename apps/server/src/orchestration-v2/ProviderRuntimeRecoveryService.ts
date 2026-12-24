@@ -1,4 +1,5 @@
 import { activeForkBotLimit } from "@t3tools/contracts/forkBots"; // fork: bots
+import { isForkInboxAnswer } from "@t3tools/contracts/forkInbox"; // fork: inbox
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import {
   CommandId,
@@ -443,6 +444,7 @@ export const make = Effect.gen(function* () {
           .filter(
             (message) =>
               message.createdBy === "user" &&
+              !isForkInboxAnswer(message) && // fork: inbox. Nobody reviews its queue.
               message.scheduledTaskId === undefined &&
               message.notification === undefined &&
               message.delegatedCompletion === undefined,
@@ -468,7 +470,9 @@ export const make = Effect.gen(function* () {
                 message.id === run.userMessageId &&
                 message.notification === undefined &&
                 message.delegatedCompletion === undefined &&
-                (message.scheduledTaskId !== undefined || message.creationSource === "mcp"),
+                (message.scheduledTaskId !== undefined ||
+                  message.creationSource === "mcp" ||
+                  isForkInboxAnswer(message)), // fork: inbox
             );
           })
         : [];

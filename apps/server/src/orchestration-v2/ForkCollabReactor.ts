@@ -77,7 +77,13 @@ const make = Effect.gen(function* () {
   const notify = Effect.fn("ForkCollabReactor.notify")(
     function* (activity: Activity) {
       const { thread, runs } = yield* projections.getThreadRecords(activity.threadId, ["runs"]);
-      if (thread.botId || thread.deletedAt !== null || !isForkCollab(thread)) return;
+      if (
+        thread.botId ||
+        thread.archivedAt !== null ||
+        thread.deletedAt !== null ||
+        !isForkCollab(thread)
+      )
+        return;
       const openingId = runs.find((run) => run.id === activity.runId)?.userMessageId;
       const { messages } =
         openingId === undefined
@@ -93,16 +99,32 @@ const make = Effect.gen(function* () {
         if (owner._tag === "None") continue;
         const { botId, archivedAt, deletedAt, botInbox = [] } = owner.value.thread;
         if (!botId || archivedAt !== null || deletedAt !== null) continue;
-        // One note covers everything since the bot last read the thread.
-        if (botInbox.some((message) => message.messageId.startsWith(prefix))) continue;
-        if (botInbox.length >= FORK_BOT_INBOX_MAX_MESSAGES) continue;
+        const messageId = `${prefix}${activity.key}`;
+        const existing = botInbox.filter((message) => message.messageId.startsWith(prefix));
+        const settled = activity.runId === null;
+        if (existing.length > 0) {
+          if (!settled) continue;
+          if (
+            existing.some(
+              (message) =>
+                message.messageId === messageId ||
+                message.messageId.startsWith(`${prefix}settled:`),
+            )
+          )
+            continue;
+        } else if (botInbox.length >= FORK_BOT_INBOX_MAX_MESSAGES) {
+          continue;
+        }
         yield* orchestrator.dispatch({
           type: "thread.bot.inbox",
           commandId: CommandId.make(`server:${prefix}${activity.key}:${ownerId}`),
           threadId: ownerId,
+          ...(existing.length > 0
+            ? { delivered: existing.map((message) => message.messageId) }
+            : {}),
           add: {
-            messageId: `${prefix}${activity.key}`,
-            text: collabNote(thread, activity.runId === null),
+            messageId,
+            text: collabNote(thread, settled),
             senderThreadId: thread.id,
           },
         });

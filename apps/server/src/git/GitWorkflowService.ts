@@ -38,6 +38,8 @@ import { withGitActionLease, withGitCheckoutLease } from "../workspace/workspace
 export interface GitWorkflowCheckoutOptions {
   /** Runs inside the checkout lease before changing HEAD. */
   readonly beforeCheckout?: Effect.Effect<void, GitCommandError>;
+  // fork: live-turn-guard
+  readonly beforeWorktreeRefresh?: (worktreePath: string) => Effect.Effect<void, GitCommandError>;
 }
 
 export class GitWorkflowService extends Context.Service<
@@ -81,7 +83,11 @@ export class GitWorkflowService extends Context.Service<
     readonly invalidateStatus: (cwd: string) => Effect.Effect<void, never>;
     /** The checkout's own HEAD file, inside a linked worktree's admin directory when there is one. */
     readonly headPath: (cwd: string) => Effect.Effect<string | null, never>;
-    readonly pullCurrentBranch: (cwd: string) => Effect.Effect<VcsPullResult, GitCommandError>;
+    // fork: live-turn-guard
+    readonly pullCurrentBranch: (
+      cwd: string,
+      options?: GitWorkflowCheckoutOptions,
+    ) => Effect.Effect<VcsPullResult, GitCommandError>;
     readonly autoPullDefaultBranch: (
       cwd: string,
       expectedBranch: string,
@@ -467,11 +473,13 @@ const makeWithGitManager = Effect.fn("GitWorkflowService.makeWithGitManager")(fu
           Effect.orElseSucceed(() => null),
         );
     }),
-    pullCurrentBranch: Effect.fn("GitWorkflowService.pullCurrentBranch")(function (cwd) {
+    // fork: live-turn-guard
+    pullCurrentBranch: Effect.fn("GitWorkflowService.pullCurrentBranch")(function (cwd, options) {
       return withPullCheckoutLease(
         "GitWorkflowService.pullCurrentBranch",
         cwd,
-        git.pullCurrentBranch(cwd),
+        // fork: live-turn-guard
+        (options?.beforeCheckout ?? Effect.void).pipe(Effect.andThen(git.pullCurrentBranch(cwd))),
       );
     }),
     autoPullDefaultBranch: Effect.fn("GitWorkflowService.autoPullDefaultBranch")(
@@ -524,7 +532,8 @@ const makeWithGitManager = Effect.fn("GitWorkflowService.makeWithGitManager")(fu
                     Effect.andThen(gitManager.preparePullRequestThread(input)),
                   ),
                 )
-              : gitManager.preparePullRequestThread(input),
+              : // fork: live-turn-guard
+                gitManager.preparePullRequestThread(input, options),
           ),
         );
       },

@@ -133,8 +133,8 @@ const make = Effect.gen(function* () {
         ((event.type === "run.created" || event.type === "run.updated") &&
           event.payload.status === "queued") ||
         (event.type === "runtime-request.updated" &&
-          event.payload.status === "pending" &&
-          event.payload.kind === "user_input")
+          (event.payload.status !== "pending" || event.payload.kind === "user_input")) ||
+        event.type === "thread.bot-set"
           ? watch(event.threadId)
           : Effect.void,
       ).pipe(

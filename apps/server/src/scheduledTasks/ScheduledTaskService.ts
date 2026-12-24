@@ -6,6 +6,7 @@ import {
   type ProjectId,
   type RunId,
 } from "@t3tools/contracts/baseSchemas";
+import { forkOnceRetryNextRunAt } from "./forkOnceRetry.ts"; // fork: live-turn-guard
 import { PROVIDER_SEND_TURN_MAX_INPUT_CHARS } from "@t3tools/contracts/chatAttachment";
 import {
   managedPolicyDeniedMessage,
@@ -1773,11 +1774,13 @@ export const layer = Layer.effect(
         // A lost reply can hide a committed command. Check on the writer so a reader
         // failure cannot strand an immediate delivery's replay key without a retry window.
         const [receipt] =
-          webhook !== undefined && dispatch._tag === "Failure"
+          (webhook !== undefined || task.schedule.type === "once") && dispatch._tag === "Failure" // fork: live-turn-guard
             ? yield* sql<{ aggregate_id: ThreadId }>`
                 SELECT aggregate_id FROM orchestration_command_receipts
                 WHERE command_id = ${commandId} AND status = 'accepted'
-              `.pipe(Effect.onError(() => Ref.set(webhook.dispatched, true)))
+              `.pipe(
+                Effect.onError(() => (webhook ? Ref.set(webhook.dispatched, true) : Effect.void)), // fork: live-turn-guard
+              )
             : [];
         const result =
           receipt === undefined
@@ -1822,11 +1825,12 @@ export const layer = Layer.effect(
             lastRunAt: startedAtIso,
             nextRunAt: movedOff
               ? null
-              : nextRunAfterRun(
+              : (nextRunAfterRun(
+                  // fork: live-turn-guard
                   { ...scheduleSource, lastRunAt: startedAtIso },
                   completedAt,
                   keepIntervalSlot ? scheduleSource.nextRunAt : null,
-                ),
+                ) ?? forkOnceRetryNextRunAt(scheduleSource, completedAt, runSucceeded, result)), // fork: live-turn-guard
             lastRunStatus,
             lastRunError,
             lastRunQueued,
