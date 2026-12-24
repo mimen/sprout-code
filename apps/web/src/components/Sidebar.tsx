@@ -155,7 +155,6 @@ import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import * as ForkSidebar from "./Sidebar.forkSections"; // fork: bots
 import { forkSectionMarker } from "./Sidebar.forkMarkers"; // fork: bots
 import { SidebarInbox } from "./Sidebar.forkInbox"; // fork: inbox
-import { useForkBotMenu } from "../state/forkBotMenu"; // fork: bots
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import {
   useEnvironmentIdentities,
@@ -1069,7 +1068,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     archiveThread,
     deleteThread,
   } = useThreadActions();
-  const withForkBotMenu = useForkBotMenu(); // fork: bots
   const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
     reportFailure: false,
   });
@@ -1531,12 +1529,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
   });
   // fork: bots
-  const searchableThreads = ForkSidebar.searchableThreads(
-    upstreamSearchableThreads,
-    optimisticDrop !== null,
-    { needsYou, botsSection },
+  const { searchableThreads, forkRow, withForkBotMenu } = ForkSidebar.useRows(
+    { needsYou, botsSection, projectByKey, rowLayout },
+    { threads: upstreamSearchableThreads, dropping: optimisticDrop !== null },
   );
-  const forkRow = ForkSidebar.rowProps({ botsSection, projectByKey, rowLayout }); // fork: bots
 
   const setThreadGroups = useSetThreadGroups();
   const { outlines, groupOutlines, groupOutlinesByGroup, toggleGroup, orderedThreadKeys } =

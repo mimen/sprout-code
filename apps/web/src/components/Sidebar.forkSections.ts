@@ -7,6 +7,7 @@ import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environ
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type { ComponentProps } from "react";
 
+import { useForkBotMenu } from "../state/forkBotMenu";
 import { useBotsSection } from "./Sidebar.forkBots";
 import { splitBotThreads } from "./Sidebar.forkBots.logic";
 import { useNeedsYou } from "./Sidebar.forkNeedsYou";
@@ -86,16 +87,6 @@ export function useSections<
 
 type Sections = Pick<ReturnType<typeof useSections>, "needsYou" | "botsSection">;
 
-/** While a drop settles, the sidebar searches only its own lists, which leave the fork's out. */
-export const searchableThreads = (
-  threads: Threads,
-  dropping: boolean,
-  { needsYou, botsSection }: Sections,
-): Threads =>
-  dropping
-    ? [...needsYou.threads, ...botsSection.home, ...botsSection.nested, ...threads]
-    : threads;
-
 /** Settling or snoozing moves on to a bot's thread only from another one. */
 export const passedOver = (
   keys: ReadonlySet<string>,
@@ -129,7 +120,7 @@ function noProjectLayout(layout: SidebarRowLayout) {
 }
 
 /** What a row draws differently in the fork: the last word on the props upstream worked out. */
-export function rowProps({
+function rowProps({
   botsSection,
   projectByKey,
   rowLayout,
@@ -163,5 +154,27 @@ export function rowProps({
           }
         : {}),
     };
+  };
+}
+
+/**
+ * What the sidebar's rows and their handlers read. It is a hook so React Compiler treats its results
+ * as fixed: a plain call here would keep the row handlers from being cached, and every row would
+ * render again with the sidebar.
+ */
+export function useRows(
+  row: Parameters<typeof rowProps>[0] & Sections,
+  listed: { readonly threads: Threads; readonly dropping: boolean },
+) {
+  const withForkBotMenu = useForkBotMenu();
+  const { needsYou, botsSection, projectByKey, rowLayout } = row;
+  // While a drop settles, the sidebar searches only its own lists, which leave the fork's out.
+  const searchableThreads: Threads = listed.dropping
+    ? [...needsYou.threads, ...botsSection.home, ...botsSection.nested, ...listed.threads]
+    : listed.threads;
+  return {
+    withForkBotMenu,
+    searchableThreads,
+    forkRow: rowProps({ botsSection, projectByKey, rowLayout }),
   };
 }
