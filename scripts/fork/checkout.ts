@@ -68,6 +68,92 @@ export function editsOf(
   });
 }
 
+const linesOf = (edit: Edit) => [edit.line, edit.line + edit.added.length - 1] as const;
+const isDeclaration = (node: ts.Node) =>
+  ts.isVariableDeclaration(node) ||
+  ts.isParameter(node) ||
+  ts.isBindingElement(node) ||
+  ts.isFunctionDeclaration(node);
+
+/** The names declared only on the lines that `within` accepts, and every line a name is used on. */
+function namesOn(path: string, source: string, within: (line: number) => boolean) {
+  const file = ts.createSourceFile(
+    path,
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    path.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  );
+  const declared = new Set<string>();
+  const elsewhere = new Set<string>();
+  const used = new Map<string, Array<number>>();
+  const visit = (node: ts.Node) => {
+    if (ts.isIdentifier(node)) {
+      const line = file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;
+      const { parent } = node;
+      if (isDeclaration(parent) && parent.name === node) {
+        (within(line) ? declared : elsewhere).add(node.text);
+      } else if (
+        // A property's name says nothing about a variable of the same name.
+        !(ts.isPropertyAccessExpression(parent) && parent.name === node) &&
+        !(ts.isPropertyAssignment(parent) && parent.name === node) &&
+        !(ts.isPropertySignature(parent) && parent.name === node) &&
+        !(ts.isBindingElement(parent) && parent.propertyName === node) &&
+        !ts.isJsxAttribute(parent)
+      )
+        used.set(node.text, [...(used.get(node.text) ?? []), line]);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  // Another declaration of the same name is probably the one its remaining uses mean.
+  return { declared: declared.difference(elsewhere), used };
+}
+
+/**
+ * `edits`, and every other fork edit in the same files that uses a name one of them declares. No
+ * merge can lose the declaration and keep the use: the type check refuses it. Left behind, the use
+ * would only crash whatever the test opens.
+ */
+export function withUses(
+  cwd: string,
+  ref: string,
+  edits: ReadonlyArray<Edit>,
+  all: ReadonlyArray<Edit>,
+): ReadonlyArray<Edit> {
+  const sources = readFiles(cwd, ref, new Set(edits.map((edit) => edit.path)));
+  return [...Map.groupBy(edits, (edit) => edit.path)].flatMap(([path, list]) => {
+    if (!/\.tsx?$/.test(path)) return list;
+    const here = all.filter((edit) => edit.path === path && edit.added.length > 0);
+    let gone = [...list];
+    for (;;) {
+      const lost = (line: number) =>
+        gone.some((edit) => {
+          const [first, last] = linesOf(edit);
+          return line >= first && line <= last;
+        });
+      const { declared, used } = namesOn(path, sources.get(path)!, lost);
+      const uses = [...declared].flatMap((name) => used.get(name) ?? []).filter((at) => !lost(at));
+      const more = here.filter((edit) => {
+        const [first, last] = linesOf(edit);
+        return uses.some((line) => line >= first && line <= last);
+      });
+      if (more.length === 0) return gone;
+      // A whole hunk replaces any single line already taken out of it.
+      gone = [
+        ...gone.filter(
+          (edit) =>
+            !more.some((hunk) => {
+              const [first, last] = linesOf(hunk);
+              return edit.added.length > 0 && edit.line >= first && edit.line <= last;
+            }),
+        ),
+        ...more,
+      ];
+    }
+  });
+}
+
 /** Each file with the given edits taken out, the way a bad merge would lose them. */
 export function withoutEdits(
   cwd: string,

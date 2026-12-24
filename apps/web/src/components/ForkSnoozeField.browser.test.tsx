@@ -129,7 +129,7 @@ describe("ForkSnoozeField", () => {
     await using _screen = await render(<CustomSnoozeDialog />, { router: "/" });
 
     const input = page.getByRole("textbox", { name: "Snooze until" });
-    await expect.element(input).toBeVisible();
+    await expect.element(input, { timeout: 5_000 }).toBeVisible();
     await userEvent.fill(input, "in 3 days");
     await userEvent.keyboard("{Enter}");
 

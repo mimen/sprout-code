@@ -3,7 +3,7 @@
 // Proves that taking an upstream update is painless. Each test can be started by hand:
 //
 //   node scripts/fork/prove.ts lost-edits <research.json> <judge.json> <controls.json>
-//   node scripts/fork/prove.ts lost-features [feature...]
+//   node scripts/fork/prove.ts lost-features [--by-file] [feature...]
 //   node scripts/fork/prove.ts resume-once <crashes: 1 or 2> [times] [model...]   uses a real model
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
@@ -16,6 +16,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Argument from "effect/cli/Argument";
 import * as Command from "effect/cli/Command";
+import * as Flag from "effect/cli/Flag";
 
 import { proveLostEdits } from "./lostEdits.ts";
 import {
@@ -25,6 +26,7 @@ import {
   runTests,
   withFiles,
   withoutEdits,
+  withUses,
 } from "./checkout.ts";
 import { forkEdits, git } from "./edits.ts";
 import { FEATURES, featureOfEdits, forkReasons } from "./features.ts";
@@ -33,8 +35,11 @@ import { resumeFleet } from "./resumeFleet.ts";
 
 const root = NodePath.resolve(NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)), "../..");
 
-/** Takes each feature's edits out of upstream's files and expects its own tests to notice. */
-function lostFeatures(only: ReadonlyArray<string>): boolean {
+/**
+ * Takes each feature's edits out of upstream's files and expects its own tests to notice. `byFile`
+ * then does it one file at a time, to show which hooks no test would miss. That never fails.
+ */
+function lostFeatures(only: ReadonlyArray<string>, byFile = false): boolean {
   assertClean(root);
   const upstream = git(root, "merge-base", "HEAD", "upstream/main").trim();
   const owners = featureOfEdits(forkEdits(root, upstream, "HEAD"), forkReasons(root));
@@ -56,10 +61,40 @@ function lostFeatures(only: ReadonlyArray<string>): boolean {
 
   if (intact.failed.length || intact.errors.length || !intact.passed.size) return false;
 
+  if (byFile) {
+    for (const feature of features) {
+      const groups = Map.groupBy(editsOf(feature, owners), (edit) => edit.path);
+      let seen = 0;
+      for (const [path, own] of groups) {
+        const edits = withUses(root, "HEAD", own, [...owners.keys()]);
+        // No app imports another, so only its own tests and the real server can see its edits.
+        const app = /^apps\/[^/]+\//.exec(path)?.[0];
+        const tests = feature.tests.filter(
+          (test) => app === undefined || test.startsWith(app) || test.startsWith("scripts/"),
+        );
+        if (tests.length === 0) {
+          console.log(`UNSEEN ${feature.id} ${path} (${edits.length} edits): no test of this app`);
+          continue;
+        }
+        const run = withFiles(root, withoutEdits(root, "HEAD", edits), () => runTests(root, tests));
+        const by = run.failed.find(
+          (name) => intact.passed.has(name) && isAssertion(run.reasons.get(name) ?? ""),
+        );
+        if (by !== undefined) seen += 1;
+        const broke = run.failed.length + run.errors.length;
+        console.log(
+          `${by !== undefined ? "SEEN  " : broke > 0 ? "BROKE " : "UNSEEN"} ${feature.id} ${path} (${edits.length} edits)${by === undefined ? "" : `: ${by}`}`,
+        );
+      }
+      console.log(`${feature.id}: an assertion sees ${seen} of ${groups.size} files`);
+    }
+    return true;
+  }
+
   let missed = 0;
   for (const feature of features) {
     const tests = feature.tests;
-    const edits = editsOf(feature, owners);
+    const edits = withUses(root, "HEAD", editsOf(feature, owners), [...owners.keys()]);
     const run =
       tests.length === 0 || edits.length === 0
         ? undefined
@@ -114,8 +149,11 @@ const command = Command.make("prove").pipe(
     ),
     Command.make(
       "lost-features",
-      { ids: Argument.String("feature").pipe(Argument.variadic()) },
-      ({ ids }) => runTrial(() => lostFeatures(ids)),
+      {
+        ids: Argument.String("feature").pipe(Argument.variadic()),
+        byFile: Flag.Boolean("by-file"),
+      },
+      ({ ids, byFile }) => runTrial(() => lostFeatures(ids, byFile)),
     ),
     Command.make("feature-tests", {}, () =>
       runTrial(() => {
