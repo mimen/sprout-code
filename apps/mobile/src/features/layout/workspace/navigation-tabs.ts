@@ -44,6 +44,7 @@ export function useNavigationTabOrder() {
 }
 
 function useHiddenChosenTabs() {
+  // fork: bots-tab, inbox. Upstream's hook, wrapped below.
   const preferences = useAtomValue(mobilePreferencesAtom);
   const selected = useWorkspaceTabsSelector((state) => state.selectedTab) ?? "threads";
   const saved = AsyncResult.isSuccess(preferences) ? preferences.value : undefined;

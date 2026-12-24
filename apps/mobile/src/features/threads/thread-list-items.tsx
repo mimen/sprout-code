@@ -1,7 +1,8 @@
 import { ForkInboxCount } from "../home/ForkInboxCount"; // fork: inbox
-import { ForkThreadBotMark, ForkThreadOwners } from "./forkBotIcon"; // fork: bots, owner-item
+import { ForkBotTitle, ForkThreadBotMark, ForkThreadOwners } from "./forkBotIcon"; // fork: bots, owner-item
 import { editThreadOwner, useForkOwnerMenu } from "./forkThreadOwnersMenu"; // fork: collab
-import { forkBotIconInPlace, forkContentProject, forkRowLayout } from "./forkThreadRow"; // fork: no-project-label, bots
+import { forkBotIconInPlace, forkUnmarkedTitle } from "./forkThreadRow"; // fork: bots
+import { forkContentProject, forkRowLayout } from "./forkThreadRow"; // fork: no-project-label
 import {
   threadGroupRowLayout,
   type ThreadGroupRow,
@@ -3042,18 +3043,6 @@ function ThreadWorktreeSymbol(props: {
   );
 }
 
-/** fork: bots. The title with the bot's icon before it. */
-const forkBotTitle = (token: SidebarRowToken, content: ThreadRowItemContent, m: M) => (
-  <View className="flex-row items-center gap-2">
-    <ForkThreadBotMark environmentId={content.environmentId} botId={content.botId!} />
-    {threadRowItemNode(
-      token,
-      { ...content, botId: null, titleClassName: cn(content.titleClassName, "shrink") },
-      m,
-    )}
-  </View>
-);
-
 /** Null when the thread has nothing to show for the item. */
 export function threadRowItemNode(
   token: SidebarRowToken,
@@ -3064,7 +3053,12 @@ export function threadRowItemNode(
   const project = forkContentProject(content.project); // fork: no-project-label
   switch (token.id) {
     case "title":
-      if (content.botId) return forkBotTitle(token, content, m); // fork: bots
+      // fork: bots
+      if (content.botId) {
+        const { environmentId, botId } = content;
+        const title = threadRowItemNode(token, forkUnmarkedTitle(content), m);
+        return <ForkBotTitle {...{ environmentId, botId }}>{title}</ForkBotTitle>;
+      }
       return (
         <Text
           className={content.titleClassName}

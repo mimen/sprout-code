@@ -5,6 +5,8 @@ import type {
 } from "@t3tools/client-runtime/state/shell";
 import { forkShownProject, type SidebarRowLayout } from "@t3tools/client-runtime/thread-row-layout";
 
+import { cn } from "../../lib/cn";
+
 type Titled = { readonly title: string; readonly isScratch?: true };
 
 /** A project with a blank title only holds the icon's place, for a checkbox. */
@@ -42,3 +44,8 @@ export function forkBotIconInPlace(row: {
     )
   );
 }
+
+/** A bot row's title without the bot's icon, which goes beside it and takes some of its width. */
+export const forkUnmarkedTitle = <Content extends { readonly titleClassName: string }>(
+  content: Content,
+) => ({ ...content, botId: null, titleClassName: cn(content.titleClassName, "shrink") });

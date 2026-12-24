@@ -1962,6 +1962,7 @@ function ThreadDetailBody(
                 </McpServerIconsProvider>
               </ColumnWidth>
             </WorkspaceMutationIdProvider>
+            {/* fork: inbox */}
           </ForkFeedBoundary>
         </View>
       ) : (

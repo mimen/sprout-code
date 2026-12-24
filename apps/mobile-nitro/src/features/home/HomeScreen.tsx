@@ -74,13 +74,9 @@ import {
 } from "@t3tools/client-runtime/thread-row-layout";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
-import {
-  forkHomeContent,
-  forkHomeRenderers,
-  type ForkHomeRows,
-  useForkHomeSections,
-  useForkListItems,
-} from "./ForkHomeSections.tsx"; // fork: bots
+import { forkHomeContent, forkHomeRenderers } from "./ForkHomeSections.tsx"; // fork: bots
+import type { ForkHomeRows } from "./ForkHomeSections.tsx"; // fork: bots
+import { useForkHomeSections, useForkListItems } from "./ForkHomeSections.tsx"; // fork: bots
 import { THREAD_JUMP_KEYBINDING_COMMANDS } from "@t3tools/contracts/keybindings";
 import { foldSearchQuery, rankMessageMatches } from "@t3tools/shared/paletteSearch";
 import { msg } from "gt-i18n";

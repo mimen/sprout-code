@@ -13,10 +13,16 @@ import { WorkLogIconSlot, WorkLogPressable } from "./work-log-layout";
 
 type Props = { row: ThreadFeedActivity; environmentId: EnvironmentId };
 
-/** The question a row stands for, which the row then leads with. */
-export function forkQuestionLead(item: ThreadFeedActivity["projectedItem"]["item"]) {
+/** What a question's row says: the question, then its answer or how it closed, such as dismissed. */
+export function forkQuestionLead(
+  item: ThreadFeedActivity["projectedItem"]["item"],
+  answer: string | undefined,
+  answered: boolean,
+) {
   if (item.type !== "user_input_request" || !item.questions[0]?.forkRevision) return undefined;
-  return item.questions[0].question;
+  const { question } = item.questions[0];
+  const preview = answer ?? (item.status === "cancelled" ? item.title : undefined);
+  return { question, preview, answered, label: [question, preview].filter(Boolean).join(": ") };
 }
 
 export function ForkQuestionLead({

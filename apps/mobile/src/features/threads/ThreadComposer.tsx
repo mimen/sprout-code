@@ -91,7 +91,7 @@ import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ComposerAttachmentButton } from "./ComposerAttachmentButton";
-import { ForkQuestionsButton } from "./forkComposer"; // fork: questions-button
+import { ForkQuestionsButton, sendForkReply } from "./forkComposer"; // fork: questions-button, inbox
 import { ComposerAddSecretSheet } from "./ComposerAddSecretSheet";
 import { useSecurePastedKeys } from "./useSecurePastedKeys";
 import { pastedSecretReferenceFiles } from "@t3tools/client-runtime/secret-request";
@@ -372,7 +372,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const onResumeQueue = props.onResumeQueue;
   const [resumingQueue, setResumingQueue] = useState(false);
   const showResumeAction =
-    !holdsContent && !showStopAction && queuedEdit === null && onResumeQueue !== null;
+    !holdsContent && !showStopAction && queuedEdit === null && onResumeQueue !== null; // fork: inbox
   const handleResumeQueue = async () => {
     if (resumingQueue || onResumeQueue === null) return;
     setResumingQueue(true);
@@ -499,7 +499,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     threadId: props.selectedThread.id,
     draftKey: composerDraftKey,
     canStore: canAddSecret,
-    canFill: canAnswerSecret,
+    canFill: canAnswerSecret, // fork: inbox
   });
   const [addingSecret, setAddingSecret] = useState<{
     readonly target: ComposerDraftInsertion;
@@ -786,19 +786,13 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     settingsSheetPresentation.onEditorFocusChange(false);
     onEditorFocusChange?.(false);
   };
-  // fork: inbox
-  const sendForkReply = async (followUp?: ActiveTurnComposerAction) => {
-    if (isSubmissionLocked || sendBlockedReason !== null) return;
-    if (nativePasteSubmit.deferSend(followUp)) return;
-    if (await inputRef.current?.flushPendingInput()) await props.forkReply?.send();
-  };
-  // fork: settle-command
-  const settleFromDraft = () => {
-    onChangeDraftMessage("");
-    props.onSettleThread?.();
-  };
   const handleSend = async (followUp?: ActiveTurnComposerAction) => {
-    if (props.forkReply) return sendForkReply(followUp); // fork: inbox
+    // fork: inbox
+    if (props.forkReply) {
+      const locked = isSubmissionLocked || sendBlockedReason !== null;
+      const held = locked || nativePasteSubmit.deferSend(followUp);
+      return held ? undefined : sendForkReply(props.forkReply, inputRef.current);
+    }
     if (isSubmissionLocked || sendBlockedReason !== null) return;
     // Native can accept a paste before the render that disables Send.
     if (nativePasteSubmit.deferSend(followUp)) return;
@@ -864,8 +858,9 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     const plain = draftAtSend.attachments.length === 0 && draftAtSend.context === undefined;
     if (props.onSettleThread && plain && isSettleComposerCommand(draftAtSend.text)) {
       inFlightThreadIdsRef.current.delete(threadKey);
-      if (stillOnSourcePage()) settleFromDraft();
-      return;
+      if (!stillOnSourcePage()) return;
+      onChangeDraftMessage("");
+      return props.onSettleThread();
     }
     const sent = await settlePromise(() => onSendMessage(followUp, stillSendable));
     inFlightThreadIdsRef.current.delete(threadKey);

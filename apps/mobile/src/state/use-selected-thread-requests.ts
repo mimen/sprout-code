@@ -1,13 +1,14 @@
-import { forkTaskAnswer } from "@t3tools/client-runtime/state/fork-bots"; // fork: inbox
 import * as Dialog from "../components/ui/Dialog";
 import { useMessages, msg } from "gt-react-native";
 import { useForkQuestionSelection } from "./use-fork-question-selection"; // fork: inbox
 import { questionReplies, withoutReplyMirror } from "./fork-question-replies"; // fork: inbox
 // fork: inbox
 import {
+  answersFor,
   seededDraft,
   setUserInputDraftCustomAnswer,
   userInputDraftsByRequestKeyAtom,
+  useRequestDrafts,
 } from "./fork-answer-drafts";
 
 import { useEnvironmentServerConfig } from "./entities";
@@ -246,17 +247,7 @@ export function useThreadRequestsForInbox(
   const preparationCounts = useAtomValue(questionAttachmentPreparationAtom);
   const uploadStates = useAtomValue(composerAttachmentUploadsAtom);
   // fork: inbox. The composer writes here on every keystroke, so read one request at a time.
-  const activeRequestKey =
-    activePendingUserInput && selectedThreadShell
-      ? userInputDraftKey(
-          selectedThreadShell.environmentId,
-          selectedThreadShell.id,
-          activePendingUserInput.requestId,
-        )
-      : null;
-  const activeRequestDrafts = useAtomValue(userInputDraftsByRequestKeyAtom, (drafts) =>
-    activeRequestKey === null ? undefined : drafts[activeRequestKey],
-  );
+  const activeRequestDrafts = useRequestDrafts(selectedThreadShell, activePendingUserInput);
   // Suggested answers are shown until the user edits them; only edits are stored.
   const activePendingUserInputAnswerDrafts =
     activePendingUserInput && selectedThreadShell
@@ -409,17 +400,10 @@ export function useThreadRequestsForInbox(
     return result;
   };
 
-  // fork: inbox. A task is answered done or not done, in the words already typed.
-  const answersOf = (taskDone: boolean | undefined) => {
-    const task = activePendingUserInput?.questions[0];
-    if (taskDone === undefined || !task?.forkTask || activePendingUserInput?.questions.length !== 1)
-      return shownAnswers;
-    const draft = activePendingUserInputDrafts[task.id];
-    const customAnswer = forkTaskAnswer(draft?.customAnswer ?? "", taskDone);
-    return buildPendingUserInputAnswers([task], { [task.id]: { ...draft, customAnswer } });
-  };
   const onSubmitUserInput = async (taskDone?: boolean) => {
-    const activePendingUserInputAnswers = answersOf(taskDone); // fork: inbox
+    // fork: inbox
+    const task = { request: activePendingUserInput, drafts: activePendingUserInputDrafts };
+    const activePendingUserInputAnswers = answersFor(task, taskDone, shownAnswers);
     if (
       !selectedThreadShell ||
       !activePendingUserInput ||
@@ -540,7 +524,7 @@ export function useThreadRequestsForInbox(
     }, // fork: inbox
     activePendingUserInput,
     activePendingUserInputDrafts,
-    activePendingUserInputAnswers: shownAnswers,
+    activePendingUserInputAnswers: shownAnswers, // fork: inbox
     respondingApprovalId,
     respondingUserInputId: respondingUserInputId ?? updatingId, // fork: inbox
     onRespondToApproval,

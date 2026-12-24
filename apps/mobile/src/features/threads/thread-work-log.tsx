@@ -1,9 +1,5 @@
-import {
-  ForkDecisionBody,
-  ForkDecisionLink,
-  ForkQuestionLead,
-  forkQuestionLead,
-} from "./ForkDecisionLink"; // fork: inbox
+import { ForkDecisionBody, ForkDecisionLink } from "./ForkDecisionLink"; // fork: inbox
+import { ForkQuestionLead, forkQuestionLead } from "./ForkDecisionLink"; // fork: inbox
 import { ProviderIcon } from "../../components/ProviderIcon";
 import { Button } from "../../components/ui/Button";
 import { ProposedPlanCard } from "./ProposedPlanCard";
@@ -1351,10 +1347,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
   if (row.forkLink?.delivery)
     return <ForkDecisionLink row={row} environmentId={props.environmentId} />; // fork: inbox
   // fork: inbox. A question row says its question, then its answer or how it closed.
-  const lead = forkQuestionLead(shownItem);
-  const closedAs = lead && shownItem.status === "cancelled" ? shownItem.title : undefined;
-  const leadPreview = answerPreview ?? closedAs;
-  const leadLabel = [lead, leadPreview].filter(Boolean).join(": ");
+  const lead = forkQuestionLead(shownItem, answerPreview, history !== null);
   const iconIsDestructive =
     !isSystemNotice && !isUsageLimit && (row.icon === "alert" || row.icon === "warning");
   const failed = row.status === "failure";
@@ -1420,7 +1413,9 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
         }
         // fork: inbox
         {...(lead && {
-          accessibilityLabel: failed ? gt`${{ preview: leadLabel }}, tool call failed` : leadLabel,
+          accessibilityLabel: failed
+            ? gt`${{ preview: lead.label }}, tool call failed`
+            : lead.label,
         })}
         accessibilityState={canExpand ? { expanded } : undefined}
         onPress={() => {
@@ -1456,12 +1451,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
         }
       >
         {lead ? (
-          <ForkQuestionLead
-            question={lead}
-            preview={leadPreview}
-            answered={history !== null}
-            expanded={expanded}
-          />
+          <ForkQuestionLead {...lead} expanded={expanded} /> // fork: inbox
         ) : row.live && !expanded ? (
           <ShimmeringWorkContent
             environmentId={props.environmentId}
