@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
 import { EnvironmentId, MessageId, ScheduledTaskId, ThreadId } from "./baseSchemas.ts";
-import { withMessageSenderNote } from "./orchestrationV2.ts";
+import { OrchestrationV2Command, withMessageSenderNote } from "./orchestrationV2.ts";
 import { FORK_BRIEFINGS_KEPT, pastForkBriefings, unreadForkBriefings } from "./forkBriefings.ts";
 import {
   acknowledgeForkBotUpdates,
@@ -143,6 +143,7 @@ describe("forkBotReport", () => {
   });
 });
 
+const decodeCommand = Schema.decodeSync(OrchestrationV2Command);
 const decodeReported = Schema.decodeUnknownResult(ForkBotReportedItems);
 const decodeStored = Schema.decodeUnknownSync(ForkBotItems);
 
@@ -150,7 +151,15 @@ describe("briefings", () => {
   it("keeps Today through other reports, off thread updates, and retracts it explicitly", () => {
     const status = { asks: 0, due: false, status: "Running" };
     const today = { day: "2026-12-03", timeZone: "UTC", headline: "Clear morning", lines: [] };
-    const sent = forkBotReport({ ...status, today }, NOW);
+    const command = decodeCommand({
+      type: "thread.bot.report",
+      commandId: "publish-today",
+      threadId: "briefing",
+      ...status,
+      today,
+    });
+    if (command.type !== "thread.bot.report") throw new Error("Expected a bot report");
+    const sent = forkBotReport(command, NOW);
     const later = forkBotReport(status, DateTime.add(NOW, { hours: 2 }), sent);
     expect(later.today).toEqual({ ...today, at: DateTime.formatIso(NOW) });
     expect(forkBotShellReport(later)).not.toHaveProperty("today");

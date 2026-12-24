@@ -36,6 +36,16 @@ export const FEATURES: ReadonlyArray<Feature> = [
   },
   // Inbox
   {
+    id: "today",
+    does: "A daily briefing links recommendations to live Inbox items until they are answered.",
+    labels: ["today"],
+    tests: [
+      "packages/contracts/src/forkBots.test.ts",
+      `${runtime}/state/forkInboxAtoms.test.ts`,
+      `${server}/mcp/toolkits/thread/forkBots.test.ts`,
+    ],
+  },
+  {
     id: "flat-tabs",
     does: "An underline follows the active view in web and desktop tab groups.",
     labels: ["flat-tabs"],

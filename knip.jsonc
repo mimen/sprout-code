@@ -11,7 +11,6 @@
       // Keep vendored reference repositories outside the root project.
       "project": ["*.{js,mjs,cjs,ts,mts,cts}", ".github/**/*.cjs"],
       "entry": [
-        "scripts/fork/prove.ts", // fork: fork-rules
         // CodeRabbit loads its configuration by filename.
         ".coderabbit.config.ts",
         // scripts/i18n-untranslated.ts passes it to `vp lint --config`.
@@ -47,6 +46,7 @@
         // e2e loads its config and the scenarios by path, and starts the app script.
         "e2e.config.ts",
         "prove-scenario.ts",
+        "fork/prove.ts", // fork: fork-rules
         "scenarios/*.ts",
         "setup-worktree.ts",
         "sign-macos.ts",
