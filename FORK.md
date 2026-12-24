@@ -45,16 +45,16 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | --- | --- |
 | `apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts` | questions-button: verify Codex skill text; inbox: verify direct exposure of T3 questions |
 | `apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts` | questions-button: normalize /q and /squeeze for Codex turns and steers; bots: `t3_code_bot_NN` turn/start entries |
-| `apps/server/src/provider/agentContextBudget.json` | bots: MCP tool list budget for the bot actions and `t3_bot_status`; thread-project-move: `t3_thread_move_project` bytes; on conflict rerun `AgentContextBudget.test.ts`; fleet-search: `t3_thread_search` bytes; comma-drafts: `t3_comma_draft` bytes; inbox: verify the direct question tool; inbox: include the decision tools and provider guidance; inbox: `preview` on options; inbox: what counts as an update, its `kinds`, and the user's ratings; inbox: `calendar` on `t3_ask_user` and `requestId` on `t3_comma_draft`; inbox: conversation links for reply checks; scheduled-task-gate-script: account for `gateScript` tool schema bytes; today: account for the structured page in `t3_bot_status` |
-| `apps/web/src/components/settings/settingsSearch.ts` | bots: the `/settings/bots` page path, label, nav entry and scope, and its search entries; branding: index sidebar artwork |
+| `apps/server/src/provider/agentContextBudget.json` | bots: MCP tool list budget for the bot actions and `t3_bot_status`; thread-project-move: `t3_thread_move_project` bytes; on conflict rerun `AgentContextBudget.test.ts`; fleet-search: `t3_thread_search` bytes; comma-drafts: `t3_comma_draft` bytes; inbox: verify the direct question tool; inbox: include the decision tools and provider guidance; inbox: `preview` on options; inbox: what counts as an update, its `kinds`, and the user's ratings; inbox: `calendar` on `t3_ask_user` and `requestId` on `t3_comma_draft`; inbox: conversation links for reply checks; scheduled-task-gate-script: account for `gateScript` tool schema bytes; today: account for the structured page in `t3_bot_status`; text-generation-fallbacks: account for `textGenerationModelSelection` and `forkTextGenerationFallbacks` on `t3_environment_preferences_update` |
+| `apps/web/src/components/settings/settingsSearch.ts` | bots: the `/settings/bots` page path, label, nav entry and scope, and its search entries; branding: index sidebar artwork; text-generation-fallbacks: index text generation fallbacks |
 | `apps/web/src/components/AppSidebarLayout.tsx` | branding: match the sidebar toggle contrast to the landscape |
 | `apps/web/src/components/settings/AppearanceSettingsPanel.tsx` | branding: offer automatic and fixed day and night headers |
 | `apps/web/src/components/SidebarStageBackdrop.tsx` | branding: re-export SproutLandscape as SidebarStageBackdrop for local time or a fixed preference |
-| `apps/web/src/components/settings/SettingsPanels.tsx` | branding: show fork attribution in About and label the sidebar header setting |
+| `apps/web/src/components/settings/SettingsPanels.tsx` | branding: show fork attribution in About and label the sidebar header setting; text-generation-fallbacks: render `ForkTextGenerationFallbacksRow` in Text generation |
 | `apps/web/src/components/sidebar/SidebarChrome.tsx` | branding: show the wordmark and selected sidebar landscape |
 | `apps/mobile/src/features/settings/ProviderAccount.tsx` | inbox: reuse account sign-in for Inbox requests |
 | `apps/server/src/mcpApps/McpSignIn.test.ts` | bots: its settings layer goes after the replay harness, which exposes server settings |
-| `packages/contracts/package.json` | bots: exports `forkBots.ts` and `forkBotQuestions.ts`; fleet-search: exports `forkFleetSearch.ts`; comma-drafts: exports `forkCommaDrafts.ts`; inbox: shared async decision schemas, `forkInboxFacts.ts` and `forkInboxList.ts`; collab: exports `forkCollab.ts`; today: export the briefing schema |
+| `packages/contracts/package.json` | bots: exports `forkBots.ts` and `forkBotQuestions.ts`; fleet-search: exports `forkFleetSearch.ts`; comma-drafts: exports `forkCommaDrafts.ts`; inbox: shared async decision schemas, `forkInboxFacts.ts` and `forkInboxList.ts`; collab: exports `forkCollab.ts`; today: export the briefing schema; text-generation-fallbacks: exports `forkTextGeneration.ts` |
 | `apps/server/src/orchestration-v2/ProjectionStore.test.ts` | bots: `latestRunAgentSent` test, appended at the end; fleet-search: archived threads stay indexed |
 | `apps/mobile-nitro/src/features/keyboard/CommandPalette.tsx` | bots: show bot identity and filter the palette to bots; today: open Today |
 | `apps/mobile-nitro/src/features/keyboard/commandPaletteItems.ts` | bots: match bots by name, team and parent |
@@ -208,7 +208,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/web/src/components/chat/ComposerPrimaryActions.tsx` | inbox: use the shared reply and completion actions for human tasks |
 | `apps/web/src/components/chat/ChatComposer.tsx` | questions-button: renders `/q` and `/squeeze` beside attach, `/here` in a bot's thread, and sends it through the composer's submit path; inbox: name the question being answered, hold a reply that cannot be sent, and show what waits on the thread; settle-command: runs `/settle` |
 | `packages/contracts/src/rpc.ts` | bots: `fork.bots.list`, `fork.bots.queue` and `fork.bots.questions` RPCs; inbox: `fork.inbox.*` RPCs; comma-drafts: `fork.commaDrafts.act` and `fork.commaDrafts.history` |
-| `packages/contracts/src/settings.ts` | bots: `forkBotsDirectory`, `forkBotHubUrl` and `forkBotHubBearer` server settings, `forkBotRowLayoutV2` client setting; new-thread-notify: `forkNewThreadNotifyThreadId` server setting; bots: `forkBotFallbacks` server setting |
+| `packages/contracts/src/settings.ts` | bots: `forkBotsDirectory`, `forkBotHubUrl` and `forkBotHubBearer` server settings, `forkBotRowLayoutV2` client setting; new-thread-notify: `forkNewThreadNotifyThreadId` server setting; bots: `forkBotFallbacks` server setting; text-generation-fallbacks: `forkTextGenerationFallbacks` server setting |
 | `apps/server/src/auth/RpcAuthorization.ts` | bots: `fork.bots.list`, `fork.bots.queue` and `fork.bots.questions` read scope; inbox: `fork.inbox.*` read scope; comma-drafts: `fork.commaDrafts.act` and `fork.commaDrafts.history` need operate; inbox: a `terminalWrite` carrying `forkInboxAction` also needs operate |
 | `apps/server/benchmarks/WireTransferBenchmarkLayers.integration.ts` | device-sender: carried upstream #20112, drop on merge |
 | `apps/server/src/orchestration-v2/ProjectionControlReads.test.ts` | inbox: `ownsMcpCredential` in the session mock |
@@ -457,5 +457,9 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `t3.json` | branding: show the Pixel icon in the project list |
 | `apps/web/src/components/ui/popover.tsx` | bots: softer shadow and corners on the sidebar directory |
 | `apps/web/src/components/ui/toggle-group.tsx` | flat-tabs: underline the selected view on web and desktop |
+| `apps/server/src/textGeneration/TextGeneration.ts` | text-generation-fallbacks: walk configured fallback models on unavailability, usage exhaustion, or runtime failure |
+| `apps/server/src/mcp/toolkits/environment/tools.ts` | text-generation-fallbacks: expose `textGenerationModelSelection` and `forkTextGenerationFallbacks` on environment tools |
+| `apps/server/src/mcp/toolkits/environment/handlers.ts` | text-generation-fallbacks: return `textGenerationModelSelection` and `forkTextGenerationFallbacks` in environment preferences |
+| `apps/web/src/components/CustomSnoozeDialog.tsx` | natural-snooze: mounts `ForkSnoozeField` above the date/time and duration controls |
 
 <!-- prettier-ignore-end -->

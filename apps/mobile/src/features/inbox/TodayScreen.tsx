@@ -6,6 +6,7 @@ import {
 } from "@t3tools/client-runtime/state/fork-inbox-list";
 import {
   forkToday,
+  forkTodayAgenda,
   forkTodayReply,
   isTodayTab,
   TODAY_TABS,
@@ -28,6 +29,7 @@ import { useThreadShell } from "../../state/entities";
 import { useForkInbox, useInboxBots } from "../../state/fork-inbox-list";
 import { useEnvironmentScope } from "../../state/session";
 import { QUESTION_CARD } from "../threads/forkQuestionPlaces";
+import { useCalendarWords } from "./InboxCalendar";
 import { InboxKindIcon } from "./InboxFacts";
 import { InboxItemError } from "./InboxItemParts";
 import { InboxFilterPill } from "./InboxListControls";
@@ -58,7 +60,7 @@ export function TodayScreen({ route }: StaticScreenProps<{ readonly view?: strin
     overview: gt`Overview`,
     people: gt`People`,
     projects: gt`Projects`,
-    slipping: gt`Slipping`,
+    slipping: gt`Falling behind`,
   };
   return (
     <InboxPageFrame
@@ -126,7 +128,7 @@ function Briefing({ page, tab }: { readonly page: TodayPage; readonly tab: Today
   const empty = {
     people: gt`No one listed as waiting.`,
     projects: gt`No projects in today's briefing.`,
-    slipping: gt`No slipping items in today's briefing.`,
+    slipping: gt`Nothing is falling behind.`,
   };
   const status = {
     unavailable: gt`Could not reach every machine.`,
@@ -370,43 +372,76 @@ function LinkedItems({ line }: { readonly line: TodayLine }) {
 
 function Agenda({ page }: { readonly page: TodayPage }) {
   const gt = useGT();
+  const agenda = forkTodayAgenda(page, useCalendarWords());
   return (
     <>
-      {page.schedule.length ? (
+      {agenda ? (
         <View className="mt-6 gap-3 px-1">
           <AppText
             accessibilityRole="header"
             textRole="headline"
             className="font-t3-medium"
           >{gt`Schedule`}</AppText>
-          {page.schedule.map((event) => {
-            const current = event.startMinute <= page.nowMinute && page.nowMinute < event.endMinute;
-            return (
-              <View key={JSON.stringify(event)} className="flex-row items-start gap-3">
-                <View className="w-20">
-                  <AppText
-                    textRole="footnote"
-                    className={cn("tabular-nums", current && "font-t3-medium text-primary-text")}
-                  >
-                    {event.time}
-                  </AppText>
-                  <AppText textRole="footnote" className="tabular-nums text-foreground-muted">
-                    {event.end}
-                  </AppText>
+          <View
+            className="gap-1.5"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            <View className="flex-row">
+              {agenda.ticks.map(({ at, label, align }) => (
+                <View key={at} style={{ flex: align === "center" ? 1 : 0.5, alignItems: align }}>
+                  <AppText className="text-3xs text-foreground-muted tabular-nums">{label}</AppText>
                 </View>
+              ))}
+            </View>
+            <View className="flex-row rounded-md bg-subtle" style={{ height: agenda.height }}>
+              {agenda.ticks.slice(1).map(({ at }, i) => (
+                <View key={at} className={cn("flex-1", i > 0 && "border-l border-border")} />
+              ))}
+              {agenda.events.map((event) => (
+                <View
+                  key={event.id}
+                  className="absolute h-4 min-w-0.5 rounded"
+                  style={{
+                    left: event.left,
+                    width: event.width,
+                    top: event.top,
+                    backgroundColor: event.color,
+                  }}
+                />
+              ))}
+              {agenda.now && (
+                <View
+                  className="absolute -inset-y-0.5 w-0.5 bg-danger-foreground"
+                  style={{ left: agenda.now }}
+                >
+                  <View className="absolute -left-0.5 -top-0.5 size-1.5 rounded-full bg-danger-foreground" />
+                </View>
+              )}
+            </View>
+          </View>
+          {agenda.events.map((event) => (
+            <View key={event.id} accessible className="flex-row gap-2.5">
+              <View className="w-1 rounded-full" style={{ backgroundColor: event.color }} />
+              <View className="flex-1">
                 <AppText
                   textRole="body"
-                  className={cn(
-                    "flex-1",
-                    current && "font-t3-medium text-primary-text",
-                    page.nowMinute >= event.endMinute && "text-foreground-muted",
-                  )}
+                  className={cn("font-t3-medium", event.ended && "text-foreground-muted")}
                 >
                   {event.title}
                 </AppText>
+                <AppText
+                  textRole="footnote"
+                  className={cn(
+                    "tabular-nums",
+                    event.current ? "font-t3-medium text-primary-text" : "text-foreground-muted",
+                  )}
+                >
+                  {event.range}
+                </AppText>
               </View>
-            );
-          })}
+            </View>
+          ))}
         </View>
       ) : null}
       {page.upcoming.length ? (

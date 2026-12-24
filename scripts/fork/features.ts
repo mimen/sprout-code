@@ -381,6 +381,18 @@ export const FEATURES: ReadonlyArray<Feature> = [
     tests: [`${server}/provider/antigravityAuthSupport.test.ts`],
   },
   {
+    id: "natural-snooze",
+    does: "Snooze takes a time typed in words, such as tomorrow 9am.",
+    labels: ["natural-snooze"],
+    tests: [`${web}/ForkSnoozeField.browser.test.tsx`],
+  },
+  {
+    id: "text-generation-fallbacks",
+    does: "Thread titles and other generated text move to a backup model when the first one is out.",
+    labels: ["text-generation-fallbacks"],
+    tests: [`${server}/textGeneration/forkTextGenerationFallbacks.test.ts`],
+  },
+  {
     id: "new-thread-notify",
     does: "The assigner bot hears about every new thread.",
     labels: ["new-thread-notify"],

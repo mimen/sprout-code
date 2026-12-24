@@ -131,8 +131,13 @@ export function forkCalendarDay(
         : [],
     ),
   ].sort((a, b) => a.from - b.from || b.to - a.to || a.type.localeCompare(b.type));
-  const placed: (ForkPlacedEvent | ForkPlacedOffer)[] = [];
-  let cluster: { thing: (typeof things)[number]; lane: number }[] = [];
+  return forkCalendarLanes(things);
+}
+
+/** Pack spans in start order. The week uses columns and Today's time strip uses rows. */
+export function forkCalendarLanes<T extends { from: number; to: number }>(things: readonly T[]) {
+  const placed: (T & ForkPlaced)[] = [];
+  let cluster: { thing: T; lane: number }[] = [];
   let ends: number[] = [];
   const close = () => {
     const lanes = ends.length;

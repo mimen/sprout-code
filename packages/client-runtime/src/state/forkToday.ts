@@ -2,7 +2,13 @@ import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { forkBotItemDueMs, forkInboxReply } from "@t3tools/contracts/forkBots";
 import type { ForkTodayRow } from "@t3tools/contracts/forkToday";
 
-import { forkCalendarNow, forkDateOf } from "./forkCalendar.ts";
+import {
+  FORK_DAY_MINUTES,
+  forkCalendarLanes,
+  forkCalendarNow,
+  forkDateOf,
+} from "./forkCalendar.ts";
+import { forkRangeLabel, forkTimeLabel, type ForkCalendarWords } from "./forkCalendarText.ts";
 import type { ForkInboxSubject } from "./forkInboxActions.ts";
 import type { ForkInboxView } from "./forkInboxAtoms.ts";
 import { type ForkInboxEntry, forkInboxEntryId, forkInboxSection } from "./forkInboxList.ts";
@@ -48,11 +54,9 @@ export interface TodayPage {
   readonly source?: TodaySource | undefined;
   readonly sections: readonly Section[];
   readonly schedule: readonly {
-    readonly time: string;
     readonly title: string;
-    readonly end: string;
-    readonly startMinute: number;
-    readonly endMinute: number;
+    readonly from: number;
+    readonly to: number;
   }[];
   readonly upcoming: readonly {
     readonly weekday: string;
@@ -62,6 +66,46 @@ export interface TodayPage {
 }
 
 type Issue = ForkTodayRow & { readonly environmentId: EnvironmentId };
+// Today has no calendar IDs. Match each block to its own entry in the key.
+const colors = ["#039be5", "#009688", "#9061d5", "#f09300", "#e67c73", "#4285f4"];
+
+export function forkTodayAgenda({ schedule, nowMinute }: TodayPage, words: ForkCalendarWords) {
+  if (!schedule.length) return null;
+  const first = Math.max(0, schedule[0]!.from - 30);
+  const last = Math.min(FORK_DAY_MINUTES, Math.max(...schedule.map((e) => e.to)) + 30);
+  // Leave room for both ends of the scale, even in the narrow desktop rail.
+  const step =
+    [60, 120, 180, 240].find((span) => Math.ceil(last / span) - Math.floor(first / span) <= 5) ??
+    360;
+  const start = Math.floor(first / step) * step;
+  const end = Math.ceil(last / step) * step;
+  const percent = (minutes: number): `${number}%` => `${(100 * minutes) / (end - start)}%`;
+  const events = forkCalendarLanes(schedule).map((event, index) => ({
+    id: `${event.from}:${index}`,
+    title: event.title,
+    top: 4 + event.lane * 20,
+    color: colors[index % colors.length]!,
+    range: forkRangeLabel(event, words),
+    current: event.from <= nowMinute && nowMinute < event.to,
+    ended: event.to <= nowMinute,
+    left: percent(event.from - start),
+    width: percent(event.to - event.from),
+  }));
+  return {
+    events,
+    ticks: Array.from({ length: (end - start) / step + 1 }, (_, i) => {
+      const at = start + i * step;
+      return {
+        at,
+        label: forkTimeLabel(at, words),
+        align: at === start ? "flex-start" : at === end ? "flex-end" : "center",
+      } as const;
+    }),
+    now: nowMinute >= start && nowMinute < end ? percent(nowMinute - start) : null,
+    height: Math.max(...events.map((event) => event.top)) + 20,
+  };
+}
+
 const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
 function clock(value: number) {
   const hour = Math.floor(value / 60) % 24;
@@ -158,7 +202,7 @@ function sectionsFor(
         if (insight.project) add(insight.project, line);
       } else if (tab === "slipping") {
         if (!done && (insight.section === "slipping" || entries.some(overdue))) {
-          add("Slipping", line);
+          add("Falling behind", line);
           for (const entry of entries) shown.add(entry);
         }
       } else {
@@ -173,7 +217,7 @@ function sectionsFor(
             add("Get these off your plate", line);
             break;
           case "slipping":
-            add("Slipping", line);
+            add("Falling behind", line);
             break;
         }
       }
@@ -186,7 +230,7 @@ function sectionsFor(
       tab === "people"
         ? entry.waiting?.who
         : tab === "slipping" && overdue(entry)
-          ? "Slipping"
+          ? "Falling behind"
           : !issue && tab === "overview" && forkInboxSection(entry, view.nowMs) === "today"
             ? "Due today or overdue"
             : undefined;
@@ -244,11 +288,7 @@ export function forkToday(view: ForkInboxView, tab: TodayTab): TodayPage {
     sections,
     schedule: [...(issue?.schedule ?? [])]
       .sort((a, b) => a.start.localeCompare(b.start))
-      .map(({ start, end, title }) => {
-        const startMinute = minutes(start);
-        const endMinute = minutes(end);
-        return { title, startMinute, endMinute, time: clock(startMinute), end: clock(endMinute) };
-      }),
+      .map(({ start, end, title }) => ({ title, from: minutes(start), to: minutes(end) })),
     upcoming: [...(issue?.upcoming ?? [])]
       .sort((a, b) => a.day.localeCompare(b.day))
       .map(({ day, title }) => ({

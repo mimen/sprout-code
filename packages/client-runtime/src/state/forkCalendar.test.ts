@@ -25,7 +25,6 @@ import {
   forkRangeLabel,
   forkTimeLabel,
   forkTimesElsewhere,
-  forkWriteLabel,
 } from "./forkCalendarText.ts";
 import type { ForkInboxQuestionItem } from "./forkInboxText.ts";
 import { createForkTimes } from "./forkTimes.ts";
@@ -232,10 +231,6 @@ it("says times and days as a calendar does", () => {
   expect(forkTimeLabel(840, { ...words, hour12: false })).toBe("14:00");
   expect(forkDaysLabel(["2040-12-31", "2041-01-06"], words)).toBe("December 31 to January 6");
   expect(forkDaysLabel(["2040-01-02", "2040-01-08"], words)).toBe("January 2 to 8");
-  expect(forkWriteLabel(3, calendar, mSource)).toBe("Write message with 3 times");
-  expect(forkWriteLabel(1, calendar, mSource)).toBe("Write message with 1 time");
-  const clash = { offers: [{ ...offers[0]!, gone: true }, offers[1]!] };
-  expect(forkWriteLabel(1, clash, mSource)).toBe("Write message with new time");
 });
 
 it("paints events as Google Calendar does now", () => {

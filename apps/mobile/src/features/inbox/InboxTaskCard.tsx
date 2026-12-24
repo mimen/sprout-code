@@ -1,10 +1,11 @@
 import {
   forkInboxFactAction,
   forkInboxFactLines,
+  forkTaskNotesPlaceholder,
   forkPhoneNumber,
 } from "@t3tools/client-runtime/state/fork-inbox-text";
 import type { ThreadUserInputQuestion } from "@t3tools/client-runtime/state/thread-requests";
-import { useGT } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 import type { ReactNode } from "react";
 import { Linking, Platform, Pressable, View } from "react-native";
 
@@ -80,6 +81,7 @@ export function InboxTaskCard(props: {
   readonly onHandBack: () => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const facts = props.question.forkFacts;
   return (
     <View className={QUESTION_CARD}>
@@ -114,12 +116,12 @@ export function InboxTaskCard(props: {
             ))}
           </Fact>
         ))}
-        <Fact tall label={gt`Outcome`}>
+        <Fact tall label={gt`Notes`}>
           <AppTextInput
             multiline
             className="min-h-11 rounded-[14px] py-2.5"
-            accessibilityLabel={gt`Outcome`}
-            placeholder={facts?.outcome ?? gt`How it went`}
+            accessibilityLabel={gt`Notes (optional)`}
+            placeholder={forkTaskNotesPlaceholder(facts?.outcome, m)}
             value={props.outcome}
             editable={!props.disabled}
             onChangeText={props.onOutcome}

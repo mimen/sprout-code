@@ -37,6 +37,8 @@ export function preferences(settings: ServerSettings) {
     enableProviderUpdateChecks,
     backgroundActivity,
     sourceControlWritingStyle,
+    textGenerationModelSelection, // fork: text-generation-fallbacks
+    forkTextGenerationFallbacks, // fork: text-generation-fallbacks
   } = settings;
   const instructions = cutInstructions(sourceControlWritingStyle.customInstructions, 4000);
   return {
@@ -50,6 +52,8 @@ export function preferences(settings: ServerSettings) {
       customInstructions: instructions.text,
       truncated: instructions.truncated,
     },
+    textGenerationModelSelection, // fork: text-generation-fallbacks
+    forkTextGenerationFallbacks, // fork: text-generation-fallbacks
   };
 }
 type McpServerEntry = McpServerConfig | McpServerProjectOverride;

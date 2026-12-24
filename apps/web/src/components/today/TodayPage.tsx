@@ -107,7 +107,7 @@ export function TodayPage({ view = "overview", insight, item }: Selection) {
                 <TodayBrief day={day} view={view} />
               </div>
               <div className={cn(LANE, "pb-4 @min-[54rem]/day:hidden")}>
-                <TodayAgenda day={day} compact />
+                <TodayAgenda day={day} />
               </div>
             </div>
             {hasRail ? (
@@ -135,7 +135,7 @@ function TodayHeader({ day, view }: { day: Day; view: TodayTab }) {
     overview: gt`Overview`,
     people: gt`People`,
     projects: gt`Projects`,
-    slipping: gt`Slipping`,
+    slipping: gt`Falling behind`,
   };
   const views = (
     <div className="overflow-x-auto [-webkit-app-region:no-drag]">
@@ -183,7 +183,7 @@ function TodayBrief({ day, view }: { day: Day; view: TodayTab }) {
     overview: day.headline,
     people: gt`Who's waiting for you`,
     projects: gt`By project`,
-    slipping: gt`What's slipping`,
+    slipping: gt`Falling behind`,
   }[view];
   return (
     <>

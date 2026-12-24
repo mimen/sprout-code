@@ -19,6 +19,7 @@ import type { MessageResolver } from "../../i18n/messages";
 import { commandLabel } from "./KeybindingsSettings.logic";
 import type { ResolvedSettingsScope } from "./settingsScope";
 import { FORK_BOTS_SETTINGS_SEARCH_ITEMS } from "./settingsSearch.forkBots"; // fork: bots
+import { FORK_TEXT_GENERATION_SETTINGS_SEARCH_ITEMS } from "./settingsSearch.forkTextGeneration"; // fork: text-generation-fallbacks
 
 export type SettingsPath =
   | "/settings/projects"
@@ -1333,6 +1334,7 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/scheduled-tasks",
   },
   ...FORK_BOTS_SETTINGS_SEARCH_ITEMS, // fork: bots
+  ...FORK_TEXT_GENERATION_SETTINGS_SEARCH_ITEMS, // fork: text-generation-fallbacks
   {
     id: "mcp-servers",
     title: msg("MCP servers"),

@@ -46,6 +46,7 @@ import {
 } from "./model.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import { FORK_BOT_DEFAULT_FALLBACKS } from "./forkBots.ts"; // fork: bots
+import { FORK_TEXT_GENERATION_DEFAULT_FALLBACKS } from "./forkTextGeneration.ts"; // fork: text-generation-fallbacks
 import { ProjectScript, type ProjectMutation } from "./project.ts";
 import { DEFAULT_RUNTIME_MODE, RuntimeMode } from "./providerPolicy.ts";
 import { BrowserProfile, BrowserProfileId, DEFAULT_BROWSER_PROFILE_ID } from "./browserProfile.ts";
@@ -1771,6 +1772,10 @@ export const ServerSettings = Schema.Struct({
       }),
     ),
   ),
+  /** fork: text-generation-fallbacks. Backup models tried in order when the primary text generation model is unavailable, out of usage, or fails. */
+  forkTextGenerationFallbacks: Schema.Array(ModelSelection).pipe(
+    Schema.withDecodingDefault(Effect.succeed([...FORK_TEXT_GENERATION_DEFAULT_FALLBACKS])),
+  ),
   threadTitleInstructions: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
   branchNamingMode: BranchNamingMode.pipe(
     Schema.withDecodingDefault(Effect.succeed("static" as const)),
@@ -2508,6 +2513,7 @@ export const ServerSettingsPatch = Schema.Struct({
   addProjectBaseDirectory: Schema.optionalKey(TrimmedString),
   ghqCloneLayout: Schema.optionalKey(Schema.Boolean),
   textGenerationModelSelection: Schema.optionalKey(ModelSelectionPatch),
+  forkTextGenerationFallbacks: Schema.optionalKey(Schema.Array(ModelSelection)), // fork: text-generation-fallbacks
   threadTitleInstructions: Schema.optionalKey(TrimmedString),
   branchNamingMode: Schema.optionalKey(BranchNamingMode),
   branchNamePrefix: Schema.optionalKey(TrimmedString),
