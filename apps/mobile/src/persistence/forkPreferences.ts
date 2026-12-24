@@ -7,7 +7,7 @@ export interface ForkPreferences {
 }
 
 const uniqueKeys = (keys: readonly unknown[]) => [
-  ...new Set(keys.filter((key) => typeof key === "string")),
+  ...new Set(keys.filter((key): key is string => typeof key === "string" && key.length > 0)),
 ];
 
 /** The fork's settings out of a saved file, without any that hold something else. */
