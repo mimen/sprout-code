@@ -504,7 +504,7 @@ export function InboxCalendarDays(props: {
               </AppText>
               <View
                 className={cn(
-                  "h-9 min-w-9 items-center justify-center rounded-full",
+                  "size-[36px] items-center justify-center rounded-full",
                   today && "bg-primary",
                 )}
               >
@@ -513,7 +513,7 @@ export function InboxCalendarDays(props: {
                   className={cn(
                     "text-2xl tabular-nums",
                     today
-                      ? "text-primary-foreground"
+                      ? "font-t3-medium text-[20px] leading-6 text-primary-foreground"
                       : (isForkWeekend(day) || day < now.day) && "text-foreground-muted",
                   )}
                 >

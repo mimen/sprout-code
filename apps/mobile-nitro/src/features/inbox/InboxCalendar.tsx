@@ -243,11 +243,11 @@ export function InboxCalendar(props: {
                 {forkWeekdayLabel(day, words.locale)}
               </Text>
               <View
-                layout={{ width: 34, height: 34, alignItems: "center", justifyContent: "center" }}
-                style={today ? { background: theme.primary, cornerRadius: 17 } : {}}
+                layout={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}
+                style={today ? { background: theme.primary, cornerRadius: 18 } : {}}
               >
                 <Text
-                  fontSize={22}
+                  fontSize={today ? 20 : 22}
                   color={
                     today
                       ? theme.primaryForeground
