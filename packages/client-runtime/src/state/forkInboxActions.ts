@@ -8,6 +8,7 @@ import {
   type ForkInboxAct,
   type ForkInboxItemResult,
   type ForkInboxLand,
+  type ForkOfferTimes,
   type ForkInboxTalkRun,
   type ForkInboxTalkSend,
   forkInboxReply,
@@ -112,6 +113,7 @@ export type ForkInboxJob =
       readonly attachmentsByQuestionId?: UserInputAttachments | undefined;
       readonly modelSelection?: ModelSelection | undefined;
       readonly forkLand?: ForkInboxLand | undefined;
+      readonly forkOffer?: ForkOfferTimes | undefined;
       /** It turns the question down, so what was typed as an answer was not sent. */
       readonly dismisses?: true;
     })
@@ -174,6 +176,10 @@ export interface ForkInboxClient {
   /** An edit to a draft that Comma does not have yet, in an app that keeps one. */
   readonly readDraftEdit?:
     | ((environmentId: EnvironmentId, item: ForkInboxDraftItem) => CommaDraftEdit | null)
+    | undefined;
+  /** The times as the user changed them on a calendar, or undefined where they did not. */
+  readonly readTimes?:
+    | ((target: Target, item: ForkInboxQuestionItem) => ForkOfferTimes["windows"] | undefined)
     | undefined;
   readonly interruptTurn: Run<InterruptThreadTurnInput>;
   readonly cancelQueuedRun: Run<CancelQueuedRunInput>;
@@ -629,9 +635,11 @@ export function createForkInboxActions(
       const messageId = MessageId.make(client.newId());
       const edited =
         item.type === "comma_draft" ? unsavedDraftText(entry.environmentId, item) : undefined;
+      const times = item.type === "comma_draft" ? undefined : client.readTimes?.(entry, item);
       const talk = {
         ...talkOf(entry, item),
         ...(edited === undefined ? {} : { draftText: edited }),
+        ...(times ? { times } : {}),
       };
       const attachments = typeof ready === "function" ? undefined : ready.attachments;
       submitEntry(
@@ -730,6 +738,35 @@ export function createForkInboxActions(
     },
 
     /**
+     * Hands the bot the times to offer, which sends nobody anything. It goes out as any answer does:
+     * after the undo window, once, and when its machine is back.
+     */
+    offerTimes(
+      entry: ForkInboxEntry,
+      item: ForkInboxQuestionItem,
+      windows: ForkOfferTimes["windows"],
+      /** The same times in words, for whoever still shows the question. */
+      labels: readonly string[],
+    ) {
+      const question = item.questions[0];
+      if (!question?.forkRevision || windows.length === 0) return;
+      submitEntry(
+        entry,
+        "answer",
+        {
+          type: "answer",
+          environmentId: entry.environmentId,
+          threadId: entry.threadId,
+          commandId: commandId(),
+          requestId: item.requestId,
+          answers: {},
+          forkOffer: { revision: question.forkRevision, windows },
+        },
+        { submitted: submitted(entry, "answer", { [question.id]: [...labels] }) },
+      );
+    },
+
+    /**
      * Closes a request whose pull request is merged or closed. That cannot be undone, so it leaves
      * at once. The server closes a request one time, so a repeat, or its own check, tells the bot
      * nothing twice. Resolves whether the request is over.
@@ -783,8 +820,8 @@ export function createForkInboxActions(
      * through. A refusal says why, and the page reads the pull request again.
      */
     async approveLanding(
-      entry: ForkInboxEntry,
-      item: ForkInboxQuestionItem,
+      entry: Pick<ForkInboxEntry, "environmentId" | "threadId" | "title">,
+      item: Pick<ForkInboxQuestionItem, "requestId">,
       land: ForkInboxLand,
     ): Promise<boolean> {
       const outcome = await runForkInboxJob(client, {

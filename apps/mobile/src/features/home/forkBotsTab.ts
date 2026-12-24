@@ -1,5 +1,5 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { type EnvironmentId, isForkBotChatting, type ThreadId } from "@t3tools/contracts";
+import { type EnvironmentId, type ThreadId } from "@t3tools/contracts";
 import { useMemo } from "react";
 import { Platform } from "react-native";
 
@@ -29,12 +29,12 @@ export function useForkBotsTabProps<
   return { ...props, threads, ...(botsTab ? { pendingTasks: NO_PENDING_TASKS } : {}) };
 }
 
-/**
- * fork: bots-tab. iOS Chats returns to the chat opened last; a bot thread opened from Bots is
- * one of its chats only while the user chats with it; otherwise Chats opens on its list instead.
- */
-export function forkChatsSelectionCheck(check: WorkspaceSelectionCheck): WorkspaceSelectionCheck {
-  if (Platform.OS !== "ios") return check;
+/** Chats should never restore a bot selected in a separate Bots tab. */
+export function forkChatsSelectionCheck(
+  check: WorkspaceSelectionCheck,
+  split: boolean,
+): WorkspaceSelectionCheck {
+  if (!split || Platform.OS !== "ios") return check;
   return {
     ...check,
     thread: (selection) => {
@@ -45,7 +45,7 @@ export function forkChatsSelectionCheck(check: WorkspaceSelectionCheck): Workspa
           ),
         )
         .get(selection.threadId as ThreadId);
-      return check.thread(selection) && (thread?.botId == null || isForkBotChatting(thread));
+      return check.thread(selection) && thread?.botId == null;
     },
   };
 }

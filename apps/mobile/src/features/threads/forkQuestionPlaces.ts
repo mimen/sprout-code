@@ -146,3 +146,5 @@ export function useForkQuestionJump(
     onPress: () => questions.showItem(target.id),
   };
 }
+
+export const QUESTION_CARD = "overflow-hidden rounded-[20px] border border-border bg-card";

@@ -261,6 +261,7 @@ export interface RespondToThreadUserInputInput extends ThreadCommandInput {
   readonly modelSelection?: ModelSelection;
   readonly attachmentsByQuestionId?: import("@t3tools/contracts").UserInputAttachments;
   readonly forkLand?: import("@t3tools/contracts").ForkInboxLand; // fork: inbox
+  readonly forkOffer?: import("@t3tools/contracts").ForkOfferTimes; // fork: inbox
 }
 
 export interface DismissThreadUserInputInput extends ThreadCommandInput {
@@ -710,6 +711,23 @@ export const setThreadBot = Effect.fn("EnvironmentCommands.setThreadBot")(functi
     commandId: yield* allocateCommandId(input),
     threadId: input.threadId,
     botId: input.botId,
+  });
+});
+
+// fork: collab
+export interface EditThreadOwnerInput extends ThreadCommandInput {
+  readonly change: "add" | "remove";
+  readonly ownerBotThreadId: ThreadId;
+}
+export const editThreadOwner = Effect.fn("EnvironmentCommands.editThreadOwner")(function* (
+  input: EditThreadOwnerInput,
+) {
+  return yield* dispatch({
+    type: "thread.owner.edit",
+    commandId: yield* allocateCommandId(input),
+    threadId: input.threadId,
+    change: input.change,
+    ownerBotThreadId: input.ownerBotThreadId,
   });
 });
 
@@ -1193,6 +1211,7 @@ export const respondToThreadUserInput = Effect.fn("EnvironmentCommands.respondTo
       requestId: input.requestId,
       answers: input.answers,
       ...(input.forkLand ? { forkLand: input.forkLand } : {}), // fork: inbox
+      ...(input.forkOffer ? { forkOffer: input.forkOffer } : {}), // fork: inbox
       ...(input.modelSelection === undefined ? {} : { modelSelection: input.modelSelection }),
       ...(input.attachmentsByQuestionId === undefined
         ? {}

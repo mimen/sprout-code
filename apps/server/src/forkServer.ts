@@ -13,6 +13,7 @@ import * as ForkBotLimits from "./orchestration-v2/ForkBotLimits.ts";
 import * as ForkBotReplyReactor from "./orchestration-v2/ForkBotReplyReactor.ts";
 import * as ForkBotRetryReactor from "./orchestration-v2/ForkBotRetryReactor.ts";
 import * as ForkBots from "./orchestration-v2/ForkBots.ts";
+import * as ForkCollabReactor from "./orchestration-v2/ForkCollabReactor.ts";
 import * as ForkCrashResumeReactor from "./orchestration-v2/ForkCrashResumeReactor.ts";
 import * as ForkInboxExpiryReactor from "./orchestration-v2/ForkInboxExpiryReactor.ts";
 import * as ForkInboxPullRequestReactor from "./orchestration-v2/ForkInboxPullRequestReactor.ts";
@@ -43,6 +44,7 @@ export const reactors = Layer.mergeAll(
     Layer.provide(ForkBotHubReporter.layer),
     Layer.provide(ProcessRunner.layer),
   ),
+  started(ForkCollabReactor.ForkCollabReactor).pipe(Layer.provide(ForkCollabReactor.layer)),
   started(ForkCrashResumeReactor.ForkCrashResumeReactor).pipe(
     Layer.provide(ForkCrashResumeReactor.layer),
   ),

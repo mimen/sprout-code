@@ -1,6 +1,13 @@
 import { useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
+  FORK_MAKE_BOT_PROMPT,
+  forkMakeBotInput,
+  forkOwnerChoices,
+  forkOwnerMenuEdit,
+  forkThreadOwnerIds,
+} from "@t3tools/client-runtime/thread-row-layout"; // fork: collab
+import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
@@ -27,11 +34,7 @@ import { Atom, AsyncResult } from "effect/reactivity";
 import { getMessages, msg } from "gt-react";
 import { useEffect, useState } from "react";
 
-import {
-  FORK_MAKE_BOT_PROMPT,
-  forkBotMenuAction,
-  type ForkBotMenuState,
-} from "../components/threadActionMenu.forkBots";
+import { forkBotMenuAction, type ForkBotMenuState } from "../components/threadActionMenu.forkBots";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { getLocalStorageItem, setLocalStorageItem } from "../hooks/useLocalStorage";
@@ -215,37 +218,33 @@ export function useForkBotsLookup(
 }
 
 const botRankingAtom = Atom.family((environmentIds: string) =>
-  Atom.make((get) =>
-    rankTypedBots(
-      environmentIds
-        .split(",")
-        .filter(Boolean)
-        .map((id) => ({
-          environmentId: id as EnvironmentId,
-          typed: get(botsListCachedAtom(id as EnvironmentId))?.typed,
-        })),
-    ).join("\n"),
-  ),
+  Atom.make((get) => {
+    const lists = environmentIds
+      .split(",")
+      .filter(Boolean)
+      .map((id) => {
+        const environmentId = id as EnvironmentId;
+        const list = get(botsListCachedAtom(environmentId));
+        return { environmentId, typed: list?.typed, recommendations: list?.recommendations };
+      });
+    return { environmentIds, lists, ranked: rankTypedBots(lists) };
+  }),
 );
 
-/**
- * Thread keys of the bots the user types to most. While `held`, the order seen first stays, even
- * when that is the one this device cached last time, so the list never reorders under the pointer.
- */
+/** Hold the order while the pointer or keyboard is in the list. */
 export function useForkBotRanking(
   threads: readonly Pick<EnvironmentThreadShell, "environmentId">[],
   held: boolean,
-): readonly string[] {
+) {
   const environmentIds = [...new Set(threads.map((thread) => thread.environmentId))]
     .toSorted()
     .join(",");
   const latest = useAtomValue(botRankingAtom(environmentIds));
   const [shown, setShown] = useState(latest);
-  if (shown !== latest && (!held || shown === "")) setShown(latest);
-  return shown.split("\n").filter(Boolean);
+  if (shown !== latest && (!held || shown.environmentIds !== environmentIds)) setShown(latest);
+  return shown;
 }
 
-/** Counts again who the user types to, for the next time a closed Bots section takes its order. */
 export function refreshForkBotRanking(
   threads: readonly Pick<EnvironmentThreadShell, "environmentId">[],
 ) {
@@ -294,6 +293,17 @@ export function readForkBotMenuState(
 ): ForkBotMenuState {
   const owned =
     current === null || threadId === undefined ? [] : forkOwnedThreads(environmentId, threadId);
+  // fork: collab
+  const target =
+    current === null && threadId !== undefined
+      ? appAtomRegistry.get(
+          environmentThreadShells.quietThreadShellAtom(scopeThreadRef(environmentId, threadId)),
+        )
+      : null;
+  const owners =
+    target === null
+      ? []
+      : forkOwnerChoices(appAtomRegistry.get(environmentThreadShells.threadShellsAtom), target);
   const selected =
     current && threadId
       ? appAtomRegistry.get(
@@ -303,9 +313,9 @@ export function readForkBotMenuState(
   const hereDisabled = selected != null && !availableForCheckIn(selected, new Date().toISOString());
   const settings = appAtomRegistry.get(serverEnvironment.settingsValueAtom(environmentId));
   if (!settings?.forkBotsDirectory)
-    return { current, list: { directory: null, bots: [] }, owned, hereDisabled };
+    return { current, list: { directory: null, bots: [] }, owned, owners, hereDisabled };
   const list = AsyncResult.getOrElse(appAtomRegistry.get(botsListAtom(environmentId)), () => null);
-  return { current, list, owned, hereDisabled };
+  return { current, list, owned, owners, hereDisabled };
 }
 
 /** The open threads a bot thread owns, newest first: what its Threads submenu lists. */
@@ -315,7 +325,7 @@ function forkOwnedThreads(environmentId: EnvironmentId, threadId: ThreadId) {
     .filter(
       (thread) =>
         thread.environmentId === environmentId &&
-        thread.ownerBotThreadId === threadId &&
+        forkThreadOwnerIds(thread).includes(threadId) &&
         thread.archivedAt === null,
     )
     .toSorted((left, right) => right.updatedAt.localeCompare(left.updatedAt))
@@ -420,11 +430,22 @@ export function useForkBotMenuHandler() {
   const navigate = useNavigate();
   const setBot = useOrchestrationCommand(threadEnvironment.setBot, { reportFailure: false });
   const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
+  const editOwner = useOrchestrationCommand(threadEnvironment.editOwner); // fork: collab
   return async (
     target: ScopedThreadRef,
     thread: Pick<EnvironmentThreadShell, "runtimeMode" | "interactionMode" | "botId">,
     menuId: string,
   ) => {
+    // fork: collab
+    const shell = appAtomRegistry.get(environmentThreadShells.threadShellAtom(target));
+    const ownerEdit = shell === null ? null : forkOwnerMenuEdit(menuId, shell);
+    if (ownerEdit !== null) {
+      await editOwner({
+        environmentId: target.environmentId,
+        input: { threadId: target.threadId, ...ownerEdit },
+      });
+      return true;
+    }
     const action = forkBotMenuAction(menuId, thread.botId);
     if (action === undefined) return false;
     if (action.kind === "ignore") return true;
@@ -458,18 +479,7 @@ export function useForkBotMenuHandler() {
         ? await setBot({ environmentId, input: { threadId, botId: action.botId } })
         : await startTurn({
             environmentId,
-            input: {
-              threadId,
-              message: {
-                messageId: newMessageId(),
-                role: "user",
-                text: FORK_MAKE_BOT_PROMPT,
-                attachments: [],
-              },
-              runtimeMode: thread.runtimeMode,
-              interactionMode: thread.interactionMode,
-              dispatchMode: "queue",
-            },
+            input: forkMakeBotInput(threadId, thread, newMessageId()),
           });
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       const m = await getMessages();

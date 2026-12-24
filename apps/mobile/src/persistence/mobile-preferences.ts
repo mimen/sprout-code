@@ -211,6 +211,8 @@ export interface Preferences {
   readonly threadListSnoozedShelfExpanded?: boolean;
   readonly threadListWorkingShelfExpanded?: boolean;
   readonly threadListCollapsedProjectFolders?: readonly string[];
+  readonly forkKeptBots?: readonly string[]; // fork: bot suggestions
+  readonly forkDismissedBots?: readonly string[];
   /** Thread groups collapsed or expanded away from how their section starts. */
   readonly threadListToggledGroups?: readonly string[];
   readonly threadListFilters?: ThreadListFilters;
@@ -326,6 +328,8 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     threadListSnoozedShelfExpanded?: boolean;
     threadListWorkingShelfExpanded?: boolean;
     threadListCollapsedProjectFolders?: readonly string[];
+    forkKeptBots?: readonly string[]; // fork: bot suggestions
+    forkDismissedBots?: readonly string[];
     threadListToggledGroups?: readonly string[];
     threadListFilters?: ThreadListFilters;
     threadSearchHistory?: ReadonlyArray<string>;
@@ -573,6 +577,11 @@ function sanitizePreferences(parsed: Preferences): Preferences {
       parsed.threadListCollapsedProjectFolders,
     );
   }
+  // fork: bot suggestions
+  if (Array.isArray(parsed.forkKeptBots))
+    preferences.forkKeptBots = uniqueKeys(parsed.forkKeptBots);
+  if (Array.isArray(parsed.forkDismissedBots))
+    preferences.forkDismissedBots = uniqueKeys(parsed.forkDismissedBots);
   if (Array.isArray(parsed.threadListToggledGroups)) {
     preferences.threadListToggledGroups = uniqueKeys(parsed.threadListToggledGroups);
   }

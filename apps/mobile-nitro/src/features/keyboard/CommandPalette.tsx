@@ -1,3 +1,6 @@
+import { forkPaletteBotIdentity } from "@t3tools/client-runtime/state/fork-bot-search"; // fork: bots
+import { useForkBots } from "../../state/forkBots.ts"; // fork: bots
+import { ForkBotIcon } from "../home/ForkBotIcon.tsx"; // fork: bots
 import { canShareWithGuest } from "@t3tools/client-runtime/state/guest-share";
 import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
 import { threadCanChangeProject } from "@t3tools/client-runtime/state/peerLinks";
@@ -170,6 +173,7 @@ type PaletteHandlers = {
 const PaletteHandlersContext = createContext<React.RefObject<PaletteHandlers> | null>(null);
 
 function PaletteRowView(props: PaletteListRow["item"]) {
+  const m = useMessages();
   const theme = useTheme();
   const handlers = useContext(PaletteHandlersContext);
   const { item, index, selected, detail } = props;
@@ -201,7 +205,9 @@ function PaletteRowView(props: PaletteListRow["item"]) {
         <View layout={{ flex: 1 }}>
           <View layout={{ flexDirection: "row", alignItems: "center" }}>
             <View layout={{ width: 40, paddingRight: 12, alignItems: "center" }}>
-              {item.project ? (
+              {item.botId ? (
+                <ForkBotIcon bot={item.bot ?? null} size={20} />
+              ) : item.project ? (
                 <ProjectFavicon
                   environmentId={item.project.environmentId}
                   faviconPath={item.project.faviconPath}
@@ -224,6 +230,11 @@ function PaletteRowView(props: PaletteListRow["item"]) {
             >
               {item.title}
             </Text>
+            {item.botId ? (
+              <Text fontSize={14} color={muted}>
+                {m(msg("Bot"))}
+              </Text>
+            ) : null}
           </View>
           {detail ? (
             <View layout={{ paddingLeft: 40 }}>
@@ -358,7 +369,7 @@ function OpenCommandPaletteContent() {
 
   const search = useThreadSearch(
     searchEnvironmentIds,
-    query.startsWith(">") ? "" : query,
+    query.startsWith(">") || query.startsWith("@") ? "" : query,
     environmentLabels ? { environmentLabels } : {},
   );
 
@@ -398,6 +409,7 @@ function OpenCommandPaletteContent() {
     [search.matches],
   );
 
+  const botFiles = useForkBots(threads); // fork: bots
   const items = useMemo((): CommandPaletteItem[] => {
     const runCommand = (cmd: HardwareKeyboardCommand) => paletteCommandRunner?.(cmd);
     const actions: CommandPaletteItem[] = [
@@ -622,15 +634,20 @@ function OpenCommandPaletteContent() {
       });
 
     const threadItems: CommandPaletteItem[] = filterSearchableThreads(threads).map((thread) => {
+      const identity = forkPaletteBotIdentity(thread, botFiles); // fork: bots
       const project = projectByKey.get(scopedKey(thread.environmentId, thread.projectId));
       const environment =
         labelByEnvironmentId.get(thread.environmentId) ?? String(thread.environmentId);
       return {
         key: scopedKey(thread.environmentId, thread.id),
         kind: "thread",
+        ...identity,
         title: thread.title || m(msg("Untitled thread")),
         // First-strong isolates keep right-to-left names from reordering across the dot.
-        detail: [project?.title, environment]
+        detail: [
+          thread.botId ? (identity.botParentName ?? identity.bot?.group) : project?.title,
+          environment,
+        ]
           .filter(Boolean)
           .map((label) => `\u2068${label}\u2069`)
           .join(" · "),
@@ -659,6 +676,7 @@ function OpenCommandPaletteContent() {
     );
     return [...actions, ...projectItems, ...threadItems];
   }, [
+    botFiles,
     activeThread,
     activeThreadRef,
     boringSidebarEnabled,
@@ -812,6 +830,7 @@ function OpenCommandPaletteContent() {
           item: (left, right) =>
             left.data.item.key === right.data.item.key &&
             left.data.item.title === right.data.item.title &&
+            left.data.item.bot === right.data.item.bot && // fork: bots
             left.data.index === right.data.index &&
             left.data.selected === right.data.selected &&
             left.data.detail === right.data.detail,
@@ -907,7 +926,7 @@ function OpenCommandPaletteContent() {
           <TextInput
             ref={inputRef}
             defaultValue={query}
-            placeholder={m(msg("Search commands, projects, and threads…"))}
+            placeholder={m(msg("Search or type @ for bots…"))}
             onTextChanged={(change) => {
               appAtomRegistry.set(queryAtom, change.text);
               appAtomRegistry.set(selectionAtom, null);

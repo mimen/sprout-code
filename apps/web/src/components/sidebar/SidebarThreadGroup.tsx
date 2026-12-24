@@ -409,7 +409,8 @@ export function SidebarThreadGroup(props: {
                   setCutOffName(name.scrollWidth > name.clientWidth ? group.name : null),
                 );
               }}
-              className="min-w-0 flex-1 truncate"
+              // fork: pin-chip. The pin follows the name, so the pin takes the free space.
+              className={cn("min-w-0 truncate", section !== "pinned" && "flex-1")}
               dir={textDirection(group.name)}
             />
           }
@@ -419,6 +420,13 @@ export function SidebarThreadGroup(props: {
         >
           {group.name}
         </SharedTooltipTrigger>
+        {section === "pinned" ? ( // fork: pin-chip
+          <PinIcon
+            role="img"
+            aria-label={gt`Pinned`}
+            className="me-auto size-3 shrink-0 text-muted-foreground/65"
+          />
+        ) : null}
         {sharedWake ? (
           <span className="flex shrink-0 items-center gap-1 text-xs font-normal text-info-foreground">
             <ClockIcon className="size-3" />

@@ -1,3 +1,4 @@
+import { ThreadLanding } from "../inbox/InboxPullRequest";
 import { useAtomValue } from "@effect/atom-react";
 import {
   isPendingUserInputOptionSelected,
@@ -41,7 +42,7 @@ import { userInputDraftsByRequestKeyAtom } from "../../state/fork-answer-drafts"
 import { ForkInboxSignIn } from "./ForkInboxSignIn";
 import { ForkPreparedAction } from "./ForkPreparedAction";
 import { ForkPriorAnswers } from "./ForkPriorAnswers";
-import { reportQuestionCard } from "./forkQuestionPlaces";
+import { QUESTION_CARD, reportQuestionCard } from "./forkQuestionPlaces";
 import { ForkRequestActions, ForkSnoozedMenu } from "./ForkQuestionLater";
 import { QuestionText } from "./PendingUserInputCard";
 
@@ -236,6 +237,14 @@ function QuestionCard({
             />
           ) : null}
         </View>
+        {question.forkFacts?.pullRequest?.botLands ? (
+          <ThreadLanding
+            key={question.id}
+            thread={{ environmentId, threadId }}
+            request={request}
+            disabled={disabled}
+          />
+        ) : null}
         {signIn ? null : (
           <View className="min-h-[60px] flex-row items-center gap-2 border-t border-border bg-subtle px-2 py-2">
             {takesReply(request) ? (
@@ -255,7 +264,7 @@ function QuestionCard({
                   sendTask={answer.submit}
                 />
               </View>
-            ) : (
+            ) : question.forkFacts?.pullRequest?.botLands && !answer.ready ? null : (
               <AnswerButton
                 sending={sending}
                 answered={answer.ready}
@@ -346,7 +355,7 @@ export function UnsentAnswer({ text, files }: { readonly text: string; readonly 
   );
 }
 
-export const QUESTION_CARD = "overflow-hidden rounded-[20px] border border-border bg-card";
+export { QUESTION_CARD };
 
 export function QuestionMarkdown(props: {
   readonly value: string;

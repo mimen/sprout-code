@@ -580,7 +580,7 @@ function AdaptiveWorkspaceLayoutContent(
       currentWorkspaceSelections(),
       {
         columns: workspaceTabColumns(Platform.OS, tab, options?.columns ?? layout.usesSplitView),
-        check: forkChatsSelectionCheck(workspaceSelectionCheck), // fork: bots-tab
+        check: forkChatsSelectionCheck(workspaceSelectionCheck, enabledTabs.includes("bots")), // fork: bots-tab
         overlays,
         seedPullRequest: withKnownPullRequestSummary,
       },

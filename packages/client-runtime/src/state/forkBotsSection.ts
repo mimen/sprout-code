@@ -6,9 +6,11 @@ import {
   forkBotOpenAsks,
   forkBotOpenTasks,
   type ForkBotsListResult,
+  type ForkBot,
   isForkBotChatting,
 } from "@t3tools/contracts";
 
+import { forkBotMatches } from "./forkBotSearch.ts";
 import { msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
@@ -154,7 +156,7 @@ export function botRowState(thread: BotThread, nowMs: number): BotRowState {
   return botAsks(thread, nowMs) + botOwed(thread, nowMs) > 0 ? "asks" : "quiet";
 }
 
-/** A bot sits only in the Bots section until the user chats with it; then the thread lists hold it too. */
+/** Keep open chats eligible for Needs you and Snoozed before placing them in Bots. */
 export function splitBotThreads<
   T extends Pick<EnvironmentThreadShell, "botId" | "botChatAt" | "settledOverride">,
 >(threads: readonly T[]) {
@@ -199,10 +201,7 @@ export function splitNeedsYou<T extends EnvironmentThreadShell>(
   return { waiting, rest: waiting.length > 0 ? rest : threads };
 }
 
-/** How many of the user's usual bots a closed Bots section lists. */
-const REGULARS_LIMIT = 4;
-
-/** Thread keys of the bots the user types to, most first, across environments. */
+/** Use the frequency within a day to break ties, including on old hosts without timestamps. */
 export function rankTypedBots(
   lists: readonly {
     readonly environmentId: EnvironmentId;
@@ -211,27 +210,116 @@ export function rankTypedBots(
 ): string[] {
   return lists
     .flatMap(({ environmentId, typed = [] }) =>
-      typed.map(({ threadId, count }) => ({
+      typed.map(({ threadId, count, lastTypedAt }) => ({
+        day: lastTypedAt?.slice(0, 10) ?? "",
         key: scopedThreadKey(scopeThreadRef(environmentId, ThreadId.make(threadId))),
         count,
       })),
     )
-    .sort((left, right) => right.count - left.count)
+    .sort((left, right) => right.day.localeCompare(left.day) || right.count - left.count)
     .map(({ key }) => key);
 }
 
-/** The user's usual bots in rank order. One already among their threads leaves its place to the next. */
-export function regularBots<T extends BotThread>(bots: readonly T[], ranked: readonly string[]) {
-  const byKey = new Map(
-    bots.map((thread) => [
-      scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
-      thread,
-    ]),
+export function openBotChats<T extends Pick<BotThread, "botChatAt" | "botId" | "settledOverride">>(
+  bots: readonly T[],
+) {
+  return bots
+    .filter(isForkBotChatting)
+    .sort((a, b) => (b.botChatAt ?? "").localeCompare(a.botChatAt ?? ""));
+}
+
+type BotDirectoryThread = Pick<BotThread, "botId" | "environmentId" | "title" | "settledOverride">;
+export function botDirectory<T extends BotDirectoryThread>(
+  bots: readonly T[],
+  lookup: (thread: T) => ForkBot | null,
+  query: string,
+) {
+  const files = new Map(bots.map((t) => [t, lookup(t)]));
+  const labels = new Map(
+    bots.map((t) => [t.environmentId + "\n" + t.botId, files.get(t)?.name ?? t.title]),
   );
-  return ranked
-    .flatMap((key) => byKey.get(key) ?? [])
-    .filter((thread) => !isForkBotChatting(thread) && thread.settledOverride !== "settled")
-    .slice(0, REGULARS_LIMIT);
+  const term = query.trim().toLowerCase();
+  const groups = new Map<string, T[]>();
+  for (const t of forkBotSessionTargets(bots)) {
+    const file = files.get(t);
+    if (
+      term &&
+      !t.title.toLowerCase().includes(term) &&
+      (!file || !forkBotMatches(file, term, labels.get(t.environmentId + "\n" + file.parent)))
+    )
+      continue;
+    const name = file?.group?.trim() ?? "";
+    const members = groups.get(name) ?? [];
+    members.push(t);
+    groups.set(name, members);
+  }
+  return [...groups]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([name, members]) => ({
+      name,
+      members: members.sort((a, b) => a.title.localeCompare(b.title)),
+    }));
+}
+
+type Recommendation = NonNullable<ForkBotsListResult["recommendations"]>[number];
+export interface BotSuggestion<T> {
+  readonly thread: T;
+  readonly recommendation?: Recommendation;
+}
+
+export function botSuggestions<T extends BotThread & { readonly snoozedUntil?: string | null }>(
+  bots: readonly T[],
+  ranked: readonly string[],
+  lists: readonly {
+    readonly environmentId: EnvironmentId;
+    readonly recommendations?: ForkBotsListResult["recommendations"];
+  }[],
+  input: {
+    readonly nowMs: number;
+    readonly routeThreadKey?: string | null;
+    readonly kept?: readonly string[];
+    readonly dismissed?: readonly string[];
+  },
+): BotSuggestion<T>[] {
+  const keyOf = (t: T) => scopedThreadKey(scopeThreadRef(t.environmentId, t.id));
+  const candidates = forkBotSessionTargets(bots).filter(
+    (t) =>
+      t.settledOverride !== "settled" &&
+      !isForkBotChatting(t) &&
+      !input.dismissed?.includes(keyOf(t)) &&
+      !(t.snoozedUntil && Date.parse(t.snoozedUntil) > input.nowMs),
+  );
+  const byBot = new Map(candidates.map((t) => [t.environmentId + "\n" + t.botId, t]));
+  const byThread = new Map(candidates.map((t) => [keyOf(t), t]));
+  const current = input.routeThreadKey
+    ? bots.find(
+        (t) => scopedThreadKey(scopeThreadRef(t.environmentId, t.id)) === input.routeThreadKey,
+      )
+    : undefined;
+  const picks = new Map<T, BotSuggestion<T>>();
+  // A kept bot retains its position when it also gains a time-limited reason.
+  for (const key of input.kept ?? []) {
+    const thread = byThread.get(key);
+    if (thread) picks.set(thread, { thread });
+  }
+  for (const { environmentId, recommendations } of lists) {
+    for (const recommendation of recommendations ?? []) {
+      const thread = byBot.get(environmentId + "\n" + recommendation.botId);
+      if (!thread || !(Date.parse(recommendation.expiresAt) > input.nowMs)) continue;
+      if (
+        recommendation.fromBotId &&
+        (current?.environmentId !== environmentId || current.botId !== recommendation.fromBotId)
+      )
+        continue;
+      if (!picks.get(thread)?.recommendation || recommendation.fromBotId)
+        picks.set(thread, { thread, recommendation });
+    }
+  }
+  for (const key of ranked) {
+    const thread = byThread.get(key);
+    if (thread && !picks.has(thread)) picks.set(thread, { thread });
+  }
+  return [...picks.values()];
 }
 
 /** A row other bots sit under: a group's, or a bot named as another's `parent`. */
@@ -265,8 +353,6 @@ export interface BotSectionRow<T> {
   readonly depth: number;
   /** A top-level row with no bots under it keeps a chevron's width when groups show, so its icon lines up with theirs. */
   readonly gutter: boolean;
-  /** The bot sits with the user's threads; this row only holds its place. */
-  readonly away?: boolean;
 }
 
 /**
@@ -306,11 +392,6 @@ export function resolveBotsSection<T extends BotThread>(
     readonly revealedGroups?: ReadonlySet<string>;
     /** Threads to nest under their owning bot's row, keyed by the owner's thread key. */
     readonly owned?: ReadonlyMap<string, readonly T[]> | undefined;
-    /**
-     * Set by a client whose thread lists hold the bots the user chats with: the section keeps their
-     * places, and while collapsed lists the user's usual bots, given here as ranked thread keys.
-     */
-    readonly ranked?: readonly string[] | undefined;
   },
 ) {
   const byTitle = (left: { thread: T }, right: { thread: T }) =>
@@ -320,15 +401,11 @@ export function resolveBotsSection<T extends BotThread>(
     .map((thread) => {
       const state = botRowState(thread, input.nowMs);
       const working = state === "working";
-      // What a bot in the thread lists wants shows there, so its place here says nothing.
-      if (input.ranked && isForkBotChatting(thread))
-        return { thread, inbox: undefined, state: "quiet" as const, away: true, working };
       const inbox = input.inboxCounts?.get(keyOf(thread));
       return {
         thread,
         inbox,
         state: inbox && state === "quiet" ? ("asks" as const) : state,
-        away: false,
         working,
       };
     })
@@ -345,31 +422,23 @@ export function resolveBotsSection<T extends BotThread>(
       depth: row.depth + 1,
     })),
   ];
-  const regulars = input.ranked && !input.expanded ? regularBots(bots, input.ranked) : [];
+  const chats = new Set(openBotChats(bots));
   // A stopped bot the Inbox does not list, such as one waiting on an approval, would go unseen.
-  const stalled = ({ state, inbox }: (typeof states)[number]) =>
-    input.ranked !== undefined && state === "asking" && !inbox;
+  const stalled = ({ state, inbox }: (typeof states)[number]) => state === "asking" && !inbox;
   const shown = (entry: (typeof states)[number]) =>
     input.expanded
       ? isRoute(entry.thread) ||
         input.showAll ||
-        entry.away ||
         !!entry.inbox ||
         botWantsYou(entry.state) ||
         hostsOwned(entry.thread)
-      : !entry.away &&
-        !regulars.includes(entry.thread) &&
-        (isRoute(entry.thread) || stalled(entry));
-  const plain = (
-    { thread, state, away }: (typeof states)[number],
-    depth = 0,
-  ): BotSectionRow<T> => ({
+      : isRoute(entry.thread) || stalled(entry);
+  const plain = ({ thread, state }: (typeof states)[number], depth = 0): BotSectionRow<T> => ({
     thread,
     state,
     dimmed: state === "quiet",
     depth,
     gutter: false,
-    ...(away ? { away } : {}),
   });
 
   const stateOf = new Map(states.map((entry) => [entry.thread, entry]));
@@ -425,11 +494,11 @@ export function resolveBotsSection<T extends BotThread>(
           ...(open ? list(node.children, depth + 1, all || revealed) : []),
         ];
       });
-  // A collapsed section shows only the open thread, so groups only form while it is expanded.
+  // Keep conversations outside the team tree so folding a team never hides an open chat.
   const grouping = (input.expanded && input.grouping) || (() => null);
   const sorted = list(
     buildBotTree(
-      states.map(({ thread }) => thread),
+      states.filter(({ thread }) => !chats.has(thread)).map(({ thread }) => thread),
       grouping,
     ),
     0,
@@ -439,14 +508,9 @@ export function resolveBotsSection<T extends BotThread>(
     (entry) => entry.kind === "group-header" || (entry.kind === "row" && entry.row.group),
   );
   const entries = [
-    // A usual bot is listed by name alone, so it never dims while it has nothing to say.
-    ...states
-      .filter(({ thread }) => regulars.includes(thread))
-      .sort((left, right) => regulars.indexOf(left.thread) - regulars.indexOf(right.thread))
-      .map((entry): BotSectionEntry<T> => ({
-        kind: "row",
-        row: { ...plain(entry), dimmed: false },
-      })),
+    ...Array.from(chats).flatMap((thread) =>
+      withOwned({ ...plain(stateOf.get(thread)!), dimmed: false }),
+    ),
     ...sorted.map((entry): BotSectionEntry<T> =>
       entry.kind === "row" && hasGroups && entry.row.depth === 0 && !entry.row.group
         ? { kind: "row", row: { ...entry.row, gutter: true } }
@@ -466,11 +530,7 @@ export function resolveBotsSection<T extends BotThread>(
     nested,
     /** Every listed thread, bots and nested ones, top to bottom. */
     ordered: entries.flatMap((entry) =>
-      entry.kind === "owned"
-        ? [entry.thread]
-        : entry.kind === "row" && !entry.row.away
-          ? [entry.row.thread]
-          : [],
+      entry.kind === "owned" ? [entry.thread] : entry.kind === "row" ? [entry.row.thread] : [],
     ),
     needsYou,
     needsYouCount: needsYou.length,

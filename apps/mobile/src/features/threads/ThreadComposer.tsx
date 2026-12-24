@@ -27,7 +27,7 @@ import {
   hasProviderUsageLimits,
   isUsageLimitsCommand,
 } from "@t3tools/shared/usageLimits";
-import { isForkComposerCommand } from "@t3tools/shared/composerTrigger";
+import { isForkComposerCommand, isSettleComposerCommand } from "@t3tools/shared/composerTrigger";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { StackActions, useFocusEffect, useNavigation } from "@react-navigation/native";
 import { msg, T, useGT, useMessages } from "gt-react-native";
@@ -206,6 +206,7 @@ export interface ThreadComposerProps {
   /** Arms a fresh session for the next message; absent where `/clear` is unavailable. */
   readonly onFreshSession?: () => void;
   readonly onForkLatest?: ForkLatest | undefined;
+  readonly onSettleThread?: (() => void) | undefined;
   readonly offersSideChat?: boolean;
   readonly serverConfig: T3ServerConfig | null;
   readonly queueCount: number;
@@ -441,6 +442,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     usageLimits: usageLimitsOffered,
     codexFeedback: selectedProviderStatus?.driver === "codex",
     fork: handlesFork && draftContext === undefined,
+    settle: props.onSettleThread !== undefined && draftContext === undefined,
     freshSession: props.onFreshSession !== undefined && draftContext === undefined,
   });
   const sendPresentation = resolveComposerSendPresentation(
@@ -541,6 +543,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     modelProviders: props.serverConfig?.providers,
     ...(props.onFreshSession === undefined ? {} : { onFreshSession: props.onFreshSession }),
     onForkLatest: props.onForkLatest,
+    onSettleThread: props.onSettleThread,
     offersSideChat: props.offersSideChat === true,
     ...(canAddSecret ? { onAddSecret: openAddSecret } : {}),
   });
@@ -838,6 +841,18 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         onChangeDraftMessage("");
         return true;
       });
+      return;
+    }
+    if (
+      props.onSettleThread &&
+      draftAtSend.attachments.length === 0 &&
+      draftAtSend.context === undefined &&
+      isSettleComposerCommand(draftAtSend.text)
+    ) {
+      inFlightThreadIdsRef.current.delete(threadKey);
+      if (!stillOnSourcePage()) return;
+      onChangeDraftMessage("");
+      props.onSettleThread();
       return;
     }
     const stillSendable = () => {

@@ -557,6 +557,23 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
             ownerBotThreadId: yield* forkOwnerToSet(input.ownerThreadId),
           };
           break;
+        case "add_owner": // fork: collab
+          command = {
+            ...common,
+            type: "thread.owner.edit",
+            change: "add",
+            ownerBotThreadId: yield* forkOwnerToSet(input.ownerThreadId),
+          };
+          break;
+        case "remove_owner": // fork: collab
+          // Not checked to be live: a deleted bot must still come off.
+          command = {
+            ...common,
+            type: "thread.owner.edit",
+            change: "remove",
+            ownerBotThreadId: yield* required(input.ownerThreadId, "ownerThreadId"),
+          };
+          break;
         case "clear_owner": // fork: bots
           command = { ...common, type: "thread.owner.set", ownerBotThreadId: null };
           break;

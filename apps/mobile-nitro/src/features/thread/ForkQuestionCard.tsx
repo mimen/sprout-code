@@ -1,3 +1,4 @@
+import { ThreadLanding } from "../inbox/InboxPullRequest.tsx";
 import { useAtomValue } from "@effect/atom-react";
 import {
   isPendingUserInputOptionSelected,
@@ -282,6 +283,14 @@ function QuestionCard({
             </Text>
           ) : null}
         </View>
+        {question.forkFacts?.pullRequest?.botLands ? (
+          <ThreadLanding
+            key={question.id}
+            thread={threadRef}
+            request={request}
+            disabled={disabled}
+          />
+        ) : null}
         {signIn ? null : (
           <View
             layout={{
@@ -345,7 +354,7 @@ function QuestionCard({
                   onPress={() => send("done")}
                 />
               </>
-            ) : (
+            ) : question.forkFacts?.pullRequest?.botLands && !answer.ready ? null : (
               <AnswerButton
                 sending={sending}
                 answered={answer.ready}

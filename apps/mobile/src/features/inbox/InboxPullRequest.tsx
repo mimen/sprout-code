@@ -3,6 +3,8 @@ import { StackActions, useFocusEffect, useNavigation } from "@react-navigation/n
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
 import {
   forkInboxPullRequestTarget,
+  threadLandingApproval,
+  type ThreadLandingProps,
   isForkInboxPullRequestUnreadable,
 } from "@t3tools/client-runtime/state/fork-inbox-pull-request";
 import type { ForkInboxQuestionItem } from "@t3tools/client-runtime/state/fork-inbox-text";
@@ -30,13 +32,13 @@ import { PullRequestMergeControls } from "../pull-requests/PullRequestMergeContr
 import { pullRequestStatus } from "../pull-requests/pullRequestStatus";
 import { type PullRequestParams, pullRequestTarget } from "../pull-requests/usePullRequestDiff";
 import { usePullRequestStack } from "../pull-requests/usePullRequestStack";
-import { QUESTION_CARD } from "../threads/ForkQuestionCard";
+import { QUESTION_CARD } from "../threads/forkQuestionPlaces";
 import { InboxApproveToLand } from "./InboxApproveToLand";
 
 /** The pull request an entry is about, or null where nothing here can read it. */
 export function useInboxPullRequest(
   entry: Pick<ForkInboxEntry, "environmentId" | "threadId" | "category">,
-  item: ForkInboxQuestionItem,
+  item: Pick<ForkInboxQuestionItem, "questions">,
 ) {
   const serverConfigs = useAtomValue(environmentServerConfigsAtom);
   const { environmentId, threadId } = entry;
@@ -186,4 +188,18 @@ export function InboxPullRequestMerge(props: {
 function MergeRow(props: { readonly pr: PullRequestDetail; readonly params: PullRequestParams }) {
   const stack = usePullRequestStack(props.params, props.pr);
   return <PullRequestMergeControls pr={props.pr} params={props.params} stack={stack} />;
+}
+
+/** Only mounted for an explicit request to approve a particular PR in the thread. */
+export function ThreadLanding(props: ThreadLandingProps) {
+  const review = useInboxPullRequest({ ...props.thread, category: "code" }, props.request);
+  const gt = useGT();
+  if (!review?.target.landing || !review.current)
+    return (
+      <AppText className="px-3 py-2 text-sm text-muted-foreground">
+        {review && !review.error ? gt`Checking pull request…` : gt`Pull request unavailable`}
+      </AppText>
+    );
+  const approve = threadLandingApproval(props, review.target, inboxActions);
+  return <InboxApproveToLand pr={review.current} approve={approve} showNewest={review.refresh} />;
 }

@@ -1,3 +1,4 @@
+import { ForkThreadPreview } from "../ForkComposerBot"; // fork: bots
 import "../../composer-markdown-math";
 import { isProviderSkillUserInvocable } from "@t3tools/client-runtime/providerSkills";
 import type { ServerProviderSkill } from "@t3tools/contracts";
@@ -10,7 +11,6 @@ import {
   CircleDashedIcon,
   ImageIcon,
   MessageCircleIcon,
-  MessagesSquareIcon,
   MonitorIcon,
   MousePointerClickIcon,
   QuoteIcon,
@@ -34,7 +34,7 @@ type Theme = "light" | "dark";
 
 // Upload progress and PR state stay with the editor, so the row shows each reference by kind.
 const CONTEXT_REFERENCE_ICONS: Record<
-  ComposerDraftContextRecord["kind"],
+  Exclude<ComposerDraftContextRecord["kind"], "thread">,
   (label: string, theme: Theme) => ReactElement
 > = {
   image: () => <ImageIcon />,
@@ -42,7 +42,6 @@ const CONTEXT_REFERENCE_ICONS: Record<
   terminal: () => <TerminalIcon />,
   "preview-annotation": () => <MousePointerClickIcon />,
   "review-comment": () => <MessageCircleIcon />,
-  thread: () => <MessagesSquareIcon />,
   environment: () => <MonitorIcon />,
 };
 
@@ -107,6 +106,10 @@ function renderSegments(
         );
       case "context-reference": {
         const entry = resolvedContextRecord(props.contextRecords, segment.kind, segment.contextId);
+        // fork: bots
+        if (entry?.kind === "thread") {
+          return <ForkThreadPreview key={key} record={entry.record} label={segment.label} />;
+        }
         return entry ? (
           <ContextChipShell
             key={key}

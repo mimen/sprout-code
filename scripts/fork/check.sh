@@ -2,6 +2,7 @@
 # The gate every fork change and upstream sync must pass before landing.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
+scripts/fork/readme-check.sh
 git fetch upstream main:refs/remotes/upstream/main --tags
 vp install
 node scripts/fork/guard.ts

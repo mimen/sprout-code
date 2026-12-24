@@ -5,9 +5,12 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Path from "effect/Path";
+import * as SqlClient from "effect/sql/SqlClient";
+import * as TestClock from "effect/testing/TestClock";
 
 import { ProviderInstanceId } from "@t3tools/contracts";
 
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as CodexAdapter from "./Adapters/CodexAdapter.ts";
 import * as ForkBots from "./ForkBots.ts";
@@ -340,6 +343,74 @@ it.layer(NodeServices.layer)("ForkBots", (it) => {
         { id: "plain", name: "plain", path: path.join(dir, "plain.md") },
       ]);
     }),
+  );
+
+  it.effect("lists live recommendations in file order, keeping scoped handoffs separate", () =>
+    Effect.gen(function* () {
+      const { dir, path } = yield* botsDirectory;
+      const fs = yield* FileSystem.FileSystem;
+      const file = path.join(dir, "recommendations.json");
+      const expiresAt = "2026-12-12T20:00:00Z";
+      const first = { botId: "plain", reason: "Prep for tomorrow", expiresAt };
+      const second = { botId: "needs-you", reason: "Check today's plan", expiresAt };
+      const handoff = { ...first, fromBotId: "empty", reason: "Review the draft" };
+      yield* TestClock.setTime(Date.parse("2026-12-12T19:00:00Z"));
+      yield* Effect.gen(function* () {
+        const bots = yield* ForkBots.ForkBots;
+        yield* fs.writeFileString(file, "[");
+        assert.isUndefined((yield* bots.list).recommendations);
+        yield* fs.writeFileString(
+          file,
+          JSON.stringify([
+            { ...first, expiresAt: "2026-12-12T20:00:00+01:00" },
+            { ...first, expiresAt: "2027-02-31T12:00:00Z" },
+            { ...first, expiresAt: "2027-01-01T12:00:00" },
+            { ...first, reason: " " },
+            { ...first, fromBot: "empty" },
+            { ...first, fromBotId: "missing" },
+            { ...first, botId: "removed" },
+            { ...first, fromBotId: "plain" },
+            first,
+            second,
+            { ...first, reason: "Duplicate" },
+            handoff,
+          ]),
+        );
+        assert.deepEqual((yield* bots.list).recommendations, [first, second, handoff]);
+        yield* TestClock.setTime(Date.parse(expiresAt));
+        assert.isUndefined((yield* bots.list).recommendations);
+      }).pipe(withBots(dir));
+    }),
+  );
+
+  it.effect("uses the latest real chat for recency even after edits and automated traffic", () =>
+    Effect.gen(function* () {
+      const { dir } = yield* botsDirectory;
+      const sql = yield* SqlClient.SqlClient;
+      const now = "2026-12-12T20:00:00.000Z";
+      const lastTypedAt = "2026-12-10T12:00:00.000Z";
+      yield* TestClock.setTime(Date.parse(now));
+      yield* sql`
+        INSERT INTO orchestration_v2_projection_threads (
+          thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
+          created_at, updated_at, payload_json
+        ) VALUES ('t', 'p', 'Plain', 'codex', 'full-access', 'default', ${now}, ${now}, '{"botId":"plain"}')
+      `;
+      const add = (id: string, createdAt: string, message: object) =>
+        sql`INSERT INTO orchestration_v2_projection_messages (
+          message_id, thread_id, role, streaming, created_at, updated_at, payload_json
+        ) VALUES (${id}, 't', 'user', 0, ${createdAt}, ${now}, ${JSON.stringify({ createdBy: "user", ...message })})`;
+      yield* add("a", "2026-11-01T12:00:00.000Z", { text: "Older than two weeks" });
+      yield* add("b", "2026-12-01T12:00:00.000Z", { text: "First" });
+      yield* add("c", lastTypedAt, { text: "Second" });
+      yield* add("d", now, { text: "/here" });
+      yield* add("e", now, { text: "Scheduled", scheduledTaskId: "check" });
+      yield* add("async-answer:f", now, { text: "Yes" });
+      const result = yield* Effect.flatMap(ForkBots.ForkBots, (bots) => bots.list).pipe(
+        withBots(dir),
+      );
+      assert.deepEqual(result.typed, [{ threadId: "t", count: 2, lastTypedAt }]);
+    }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
   );
 
   it.effect("reads a brief fresh from disk on every call", () =>

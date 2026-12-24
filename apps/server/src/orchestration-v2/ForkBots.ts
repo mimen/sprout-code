@@ -1,11 +1,13 @@
 import {
   ForkBotId,
+  ForkBotRecommendation,
   OrchestratorMcpFailure,
   type ForkBot,
   type ForkBotLane,
   type ForkBotsListResult,
   type ThreadId,
 } from "@t3tools/contracts";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -29,6 +31,30 @@ const FRONTMATTER_PATTERN = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
 const URI_SCHEME_PATTERN = /^[A-Za-z][A-Za-z0-9+.-]*:/;
 const FENCE_OPEN_PATTERN = /^\s*(`{3,}|~{3,})(.*)$/;
 const isForkBotId = Schema.is(ForkBotId);
+const RECOMMENDATIONS_FILE = "recommendations.json";
+const decodeRecommendations = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Array(Schema.Unknown)),
+);
+const decodeRecommendation = Schema.decodeUnknownOption(ForkBotRecommendation, {
+  onExcessProperty: "error",
+});
+
+function recommendationsFor(contents: string, ids: ReadonlySet<string>, now: number) {
+  const recommendations: ForkBotRecommendation[] = [];
+  const seen = new Set<string>();
+  for (const entry of Option.getOrUndefined(decodeRecommendations(contents)) ?? []) {
+    const recommendation = Option.getOrUndefined(decodeRecommendation(entry));
+    if (!recommendation) continue;
+    const { botId, fromBotId, expiresAt } = recommendation;
+    if (!ids.has(botId) || Date.parse(expiresAt) <= now) continue;
+    if (fromBotId !== undefined && (!ids.has(fromBotId) || fromBotId === botId)) continue;
+    const key = `${fromBotId ?? ""}:${botId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    recommendations.push(recommendation);
+  }
+  return recommendations;
+}
 
 function isEscaped(text: string, index: number): boolean {
   let backslashes = 0;
@@ -867,7 +893,18 @@ const make = Effect.gen(function* () {
               ),
             ),
           );
-    return { directory: dir, bots, ...(typed === undefined ? {} : { typed }) };
+    const contents = entries.includes(RECOMMENDATIONS_FILE)
+      ? yield* fileSystem.readFileString(path.join(dir, RECOMMENDATIONS_FILE)).pipe(Effect.option)
+      : Option.none();
+    const recommendations = Option.isSome(contents)
+      ? recommendationsFor(contents.value, ids, yield* Clock.currentTimeMillis)
+      : [];
+    return {
+      directory: dir,
+      bots,
+      ...(typed === undefined ? {} : { typed }),
+      ...(recommendations.length > 0 ? { recommendations } : {}),
+    };
   });
 
   const readBotFile = Effect.fn("ForkBots.readBotFile")(function* (botId: string) {

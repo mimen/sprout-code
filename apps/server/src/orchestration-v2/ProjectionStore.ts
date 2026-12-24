@@ -2725,7 +2725,12 @@ export function threadShellFromProjection(
     ...(!projection.thread.botId &&
     projection.thread.lineage.relationshipToParent !== "subagent" &&
     projection.thread.ownerBotThreadId
-      ? { ownerBotThreadId: projection.thread.ownerBotThreadId }
+      ? {
+          ownerBotThreadId: projection.thread.ownerBotThreadId,
+          ...(projection.thread.coOwnerBotThreadIds?.length
+            ? { coOwnerBotThreadIds: projection.thread.coOwnerBotThreadIds }
+            : {}),
+        }
       : {}), // fork: bots
     ...(projection.thread.botReply ? { botReply: projection.thread.botReply } : {}), // fork: bots
     ...(projection.thread.botChatAt ? { botChatAt: projection.thread.botChatAt } : {}), // fork: bots
@@ -3022,7 +3027,12 @@ function shellFromState(input: {
     ...(!input.state.thread.botId &&
     input.state.thread.lineage.relationshipToParent !== "subagent" &&
     input.state.thread.ownerBotThreadId
-      ? { ownerBotThreadId: input.state.thread.ownerBotThreadId }
+      ? {
+          ownerBotThreadId: input.state.thread.ownerBotThreadId,
+          ...(input.state.thread.coOwnerBotThreadIds?.length
+            ? { coOwnerBotThreadIds: input.state.thread.coOwnerBotThreadIds }
+            : {}),
+        }
       : {}), // fork: bots
     ...(input.state.thread.botReply ? { botReply: input.state.thread.botReply } : {}), // fork: bots
     ...(input.state.thread.botChatAt ? { botChatAt: input.state.thread.botChatAt } : {}), // fork: bots

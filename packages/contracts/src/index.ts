@@ -53,6 +53,7 @@ export * from "./threadPullRequest.ts";
 export * from "./threadSearch.ts";
 export * from "./threadTags.ts";
 export * from "./forkBots.ts"; // fork: bots
+export * from "./forkCollab.ts"; // fork: collab
 export * from "./forkCommaDrafts.ts"; // fork: comma-drafts
 export * from "./forkBotQuestions.ts"; // fork: bots
 export * from "./forkFleetSearch.ts"; // fork: fleet-search
@@ -92,5 +93,6 @@ export * from "./forkInbox.ts"; // fork: inbox
 export * from "./forkInboxFacts.ts"; // fork: inbox
 export * from "./forkInboxList.ts"; // fork: inbox
 export * from "./forkInboxTalk.ts"; // fork: inbox
+export * from "./forkCalendar.ts"; // fork: inbox
 export * from "./forkInboxPullRequest.ts"; // fork: inbox
 export * from "./forkBriefings.ts"; // fork: inbox

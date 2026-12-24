@@ -1,6 +1,7 @@
 // fork: comma-drafts
 import {
   ForkCommaDraftPlatform,
+  RuntimeRequestId,
   OrchestratorMcpFailure,
   TrimmedNonEmptyString,
 } from "@t3tools/contracts";
@@ -27,6 +28,9 @@ export const CommaDraftInput = Schema.Struct({
         'How the Inbox lists it: the act and what it is about, like "Tell Maya who to find Friday". Never sent.',
     }),
   ),
+  requestId: Schema.optional(RuntimeRequestId).annotate({
+    description: "The answered request this carries out. The draft takes its place in the Inbox.",
+  }),
   note: Schema.optional(
     Schema.String.annotate({
       description: "Private context shown above the draft in Comma's own composer. Never sent.",

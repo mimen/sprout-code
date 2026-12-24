@@ -29,6 +29,7 @@ import { hideToast, showToast } from "../ui/uikit.ts";
 import { clearDraftAttachments } from "./composerAttachments.ts";
 import { clearComposerDraft } from "./composerDrafts.ts";
 import { forkInbox } from "./forkInbox.ts";
+import { readForkTimes } from "./forkTimes.ts";
 import { questionReplies } from "./forkQuestionReplies.ts";
 import { appAtomRegistry } from "./registry.ts";
 import { serverEnvironment } from "./server.ts";
@@ -68,6 +69,10 @@ const phone = createForkInboxPhone({
     answerSecret: run(serverEnvironment.answerSecretRequest, { reportDefect: false }),
     scheduleTask: run(serverEnvironment.upsertScheduledTask),
     readThread: (ref) => appAtomRegistry.get(environmentThreadShells.threadShellAtom(ref)),
+    readTimes: (target, item) => {
+      const { changed, windows } = readForkTimes(target, item);
+      return changed ? windows : undefined;
+    },
     newId: randomUUID,
     messages: m,
     onSent: (job, closes) => {

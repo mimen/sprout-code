@@ -14,6 +14,8 @@ import type { M } from "gt-i18n";
 
 import { resolveChangeRequestLinkTarget } from "../changeRequestLinks.ts";
 import { sourceControlClients } from "../sourceControlClients.ts";
+import type { ForkInboxActions } from "./forkInboxActions.ts";
+import type { ForkInboxEntry } from "./forkInboxList.ts";
 import type { ForkInboxQuestionItem } from "./forkInboxText.ts";
 
 export interface ForkInboxPullRequestTarget {
@@ -30,7 +32,7 @@ export interface ForkInboxPullRequestTarget {
 /** The pull request a request is about, where this client can read it, or null for the plain card. */
 export function forkInboxPullRequestTarget(input: {
   readonly entry: { readonly environmentId: EnvironmentId; readonly category: string };
-  readonly item: ForkInboxQuestionItem;
+  readonly item: Pick<ForkInboxQuestionItem, "questions">;
   readonly projects: ReadonlyArray<{
     readonly id: ProjectId;
     readonly environmentId: EnvironmentId;
@@ -76,6 +78,27 @@ export function forkInboxPullRequestTarget(input: {
         }
       : {}),
   };
+}
+
+/** A thread can have a PR request even when its owner has no bot Inbox entry. */
+export type ThreadLandingProps = {
+  readonly thread: Pick<ForkInboxEntry, "environmentId" | "threadId">;
+  readonly request: Pick<ForkInboxQuestionItem, "requestId" | "questions">;
+  readonly disabled: boolean;
+};
+
+export function threadLandingApproval(
+  { thread, request, disabled }: ThreadLandingProps,
+  target: ForkInboxPullRequestTarget,
+  actions: Pick<ForkInboxActions, "approveLanding">,
+) {
+  const { landing } = target;
+  if (disabled || !landing) return null;
+  return (headSha: string) =>
+    actions.approveLanding({ ...thread, title: request.questions[0]!.question }, request, {
+      ...landing,
+      headSha,
+    });
 }
 
 const HEAD = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;

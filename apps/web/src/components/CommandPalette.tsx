@@ -1,3 +1,4 @@
+import { ForkBotPaletteFilter } from "./CommandPalette.forkBots"; // fork: bots
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { type MessageResolver } from "../i18n/messages";
@@ -1202,7 +1203,7 @@ function OpenCommandPaletteDialog(props: {
     ? `thread:${activeThread.environmentId}:${activeThread.id}`
     : null;
   const recentThreadItems = allThreadItems
-    .filter((item) => item.value !== activeThreadValue)
+    .filter((item) => item.value !== activeThreadValue && !item.forkBot) // fork: bots
     .toSorted(
       (left, right) =>
         (right.threadSearch ? threadRecentUse(right.threadSearch) : 0) -
@@ -3658,6 +3659,19 @@ function OpenCommandPaletteDialog(props: {
       />
     ) : null;
 
+  // fork: bots
+  const botFilter =
+    currentView === null &&
+    !isActionsOnly &&
+    !isBrowsing &&
+    !isLinkedThreadSearch &&
+    allThreadItems.some((item) => item.forkBot);
+  const selectedBot =
+    botFilter &&
+    findHighlightedCommandPaletteItem(
+      displayedGroups,
+      highlightedItemValue ?? resultRows.itemValues[0] ?? null,
+    )?.forkBot;
   const footerActionLabel =
     newProjectFlow !== null
       ? highlightedItemValue === null
@@ -3696,8 +3710,16 @@ function OpenCommandPaletteDialog(props: {
       key={`${viewStack.length}-${browseGeneration}-${isBrowsing}-${newProjectFlow ? "new-project" : (addProjectCloneFlow?.step ?? "none")}`}
       aria-label={gt`Command palette`}
       autoHighlight={autoHighlightsFirstRow ? "always" : false}
-      footerActionLabel={footerActionLabel}
-      footerTrailing={footerTrailing}
+      footerActionLabel={selectedBot ? gt`Open bot` : footerActionLabel}
+      footerTrailing={
+        footerTrailing ??
+        (botFilter ? (
+          <ForkBotPaletteFilter
+            query={query}
+            onChange={(value) => handleQueryChange(value, null)}
+          />
+        ) : null)
+      }
       inputAccessory={inputAccessory}
       inputProps={{
         className:

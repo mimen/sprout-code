@@ -30,6 +30,7 @@ const SF_SYMBOL_BY_LUCIDE_NAME = {
   landmark: "building.columns",
   "library-big": "books.vertical",
   "list-checks": "checklist",
+  "list-music": "music.note.list",
   mail: "envelope",
   megaphone: "megaphone",
   "message-circle-code": "bubble.left",

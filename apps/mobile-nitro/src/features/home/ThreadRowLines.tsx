@@ -1,4 +1,4 @@
-import { ForkThreadBotMark } from "./ForkBotIcon.tsx"; // fork: bots
+import { ForkThreadBotMark, ForkThreadOwners } from "./ForkBotIcon.tsx"; // fork: bots, owner-item
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { ThreadRowProviderInstance } from "@t3tools/client-runtime/state/thread-provider-instance";
 import {
@@ -6,7 +6,7 @@ import {
   type SidebarRowLayout,
   type SidebarRowToken,
 } from "@t3tools/client-runtime/thread-row-layout";
-import type { EnvironmentId, EnvironmentMachineKind } from "@t3tools/contracts";
+import type { EnvironmentId, EnvironmentMachineKind, ThreadId } from "@t3tools/contracts";
 import {
   findSearchTokenRanges,
   splitSearchText,
@@ -176,6 +176,7 @@ export interface ThreadRowItemContent {
   readonly tone?: { readonly foreground: string; readonly tertiary: string; readonly time: string };
   readonly environmentId: EnvironmentId;
   readonly botId?: string | null; // fork: bots
+  readonly owners?: readonly ThreadId[]; // fork: owner-item
   readonly title: string;
   readonly titleColor?: string;
   readonly titleDimmed?: boolean;
@@ -215,6 +216,7 @@ function isTextItem(token: SidebarRowToken): boolean {
   return (
     token.id === "title" ||
     token.id === "projectName" ||
+    token.id === "owner" || // fork: owner-item
     (token.id === "environment" && token.form !== "compact") ||
     (token.id === "branch" && token.form !== "compact")
   );
@@ -473,6 +475,18 @@ export function renderThreadRowToken(
           {content.timeLabel}
         </Text>
       );
+    // fork: owner-item
+    case "owner":
+      return content.owners?.length ? (
+        <ForkThreadOwners
+          key={content.owners.join()}
+          environmentId={content.environmentId}
+          ownerIds={content.owners}
+          names={token.form === "wide"}
+          color={tertiary}
+          opacity={opacity}
+        />
+      ) : null;
     case "spacer":
       return <View layout={FLEX_GROW_LAYOUT} />;
     case "terminals":
@@ -592,6 +606,11 @@ export function ThreadRowLines(props: {
             >
               {line === errorLine && props.error ? (
                 <>
+                  {/* fork: owner-item. A failure does not hide who owns the thread. */}
+                  {renderItems(
+                    shown.filter((token) => token.id === "owner"),
+                    isTitleLine,
+                  )}
                   <Text
                     fontSize={13}
                     lineHeight={METADATA_LINE_HEIGHT}

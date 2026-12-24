@@ -7,6 +7,7 @@ import {
   IsoDateTime,
   NodeId,
   RunId,
+  RuntimeRequestId,
   ThreadId,
   TrimmedNonEmptyString,
   TurnItemId,
@@ -57,6 +58,8 @@ export const ForkCommaDraftFields = {
   forkContext: Schema.optional(Schema.String),
   /** What the message is for, as the Inbox lists it. Never sent. */
   forkTitle: Schema.optional(Schema.String),
+  /** The answered Inbox request it carries out, whose place it takes. */
+  forkFollows: Schema.optional(RuntimeRequestId),
   subject: Schema.optional(Schema.String),
   text: Schema.String,
   attachments: Schema.Array(Schema.String),

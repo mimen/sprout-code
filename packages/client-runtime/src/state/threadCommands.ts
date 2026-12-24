@@ -1,4 +1,10 @@
-import { CommandId, type ModelSelection, type RunId, type ThreadId } from "@t3tools/contracts";
+import {
+  CommandId,
+  editForkOwners,
+  type ModelSelection,
+  type RunId,
+  type ThreadId,
+} from "@t3tools/contracts";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
@@ -58,6 +64,7 @@ import {
   reorderPinnedThread,
   reorderActiveThread,
   setThreadAutoSettle,
+  editThreadOwner, // fork: collab
   setThreadBot, // fork: bots
   snoozeThreadBotItem, // fork: bots
   settleThread,
@@ -278,6 +285,7 @@ export function createThreadEnvironmentAtoms<R, E>(
     reorderPin: threadCommand("reorder-pin", reorderPinnedThread),
     setAutoSettle: threadCommand("set-auto-settle", setThreadAutoSettle),
     setBot: threadCommand("set-bot", setThreadBot), // fork: bots
+    editOwner: threadCommand("edit-owner", editThreadOwner), // fork: collab
     snoozeBotItem: threadCommand("snooze-bot-item", snoozeThreadBotItem), // fork: bots
     reorderActive: threadCommand("reorder-active", reorderActiveThread),
     visit: threadCommand("visit", visitThread),
@@ -493,6 +501,11 @@ export function createThreadEnvironmentAtoms<R, E>(
       ...thread,
       botId: input.botId,
     })), // fork: bots
+    // fork: collab
+    editOwner: optimistic.wrap(commands.editOwner, (input) => (thread) => ({
+      ...thread,
+      ...editForkOwners(thread, input),
+    })),
     pin: optimistic.wrap(commands.pin, ThreadShellUpdates.pin),
     unpin: optimistic.wrap(commands.unpin, () => ThreadShellUpdates.unpin),
     reorderPin: optimistic.wrap(commands.reorderPin, ThreadShellUpdates.reorderPin),

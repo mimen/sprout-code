@@ -302,7 +302,7 @@ export function partitionThreadList<T extends PartitionableThread>(
   const workingThreads = adjacentGroupMembers(sortWorkingThreadsBySend(working), true);
   const snoozedByWake = sortSnoozedThreads(snoozed);
   const snoozedThreads = adjacentGroupMembers(snoozedByWake, true);
-  // Settled stays in settled order: the shelf pages by thread, then gathers each page's groups.
+  // fork: flat-settled. Page and display threads in settlement order.
   const settledThreads = (input.sortSettled ?? sortSettledThreads)(settled);
   // Read before grouping: listing groups first can put a later wake on the first row.
   const nextSnoozeWakeAt =
@@ -421,10 +421,9 @@ export function deriveThreadListShelves<
             input.parkedRouteThreadKey,
         );
   const pagedSettled = routeSettled === undefined ? limited : [...limited, routeSettled];
-  // A group's shown members list together under one heading, at its newest member's place.
-  const visibleSettledThreads = adjacentGroupMembers(
-    pagedSettled.length === input.settledThreads.length ? input.settledThreads : pagedSettled,
-  );
+  // fork: flat-settled. Keep group membership for when a thread returns to Active.
+  const visibleSettledThreads =
+    pagedSettled.length === input.settledThreads.length ? input.settledThreads : pagedSettled;
   const renderedSettledThreads = input.settledShelfExpanded
     ? visibleSettledThreads
     : routeThreadOnly(visibleSettledThreads, input.parkedRouteThreadKey);

@@ -22,6 +22,7 @@ import {
   type ForkInboxSecretItem,
   splitForkInboxPicture,
 } from "@t3tools/client-runtime/state/fork-inbox-text";
+import { forkQuestionCalendar } from "@t3tools/client-runtime/state/fork-times";
 import { forkInboxPullRequestLink } from "@t3tools/client-runtime/state/fork-inbox-pull-request";
 import { isPendingUserInputOptionSelected } from "@t3tools/client-runtime/state/pending-user-input";
 import { recommendedOption } from "@t3tools/client-runtime/work-log/thread-feed";
@@ -40,6 +41,7 @@ import { Text, TextInput, View } from "nitro-ui-renderer";
 
 import { useMessages } from "../../i18n/messages.ts";
 import type { DetailRoutes } from "../../routes.ts";
+import { useForkTimes } from "../../state/forkTimes.ts";
 import {
   inboxActions,
   type InboxBots,
@@ -55,6 +57,7 @@ import { environmentThreadShells, projectAtomOrNone } from "../../state/threads.
 import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
 import { Button } from "../../ui/Button.tsx";
 import type { HeaderMenu } from "../../ui/NavigationBar.tsx";
+import { Icon } from "../../ui/Icon.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { chooseOption, dismissKeyboard } from "../../ui/uikit.ts";
 import { SecretRequestCard } from "../thread/AgentRequestCards.tsx";
@@ -65,6 +68,7 @@ import { ForkPreparedAction } from "../thread/ForkPreparedAction.tsx";
 import { ForkPriorDrafts } from "../thread/ForkPriorDrafts.tsx";
 import { AnswerButton, QuestionBody } from "../thread/ForkQuestionCard.tsx";
 import { MessageMarkdown } from "../thread/MessageMarkdown.tsx";
+import { InboxCalendar } from "./InboxCalendar.tsx";
 import { InboxCard, InboxCardTitle } from "./InboxCard.tsx";
 import {
   InboxClosedCard,
@@ -394,6 +398,8 @@ function QuestionItem(
       ? withoutForkFacts(single.forkContext, facts?.facts)
       : single.forkContext
     : (detail.context ?? []).join("\n\n");
+  const calendar = task ? null : forkQuestionCalendar(single);
+  const times = useForkTimes(entry, item);
   const review = useInboxPullRequest(entry, item);
   useSettleInboxPullRequest({ entry, item, review, onClosed: props.onClosed });
   const landing = review?.target.landing;
@@ -412,7 +418,7 @@ function QuestionItem(
   const cardWidth = useThreadContentInsets().contentWidth - 32;
   // An option that is one picture shows it as wide as the card, and the pictures open as a set.
   const pictures = new Map(
-    (single && !task && !review ? single.options : []).flatMap((option) => {
+    (single && !task && !review && !calendar ? single.options : []).flatMap((option) => {
       const shown = option.preview
         ? optionPicture(option.preview, recommendedOption(option).label, {
             environmentId,
@@ -459,6 +465,14 @@ function QuestionItem(
       talk={talk.block}
       facts={
         <TalkFacts changed={talk.before !== null}>
+          {calendar ? (
+            <View layout={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <Icon name="clock" size={13} color={theme.muted} />
+              <Text fontSize={14} color={theme.muted}>
+                {m(msg`${{ count: calendar.minutes }} min`)}
+              </Text>
+            </View>
+          ) : null}
           <InboxFactLine
             due={single?.forkReportDue}
             facts={single ? facts : undefined}
@@ -527,6 +541,20 @@ function QuestionItem(
       ) : null}
       {review ? (
         <InboxPullRequestCard key="options" review={review} />
+      ) : calendar ? (
+        <InboxCalendar
+          // Another version starts from its own times, on its own days.
+          key={`calendar:${single?.id}`}
+          calendar={calendar}
+          times={times}
+          nowMs={nowMs}
+          disabled={!answerable}
+          width={cardWidth}
+          onWrite={(windows, labels) => {
+            inboxActions.offerTimes(entry, item, windows, labels);
+            props.onClosed();
+          }}
+        />
       ) : task && single?.forkPreparedAction ? (
         <ForkPreparedAction
           key="options"
@@ -621,7 +649,7 @@ function QuestionItem(
           ) : null}
         </View>
       )}
-      {(single?.forkRevision ?? 0) > 1 && answerable && !review ? (
+      {(single?.forkRevision ?? 0) > 1 && answerable && !review && !calendar ? (
         <ForkPriorDrafts key="prior" threadRef={threadRef} request={request} />
       ) : null}
       <InboxEarlierVersions key="versions" item={item} bot={bot} nowMs={nowMs} />

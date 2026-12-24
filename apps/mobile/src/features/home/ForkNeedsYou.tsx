@@ -1,3 +1,4 @@
+import { phoneChatRest } from "@t3tools/client-runtime/state/fork-bots-phone";
 import { splitNeedsYou } from "@t3tools/client-runtime/state/fork-bots-section";
 import { buildThreadListRowItems } from "@t3tools/client-runtime/state/thread-list";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
@@ -8,6 +9,8 @@ import { Pressable } from "react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
+import { FORK_TABS_ELSEWHERE } from "../layout/workspace/forkInboxTabPlatform";
+import { useEnabledNavigationTabs } from "../layout/workspace/navigation-tabs";
 import { useWorkspaceTabsSelector } from "../layout/workspace/WorkspaceTabsContext";
 import type { ThreadListRowItem } from "../threads/threadList";
 
@@ -36,13 +39,15 @@ export function useForkNeedsYou(input: {
 }) {
   const messages = useMessages();
   const botsTab = useWorkspaceTabsSelector((state) => state.selectedTab === "bots") === true;
+  const splitBots =
+    useEnabledNavigationTabs().includes("bots") || FORK_TABS_ELSEWHERE.includes("bots");
   const [expanded, setExpanded] = useState(true);
   const enabled = input.enabled && !botsTab;
   const { threads, environmentId, projectRefs, now, queuedThreadKeys } = input;
   // Home re-renders while it scrolls, so the split and its rows are kept until a thread changes.
   const { waiting, rest } = useMemo(() => {
     if (!enabled) return { waiting: [], rest: threads };
-    return splitNeedsYou(threads, {
+    const split = splitNeedsYou(threads, {
       now,
       inScope: (thread) =>
         (environmentId === null || thread.environmentId === environmentId) &&
@@ -52,7 +57,10 @@ export function useForkNeedsYou(input: {
               ref.environmentId === thread.environmentId && ref.projectId === thread.projectId,
           )),
     });
-  }, [enabled, threads, environmentId, projectRefs, now]);
+    return splitBots
+      ? { waiting: split.waiting, rest: phoneChatRest(split.rest, now, projectRefs !== null) }
+      : split;
+  }, [enabled, threads, environmentId, projectRefs, now, splitBots]);
   const rows = useMemo(
     () =>
       waiting.length === 0
@@ -90,6 +98,7 @@ export function useForkNeedsYou(input: {
   return {
     /** The list without them. */
     rest,
+    waiting,
     rows: expanded ? rows : NO_ROWS,
     header,
     toggle: () => setExpanded((open) => !open),

@@ -5,6 +5,7 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
   isClearComposerCommand,
   isForkComposerCommand,
+  isSettleComposerCommand,
   parseSideChatCommand,
 } from "@t3tools/shared/composerTrigger";
 import { readWorktreeBaseBranch } from "../../worktreeRepositoryChoiceStore";
@@ -286,6 +287,7 @@ interface ComposerSendInput {
   /** `/clear` can arm a fresh session on this thread. */
   readonly freshSessionAvailable: boolean;
   readonly onForkLatest: ForkLatest | undefined;
+  readonly onSettleThread: (() => void) | undefined;
   readonly resumeCompactionTokens: number | null;
   readonly usageLimitsKey: string | null;
   readonly usageLimitsOffered: boolean;
@@ -387,6 +389,7 @@ export function useComposerSend(input: ComposerSendInput) {
     keepFullHistory,
     freshSessionAvailable,
     onForkLatest,
+    onSettleThread,
     resumeCompactionTokens,
     usageLimitsKey,
     usageLimitsOffered,
@@ -499,8 +502,10 @@ export function useComposerSend(input: ComposerSendInput) {
       !activePendingUserInput &&
       pendingApprovals.length === 0 &&
       isForkComposerCommand(promptAtSend);
+    const settle = onSettleThread !== undefined && isSettleComposerCommand(promptAtSend);
     if (
       (fork ||
+        settle ||
         (usageLimitsOffered && usageLimitsKey !== null && isUsageLimitsCommand(promptAtSend))) &&
       !directAnnotation &&
       !draftHasNonPromptContent(composerDraftTarget) &&
@@ -521,6 +526,11 @@ export function useComposerSend(input: ComposerSendInput) {
         }
         return true;
       };
+      if (settle) {
+        clearCommand();
+        onSettleThread();
+        return;
+      }
       if (!fork) {
         if (openUsageLimits()) clearCommand();
         return;

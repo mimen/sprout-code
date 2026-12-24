@@ -10,6 +10,7 @@ import {
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import { threadTakesListActions } from "@t3tools/client-runtime/state/thread-list";
 import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
 import {
   type CodexFeedbackSubmission,
@@ -44,6 +45,7 @@ import { msg } from "gt-i18n";
 
 import { confirm, showAlert } from "../../ui/uikit.ts";
 import { useForkFromRun } from "./ForkButton.tsx";
+import { settleThread } from "../home/threadListActions.ts";
 import { useThreadPicks } from "../modelPicker/ModelPicker.tsx";
 import { m as mNow, useMessages } from "../../i18n/messages.ts";
 import { randomUUID, t3Platform } from "../../platform/native.ts";
@@ -141,6 +143,10 @@ export function useComposerLocalCommands(
     sideChatUnavailableReason,
     handlesFork,
     forkLatest: forkTarget && !busy ? forkLatest : undefined,
+    settleThread:
+      handlesFork && shell !== null && threadTakesListActions(shell)
+        ? () => void settleThread(shell)
+        : undefined,
     offersFreshSession:
       hasThread &&
       !editingQueuedMessage &&

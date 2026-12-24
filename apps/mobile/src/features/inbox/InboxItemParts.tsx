@@ -38,6 +38,7 @@ import { cn } from "../../lib/cn";
 import { inboxActions, inboxSession, useForkInbox } from "../../state/fork-inbox-list";
 import { useEnvironmentScope } from "../../state/session";
 import { AnswerButton, QUESTION_CARD, QuestionBody } from "../threads/ForkQuestionCard";
+import { useCalendarWords } from "./InboxCalendar";
 import { InboxKindIcon, useInboxTime } from "./InboxFacts";
 import { InboxPill } from "./InboxRow";
 import { useInboxNavigation } from "./useInboxNavigation";
@@ -353,7 +354,12 @@ export function InboxClosedAnswer(props: {
   const { item, bot } = props;
   const m = useMessages();
   const question = item.questions[0];
-  const { chosen, typed } = forkInboxClosing(item, { bot, fromHistory: true, m });
+  const { chosen, options, typed } = forkInboxClosing(item, {
+    bot,
+    fromHistory: true,
+    m,
+    clock: useCalendarWords(),
+  });
   const done = item.status === "completed";
   const option = (label: string, picked: boolean): ReactNode => (
     <View
@@ -397,7 +403,7 @@ export function InboxClosedAnswer(props: {
           {question?.question}
         </AppText>
       </View>
-      {(question?.options ?? []).map((candidate) =>
+      {options.map((candidate) =>
         option(
           recommendedOption(candidate).label,
           chosen.includes(candidate.value ?? candidate.label),
@@ -421,7 +427,12 @@ export function InboxClosedCard(props: {
   const gt = useGT();
   const m = useMessages();
   const stamp = useInboxStamp(nowMs);
-  const { ending } = forkInboxClosing(item, { bot, fromHistory: true, m });
+  const { ending } = forkInboxClosing(item, {
+    bot,
+    fromHistory: true,
+    m,
+    clock: useCalendarWords(),
+  });
   return (
     <InboxClosedAnswer entry={props.entry} item={item} bot={bot}>
       <View className="mt-2.5 border-t border-border px-4 pb-1.5 pt-2.5">

@@ -33,6 +33,10 @@ it.layer(Layer.provideMerge(ForkThreadOwners.layer, SqlitePersistence.layerMemor
         yield* insert("project-open", { ownerBotThreadId: "bot:cfo" });
         yield* insert("project-done", { ownerBotThreadId: "bot:cfo" }, true);
         yield* insert("someone-elses", { ownerBotThreadId: "bot:inbox" });
+        yield* insert("shared", {
+          ownerBotThreadId: "bot:inbox",
+          coOwnerBotThreadIds: ["bot:budget", "bot:cfo"],
+        });
         yield* insert("unowned", {});
 
         const owners = yield* ForkThreadOwners.ForkThreadOwners;
@@ -42,6 +46,7 @@ it.layer(Layer.provideMerge(ForkThreadOwners.layer, SqlitePersistence.layerMemor
           [
             ["project-done", true],
             ["project-open", false],
+            ["shared", false],
           ],
         );
         const claimed = yield* owners.claimed;
@@ -49,6 +54,7 @@ it.layer(Layer.provideMerge(ForkThreadOwners.layer, SqlitePersistence.layerMemor
           "bot:cfo",
           "bot:launched-by-cfo",
           "project-open",
+          "shared",
           "someone-elses",
           "subagent-stale-owner",
         ]);

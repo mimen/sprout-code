@@ -78,6 +78,7 @@ export function ForkReplyComposer({ questions, ...props }: Props) {
       compactBeforeSend={null}
       onFreshSession={undefined}
       onForkLatest={undefined}
+      onSettleThread={undefined}
       offersSideChat={false}
       hasCompactableConversation={false}
       queueCount={0}

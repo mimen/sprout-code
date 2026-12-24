@@ -6,6 +6,7 @@ import {
   ForkInboxWork,
 } from "./forkInbox.ts"; // fork: inbox
 import { ForkInboxLand, ForkInboxLanding } from "./forkInboxFacts.ts"; // fork: inbox
+import { ForkCalendar, ForkOffered, ForkOfferTimes } from "./forkCalendar.ts"; // fork: inbox
 import { OrchestrationMessageContext } from "./composerContext.ts";
 import { ForkCommaDraftFields, ForkCommaDraftRecordCommand } from "./forkCommaDrafts.ts"; // fork: comma-drafts
 import { withRecordIdTable } from "./orchestrationV2IdTable.ts";
@@ -708,6 +709,8 @@ export const OrchestrationV2AppThread = Schema.Struct({
   botLimit: Schema.optional(Schema.NullOr(ForkBotLimit)), // fork: bots
   /** fork: bots. The bot thread that owns this one and keeps following it. */
   ownerBotThreadId: Schema.optional(Schema.NullOr(ThreadId)),
+  /** fork: collab. The other bot threads that own this one, equal to the first. */
+  coOwnerBotThreadIds: Schema.optional(Schema.Array(ThreadId)),
   botInbox: Schema.optional(Schema.Array(ForkBotInboxMessage)), // fork: bots
   lastVisitedAt: Schema.NullOr(Schema.DateTimeUtc).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
@@ -1866,6 +1869,7 @@ export const OrchestrationV2UserInputQuestion = Schema.Struct({
   forkReportDue: Schema.optional(ForkBotItemDue), // fork: inbox
   forkContext: Schema.optional(Schema.String), // fork: inbox
   forkFacts: Schema.optional(ForkInboxFacts), // fork: inbox
+  forkCalendar: Schema.optional(ForkCalendar), // fork: inbox
   forkThreadId: Schema.optional(ThreadId), // fork: inbox
   forkAuthor: Schema.optional(Schema.Struct({ driver: ProviderDriverKind, at: IsoDateTime })), // fork: inbox
   forkRevision: Schema.optional(PositiveInt), // fork: inbox
@@ -2368,6 +2372,7 @@ function turnItemSchema<T extends Schema.DateTimeUtc | Schema.DateTimeUtcFromStr
       forkResolvedBy: Schema.optional(OrchestrationV2Actor), // fork: inbox
       forkExpired: Schema.optional(Schema.Literal(true)), // fork: inbox
       forkLanding: Schema.optional(ForkInboxLanding), // fork: inbox
+      forkOffered: Schema.optional(ForkOffered), // fork: inbox
       ...ForkInboxTalkFields, // fork: inbox
       forkReopenedAs: Schema.optional(RuntimeRequestId), // fork: inbox
       forkPriorQuestions: Schema.optional(Schema.Array(OrchestrationV2UserInputQuestion)), // fork: inbox
@@ -2946,6 +2951,8 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   botLimit: Schema.optional(Schema.NullOr(ForkBotLimit)), // fork: bots
   /** fork: bots. The bot thread that owns this one and keeps following it. */
   ownerBotThreadId: Schema.optional(Schema.NullOr(ThreadId)),
+  /** fork: collab. The other bot threads that own this one, equal to the first. */
+  coOwnerBotThreadIds: Schema.optional(Schema.Array(ThreadId)),
   lastVisitedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   opens: Schema.optional(LenientThreadOpens),
   titleRegeneration: Schema.optional(
@@ -3043,6 +3050,7 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   botChatAt: OrchestrationV2ThreadShell.fields.botChatAt, // fork: bots
   botLimit: OrchestrationV2ThreadShell.fields.botLimit, // fork: bots
   ownerBotThreadId: OrchestrationV2ThreadShell.fields.ownerBotThreadId, // fork: bots
+  coOwnerBotThreadIds: OrchestrationV2ThreadShell.fields.coOwnerBotThreadIds, // fork: collab
   lastVisitedAt: OrchestrationV2ThreadShell.fields.lastVisitedAt,
   opens: OrchestrationV2ThreadShell.fields.opens,
   titleRegeneration: OrchestrationV2ThreadShell.fields.titleRegeneration,
@@ -3895,6 +3903,14 @@ export const OrchestrationV2Command = Schema.Union([
     threadId: ThreadId,
     ownerBotThreadId: Schema.NullOr(ThreadId),
   }),
+  // fork: collab. Adds or removes one owner and leaves the rest.
+  Schema.Struct({
+    type: Schema.Literal("thread.owner.edit"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    change: Schema.Literals(["add", "remove"]),
+    ownerBotThreadId: ThreadId,
+  }),
   // fork: bots. Leaves a message for the bot's next run, and drops the ones a run took.
   Schema.Struct({
     type: Schema.Literal("thread.bot.inbox"),
@@ -4230,6 +4246,7 @@ export const OrchestrationV2Command = Schema.Union([
     type: Schema.Literal("runtime-request.respond"),
     forkRevision: Schema.optional(PositiveInt), // fork: inbox
     forkLand: Schema.optional(ForkInboxLand), // fork: inbox
+    forkOffer: Schema.optional(ForkOfferTimes), // fork: inbox
     commandId: CommandId,
     threadId: ThreadId,
     requestId: RuntimeRequestId,

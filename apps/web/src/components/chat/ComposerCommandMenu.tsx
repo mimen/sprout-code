@@ -1,3 +1,4 @@
+import { ForkComposerBotIcon } from "../ForkComposerBot"; // fork: bots
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
 import type { ComposerPathSearchTarget } from "@t3tools/client-runtime/state/threads";
 import {
@@ -91,6 +92,7 @@ export type ComposerCommandItem =
       id: string;
       type: "thread";
       thread: ScopedThreadRef;
+      botId?: string; // fork: bots
       label: string;
       description: string;
     }
@@ -369,7 +371,14 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
         />
       ) : null}
       {props.item.type === "thread" ? (
-        <MessagesSquareIcon aria-hidden="true" className="size-4 shrink-0 text-secondary-label" />
+        props.item.botId ? (
+          <ForkComposerBotIcon
+            environmentId={props.item.thread.environmentId}
+            botId={props.item.botId}
+          />
+        ) : (
+          <MessagesSquareIcon aria-hidden="true" className="size-4 shrink-0 text-secondary-label" />
+        )
       ) : null}
       {props.item.type === "environment" ? (
         <EnvironmentMachineIcon

@@ -112,14 +112,14 @@ export function isForkBotChatMessage(
 type ForkBotChatThread = Pick<OrchestrationV2AppThread, "botId" | "botChatAt" | "settledOverride">;
 
 /**
- * The one test of whether a bot sits with the user's threads. The server stamps `botChatAt` when
+ * The one test of whether a bot has an open chat. The server stamps `botChatAt` when
  * the user types to the bot and clears it when they settle the chat.
  */
 export function isForkBotChatting(thread: ForkBotChatThread): boolean {
   return thread.botId != null && thread.botChatAt != null && thread.settledOverride !== "settled";
 }
 
-/** Typing to a bot puts it among the user's threads as one that just arrived, like an un-settle. */
+/** Typing to a bot opens the chat and marks it as newly arrived, like an un-settle. */
 export function startForkBotChat<Thread extends object>(thread: Thread, now: DateTime.Utc) {
   return { ...thread, botChatAt: DateTime.formatIso(now), unsettledAt: now };
 }
@@ -190,14 +190,33 @@ export const ForkBot = Schema.Struct({
 });
 export type ForkBot = typeof ForkBot.Type;
 
+export const ForkBotRecommendation = Schema.Struct({
+  botId: ForkBotId,
+  reason: TrimmedNonEmptyString.check(Schema.isMaxLength(240), Schema.isPattern(/^[^\r\n]+$/)),
+  expiresAt: ForkBotReportedDue.check(
+    Schema.isPattern(/T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/),
+  ),
+  /** When present, only show this handoff in the source bot's conversation. */
+  fromBotId: Schema.optional(ForkBotId),
+});
+export type ForkBotRecommendation = typeof ForkBotRecommendation.Type;
+
 export const ForkBotsListResult = Schema.Struct({
   /** Null while the bots directory setting is empty. */
   directory: Schema.NullOr(Schema.String),
   bots: Schema.Array(ForkBot),
   /** How many messages the user typed to each bot thread lately, most first. */
   typed: Schema.optional(
-    Schema.Array(Schema.Struct({ threadId: TrimmedNonEmptyString, count: NonNegativeInt })),
+    Schema.Array(
+      Schema.Struct({
+        threadId: TrimmedNonEmptyString,
+        count: NonNegativeInt,
+        lastTypedAt: Schema.optional(IsoDateTime),
+      }),
+    ),
   ),
+  /** Unexpired suggestions in the order set by the environment's recommendations.json. */
+  recommendations: Schema.optional(Schema.Array(ForkBotRecommendation)),
 });
 export type ForkBotsListResult = typeof ForkBotsListResult.Type;
 
