@@ -78,6 +78,16 @@ function hour12ForFormat(formatSetting?: TimestampFormat): boolean | undefined {
   return undefined;
 }
 
+/**
+ * "2h" or "30 min" alone. The date parser refuses these because in a date field they could be a
+ * length; a snooze only ever counts from now.
+ */
+function parseBareDuration(text: string, options: Parameters<typeof parse>[1]) {
+  if (!/^\s*(?:\d|an?\s)/i.test(text)) return null;
+  const parsed = parse(`in ${text.trim()}`, options);
+  return parsed?.grain === "minute" && parsed.end === null ? parsed : null;
+}
+
 export function parseNaturalSnooze(
   text: string,
   options: NaturalSnoozeOptions = {},
@@ -85,13 +95,14 @@ export function parseNaturalSnooze(
   if (!text.trim()) return { kind: "empty" };
   const now = options.now ?? new Date();
   const timeZone = options.timeZone ?? localZone();
-  const parsed = parse(text, {
+  const parseOptions = {
     now,
     timeZone,
     ...(options.locale ? { locale: options.locale } : {}),
-    prefer: "future",
+    prefer: "future" as const,
     partial: options.partial ?? true,
-  });
+  };
+  const parsed = parse(text, parseOptions) ?? parseBareDuration(text, parseOptions);
   if (!parsed) return { kind: "unparseable" };
 
   // Reject explicit two-sided ranges ("dec 21 - jan 8", "3pm - 4pm", "last 7 days"): snooze wakes at one instant.
@@ -103,7 +114,10 @@ export function parseNaturalSnooze(
   if (parsed.allDay) {
     const { hour, minute } = defaultSnoozeDayTime(options.presets);
     const parts = zoneParts(parsed.start, timeZone);
-    wake = wall(parts.y, parts.mo, parts.d, hour, minute, timeZone);
+    // A week starts on Sunday in some locales, but "next week" should not wake a thread on a weekend.
+    const weekday = new Date(Date.UTC(parts.y, parts.mo - 1, parts.d)).getUTCDay();
+    const toMonday = parsed.grain === "week" ? (8 - weekday) % 7 : 0;
+    wake = wall(parts.y, parts.mo, parts.d + toMonday, hour, minute, timeZone);
   }
 
   if (!Number.isFinite(wake.getTime())) return { kind: "unparseable" };

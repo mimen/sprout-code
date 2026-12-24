@@ -96,6 +96,35 @@ suite("parseNaturalSnooze", () => {
     }
   });
 
+  it.each([
+    ["2h", "2026-12-23T00:00:00.000Z"],
+    ["30m", "2026-12-22T22:30:00.000Z"],
+    ["90 min", "2026-12-22T23:30:00.000Z"],
+    ["1 hour", "2026-12-22T23:00:00.000Z"],
+    ["an hour", "2026-12-22T23:00:00.000Z"],
+  ])("reads the bare duration %s as time from now", (text, snoozedUntil) => {
+    const result = parseNaturalSnooze(text, {
+      now: AFTERNOON_PST,
+      timeZone: PST,
+      locale: "en-US",
+    });
+    expect(result).toMatchObject({ kind: "ok", reading: { snoozedUntil } });
+  });
+
+  it("still refuses a bare number, which could be an hour or a duration", () => {
+    expect(parseNaturalSnooze("9", { now: AFTERNOON_PST, timeZone: PST, locale: "en-US" })).toEqual(
+      { kind: "unparseable" },
+    );
+  });
+
+  it.each(["en-US", "en-GB"])("wakes on Monday for next week in %s", (locale) => {
+    const result = parseNaturalSnooze("next week", { now: AFTERNOON_PST, timeZone: PST, locale });
+    expect(result).toMatchObject({
+      kind: "ok",
+      reading: { snoozedUntil: "2026-12-28T17:00:00.000Z" },
+    });
+  });
+
   it("honors customized default preset hours for day-only inputs", () => {
     const result = parseNaturalSnooze("mon", {
       now: AFTERNOON_PST,
