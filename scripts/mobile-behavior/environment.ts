@@ -11,21 +11,17 @@ import * as NodeWS from "@effect/platform-node/NodeWS";
 import {
   CommandId,
   EnvironmentId,
-  MessageId,
-  ProjectId,
-  ThreadId,
-} from "@t3tools/contracts/baseSchemas";
-import {
   ExecutionEnvironmentDescriptor,
+  MessageId,
   ORCHESTRATION_PROTOCOL_HEADER,
   ORCHESTRATION_PROTOCOL_VERSION,
-} from "@t3tools/contracts/environment";
-import {
   OrchestrationV2ShellSnapshot,
+  ProjectId,
+  ProviderInstanceId,
+  ThreadId,
+  WsRpcGroup,
   type OrchestrationV2ThreadProjection,
-} from "@t3tools/contracts/orchestrationV2";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { WsRpcGroup } from "@t3tools/contracts/rpc";
+} from "@t3tools/contracts";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -34,15 +30,10 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import * as ChildProcess from "effect/process/ChildProcess";
-import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import * as HttpClient from "effect/http/HttpClient";
-import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import * as HttpClientResponse from "effect/http/HttpClientResponse";
-import * as RpcClient from "effect/rpc/RpcClient";
-import * as RpcSerialization from "effect/rpc/RpcSerialization";
-import * as Socket from "effect/socket/Socket";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
+import { RpcClient, RpcSerialization } from "effect/rpc";
+import { Socket } from "effect/socket";
 
 const REPO_ROOT = NodePath.resolve(import.meta.dirname, "../..");
 export const EVAL_INSTANCE = ProviderInstanceId.make("evalbot");
@@ -83,20 +74,17 @@ export const freePort = () =>
     });
   });
 
-// The server listens before it serves and answers 503 until startup finishes.
-const waitForServing = Effect.fn("environment.waitForServing")(function* (origin: string) {
-  const http = yield* HttpClient.HttpClient;
+const waitForPort = Effect.fn("environment.waitForPort")(function* (port: number) {
   for (let attempt = 0; attempt < 120; attempt++) {
-    const status = yield* http.get(`${origin}/.well-known/t3/environment`).pipe(
-      Effect.map((response) => response.status),
-      Effect.orElseSucceed(() => 0),
-    );
-    if (status !== 0 && status !== 503) return;
+    const open = yield* Effect.callback<boolean>((resume) => {
+      const socket = NodeNet.connect(port, "127.0.0.1");
+      socket.once("connect", () => (socket.destroy(), resume(Effect.succeed(true))));
+      socket.once("error", () => resume(Effect.succeed(false)));
+    });
+    if (open) return;
     yield* Effect.sleep("500 millis");
   }
-  return yield* new EnvironmentError({
-    message: `The server at ${origin} never finished starting.`,
-  });
+  return yield* new EnvironmentError({ message: `The server never listened on ${port}.` });
 });
 
 /** Runs a server CLI command and returns both output streams. */
@@ -218,8 +206,8 @@ export const startEnvironment = Effect.fn("environment.start")(function* (
       (cause) => new EnvironmentError({ message: "Starting the server failed.", cause }),
     ),
   );
+  yield* waitForPort(port);
   const origin = `http://127.0.0.1:${port}`;
-  yield* waitForServing(origin);
   const issued = yield* runCli([
     "auth",
     "session",

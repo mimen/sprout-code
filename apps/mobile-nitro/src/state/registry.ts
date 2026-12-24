@@ -1,3 +1,3 @@
-import * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import { AtomRegistry } from "effect/reactivity";
 
 export const appAtomRegistry = AtomRegistry.make();

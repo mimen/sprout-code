@@ -4,8 +4,7 @@ import {
   workflowReferencePullRequest,
   workflowReferenceThreadId,
 } from "@t3tools/client-runtime/workflows";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { WorkflowRunSubject } from "@t3tools/contracts/workflow";
+import type { EnvironmentId, WorkflowRunSubject } from "@t3tools/contracts";
 import { StackActions, useNavigation } from "@react-navigation/native";
 
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";

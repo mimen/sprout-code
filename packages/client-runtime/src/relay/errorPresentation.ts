@@ -1,10 +1,10 @@
-import type { DpopFailureReason } from "@t3tools/contracts/baseSchemas";
+import type { DpopFailureReason } from "@t3tools/contracts";
 import {
   T3CHAT_PLAN_TUNNEL_LIMITS,
   type RelayEnvironmentStatusResponse,
   type RelayProtectedError,
 } from "@t3tools/contracts/relay";
-import { mSource, msg } from "gt-i18n";
+import { mFallback, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 import { type MarkedText, resolveMarkedText } from "../errors/translatable.ts";
@@ -137,7 +137,7 @@ export function relayRequestFailureDetail(
     readonly relayError?: RelayProtectedError | undefined;
     readonly status?: number | undefined;
   },
-  resolve: M = mSource,
+  resolve: M = mFallback,
 ): string | null {
   const text = relayRequestFailureText(error);
   return text === null ? null : resolveMarkedText(text, resolve);
@@ -145,7 +145,7 @@ export function relayRequestFailureDetail(
 
 export function relayOfflineReasonMessage(
   status: Pick<RelayEnvironmentStatusResponse, "offlineReason">,
-  resolve: M = mSource,
+  resolve: M = mFallback,
 ): string | null {
   switch (status.offlineReason) {
     case "tunnel_released":

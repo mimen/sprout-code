@@ -1,4 +1,4 @@
-import { mSource, msg } from "gt-i18n";
+import { mFallback, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 import { resolveT3McpToolDefinition, type T3McpToolPresentation } from "./t3McpToolPresentation.ts";
@@ -129,7 +129,7 @@ const DISPLAY_NAMES: ReadonlyMap<string, string> = new Map([
 export function resolveT3McpToolPresentation(
   toolName: string | null | undefined,
   input?: unknown,
-  resolve: M = mSource,
+  resolve: M = mFallback,
 ): T3McpToolPresentation | null {
   const definition = resolveT3McpToolDefinition(toolName, input);
   if (definition === null) return null;

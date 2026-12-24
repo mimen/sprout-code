@@ -2,15 +2,13 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import {
-  workflowMemberCachedLabel,
-  type RuntimeSubagent,
-  type SubagentWorkflowGroup,
+import type {
+  RuntimeSubagent,
+  SubagentWorkflowGroup,
 } from "@t3tools/client-runtime/state/subagentRuntime";
 import type { ThreadSubagentOverviewRow } from "@t3tools/client-runtime/state/thread-subagents";
-import { ThreadId, type EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationV2Subagent } from "@t3tools/contracts/orchestrationV2";
-import * as Atom from "effect/reactivity/Atom";
+import { ThreadId, type EnvironmentId, type OrchestrationV2Subagent } from "@t3tools/contracts";
+import { Atom } from "effect/reactivity";
 import { msg } from "gt-i18n";
 import { useState, type ReactNode } from "react";
 import { ScrollView, ScrollViewContent, Text, View } from "nitro-ui-renderer";
@@ -56,9 +54,6 @@ export function ThreadWorkflowGroup(props: {
   readonly environmentId: EnvironmentId;
   readonly subagent: OrchestrationV2Subagent;
   readonly group: SubagentWorkflowGroup;
-  /** Set by a list whose cells unmount as they scroll away, so the open phase outlives the card. */
-  readonly selectedPhase?: string | null;
-  readonly onSelectPhase?: (phase: string | null) => void;
   readonly onOpen: (threadId: ThreadId, title: string) => void;
   readonly memberDescendants?: ReadonlyMap<ThreadId, ReadonlyArray<ThreadSubagentOverviewRow>>;
   /** Renders a member's descendants, flattened parent-first, under the member's row. */
@@ -69,13 +64,7 @@ export function ThreadWorkflowGroup(props: {
   const m = useMessages();
   // Members run on the workflow's provider instance.
   const provider = useSubagentProvider(props.environmentId, props.subagent);
-  const [localSelected, setLocalSelected] = useState<string | null>(null);
-  const isControlled = props.selectedPhase !== undefined;
-  const selected = isControlled ? props.selectedPhase : localSelected;
-  const setSelected = (next: string | null) => {
-    props.onSelectPhase?.(next);
-    if (!isControlled) setLocalSelected(next);
-  };
+  const [selected, setSelected] = useState<string | null>(null);
   const rail = workflowRail(group, m);
   const open = rail.find((item) => item.key === selected);
   const label = group.workflow.workflowName ?? group.workflow.title;
@@ -250,14 +239,7 @@ function WorkflowMemberRow(props: {
           <MetaText medium color={toneColor(theme, presentation.tone)}>
             {presentation.statusLabel}
           </MetaText>
-          {member.cached ? (
-            <>
-              <MetaSeparator />
-              <MetaText>{workflowMemberCachedLabel(m)}</MetaText>
-            </>
-          ) : (
-            <MetaElapsed timing={member} />
-          )}
+          <MetaElapsed timing={member} />
           {providerName !== null || labels.length > 0 ? (
             <>
               <MetaSeparator />

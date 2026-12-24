@@ -1,7 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import * as Effect from "effect/Effect";
-import * as Atom from "effect/reactivity/Atom";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { Atom, AsyncResult } from "effect/reactivity";
 import { Image } from "expo-image";
 import { useIsFocused } from "@react-navigation/native";
 import type { VideoThumbnail } from "expo-video";

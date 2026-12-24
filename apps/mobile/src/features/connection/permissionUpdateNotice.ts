@@ -1,9 +1,10 @@
 import * as Dialog from "../../components/ui/Dialog";
-import { sessionHasLegacyPermissions } from "@t3tools/contracts/auth";
-import * as Atom from "effect/reactivity/Atom";
+import { sessionHasLegacyPermissions } from "@t3tools/contracts";
+import { Atom } from "effect/reactivity";
 import * as SecureStore from "expo-secure-store";
-import { getMessages, msg } from "gt-react-native";
+import { msg } from "gt-react-native";
 
+import { m } from "../../i18n/messages";
 import { whenProtectedDataAvailable } from "../../lib/protectedData";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { projectEnvironmentPresentation } from "../../state/environments";
@@ -48,10 +49,8 @@ export function installPermissionUpdateNotice(): () => void {
   let showing = false;
   let disposed = false;
 
-  const presentNext = async () => {
+  const presentNext = () => {
     if (disposed || dismissed === null || showing) return;
-    const m = await getMessages();
-    if (disposed || showing) return;
     const known = dismissed;
     const environment = appAtomRegistry
       .get(legacyPermissionEnvironmentsAtom)
@@ -65,7 +64,7 @@ export function installPermissionUpdateNotice(): () => void {
       known.add(environment.environmentId);
       showing = false;
       void SecureStore.setItemAsync(storageKey, JSON.stringify([...known])).catch(() => {});
-      void presentNext();
+      presentNext();
     };
     Dialog.alert(
       m(msg`Permissions have changed for ${{ environment: environment.label }}`),
@@ -84,7 +83,7 @@ export function installPermissionUpdateNotice(): () => void {
   });
   void loadDismissedEnvironmentIds().then((ids) => {
     dismissed = ids;
-    void presentNext();
+    presentNext();
   });
   return () => {
     disposed = true;

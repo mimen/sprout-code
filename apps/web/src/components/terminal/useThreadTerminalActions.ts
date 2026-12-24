@@ -1,5 +1,8 @@
-import { AuthTerminalOperateScope, AuthTerminalReadScope } from "@t3tools/contracts/auth";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import {
+  AuthTerminalOperateScope,
+  AuthTerminalReadScope,
+  type ScopedThreadRef,
+} from "@t3tools/contracts";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
 import { projectScriptCwd, projectScriptRuntimeEnv } from "@t3tools/shared/projectScripts";
@@ -8,14 +11,14 @@ import { useComposerDraftStore } from "../../composerDraftStore";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { randomUUID } from "~/lib/utils";
 import { selectThreadRightPanelState, useRightPanelStore } from "../../rightPanelStore";
-import { useProject, useThreadWorkspace } from "../../state/entities";
+import { useProject, useQuietThreadShell } from "../../state/entities";
 import { readEnvironmentScope } from "../../state/session";
 import { terminalEnvironment } from "../../state/terminal";
 import { useKnownTerminalSessions } from "../../state/terminalSessions";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../../terminalUiStateStore";
 import { closingTerminalIds, holdTerminalIdWhileClosing } from "./closingTerminals";
-import { isLegacyPlainWriteAbort, terminalInputWriter } from "./terminalInputWriter";
+import { terminalInputWriter } from "./terminalInputWriter";
 
 /** Where a new terminal starts. Omitted fields fall back to the thread's project and worktree. */
 export interface TerminalLaunchLocation {
@@ -28,18 +31,17 @@ export function useThreadTerminalActions(threadRef: ScopedThreadRef | null) {
   const openTerminalCommand = useAtomCommand(terminalEnvironment.open, "terminal open");
   const writeTerminal = useAtomCommand(terminalEnvironment.write, "terminal write");
   const closeTerminalCommand = useAtomCommand(terminalEnvironment.close, "terminal close");
-  const serverWorkspace = useThreadWorkspace(threadRef);
+  const serverThread = useQuietThreadShell(threadRef);
   const draftThread = useComposerDraftStore((store) =>
     threadRef ? store.getDraftThreadByRef(threadRef) : null,
   );
-  const projectRef =
-    threadRef && serverWorkspace
-      ? scopeProjectRef(threadRef.environmentId, serverWorkspace.projectId)
-      : draftThread
-        ? scopeProjectRef(draftThread.environmentId, draftThread.projectId)
-        : null;
+  const projectRef = serverThread
+    ? scopeProjectRef(serverThread.environmentId, serverThread.projectId)
+    : draftThread
+      ? scopeProjectRef(draftThread.environmentId, draftThread.projectId)
+      : null;
   const project = useProject(projectRef);
-  const threadWorktreePath = serverWorkspace?.worktreePath ?? draftThread?.worktreePath ?? null;
+  const threadWorktreePath = serverThread?.worktreePath ?? draftThread?.worktreePath ?? null;
   const knownSessions = useKnownTerminalSessions({
     environmentId: threadRef?.environmentId ?? null,
     threadId: threadRef?.threadId ?? null,
@@ -136,7 +138,7 @@ export function useThreadTerminalActions(threadRef: ScopedThreadRef | null) {
   };
 
   /** Splits input longer than one `terminal.write`, queued behind input typed into the drawer. */
-  const writeToTerminal = async (terminalId: string, data: string, onBlocked: () => void) => {
+  const writeToTerminal = async (terminalId: string, data: string) => {
     if (!threadRef || !canWrite()) return null;
     const { environmentId, threadId } = threadRef;
     const results: Array<Awaited<ReturnType<typeof writeTerminal>>> = [];
@@ -147,19 +149,11 @@ export function useThreadTerminalActions(threadRef: ScopedThreadRef | null) {
           environmentId,
           input: { threadId, terminalId, data: chunk, ...framing },
         });
-        if (framing?.plainWrite === "abort" && isLegacyPlainWriteAbort(result)) return true;
-        const phase = framing?.plainWrite ?? framing?.bracketedPaste;
-        if (phase === undefined || phase === "end" || result._tag === "Failure") {
-          results.push(result);
-        }
+        results.push(result);
         return result._tag === "Success";
       },
-      undefined,
-      () => {
-        if (results.length === 0) onBlocked();
-      },
     );
-    return results[0] ?? null;
+    return results.find((result) => result._tag === "Failure") ?? results.at(-1) ?? null;
   };
 
   return {

@@ -1,39 +1,32 @@
+import type { SpeechSynthesisProvider, SpeechSynthesisRequest } from "@t3tools/contracts";
 import {
-  EnvironmentInternalError,
-  EnvironmentRequestInvalidError,
-} from "@t3tools/contracts/environmentHttp";
-import {
-  type SpeechSynthesisProvider,
-  type SpeechSynthesisRequest,
-  SPEECH_SYNTHESIS_AUDIO_PATH,
-  SpeechSynthesisError,
-} from "@t3tools/contracts/readAloud";
-import type { SettingsSecretValue } from "@t3tools/contracts/settingsSecretValue";
+  encodeSpeechPcmRequest,
+  speechPcm16ToFloat32,
+  type SpeechPcm,
+} from "@t3tools/shared/speech";
+import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import {
   CloudSpeechError,
   OpenRouterSignInError,
   SPEECH_STREAM_PATH,
-  type CloudSpeechModelId,
-  type CloudSpeechProvider,
-  type EnvironmentSpeechModelDownload,
-  type SpeechAcceleration,
-  type SpeechModelUnloadTimeout,
-  type SpeechTranscriptionOptions,
-  type SpeechPostProcessingOptions,
-} from "@t3tools/contracts/speech";
-import {
-  encodeSpeechPcmRequest,
-  speechPcm16ToFloat32,
-  type SpeechUpload,
-} from "@t3tools/shared/speech";
-import { msg } from "gt-i18n";
-import * as Effect from "effect/Effect";
-import * as Redacted from "effect/Redacted";
-import * as Schema from "effect/Schema";
+  SPEECH_SYNTHESIS_AUDIO_PATH,
+  SpeechSynthesisError,
+} from "@t3tools/contracts";
+import type {
+  CloudSpeechModelId,
+  CloudSpeechProvider,
+  EnvironmentSpeechModelDownload,
+  SettingsSecretValue,
+  SpeechAcceleration,
+  SpeechModelUnloadTimeout,
+  SpeechTranscriptionOptions,
+  SpeechPostProcessingOptions,
+} from "@t3tools/contracts";
 
 import * as RemoteEnvironmentAuthorization from "../authorization/service.ts";
 import type { PreparedConnection } from "../connection/model.ts";
-import { translatableError } from "../errors/translatable.ts";
 import * as ManagedRelay from "../relay/managedRelay.ts";
 import {
   makeEnvironmentHttpApiGroupClient,
@@ -43,8 +36,6 @@ import { executeAuthenticatedEnvironmentHttpRequest } from "../state/environment
 import { VoiceTranscriptionError } from "./transcription.ts";
 
 const INFERENCE_OR_DOWNLOAD_TIMEOUT_MS = 30 * 60_000;
-const isEnvironmentInternalError = Schema.is(EnvironmentInternalError);
-const isEnvironmentRequestInvalidError = Schema.is(EnvironmentRequestInvalidError);
 const isCloudSpeechError = Schema.is(CloudSpeechError);
 const isSpeechSynthesisError = Schema.is(SpeechSynthesisError);
 const isOpenRouterSignInError = Schema.is(OpenRouterSignInError);
@@ -94,18 +85,14 @@ export const getEnvironmentSpeechStatus = (prepared: PreparedConnection) =>
     run: ({ client, headers }) => client.status({ headers }),
   });
 
-const readCloudSpeechKeys = (prepared: PreparedConnection, warm?: CloudSpeechProvider) => {
-  const query = warm === undefined ? {} : { warm };
-  return request({
+export const getCloudSpeechKeys = (prepared: PreparedConnection) =>
+  request({
     group: "voice",
     prepared,
     method: "GET",
-    path: (urls) => urls.cloudKeys({ query }),
-    run: ({ client, headers }) => client.cloudKeys({ headers, query }),
+    path: (urls) => urls.cloudKeys(),
+    run: ({ client, headers }) => client.cloudKeys({ headers }),
   });
-};
-
-export const getCloudSpeechKeys = (prepared: PreparedConnection) => readCloudSpeechKeys(prepared);
 
 export const getCloudSpeechModels = (prepared: PreparedConnection) =>
   request({
@@ -120,7 +107,7 @@ export const requireCloudSpeechKey = (
   prepared: PreparedConnection,
   provider: CloudSpeechProvider,
 ) =>
-  readCloudSpeechKeys(prepared, provider === "openrouter" ? "openrouter" : undefined).pipe(
+  getCloudSpeechKeys(prepared).pipe(
     Effect.flatMap((keys) =>
       keys[provider]
         ? Effect.void
@@ -203,7 +190,7 @@ export const getOpenRouterSignInStatus = (prepared: PreparedConnection, state: s
   });
 
 // Older servers read only Float32, so 16-bit PCM is widened for them before upload.
-const uploadableAudio = (prepared: PreparedConnection, pcm: SpeechUpload) =>
+const uploadablePcm = (prepared: PreparedConnection, pcm: SpeechPcm) =>
   "s16le" in pcm && prepared.descriptor?.capabilities.voicePcm16 !== true
     ? speechPcm16ToFloat32(pcm.s16le)
     : pcm;
@@ -211,7 +198,7 @@ const uploadableAudio = (prepared: PreparedConnection, pcm: SpeechUpload) =>
 export const transcribeCloudPcm = (
   prepared: PreparedConnection,
   provider: CloudSpeechProvider,
-  pcm: SpeechUpload,
+  pcm: SpeechPcm,
   options: SpeechTranscriptionOptions,
   canSend: () => boolean,
   model?: CloudSpeechModelId,
@@ -229,7 +216,7 @@ export const transcribeCloudPcm = (
         headers,
         params: { provider },
         query,
-        payload: encodeSpeechPcmRequest(uploadableAudio(prepared, pcm), options),
+        payload: encodeSpeechPcmRequest(uploadablePcm(prepared, pcm), options),
       }),
   }).pipe(
     Effect.mapError((error) =>
@@ -333,7 +320,7 @@ export const cancelEnvironmentSpeechModelDownload = (
 
 export const transcribeEnvironmentPcm = (
   prepared: PreparedConnection,
-  pcm: SpeechUpload,
+  pcm: SpeechPcm,
   options: SpeechTranscriptionOptions,
   canSend: () => boolean,
 ) =>
@@ -347,7 +334,7 @@ export const transcribeEnvironmentPcm = (
     run: ({ client, headers }) =>
       client.transcribe({
         headers,
-        payload: encodeSpeechPcmRequest(uploadableAudio(prepared, pcm), options),
+        payload: encodeSpeechPcmRequest(uploadablePcm(prepared, pcm), options),
       }),
   });
 
@@ -409,17 +396,7 @@ export const linkEnvironmentSpeechModels = (prepared: PreparedConnection, path: 
     // Hashing several multi-gigabyte files takes longer than an ordinary request.
     timeoutMs: INFERENCE_OR_DOWNLOAD_TIMEOUT_MS,
     run: ({ client, headers }) => client.linkModels({ headers, payload: { path } }),
-  }).pipe(
-    Effect.mapError((error) =>
-      isEnvironmentRequestInvalidError(error) && error.reason === "speech_model_unmatched"
-        ? translatableError(
-            msg(
-              "No file at that path matches a supported model variant that is not installed yet.",
-            ),
-          )
-        : error,
-    ),
-  );
+  });
 
 export const removeEnvironmentSpeechModel = (prepared: PreparedConnection, modelId: string) =>
   request({
@@ -582,16 +559,6 @@ export const prepareSpeechSynthesis = (prepared: PreparedConnection, model: stri
     timeoutMs: INFERENCE_OR_DOWNLOAD_TIMEOUT_MS,
     run: ({ client, headers }) => client.prepareSynthesisModel({ headers, payload: { model } }),
   });
-
-/** The environment refused because another model's download, link or removal is running. */
-export const isSpeechModelBusyError = (error: unknown) =>
-  isEnvironmentRequestInvalidError(error) && error.reason === "speech_busy";
-
-/** A server-supplied reason a model download failed, when safe to show directly. */
-export const speechModelDownloadErrorDetail = (error: unknown) => {
-  const detail = isEnvironmentInternalError(error) ? error.detail?.trim() : undefined;
-  return detail || undefined;
-};
 
 export const downloadSpeechSynthesisModel = (prepared: PreparedConnection, modelId: string) =>
   request({

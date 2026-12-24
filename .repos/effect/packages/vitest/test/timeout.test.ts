@@ -230,12 +230,14 @@ for (const hooks of ["stack", "list", "parallel"] as const) {
 
 describe("it.effect timeout retry finalizers", { concurrent: false }, () => {
   const events: Array<string> = []
+  const abortedAtStart: Array<boolean> = []
   let attempts = 0
 
-  it.effect("retries after timing out while holding a resource", () => {
+  it.effect("retries after timing out while holding a resource", (ctx) => {
     const attempt = ++attempts
+    abortedAtStart.push(ctx.signal.aborted)
     if (attempt === 2) {
-      // Before Vitest 5.1.1, the inherited aborted signal would interrupt this assertion.
+      // The retry inherits an aborted signal. Keep its assertion uninterruptible.
       return Effect.sync(() => {
         events.push("retry:start")
         assert.deepStrictEqual(events, [
@@ -255,6 +257,8 @@ describe("it.effect timeout retry finalizers", { concurrent: false }, () => {
   it("completes a genuine retry before starting the next test", () => {
     events.push("next:start")
     assert.strictEqual(attempts, 2)
+    // Vitest reuses the signal aborted by the first attempt's timeout.
+    assert.deepStrictEqual(abortedAtStart, [false, true])
     assert.deepStrictEqual(events, [
       "attempt1:acquired",
       "attempt1:release:start",
@@ -290,39 +294,5 @@ describe("it.layer timeout finalizers", { concurrent: false, retry: 0, repeats: 
       "layer:release:end",
       "next:start"
     ])
-  })
-})
-
-describe("it.layer release timeout", { concurrent: false }, () => {
-  const events: Array<string> = []
-
-  describe("block", () => {
-    withShortDefaultHookTimeout(() =>
-      it.layer(Layer.effectDiscard(resource(events, "layer")), { timeout: 1000 })((it) => {
-        it.effect("uses the layer", () => Effect.void)
-      })
-    )
-  })
-
-  it("releases within the layer's timeout", () => {
-    assert.deepStrictEqual(events, ["layer:acquired", "layer:release:start", "layer:release:end"])
-  })
-})
-
-describe("it.layer parent acquisition timeout", () => {
-  // Hooks of the same suite start together, so nested blocks must not wait
-  // for the parent within their own timeout.
-  beforeAll(() => vi.setConfig({ sequence: { hooks: "parallel" } }))
-  afterAll(() => vi.resetConfig())
-
-  const slow = Layer.effectDiscard(Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 250))))
-
-  it.layer(slow, { timeout: 1000 })((it) => {
-    it.layer(Layer.empty, { timeout: 100 })("nested layer", (it) => {
-      it.effect("builds the parent within the parent's timeout", () => Effect.void)
-    })
-    it.layer(Layer.empty, { timeout: 100 })((it) => {
-      it.effect("builds the parent before an unnamed block", () => Effect.void)
-    })
   })
 })

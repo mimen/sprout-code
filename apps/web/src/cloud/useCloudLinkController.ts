@@ -1,8 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useAuth } from "@clerk/react";
 import { findErrorTraceId, thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { AuthRelayReadScope, AuthRelayWriteScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { AuthRelayReadScope, AuthRelayWriteScope, type EnvironmentId } from "@t3tools/contracts";
 import { ManagedRelay } from "@t3tools/client-runtime/relay";
 import {
   isAtomCommandInterrupted,
@@ -11,10 +10,10 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import * as Schema from "effect/Schema";
 import { useState } from "react";
-import { useMessages, msg } from "gt-react";
+import { msg } from "gt-react";
 
 import { toastManager } from "../components/ui/toast";
-
+import { m } from "../i18n/messages";
 import { stackedThreadToast } from "../components/ui/toastHelpers";
 import { relayFailureReason } from "./relayFailureReason";
 import { relayEnvironmentDiscovery } from "../state/relay";
@@ -55,7 +54,6 @@ function tunnelLimitFromLinkFailure(cause: unknown): number | null {
 }
 
 export function useCloudLinkController(environmentId: EnvironmentId | null) {
-  const m = useMessages();
   const { getToken, isSignedIn } = useAuth();
   const refreshRelayEnvironments = useAtomCommand(relayEnvironmentDiscovery.refresh, {
     reportFailure: false,
@@ -86,7 +84,7 @@ export function useCloudLinkController(environmentId: EnvironmentId | null) {
       stackedThreadToast({
         type: "error",
         title: m(msg("Could not update T3 Connect")),
-        description: reason ?? relayFailureReason(cause, m) ?? message,
+        description: reason ?? relayFailureReason(cause) ?? message,
         ...(traceId
           ? {
               actionProps: {

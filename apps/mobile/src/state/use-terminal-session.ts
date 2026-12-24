@@ -6,9 +6,13 @@ import {
   type KnownTerminalSession,
   type TerminalSessionState,
 } from "@t3tools/client-runtime/state/terminal";
-import { AuthTerminalReadScope, AuthTerminalOperateScope } from "@t3tools/contracts/auth";
-import { ThreadId, type EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { TerminalAttachInput } from "@t3tools/contracts/terminal";
+import {
+  AuthTerminalReadScope,
+  AuthTerminalOperateScope,
+  ThreadId,
+  type EnvironmentId,
+  type TerminalAttachInput,
+} from "@t3tools/contracts";
 import { useMemo } from "react";
 
 import { useEnvironmentQuery } from "./query";

@@ -5,9 +5,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { threadErrorText } from "@t3tools/client-runtime/state/threads";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ThreadGuestShare } from "@t3tools/contracts/guestShare";
+import type { EnvironmentId, ThreadGuestShare, ThreadId } from "@t3tools/contracts";
 import { msg, T, useGT, useMessages } from "gt-react-native";
 import * as DateTime from "effect/DateTime";
 import { useMemo, useState } from "react";
@@ -198,9 +196,7 @@ export function ThreadGuestShareSheet({ route }: StaticScreenProps<GuestShareTar
               <Text className="text-sm text-foreground-muted">
                 {threadDeleted
                   ? gt`This thread was deleted.`
-                  : threadLoadError !== null
-                    ? threadErrorText(threadLoadError, m)
-                    : gt`Checking for an active link…`}
+                  : (threadLoadError ?? gt`Checking for an active link…`)}
               </Text>
             ) : activeShare !== null ? (
               <Text className="text-sm text-foreground">

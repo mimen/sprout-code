@@ -1,15 +1,9 @@
-import {
-  useEffect,
-  useImperativeHandle,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type Ref,
-} from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { T, useGT } from "gt-react";
 import { ChevronDownIcon, ChevronUpIcon, XIcon } from "lucide-react";
 import { Button } from "../ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
+import { findStepFromShortcut } from "~/keybindings";
 import { cn } from "~/lib/utils";
 import {
   formatThreadFindCount,
@@ -32,8 +26,8 @@ interface ThreadFindBarProps {
   readonly settled: boolean;
   readonly focusRequestId: number;
   readonly onQueryChange: (query: string) => void;
-  readonly stepRef: Ref<(delta: 1 | -1) => void>;
-  readonly onStep: (delta: 1 | -1) => void;
+  readonly onNext: () => void;
+  readonly onPrevious: () => void;
   readonly onClose: () => void;
 }
 
@@ -42,7 +36,6 @@ export const THREAD_FIND_BAR_RESERVED_HEIGHT = 36 + THREAD_DETAILS_CARD_GAP;
 export function ThreadFindBar(props: ThreadFindBarProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const gt = useGT();
-  useImperativeHandle(props.open ? props.stepRef : null, () => props.onStep, [props.onStep]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- focuses and selects the input DOM node when the bar opens or a find shortcut fires
   useEffect(() => {
@@ -78,10 +71,13 @@ export function ThreadFindBar(props: ThreadFindBarProps) {
     props.matchCount === 0 || props.status === "loading" || props.counting === true;
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
-    if (event.key !== "Enter") return;
+    const step =
+      event.key === "Enter" ? (event.shiftKey ? -1 : 1) : findStepFromShortcut(event.nativeEvent);
+    if (step === null) return;
     event.preventDefault();
     event.stopPropagation();
-    props.onStep(event.shiftKey ? -1 : 1);
+    if (step === -1) props.onPrevious();
+    else props.onNext();
   };
 
   return (
@@ -134,7 +130,7 @@ export function ThreadFindBar(props: ThreadFindBarProps) {
             variant="ghost"
             aria-label={gt`Previous match`}
             disabled={navigationDisabled}
-            onClick={() => props.onStep(-1)}
+            onClick={props.onPrevious}
           >
             <ChevronUpIcon />
           </Button>
@@ -143,7 +139,7 @@ export function ThreadFindBar(props: ThreadFindBarProps) {
             variant="ghost"
             aria-label={gt`Next match`}
             disabled={navigationDisabled}
-            onClick={() => props.onStep(1)}
+            onClick={props.onNext}
           >
             <ChevronDownIcon />
           </Button>

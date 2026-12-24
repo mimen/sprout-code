@@ -10,16 +10,17 @@ import {
 import { foldPullRequestCompletionSearch } from "@t3tools/shared/pullRequestComposerTrigger";
 import { resolveFilesystemReadAccess } from "@t3tools/client-runtime/state/filesystem";
 import { environmentSession } from "./session";
-import { useEnvironmentConnection } from "./presentation";
+import { useEnvironmentPresentation } from "./presentation";
 import { mergeBranchRefPages, type VcsRefTarget } from "@t3tools/client-runtime/state/vcs";
-import {
-  type EnvironmentId,
-  type ProjectId,
-  trimAsciiWhitespace,
-} from "@t3tools/contracts/baseSchemas";
-import type { VcsListRefsInput, VcsListRefsResult, VcsRef } from "@t3tools/contracts/git";
-import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
-import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
+import type {
+  EnvironmentId,
+  OrchestrationV2ProjectedTurnItem,
+  ProjectId,
+  ThreadPullRequestLink,
+  VcsListRefsInput,
+  VcsListRefsResult,
+  VcsRef,
+} from "@t3tools/contracts";
 import {
   createThreadSearchResultsAtomFamily,
   makeThreadSearchKey,
@@ -30,14 +31,14 @@ import {
   type ThreadSearchResultsState,
   type ThreadSearchScope,
 } from "@t3tools/client-runtime/state/thread-search";
+import { trimAsciiWhitespace } from "@t3tools/contracts";
 import { messageSearchTokens } from "@t3tools/shared/paletteSearch";
 import { normalizeThreadSearchQuery } from "@t3tools/shared/String";
 import { useAtomValue } from "@effect/atom-react";
 import * as Cause from "effect/Cause";
 import { turnItemDetailRevision } from "@t3tools/client-runtime/work-log/item-detail";
 import * as Option from "effect/Option";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Atom from "effect/reactivity/Atom";
+import { AsyncResult, Atom } from "effect/reactivity";
 import { useEffect, useMemo, useState } from "react";
 
 import { appAtomRegistry } from "./atom-registry";
@@ -482,11 +483,11 @@ export function useComposerPathSearch(target: ComposerPathSearchTarget) {
       ? null
       : environmentSession.sessionStateAtom(debouncedTarget.environmentId),
   );
-  const fileEnvironment = useEnvironmentConnection(debouncedTarget.environmentId);
+  const fileEnvironment = useEnvironmentPresentation(debouncedTarget.environmentId);
   const fileAccess = resolveFilesystemReadAccess(
     {
       isCatalogReady: fileEnvironment.isReady,
-      connection: fileEnvironment.connection,
+      connection: fileEnvironment.presentation?.connection ?? null,
       session: fileAccessSession.data,
       sessionError: fileAccessSession.error,
     },

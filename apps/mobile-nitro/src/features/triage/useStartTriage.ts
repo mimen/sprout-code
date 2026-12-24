@@ -4,8 +4,7 @@ import {
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type { AuthClientPresentationMetadata } from "@t3tools/contracts/auth";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { AuthClientPresentationMetadata, EnvironmentId } from "@t3tools/contracts";
 import { msg } from "gt-i18n";
 import { Platform } from "nitro-ui-core";
 

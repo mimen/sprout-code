@@ -1,10 +1,15 @@
-import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
+import { NodeHttpServer } from "@effect/platform-node";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
-import { EnvironmentId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { type MilestoneEvent, MilestoneId } from "@t3tools/contracts/milestones";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import {
+  EnvironmentId,
+  type MilestoneEvent,
+  MilestoneId,
+  ProjectId,
+  ProviderInstanceId,
+  RunId,
+  ThreadId,
+} from "@t3tools/contracts";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Mac from "effect/crypto/Mac";
 import * as Base64 from "effect/encoding/Base64";
@@ -15,23 +20,20 @@ import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import * as HttpBody from "effect/http/HttpBody";
-import * as HttpClient from "effect/http/HttpClient";
-import * as HttpRouter from "effect/http/HttpRouter";
-import * as HttpServer from "effect/http/HttpServer";
-import type * as HttpServerRequest from "effect/http/HttpServerRequest";
-import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import {
+  HttpBody,
+  HttpClient,
+  HttpRouter,
+  HttpServer,
+  type HttpServerRequest,
+  HttpServerResponse,
+} from "effect/http";
 
-import { parseBearerToken } from "../auth/EnvironmentAuth.ts";
-import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as SessionStore from "../auth/SessionStore.ts";
-import * as ServerConfig from "../config.ts";
-import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
 import type * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
 import * as McpWebhookTransport from "../mcp/McpWebhookTransport.ts";
-import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as MilestoneHub from "./MilestoneHub.ts";
 
@@ -39,26 +41,36 @@ const environmentId = EnvironmentId.make("environment-milestone-events-test");
 const clientToken = "clientTokenWithoutDots";
 const threadToken = "threadTokenWithoutDots";
 const hostToken = "hostTokenWithoutDots";
-const threadScope: McpInvocationContext.McpThreadInvocationScope = {
-  environmentId,
-  requestNamespace: "provider-session",
-  thread: {
-    threadId: ThreadId.make("thread-agent"),
-    providerSessionId: "provider-session",
-    providerInstanceId: ProviderInstanceId.make("codex"),
+const scopes: Record<string, McpInvocationContext.McpInvocationScope> = {
+  [clientToken]: {
+    environmentId,
+    requestNamespace: "client-session",
+    thread: undefined,
+    client: { sessionId: "client-session", label: "Bot", access: "read-only" },
+    capabilities: new Set(["orchestration"]),
+    issuedAt: 1,
   },
-  client: undefined,
-  capabilities: new Set(["orchestration"]),
-  issuedAt: 1,
-};
-// A script on the host: signed in as no outside client.
-const hostScope: McpInvocationContext.McpInvocationScope = {
-  environmentId,
-  requestNamespace: "host",
-  thread: undefined,
-  client: undefined,
-  capabilities: new Set(["orchestration"]),
-  issuedAt: 1,
+  [threadToken]: {
+    environmentId,
+    requestNamespace: "provider-session",
+    thread: {
+      threadId: ThreadId.make("thread-agent"),
+      providerSessionId: "provider-session",
+      providerInstanceId: ProviderInstanceId.make("codex"),
+    },
+    client: undefined,
+    capabilities: new Set(["orchestration"]),
+    issuedAt: 1,
+  },
+  // A script on the host: signed in as no outside client.
+  [hostToken]: {
+    environmentId,
+    requestNamespace: "host",
+    thread: undefined,
+    client: undefined,
+    capabilities: new Set(["orchestration"]),
+    issuedAt: 1,
+  },
 };
 
 // The Standard Webhooks example secret: base64 of 24 bytes.
@@ -116,20 +128,8 @@ type JsonRpcResponse = {
   readonly error?: { readonly code: number; readonly data?: unknown };
 };
 
-const serve = Effect.gen(function* () {
-  const sessions = yield* SessionStore.SessionStore;
-  const clientSession = yield* sessions.issue({
-    subject: "milestone-events-bot",
-    client: { label: "Bot", deviceType: "bot" },
-  });
-  const clientScope: McpInvocationContext.McpInvocationScope = {
-    environmentId,
-    requestNamespace: clientSession.sessionId,
-    thread: undefined,
-    client: { sessionId: clientSession.sessionId, label: "Bot", access: "read-only" },
-    capabilities: new Set(["orchestration"]),
-    issuedAt: 1,
-  };
+const serveWith = Effect.fnUntraced(function* (settings: { readonly workflowsEnabled: boolean }) {
+  const revoked = yield* Deferred.make<void>();
   const deliveries = yield* Queue.unbounded<Delivery>();
   const replies = new Set<Delivery["reply"]>();
   // The webhook receiver: each POST waits for the test to answer it.
@@ -164,44 +164,20 @@ const serve = Effect.gen(function* () {
           }),
         ),
       ),
-      Layer.provide(ServerSettings.layerTest({ workflowsEnabled: true })),
+      Layer.provide(ServerSettings.layerTest(settings)),
       Layer.provide(
-        Layer.succeed(
-          McpHttpServer.McpClientAuthenticator,
-          McpHttpServer.McpClientAuthenticator.of({
-            authenticate: (request) => {
-              const token = parseBearerToken(request);
-              return Effect.succeed(
-                token === clientToken ? clientScope : token === hostToken ? hostScope : undefined,
-              );
-            },
-          }),
-        ),
+        Layer.mock(SessionStore.SessionStore)({
+          cookieName: "t3-session",
+          legacyCookieName: undefined,
+          awaitInvalidation: (sessionId) =>
+            sessionId === "client-session" ? Deferred.await(revoked) : Effect.never,
+        }),
       ),
       Layer.provide(
-        Layer.succeed(
-          McpSessionRegistry.McpSessionRegistry,
-          McpSessionRegistry.McpSessionRegistry.of({
-            issue: ({ threadId, providerInstanceId }) =>
-              Effect.succeed({
-                config: {
-                  environmentId,
-                  threadId,
-                  providerSessionId: "provider-session",
-                  providerInstanceId,
-                  endpoint: "http://127.0.0.1/mcp",
-                  authorizationHeader: `Bearer ${threadToken}`,
-                  browserToolsAvailable: false,
-                },
-              }),
-            resolve: (presented) =>
-              Effect.succeed(presented === threadToken ? threadScope : undefined),
-            touch: () => Effect.void,
-            revokeProviderSession: () => Effect.void,
-            revokeThread: () => Effect.void,
-            revokeAll: Effect.void,
-          }),
-        ),
+        Layer.mock(McpSessionRegistry.McpSessionRegistry)({
+          resolve: (presented) =>
+            Effect.succeed(scopes[presented] as McpInvocationContext.McpThreadInvocationScope),
+        }),
       ),
     ),
     { disableListenLog: true, disableLogger: true },
@@ -209,7 +185,7 @@ const serve = Effect.gen(function* () {
   const http = yield* HttpClient.HttpClient;
   const post = (
     method: string,
-    params: Record<string, unknown>,
+    params: Record<string, unknown> = {},
     options: { readonly token?: string; readonly name?: string | null; readonly id?: number } = {},
   ) => {
     const name = options.name === undefined ? params.name : options.name;
@@ -302,29 +278,17 @@ const serve = Effect.gen(function* () {
     call,
     poll,
     stream,
-    revoke: sessions.revoke(clientSession.sessionId).pipe(Effect.asVoid),
+    revoke: Deferred.succeed(revoked, undefined),
     deliveries,
     answer,
     subscribeParams,
     subscribe,
   };
 });
-
-const layerSessionStore = SessionStore.layer.pipe(
-  Layer.provide(SqlitePersistence.layerMemory),
-  Layer.provide(ServerSecretStore.layer),
-  Layer.provide(
-    Layer.succeed(ServerEnvironment.ServerEnvironmentIdentity, {
-      getEnvironmentId: Effect.succeed(environmentId),
-    }),
-  ),
-  Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-milestone-events-test-" })),
-  Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
-);
+const serve = serveWith({ workflowsEnabled: true });
 
 const layerTest = Layer.mergeAll(
   MilestoneHub.layer,
-  layerSessionStore,
   NodeHttpServer.layerTest,
   NodeCrypto.layerMac,
   NodeCrypto.layerDigest,

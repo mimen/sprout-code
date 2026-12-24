@@ -12,11 +12,10 @@ import {
   selectionChanges,
   toggleSelection,
 } from "@t3tools/client-runtime/pull-request-selection";
-import type { PullRequestLabelCandidate } from "@t3tools/contracts/pullRequest";
-import { withTextDirectionMark } from "@t3tools/shared/textDirection";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { useMessages, T, useGT } from "gt-react-native";
-import { useEffectEvent, useEffect, useState } from "react";
+import type { PullRequestLabelCandidate } from "@t3tools/contracts";
+import { AsyncResult } from "effect/reactivity";
+import { T, useGT } from "gt-react-native";
+import { useEffect, useState } from "react";
 import { Platform, View } from "react-native";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -32,10 +31,9 @@ import { pullRequestLabelColor } from "./pullRequestList";
 import { PullRequestSearchSheet } from "./PullRequestSearchSheet";
 import { usePullRequestConnected } from "./usePullRequestConnected";
 import { pullRequestTarget, type PullRequestParams } from "./usePullRequestDiff";
+import { m } from "../../i18n/messages";
 
 export function PullRequestLabelsScreen({ route }: StaticScreenProps<PullRequestParams>) {
-  const m = useMessages();
-  const readMessages = useEffectEvent(() => m);
   const navigation = useNavigation();
   const gt = useGT();
   const target = pullRequestTarget(route.params);
@@ -93,7 +91,7 @@ export function PullRequestLabelsScreen({ route }: StaticScreenProps<PullRequest
               ? gt`Couldn't add ${{ labels: names.join(", ") }}`
               : gt`Couldn't remove ${{ labels: names.join(", ") }}`,
             cause instanceof Error
-              ? (errorDisplayMessage(cause, readMessages()) ?? cause.message)
+              ? (errorDisplayMessage(cause, m) ?? cause.message)
               : gt`The provider refused the change.`,
           );
         };
@@ -139,7 +137,7 @@ export function PullRequestLabelsScreen({ route }: StaticScreenProps<PullRequest
           renderItem={({ item, index }) => (
             <SelectionRow
               title={item.name}
-              {...(item.description ? { subtitle: withTextDirectionMark(item.description) } : {})}
+              {...(item.description ? { subtitle: item.description } : {})}
               role="checkbox"
               // Sent when the sheet closes; a failure puts the host's answer back.
               selected={isSelected(draft, item.name, item.isApplied)}

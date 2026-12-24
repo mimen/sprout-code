@@ -16,7 +16,7 @@ import type {
   IssueReaction,
   IssueReactionContent,
   IssueState,
-} from "@t3tools/contracts/issue";
+} from "@t3tools/contracts";
 import { decodeJsonResult } from "@t3tools/shared/schemaJson";
 import type { TrackerIssueSummary } from "@t3tools/source-control-core/server/IssueTracker";
 

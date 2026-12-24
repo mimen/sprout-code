@@ -1,6 +1,8 @@
-import type { ModelCapabilities } from "@t3tools/contracts/model";
-import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
-import type { ServerProviderModel } from "@t3tools/contracts/server";
+import type {
+  ModelCapabilities,
+  ProviderDriverKind,
+  ServerProviderModel,
+} from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 

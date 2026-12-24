@@ -1,12 +1,11 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { isProviderCheckoutInvestigationCapable } from "@t3tools/contracts/server";
 import {
+  type ProviderInstanceId,
   type ServerSettings,
   type SourceControlWritingStyleMode,
-  DEFAULT_UNIFIED_SETTINGS,
-} from "@t3tools/contracts/settings";
+} from "@t3tools/contracts";
+import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
 import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
 import {
   resolveReviewGuideModelSelection,
@@ -28,7 +27,7 @@ import {
   resolveAppModelSelectionState,
   selectsPlanAgent,
 } from "../../modelSelection";
-import { useEnvironmentProvidersIgnoringCheckedAt } from "../../state/environments";
+import { useEnvironmentProviders } from "../../state/environments";
 import { EMPTY_SERVER_PROVIDERS } from "../../state/server";
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import { TraitsPicker } from "../chat/TraitsPicker";
@@ -79,7 +78,7 @@ export function SourceControlWritingSettingsSection() {
   const { environment, connectedEnvironments, targets, target } = useSettingsScope();
   const environmentId = environment?.environmentId ?? null;
   const hasServerTargets = connectedEnvironments.length > 0;
-  const providersByEnvironment = useEnvironmentProvidersIgnoringCheckedAt();
+  const providersByEnvironment = useEnvironmentProviders();
   const serverProviders =
     (environment?.serverConfig
       ? providersByEnvironment.get(environment.environmentId)
@@ -117,8 +116,9 @@ export function SourceControlWritingSettingsSection() {
   const textGenerationProviders = serverProviders.filter(
     (provider) => provider.supportsTextGeneration !== false,
   );
+  // Servers before `investigatesCheckout` omit it; keep their agents as before.
   const reviewGuideProviders = textGenerationProviders.filter(
-    isProviderCheckoutInvestigationCapable,
+    (provider) => provider.investigatesCheckout !== false,
   );
   const instanceEntries = providerInstanceEntriesFor(
     reviewGuideProviders,
@@ -196,12 +196,6 @@ export function SourceControlWritingSettingsSection() {
     reviewGuideSelection.instanceId,
     reviewGuideSelection.model,
   );
-  const reviewGuideModelDisabledReason = useScopedModelDisabledReason(
-    settings,
-    instanceEntries,
-    true,
-    true,
-  );
   const canEnableReviewGuideModel = instanceEntries.some(
     (entry) =>
       entry.instanceId === reviewGuideSelection.instanceId && entry.enabled && entry.isAvailable,
@@ -273,6 +267,7 @@ export function SourceControlWritingSettingsSection() {
             {editingAllInstructions ? (
               <>
                 <Textarea
+                  dir="auto"
                   value={allInstructions ?? ""}
                   onChange={(event) => setAllInstructions(event.target.value)}
                   rows={4}
@@ -313,6 +308,7 @@ export function SourceControlWritingSettingsSection() {
         ) : style.mode === "custom" ? (
           <div className="mt-3 max-w-2xl pb-3.5">
             <Textarea
+              dir="auto"
               key={style.customInstructions}
               ref={customInstructionsRef}
               defaultValue={style.customInstructions}
@@ -371,9 +367,9 @@ export function SourceControlWritingSettingsSection() {
                       triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
                       triggerAriaLabel={gt`Review guide model`}
                       {...(mixedReviewGuideModel ? { triggerLabel: gt`Mixed` } : {})}
-                      getModelDisabledReason={reviewGuideModelDisabledReason}
+                      getModelDisabledReason={writerModelDisabledReason}
                       onInstanceModelChange={(instanceId, model) => {
-                        const reason = reviewGuideModelDisabledReason(instanceId, model);
+                        const reason = writerModelDisabledReason(instanceId, model);
                         if (reason) {
                           toastManager.add({
                             type: "error",
@@ -424,21 +420,12 @@ export function SourceControlWritingSettingsSection() {
                         updateSettings({ reviewGuideModelSelection: null });
                         return;
                       }
-                      const seedCandidates = [
-                        activeSelection,
-                        reviewGuideSelection,
-                        ...projectAgentProviders.map((provider) =>
-                          resolveAppModelSelectionState(settings, [provider]),
-                        ),
-                      ];
-                      const isUsableSeed = (candidate: typeof activeSelection) =>
-                        projectAgentProviders.some(
-                          (provider) => provider.instanceId === candidate.instanceId,
-                        ) &&
-                        reviewGuideModelDisabledReason(candidate.instanceId, candidate.model) ===
-                          null;
-                      const seed = seedCandidates.find(isUsableSeed) ?? reviewGuideSelection;
-                      const reason = reviewGuideModelDisabledReason(seed.instanceId, seed.model);
+                      const seed = projectAgentProviders.some(
+                        (provider) => provider.instanceId === activeSelection.instanceId,
+                      )
+                        ? activeSelection
+                        : reviewGuideSelection;
+                      const reason = writerModelDisabledReason(seed.instanceId, seed.model);
                       if (reason) {
                         toastManager.add({
                           type: "error",
@@ -478,6 +465,7 @@ export function SourceControlWritingSettingsSection() {
           >
             <div className="mt-3 max-w-2xl pb-3.5">
               <Textarea
+                dir="auto"
                 key={`${scopeKey}:${mixedReviewGuideInstructions}:${settings.reviewGuideInstructions}`}
                 aria-label={gt`Review guide instructions`}
                 onChange={() => {

@@ -1,9 +1,10 @@
 import { useAtomCommand } from "~/state/use-atom-command";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { PullRequestLabelCandidate, PullRequestRef } from "@t3tools/contracts/pullRequest";
+import type { EnvironmentId, PullRequestLabelCandidate, PullRequestRef } from "@t3tools/contracts";
 import { CheckIcon, TagIcon } from "lucide-react";
 import { msg, useGT, useMessages } from "gt-react";
 import { useState } from "react";
+
+import { m } from "~/i18n/messages";
 
 import { pullRequestEnvironment } from "~/state/pullRequests";
 import { useEnvironmentQuery } from "~/state/query";
@@ -17,7 +18,6 @@ import {
   toggleSelection,
 } from "@t3tools/client-runtime/pull-request-selection";
 
-import { textDirection } from "~/textDirection";
 import { toastManager } from "../ui/toast";
 import { PullRequestCandidatePicker } from "./PullRequestCandidatePicker";
 import { readableFailure } from "./pullRequestDetail.logic";
@@ -32,7 +32,6 @@ export function PullRequestLabelPicker({
   reference: PullRequestRef;
   allowed: boolean;
 }) {
-  const m = useMessages();
   const gt = useGT();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -118,13 +117,10 @@ export function PullRequestLabelPicker({
               className="size-2 shrink-0 rounded-full bg-muted-foreground"
               {...(dot ? { style: { backgroundColor: dot } } : {})}
             />
-            <span dir="auto" className="min-w-0 flex-1 truncate">
+            <span className="min-w-0 flex-1 truncate">
               {candidate.name}
               {candidate.description ? (
-                <span className="text-muted-foreground">
-                  {" "}
-                  · <bdi dir={textDirection(candidate.description)}>{candidate.description}</bdi>
-                </span>
+                <span className="text-muted-foreground"> · {candidate.description}</span>
               ) : null}
             </span>
             {isSelected(draft, candidate.name, candidate.isApplied) ? (

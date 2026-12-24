@@ -1,12 +1,11 @@
-import { canWhenClauseMatch } from "@t3tools/client-runtime/keybinding-when";
-import type { KeybindingShortcut, KeybindingWhenNode } from "@t3tools/contracts/keybindings";
 import {
   isModifierPairShortcut,
   snapShotModifierPairLabel,
   snapShotShortcutModifierPair,
+  type KeybindingShortcut,
   type SnapShotModifier,
   type SnapShotShortcut,
-} from "@t3tools/contracts/settings";
+} from "@t3tools/contracts";
 import { parseKeybindingShortcut } from "@t3tools/shared/keybindings";
 
 import { formatShortcutKeyLabel, formatShortcutLabel, shortcutConflictKey } from "../keybindings";
@@ -22,17 +21,6 @@ const DESKTOP_KEY_ALIASES: Readonly<Record<string, string>> = {
   down: "arrowdown",
   plus: "+",
   minus: "-",
-  equal: "=",
-  comma: ",",
-  period: ".",
-  slash: "/",
-  semicolon: ";",
-  apostrophe: "'",
-  grave: "`",
-  backslash: "\\",
-  bracketleft: "[",
-  bracketright: "]",
-  print: "printscreen",
 };
 
 export function parseDesktopSnapShotShortcut(label: string): KeybindingShortcut | null {
@@ -121,21 +109,13 @@ export function sameSnapShotShortcut(
 
 export function snapShotKeybindingConflict<Command extends string>(
   shortcut: SnapShotShortcut,
-  keybindings: ReadonlyArray<{
-    readonly command: Command;
-    readonly shortcut: KeybindingShortcut;
-    readonly whenAst?: KeybindingWhenNode | undefined;
-  }>,
+  keybindings: ReadonlyArray<{ readonly command: Command; readonly shortcut: KeybindingShortcut }>,
   platform = navigator.platform,
 ): Command | null {
   if (isModifierPairShortcut(shortcut)) return null;
   const key = shortcutConflictKey(shortcut, platform);
-  const context = { isMac: isMacPlatform(platform), isDesktop: true, isWeb: false };
   return (
-    keybindings.find(
-      (binding) =>
-        shortcutConflictKey(binding.shortcut, platform) === key &&
-        canWhenClauseMatch(binding.whenAst, context),
-    )?.command ?? null
+    keybindings.find((binding) => shortcutConflictKey(binding.shortcut, platform) === key)
+      ?.command ?? null
   );
 }

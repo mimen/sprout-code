@@ -5,6 +5,5 @@ github:bmdavis419
 github:juliusmarminge
 github:maria-rcks
 github:markflorkowski
-github:shivamhwp
 github:t3dotgg
 github:Yash-Singh1

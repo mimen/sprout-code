@@ -1,13 +1,11 @@
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import type { EnvironmentShellStatus } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import * as Atom from "effect/reactivity/Atom";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import { Atom } from "effect/reactivity";
 
-import type { WorkspaceSelections } from "../../persistence/mobile-preferences";
 import { scopedProjectKey } from "../../lib/scopedEntities";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { isNewTaskDraftKey } from "../../state/new-task-draft-key";
-import { workspaceSelectionsIn } from "../layout/workspace/workspace-tab-navigation";
 import {
   draftRouteIdentity,
   isDraftThreadRoute,
@@ -103,8 +101,7 @@ export function resolveRouteDraft(input: {
   if (routeDraftId === undefined || (bound && input.flow.draftKey !== routeDraftId)) {
     return { kind: "none" };
   }
-  // A draft created in this flow already lives in memory, even before disk hydration.
-  if (!bound && !input.draftsLoaded) return { kind: "pending" };
+  if (!input.draftsLoaded) return { kind: "pending" };
   if (!isNewTaskDraftKey(routeDraftId) || stamp === undefined) {
     return bound ? { kind: "none" } : { kind: "missing" };
   }
@@ -169,21 +166,13 @@ export function liveNewTaskFlowKeys(state: NavigationRoutes): ReadonlySet<string
   );
 }
 
-// Opening another tab replaces the stack, but the Chats tab reopens its draft
-// route (`threadsDraft`) under the same key, so that route's flow stays too.
-let remembered: WorkspaceSelections = {};
-
 /**
- * Drops the flow of every draft route that left the stack, popped (discarded)
- * or promoted to a live thread, unless it is the draft the Chats tab reopens.
+ * Drops the flow of every draft route that left the stack: popped (discarded)
+ * or promoted to a live thread, whose params no longer carry the draft.
  */
 export function pruneNewTaskFlowStates(state: NavigationRoutes): void {
   const flows = appAtomRegistry.get(flowStatesAtom);
-  remembered = workspaceSelectionsIn(state.routes, remembered);
-  const draft = remembered.threadsDraft;
-  const rememberedFlowKey = draft && newTaskFlowKey({ ...draft, params: draft.params as object });
-  const live = new Set(liveNewTaskFlowKeys(state));
-  if (rememberedFlowKey) live.add(rememberedFlowKey);
+  const live = liveNewTaskFlowKeys(state);
   const kept = Object.entries(flows).filter(([flowKey]) => live.has(flowKey));
   if (kept.length === Object.keys(flows).length) return;
   appAtomRegistry.set(flowStatesAtom, Object.fromEntries(kept));

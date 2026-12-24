@@ -1,22 +1,20 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { formatConjunctionList } from "@t3tools/client-runtime/list-format";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
 import {
   defaultInstanceIdForDriver,
+  PROVIDER_DISPLAY_NAMES,
+  type EnvironmentId,
   type ProviderDriverKind,
   type ProviderInstanceId,
-} from "@t3tools/contracts/providerInstance";
-import type { ServerProvider } from "@t3tools/contracts/server";
+  type ServerProvider,
+} from "@t3tools/contracts";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
-import { getLocale, mSource, msg, plural, part } from "gt-react";
+import { msg, plural, part } from "gt-react";
 
-import type { MessageResolver } from "../i18n/messages";
-import { reuseProvidersIgnoringCheckedAt } from "../state/serverProviders.logic";
+import { m, type MessageResolver } from "../i18n/messages";
 
 export type ProviderUpdateCandidate = ServerProvider & {
   readonly versionAdvisory: NonNullable<ServerProvider["versionAdvisory"]> & {
@@ -142,7 +140,7 @@ export function isProviderUpdateActive(provider: Pick<ServerProvider, "updateSta
   return provider.updateState?.status === "queued" || provider.updateState?.status === "running";
 }
 
-function collectProviderUpdateCandidates(
+export function collectProviderUpdateCandidates(
   providers: ReadonlyArray<ServerProvider>,
 ): ProviderUpdateCandidate[] {
   return dedupeProvidersByDriver(providers.filter(isProviderUpdateCandidate));
@@ -198,17 +196,6 @@ export function canOneClickUpdateProviderCandidate(
   );
 }
 
-/** Picks targets from fresh check times, then keeps `previous` while only check times change. */
-export function reuseProviderUpdateCandidates(
-  previous: ReadonlyArray<ProviderUpdateCandidate> | null,
-  providers: ReadonlyArray<ServerProvider>,
-): ReadonlyArray<ProviderUpdateCandidate> {
-  const candidates = collectProviderUpdateCandidates(providers).filter((candidate) =>
-    canOneClickUpdateProviderCandidate(candidate, providers),
-  );
-  return reuseProvidersIgnoringCheckedAt(previous, candidates);
-}
-
 function formatProviderList(
   providers: ReadonlyArray<Pick<ServerProvider, "driver">>,
   resolve: MessageResolver,
@@ -216,7 +203,13 @@ function formatProviderList(
   const names = providers.map(
     (provider) => PROVIDER_DISPLAY_NAMES[provider.driver] ?? provider.driver,
   );
-  return formatConjunctionList(names, getLocale(), resolve);
+  if (names.length <= 1) return names.join("");
+  if (names.length === 2) {
+    return resolve(msg`${{ first: names[0] }} and ${{ second: names[1] }}`);
+  }
+  return resolve(
+    msg`${{ items: names.slice(0, -1).join(", ") }}, and ${{ last: names[names.length - 1] }}`,
+  );
 }
 
 export interface ProviderUpdateRun {
@@ -241,7 +234,7 @@ export type ProviderUpdateRunOutcome =
 
 export function getProviderUpdateRunOutcome(
   run: ProviderUpdateRun,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ): ProviderUpdateRunOutcome {
   if (isAtomCommandInterrupted(run.result)) return { status: "interrupted" };
   const label = `${run.machineLabel} · ${PROVIDER_DISPLAY_NAMES[run.driver] ?? run.driver}`;
@@ -277,7 +270,7 @@ export function countUpdatedProviders(outcomes: ReadonlyArray<ProviderUpdateRunO
 
 export function getProviderUpdateRunToastView(
   runs: ReadonlyArray<ProviderUpdateRun>,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ): {
   readonly type: "success" | "error";
   readonly title: string;
@@ -393,7 +386,7 @@ function latestTerminalProvidersByDriver(providers: ReadonlyArray<ServerProvider
 export function getProviderUpdateSidebarPillView(
   providers: ReadonlyArray<ServerProvider>,
   options?: ProviderUpdateSidebarPillOptions,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ): ProviderUpdateSidebarPillView | null {
   // Filter active instances before deduplicating drivers because update state is per instance.
   const activeProviders = dedupeProvidersByDriver(providers.filter(isProviderUpdateActive));

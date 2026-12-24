@@ -10,9 +10,9 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import {
   AuthClientMetadataDeviceType,
   AuthEnvironmentScopes,
+  AuthSessionId,
   ServerAuthSessionMethod,
-} from "@t3tools/contracts/auth";
-import { AuthSessionId } from "@t3tools/contracts/baseSchemas";
+} from "@t3tools/contracts";
 
 import {
   type AuthSessionRepositoryError,
@@ -41,7 +41,6 @@ export const AuthSessionRecord = Schema.Struct({
   expiresAt: Schema.DateTimeUtcFromString,
   lastConnectedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
   revokedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
-  proofKeyThumbprint: Schema.NullOr(Schema.String),
 });
 export type AuthSessionRecord = typeof AuthSessionRecord.Type;
 
@@ -164,7 +163,6 @@ const AuthSessionDbRow = Schema.Struct({
   expiresAt: Schema.DateTimeUtcFromString,
   lastConnectedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
   revokedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
-  proofKeyThumbprint: Schema.NullOr(Schema.String),
 });
 
 const AuthSessionRawDbRow = Schema.Struct({
@@ -182,7 +180,6 @@ const AuthSessionRawDbRow = Schema.Struct({
   expiresAt: Schema.Unknown,
   lastConnectedAt: Schema.Unknown,
   revokedAt: Schema.Unknown,
-  proofKeyThumbprint: Schema.Unknown,
 });
 
 const decodeAuthSessionDbRow = Schema.decodeUnknownEffect(AuthSessionDbRow);
@@ -205,7 +202,6 @@ function toAuthSessionRecord(row: typeof AuthSessionDbRow.Type): AuthSessionReco
     expiresAt: row.expiresAt,
     lastConnectedAt: row.lastConnectedAt,
     revokedAt: row.revokedAt,
-    proofKeyThumbprint: row.proofKeyThumbprint,
   };
 }
 
@@ -290,8 +286,7 @@ export const make = Effect.gen(function* () {
           issued_at AS "issuedAt",
           expires_at AS "expiresAt",
           last_connected_at AS "lastConnectedAt",
-          revoked_at AS "revokedAt",
-          proof_key_thumbprint AS "proofKeyThumbprint"
+          revoked_at AS "revokedAt"
         FROM auth_sessions
         WHERE session_id = ${sessionId}
       `,
@@ -335,8 +330,7 @@ export const make = Effect.gen(function* () {
           issued_at AS "issuedAt",
           expires_at AS "expiresAt",
           last_connected_at AS "lastConnectedAt",
-          revoked_at AS "revokedAt",
-          proof_key_thumbprint AS "proofKeyThumbprint"
+          revoked_at AS "revokedAt"
         FROM auth_sessions
         WHERE revoked_at IS NULL
           AND (expires_at > ${now} OR ${sql.in("session_id", connectedSessionIds)})

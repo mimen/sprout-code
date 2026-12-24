@@ -1,5 +1,5 @@
 import { orderDiffFilesForReview } from "@t3tools/client-runtime/diff-file-order";
-import type { PullRequestDiffResult } from "@t3tools/contracts/pullRequest";
+import type { PullRequestDiffResult } from "@t3tools/contracts";
 
 import { msg } from "gt-i18n";
 

@@ -1,4 +1,4 @@
-import { PreviewAutomationControlReason } from "@t3tools/contracts/previewAutomation";
+import { PreviewAutomationControlReason } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -26,7 +26,6 @@ const settle = (work: Promise<unknown>) =>
 export class SessionControl {
   readonly agentId: string | null;
   private readonly onGenerationChange: () => void;
-  private readonly around: <A>(run: () => Promise<A>, agent: boolean) => Promise<A>;
   private tail: Promise<unknown> = Promise.resolve();
   private latestHuman: {
     entry: { viewerId: string; key: string; input: unknown; run: (input: never) => Promise<void> };
@@ -38,32 +37,22 @@ export class SessionControl {
   private epoch = 0;
   private closed = false;
 
-  constructor(
-    agentId: string | null,
-    onGenerationChange: () => void = () => {},
-    /** Wraps each piece of work once its turn comes, so the page paints for it. */
-    around: <A>(run: () => Promise<A>, agent: boolean) => Promise<A> = (run) => run(),
-  ) {
+  constructor(agentId: string | null, onGenerationChange: () => void = () => {}) {
     this.agentId = agentId;
     this.onGenerationChange = onGenerationChange;
-    this.around = around;
   }
 
   get controller() {
     return this.owner;
   }
 
-  get isOpen() {
-    return !this.closed;
-  }
-
   get generation() {
     return this.epoch;
   }
 
-  private enqueue<A>(run: () => Promise<A>, agent = false): Promise<A> {
+  private enqueue<A>(run: () => Promise<A>): Promise<A> {
     this.latestHuman = null;
-    const result = this.tail.then(() => this.around(run, agent));
+    const result = this.tail.then(run);
     this.tail = result.then(
       () => this.pending,
       () => this.pending,
@@ -84,7 +73,7 @@ export class SessionControl {
     this.handoff.add(settled);
   }
 
-  assertOpen() {
+  private assertOpen() {
     if (this.closed)
       throw new BrowserControlInterrupted({
         message: "This browser tab is closed.",
@@ -104,8 +93,6 @@ export class SessionControl {
     if (!allowed())
       throw new BrowserControlInterrupted({ message: "You do not control this browser tab." });
     const epoch = this.epoch;
-    // Only agents act while nobody controls the tab.
-    const agent = this.owner === null;
     return this.enqueue(async () => {
       this.assertOpen();
       if (epoch !== this.epoch || !allowed()) throw new BrowserControlInterrupted();
@@ -116,7 +103,7 @@ export class SessionControl {
         );
       }
       return run();
-    }, agent);
+    });
   }
 
   agentMayAct(agentId: string) {
@@ -148,7 +135,7 @@ export class SessionControl {
   /** Read without control or queueing so agents can observe without delaying human input. */
   observe<A>(run: () => Promise<A>) {
     this.assertOpen();
-    return this.around(run, true);
+    return run();
   }
 
   system<A>(run: () => Promise<A>) {

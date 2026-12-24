@@ -1,5 +1,4 @@
 import { useAtomValue } from "@effect/atom-react";
-import { askedAgo, workflowStartedAgo } from "@t3tools/client-runtime/relative-time";
 import {
   allWorkflowRunNodes,
   groupWorkflowRuns,
@@ -13,8 +12,7 @@ import {
   type WorkflowRunNode,
   withWorkflowRun,
 } from "@t3tools/client-runtime/workflows";
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { WorkflowQuestion } from "@t3tools/contracts/workflow";
+import { EnvironmentId, type WorkflowQuestion } from "@t3tools/contracts";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { T, Var, useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
@@ -103,7 +101,12 @@ function QuestionCard(props: {
             {gt({ context: "workflow run status: it waits on a person" })`Needs you`}
           </Text>
           <Text className="text-xs text-foreground-muted">
-            <RelativeTime timestamp={question.askedAt} sentence={askedAgo} />
+            <T>
+              asked{" "}
+              <Var>
+                <RelativeTime timestamp={question.askedAt} />
+              </Var>
+            </T>
           </Text>
         </View>
       )}
@@ -323,7 +326,12 @@ function RunBody(props: { readonly environmentId: EnvironmentId; readonly node: 
         <View className="flex-row items-center gap-2">
           <WorkflowChip name={run.workflow} />
           <Text className="text-xs text-foreground-muted">
-            <RelativeTime timestamp={run.startedAt} sentence={workflowStartedAgo(run.workflow)} />
+            <T>
+              <Var>{run.workflow}</Var> · started{" "}
+              <Var>
+                <RelativeTime timestamp={run.startedAt} />
+              </Var>
+            </T>
           </Text>
         </View>
         {run.subject === undefined ? null : (

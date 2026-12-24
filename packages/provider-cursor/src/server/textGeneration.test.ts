@@ -1,6 +1,5 @@
 import type { RunResult } from "@cursor/sdk";
-import { TextGenerationError } from "@t3tools/contracts/git";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ProviderInstanceId, TextGenerationError } from "@t3tools/contracts";
 import { CursorSettings } from "../settings.ts";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";

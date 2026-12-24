@@ -1,4 +1,4 @@
-import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ThreadId } from "@t3tools/contracts";
 import {
   injectMcpAppCsp,
   MCP_APP_MAX_HTML_BYTES,

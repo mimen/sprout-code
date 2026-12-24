@@ -1,8 +1,9 @@
 import * as ThreadOrder from "@t3tools/client-runtime/state/thread-order";
 
-import { mSource } from "gt-react-native";
+import { m } from "../../i18n/messages";
 
 export {
+  applyPendingThreadOrder,
   computeThreadMoveAvailability,
   createPendingThreadOrder,
   createThreadMovePlanner,
@@ -12,13 +13,14 @@ export {
   type OrderRow,
   type PendingThreadOrder,
   type ThreadDragSection,
+  type ThreadMoveAvailability,
   type ThreadMoveDestination,
 } from "@t3tools/client-runtime/state/thread-order";
 
 export function threadDragAction(
   source: ThreadOrder.ThreadDragSection,
   destination: ThreadOrder.ThreadDragSection,
-  resolve = mSource,
+  resolve = m,
 ) {
   return ThreadOrder.threadDragAction(source, destination, resolve);
 }

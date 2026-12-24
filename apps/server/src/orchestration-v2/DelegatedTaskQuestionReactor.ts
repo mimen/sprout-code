@@ -1,14 +1,12 @@
 import {
   CommandId,
   MessageId,
+  type OrchestrationV2DomainEvent,
+  type OrchestrationV2RuntimeRequest,
+  type OrchestrationV2Subagent,
   type RuntimeRequestId,
   type ThreadId,
-} from "@t3tools/contracts/baseSchemas";
-import type {
-  OrchestrationV2DomainEvent,
-  OrchestrationV2RuntimeRequest,
-  OrchestrationV2Subagent,
-} from "@t3tools/contracts/orchestrationV2";
+} from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -67,9 +65,7 @@ const make = Effect.gen(function* () {
     parentThreadId: ThreadId,
     requestIds: ReadonlyArray<RuntimeRequestId>,
   ) {
-    const parent = yield* projections.getThreadRecords(parentThreadId, ["runs"], {
-      runStatuses: ["queued"],
-    });
+    const parent = yield* projections.getThreadRecords(parentThreadId, ["runs"]);
     for (const requestId of requestIds) {
       const key = `${parentThreadId}:${requestId}`;
       const messageId = MessageId.make(`message:delegated-task-question:${key}`);
@@ -155,12 +151,7 @@ const make = Effect.gen(function* () {
         ]);
         const questions = runtimeRequests.filter((request) => request.kind === "user_input");
         if (questions.length === 0) return;
-        const { nodes } = yield* projections.getThreadRecords(task.childThreadId, ["nodes"], {
-          nodeIds: questions.map((request) => request.nodeId),
-        });
-        const child = yield* projections.getThreadRecords(task.childThreadId, ["runs"], {
-          runIds: nodes.flatMap((node) => node.runId ?? []),
-        });
+        const child = yield* projections.getThreadRecords(task.childThreadId, ["runs", "nodes"]);
         const taskRunIds = new Set(
           child.runs
             .filter(
@@ -173,7 +164,7 @@ const make = Effect.gen(function* () {
             .map((run) => run.id),
         );
         const taskNodeIds = new Set(
-          nodes
+          child.nodes
             .filter((node) => node.runId !== null && taskRunIds.has(node.runId))
             .map((node) => node.id),
         );
@@ -196,23 +187,17 @@ const make = Effect.gen(function* () {
         yield* cancelQueuedWakes(parentThreadId, [event.payload.id]);
         return;
       }
-      const {
-        runs: [askingRun],
-      } = yield* projections.getThreadRecords(child.id, ["runs"], {
-        runIds: event.runId === undefined ? [] : [event.runId],
-      });
+      const parent = yield* projections.getThreadRecords(parentThreadId, ["subagents", "runs"]);
+      const { runs } = yield* projections.getThreadRecords(child.id, ["runs"]);
       const run =
-        askingRun ??
-        (yield* projections.getThreadRecords(child.id, ["runs"], { latestRunLimit: 1 })).runs[0];
+        runs.find((run) => run.id === event.runId) ??
+        runs.toSorted((a, b) => b.ordinal - a.ordinal)[0];
       const taskId =
         run?.delegatedTaskId ??
         (child.forkedFrom?.type === "node" ? child.forkedFrom.nodeId : undefined);
-      if (taskId === undefined) return;
-      const parent = yield* projections.getThreadRecords(parentThreadId, ["subagents", "runs"], {
-        subagentIds: [taskId],
-        runStatuses: ["preparing", "starting", "running"],
-      });
-      const task = parent.subagents.find((candidate) => candidate.origin === "app_owned");
+      const task = parent.subagents.find(
+        (candidate) => candidate.origin === "app_owned" && candidate.id === taskId,
+      );
       if (
         task === undefined ||
         parent.thread.archivedAt !== null ||
@@ -224,7 +209,11 @@ const make = Effect.gen(function* () {
       if (
         task.completionWake === "settled_only" &&
         event.payload.responseCapability.type === "live" &&
-        parent.runs.some((run) => run.id === task.runId)
+        parent.runs.some(
+          (run) =>
+            run.id === task.runId &&
+            (run.status === "preparing" || run.status === "starting" || run.status === "running"),
+        )
       ) {
         return;
       }
@@ -265,7 +254,7 @@ const make = Effect.gen(function* () {
   )(function* () {
     const parentReactions = yield* KeyedLock.makeRunner<ThreadId>();
     yield* forkParked(
-      Stream.runForEach(engine.streamReactorEvents("lifecycle"), (event) =>
+      Stream.runForEach(engine.streamDomainEvents, (event) =>
         parentOf(event).pipe(
           Effect.flatMap((parentThreadId) =>
             parentThreadId === null

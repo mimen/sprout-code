@@ -3,9 +3,9 @@ import {
   EnvironmentId,
   MessageId,
   ProjectId,
+  ProviderInstanceId,
   ThreadId,
-} from "@t3tools/contracts/baseSchemas";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+} from "@t3tools/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { appAtomRegistry } from "./atom-registry";

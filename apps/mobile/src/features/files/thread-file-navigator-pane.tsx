@@ -1,7 +1,6 @@
 import { resolveFilesystemReadAccess } from "@t3tools/client-runtime/state/filesystem";
-import { projectPanelPath } from "@t3tools/client-runtime/project-entry-path";
 import { environmentSession } from "../../state/session";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId } from "@t3tools/contracts";
 import { AppBar } from "../../components/ui/AppBar";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { useGT, useMessages } from "gt-react-native";
@@ -9,7 +8,7 @@ import { useState } from "react";
 import { SheetPane } from "../../components/ui/SheetPane";
 
 import { useEnvironmentQuery } from "../../state/query";
-import { useEnvironmentConnection } from "../../state/presentation";
+import { useEnvironmentPresentation } from "../../state/presentation";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { FileTreeBrowser } from "./FileTreeBrowser";
 import { useFileTreeEntries } from "./useFileTreeEntries";
@@ -33,11 +32,11 @@ export function ThreadFileNavigatorPane(props: {
   const fileAccessSession = useEnvironmentQuery(
     environmentSession.sessionStateAtom(props.environmentId),
   );
-  const fileEnvironment = useEnvironmentConnection(props.environmentId);
+  const fileEnvironment = useEnvironmentPresentation(props.environmentId);
   const fileAccess = resolveFilesystemReadAccess(
     {
       isCatalogReady: fileEnvironment.isReady,
-      connection: fileEnvironment.connection,
+      connection: fileEnvironment.presentation?.connection ?? null,
       session: fileAccessSession.data,
       sessionError: fileAccessSession.error,
     },
@@ -53,7 +52,7 @@ export function ThreadFileNavigatorPane(props: {
     preloadWorkspaceFileContents({
       cwd: props.cwd,
       environmentId: props.environmentId,
-      relativePath: projectPanelPath(relativePath),
+      relativePath,
       theme: highlightTheme,
     });
   };
@@ -100,9 +99,7 @@ export function ThreadFileNavigatorPane(props: {
         }}
         refresh={{ accessibilityLabel: gt`Refresh files`, onPress: entriesQuery.refresh }}
       />
-      <ScreenContent insetHorizontal avoidsKeyboard>
-        {fileTree}
-      </ScreenContent>
+      <ScreenContent insetHorizontal>{fileTree}</ScreenContent>
     </SheetPane>
   );
 }

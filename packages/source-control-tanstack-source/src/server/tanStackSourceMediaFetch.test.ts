@@ -2,8 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import * as HttpClient from "effect/http/HttpClient";
-import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import { HttpClient, HttpClientResponse } from "effect/http";
 
 import * as Credentials from "./TanStackSourceCredentials.ts";
 import * as TanStackSourceMediaFetch from "./tanStackSourceMediaFetch.ts";

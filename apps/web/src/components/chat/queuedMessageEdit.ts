@@ -1,35 +1,31 @@
 import { resolveQueuedEditExit } from "@t3tools/client-runtime/queued-run-edit";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
   ChatAttachment,
   ChatFileAttachment,
   ChatImageAttachment,
-} from "@t3tools/contracts/chatAttachment";
-import type {
   ComposerContextId,
   ComposerContextRecord,
+  EnvironmentId,
+  ModelSelection,
   OrchestrationMessageContext,
   ResponseContextRecord,
-} from "@t3tools/contracts/composerContext";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+} from "@t3tools/contracts";
 import * as Equal from "effect/Equal";
 import {
   composerDraftHasUserContent,
-  composerTargetKey,
   useComposerDraftStore,
   type ComposerFileAttachment,
   type ComposerImageAttachment,
   type ComposerThreadTarget,
 } from "../../composerDraftStore";
-import { getMessages, msg } from "gt-react";
-
-import { movePendingKeys } from "./pendingKeys";
+import { msg } from "gt-react";
+import { m } from "../../i18n/messages";
 import { discardComposerDraftContent } from "../../lib/discardComposerDraft";
 import {
   attachmentContextRecord,
   isSameComposerContextPayload,
 } from "../../lib/composerContextRecords";
-import { removeInlineContextReference } from "@t3tools/client-runtime/composer-editor/inline-context-references";
+import { removeInlineContextReference } from "../../lib/composerContextReferences";
 
 export function isQueuedImageAttachment(
   attachment: ChatAttachment,
@@ -132,11 +128,6 @@ export function recoverQueuedMessageEdit(input: {
       composerDraftHasUserContent(recoveredDraft) &&
       !composerDraftHasUserContent(store.getComposerDraft(input.threadTarget)),
   });
-  // Keys can join an occupied draft without copying the original queued message back into it.
-  const movedKeys = movePendingKeys(
-    composerTargetKey(input.editTarget),
-    composerTargetKey(input.threadTarget),
-  );
   if (recovery === "kept") {
     if (draft && strippedPrompt !== undefined && strippedPrompt !== draft.prompt) {
       store.setPrompt(input.editTarget, strippedPrompt);
@@ -152,7 +143,7 @@ export function recoverQueuedMessageEdit(input: {
   } else {
     discardQueuedEditDraft(input.editTarget);
   }
-  return movedKeys && recovery === "clean" ? "kept" : recovery;
+  return recovery;
 }
 
 export async function prepareQueuedEditAttachments(input: {
@@ -166,7 +157,7 @@ export async function prepareQueuedEditAttachments(input: {
 }) {
   const files = input.files.length === 0 ? [] : await input.uploadFiles(input.files);
   if (files.length !== input.files.length)
-    throw new Error((await getMessages())(msg("Retry or remove failed uploads before saving.")));
+    throw new Error(m(msg("Retry or remove failed uploads before saving.")));
   const images = await Promise.all(
     input.images.map(async (image) => ({
       type: "image" as const,

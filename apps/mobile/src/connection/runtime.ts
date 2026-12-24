@@ -1,6 +1,4 @@
-import * as ClientState from "@t3tools/client-runtime/state/client-state";
 import { Connection } from "@t3tools/client-runtime/connection";
-import { ClientCapabilities } from "@t3tools/client-runtime/platform";
 import { ShellSnapshotLoader } from "@t3tools/client-runtime/state/shell";
 import { PullRequestDiffLoader } from "@t3tools/client-runtime/state/pull-requests";
 import {
@@ -9,7 +7,7 @@ import {
 } from "@t3tools/client-runtime/state/threads";
 import { Platform } from "react-native";
 import * as Layer from "effect/Layer";
-import * as Atom from "effect/reactivity/Atom";
+import { Atom } from "effect/reactivity";
 
 import type { FoundationHotModule } from "../lib/foundation-fast-refresh";
 import { hotSwappableAtomRuntime } from "../lib/hot-swappable-atom-runtime";
@@ -27,26 +25,9 @@ const layerSnapshotLoader = Layer.mergeAll(
   BoundedThreadSnapshotLoader.layer,
   ShellSnapshotLoader.layer,
   ThreadHistoryController.layer,
-  Layer.succeed(ClientCapabilities.TimelineHistoryGaps, true),
 );
 
-// The sessions' config subscription options; the server config state reuses that subscription.
-const serverConfigOptions = {
-  omitKeybindings: true,
-  sparseSettings: true,
-  usageLimitSources: true,
-  hostPressure: true,
-  usageLimitsCommand: true,
-  providerCatalogsOnDemand: true,
-  providerCatalogDigests: true,
-  providerStatusDeltas: true,
-  modelCapabilityProfiles: true,
-};
-
-const layerClientState = ClientState.layer();
-
 type ConnectionLayerSource =
-  | typeof layerClientState
   | typeof Connection.layer
   | typeof layerSnapshotLoader
   | typeof Runtime.layer
@@ -54,12 +35,19 @@ type ConnectionLayerSource =
   | typeof BackgroundActivity.layerObserver
   | typeof BackgroundActivity.layerReporter;
 
-const layerProvidedClientConnection = layerClientState.pipe(
-  Layer.provideMerge(layerSnapshotLoader),
+const layerProvidedClientConnection = layerSnapshotLoader.pipe(
   Layer.provideMerge(
     Connection.layerWithOptions({
       routeOrder: Platform.OS === "android" ? "saved" : "responsive",
-      ...serverConfigOptions,
+      omitKeybindings: true,
+      sparseSettings: true,
+      usageLimitSources: true,
+      hostPressure: true,
+      usageLimitsCommand: true,
+      providerCatalogsOnDemand: true,
+      providerCatalogDigests: true,
+      providerStatusDeltas: true,
+      modelCapabilityProfiles: true,
       // Halves idle pings. The timeout is checked on ping ticks, after an unanswered ping
       // and 15 s with no frame: within 25 s of the last frame (20 s at the 5 s default),
       // and a host stalled for 10 s can lose the socket (15 s at the default).

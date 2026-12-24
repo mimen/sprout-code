@@ -4,10 +4,10 @@ import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   trimAsciiWhitespace,
   type RunId,
+  type ScopedThreadRef,
   type ThreadId,
   type TurnItemId,
-} from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+} from "@t3tools/contracts";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
@@ -215,9 +215,11 @@ export const useDiffPanelStore = create<DiffPanelStoreState>()(
         const threadKey = scopedThreadKey(ref);
         const previous = state.byThreadKey[threadKey];
         const latestTurnId = availableTurnIds[0];
-        if (previous?.kind !== "turn" || availableTurnIds.includes(previous.turnId)) return;
-        if (latestTurnId === undefined) {
-          set(withScope(state, ref, state.defaultScope));
+        if (
+          previous?.kind !== "turn" ||
+          latestTurnId === undefined ||
+          availableTurnIds.includes(previous.turnId)
+        ) {
           return;
         }
         set({

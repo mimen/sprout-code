@@ -1,20 +1,18 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { SecretReference } from "@t3tools/contracts/secretReference";
-import type { ServerProvider } from "@t3tools/contracts/server";
 import {
+  type EnvironmentId,
+  isSecretReference,
+  type ProviderInstanceId,
+  type SecretReference,
+  type ServerProvider,
   TextGeneratorConfig,
   type TextGeneratorModel,
   type TextGeneratorUpdate,
-} from "@t3tools/contracts/settings";
-import { isSecretReference } from "@t3tools/contracts/settingsSecretValue";
+} from "@t3tools/contracts";
 import { pickModelSelection } from "@t3tools/shared/model";
-import { foldSearchText } from "@t3tools/shared/path";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { formatEnvironmentQueryError } from "~/state/query";
+import { AsyncResult } from "effect/reactivity";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { MoreVertical, PlusIcon, ServerIcon } from "lucide-react";
+import { CheckIcon, MoreVertical, PlusIcon, ServerIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
 
@@ -678,19 +676,23 @@ function TextGenerationTaskPicker({
   );
 }
 
-/** Searchable models. */
+/** Searchable models; selectable when `onSelect` is given. */
 function TextGeneratorModelList({
   models,
+  selected,
+  onSelect,
 }: {
   readonly models: ReadonlyArray<TextGeneratorModel>;
+  readonly selected?: string | null;
+  readonly onSelect?: (id: string) => void;
 }) {
   const gt = useGT();
   const [query, setQuery] = useState("");
-  const needle = foldSearchText(query.trim());
+  const needle = query.trim().toLowerCase();
   const shown = needle
     ? models.filter(
         (model) =>
-          foldSearchText(model.id).includes(needle) || foldSearchText(model.name).includes(needle),
+          model.id.toLowerCase().includes(needle) || model.name.toLowerCase().includes(needle),
       )
     : models;
   return (
@@ -722,10 +724,11 @@ function TextGeneratorModelList({
             <T>No models match.</T>
           </p>
         ) : (
-          <ul role="list" aria-label={gt`Models`}>
-            {shown.map((model) => (
-              <li key={model.id}>
-                <div className="flex items-center gap-2 px-3 py-2 text-sm">
+          <ul role={onSelect ? "listbox" : "list"} aria-label={gt`Models`}>
+            {shown.map((model) => {
+              const isSelected = model.id === selected;
+              const label = (
+                <>
                   <span className="grid min-w-0 flex-1">
                     <span className="truncate">{model.name}</span>
                     {model.name !== model.id ? (
@@ -734,9 +737,29 @@ function TextGeneratorModelList({
                       </span>
                     ) : null}
                   </span>
-                </div>
-              </li>
-            ))}
+                  {isSelected ? <CheckIcon className="size-4 shrink-0 text-primary" /> : null}
+                </>
+              );
+              return (
+                <li
+                  key={model.id}
+                  role={onSelect ? "option" : undefined}
+                  aria-selected={onSelect ? isSelected : undefined}
+                >
+                  {onSelect ? (
+                    <button
+                      type="button"
+                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+                      onClick={() => onSelect(model.id)}
+                    >
+                      {label}
+                    </button>
+                  ) : (
+                    <div className="flex items-center gap-2 px-3 py-2 text-sm">{label}</div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>
@@ -772,8 +795,7 @@ function TextGeneratorModelsDialog({
     }
   };
   const models = AsyncResult.isSuccess(result) ? result.value : null;
-  const error =
-    result._tag === "Failure" ? formatEnvironmentQueryError(result.cause, messages) : undefined;
+  const error = Option.getOrUndefined(AsyncResult.error(result));
   return (
     <Dialog
       open

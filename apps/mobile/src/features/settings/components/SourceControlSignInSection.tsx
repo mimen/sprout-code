@@ -1,6 +1,6 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { type M, useGT, useMessages } from "gt-react-native";
-import type { SourceControlSignInPrompt } from "@t3tools/contracts/sourceControl";
+import { useGT } from "gt-react-native";
+import type { SourceControlSignInPrompt } from "@t3tools/contracts";
 import {
   readHostCredentialSettings,
   type SourceControlAppSignIn,
@@ -10,6 +10,7 @@ import * as Cause from "effect/Cause";
 import * as Clipboard from "expo-clipboard";
 import { useRef, useState } from "react";
 import { tryOpenExternalUrl } from "../../../lib/openExternalUrl";
+import { m } from "../../../i18n/messages";
 
 import * as Dialog from "../../../components/ui/Dialog";
 import { serverEnvironment } from "../../../state/server";
@@ -18,7 +19,7 @@ import { useAtomCommand } from "../../../state/use-atom-command";
 import type { SettingsTarget } from "../settings-environment-filter";
 import { SettingsRow } from "./SettingsRow";
 
-const failureMessage = (cause: Cause.Cause<unknown>, m: M) => {
+const failureMessage = (cause: Cause.Cause<unknown>) => {
   const error = Cause.squash(cause);
   return error instanceof Error ? (errorDisplayMessage(error, m) ?? error.message) : String(error);
 };
@@ -33,7 +34,6 @@ export function AppSignInRow(props: {
   readonly appSignIn: SourceControlAppSignIn;
   readonly disabled: boolean;
 }) {
-  const m = useMessages();
   const gt = useGT();
   const { environment, definition, appSignIn } = props;
   const environmentId = environment.environmentId;
@@ -82,7 +82,7 @@ export function AppSignInRow(props: {
     const started = await start({ environmentId, input });
     if (started._tag !== "Success") {
       setPending(null);
-      Dialog.alert(gt`Could not start the sign-in`, failureMessage(started.cause, m));
+      Dialog.alert(gt`Could not start the sign-in`, failureMessage(started.cause));
       return;
     }
     const prompt = started.value;
@@ -94,7 +94,7 @@ export function AppSignInRow(props: {
     attempt.current = null;
     setPending(null);
     if (finished._tag !== "Success") {
-      Dialog.alert(gt`Sign-in did not finish`, failureMessage(finished.cause, m));
+      Dialog.alert(gt`Sign-in did not finish`, failureMessage(finished.cause));
     }
   };
 

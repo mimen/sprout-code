@@ -1,8 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Layer from "effect/Layer";
-import { ThreadId } from "@t3tools/contracts/baseSchemas";
-import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { ProviderDriverKind, ThreadId } from "@t3tools/contracts";
 import { assert, it } from "@effect/vitest";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";

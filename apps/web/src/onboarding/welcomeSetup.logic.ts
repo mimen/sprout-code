@@ -1,17 +1,15 @@
-import type { ProviderInstanceConfig } from "@t3tools/contracts/providerInstance";
-import type {
-  ProviderAuthInteraction,
-  ProviderAuthState,
-  ProviderInstallState,
-} from "@t3tools/contracts/providerSetup";
-import { isProviderAvailable, type ServerProvider } from "@t3tools/contracts/server";
-import type { ServerSettings } from "@t3tools/contracts/settings";
-
 import {
-  readCodexSetupMode,
-  withProviderEnabled,
-} from "@t3tools/client-runtime/provider-instance-settings";
-import { isBrokenVersion, welcomeAgentState } from "./welcomePage.logic";
+  isProviderAvailable,
+  type ProviderAuthInteraction,
+  type ProviderAuthState,
+  type ProviderInstallState,
+  type ProviderInstanceConfig,
+  type ServerProvider,
+  type ServerSettings,
+} from "@t3tools/contracts";
+
+import { readCodexSetupMode } from "../components/settings/CodexSetupSection.logic";
+import { isBrokenVersion, turnedOnInstance, welcomeAgentState } from "./welcomePage.logic";
 
 type ComputerSettings = Pick<ServerSettings, "providerInstances" | "projectSettingsOverrides">;
 
@@ -87,7 +85,7 @@ export function setUpInstance(
   instance: ProviderInstanceConfig,
   setupModeLocked: boolean,
 ): ProviderInstanceConfig {
-  const on = withProviderEnabled(instance, true);
+  const on = turnedOnInstance(instance);
   if (setupModeLocked || readCodexSetupMode(on.config) !== "managed") return on;
   const config = typeof on.config === "object" && on.config !== null ? on.config : {};
   return { ...on, config: { ...config, setupMode: "existing" } };
@@ -245,7 +243,7 @@ function signInSteps(auth: ProviderAuthState | null): ReadonlyArray<AgentSetupSt
         {
           kind: "signIn",
           status: auth.phase === "verifying" ? "verifying" : "starting",
-          message: auth.message,
+          message: null,
         },
       ];
   }

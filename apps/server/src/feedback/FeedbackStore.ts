@@ -2,19 +2,17 @@
 // what it recorded, so it stays answerable after its turn ends and after a restart.
 import {
   type AgentFeedbackAnswerInput,
+  type AgentFeedbackMode,
   type AgentFeedbackPreview,
   type AgentFeedbackRequestStatus,
-  type AgentFeedbackTrace,
   AgentFeedbackRequestError,
-} from "@t3tools/contracts/agentFeedback";
-import {
+  type AgentFeedbackTrace,
   CommandId,
-  TurnItemId,
   type NodeId,
   type RunId,
   type ThreadId,
-} from "@t3tools/contracts/baseSchemas";
-import type { AgentFeedbackMode } from "@t3tools/contracts/settings";
+  TurnItemId,
+} from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -232,16 +230,20 @@ const make = Effect.gen(function* () {
     const { kind, subject, expected, actual, workaround, trace, userRequested, source } = report;
     // A report links to no install. One that left without the user seeing it carries only its
     // categories and the failed call's code; the agent's text stays in the local copy.
-    const sent = yield* analytics.record("agent.feedback", {
-      kind,
-      subject,
-      ...(userRequested ? { expected, actual, workaround } : {}),
-      ...(errorCode === undefined ? {} : { errorCode }),
-      trace,
-      userRequested,
-      source,
-      ...dimensions,
-    });
+    const sent = yield* analytics.record(
+      "agent.feedback",
+      {
+        kind,
+        subject,
+        ...(userRequested ? { expected, actual, workaround } : {}),
+        ...(errorCode === undefined ? {} : { errorCode }),
+        trace,
+        userRequested,
+        source,
+        ...dimensions,
+      },
+      { anonymous: true },
+    );
     if (!sent) {
       // A failed clear leaves the report reading as sent, on purpose: uncertain reads as sent.
       yield* sql`UPDATE agent_feedback SET sent = 0 WHERE id = ${report.id}`.pipe(

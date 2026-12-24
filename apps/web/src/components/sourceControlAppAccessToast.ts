@@ -1,8 +1,9 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId } from "@t3tools/contracts";
 import { appSignInTargetForRemote } from "@t3tools/client-runtime/source-control-clients";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import { getMessages, msg } from "gt-react";
+import { msg } from "gt-react";
 
+import { m } from "../i18n/messages";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { sourceControlEnvironment } from "../state/sourceControl";
 import { toastManager } from "./ui/toast";
@@ -15,7 +16,6 @@ export async function suggestAppAccessForRemote(
   environmentId: EnvironmentId,
   remoteUrl: string,
 ): Promise<void> {
-  const m = await getMessages();
   const target = appSignInTargetForRemote(remoteUrl);
   if (target === null) return;
   const result = await runAtomCommand(

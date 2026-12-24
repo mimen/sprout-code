@@ -1,4 +1,4 @@
-import type { AuthConnectDevice } from "@t3tools/contracts/auth";
+import type { AuthConnectDevice } from "@t3tools/contracts";
 
 /**
  * T3 Connect device keys first seen on a host after `seenThrough`, a host-clock watermark each

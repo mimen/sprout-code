@@ -2,17 +2,16 @@ import { useAtomValue } from "@effect/atom-react";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ProjectId, ScopedThreadRef } from "@t3tools/contracts";
 import { foldSearchText } from "@t3tools/shared/path";
-import { useMessages, T, useGT } from "gt-react";
-import { FolderXIcon, MessageSquareDashedIcon, SearchIcon } from "lucide-react";
+import { T, useGT } from "gt-react";
+import { FolderXIcon, SearchIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { textDirection } from "~/textDirection";
 
-import { useProject, useProjects } from "../../state/entities";
+import { m } from "../../i18n/messages";
+import { useProject, useProjects, useThreadShell } from "../../state/entities";
 import { projectEnvironment } from "../../state/projects";
-import { environmentThreadShells } from "../../state/threads";
 import {
   closeThreadWorkspaceDialog,
   openThreadWorkspaceDialog,
@@ -21,7 +20,6 @@ import {
 } from "../../state/threadWorkspace";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { DialogWindow } from "../DialogWindow";
-import { ProjectFavicon } from "../ProjectFavicon";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -42,7 +40,6 @@ export function MissingWorkspaceWarning({
   path,
   changeProject,
   canMove,
-  canLeaveProject,
   checking,
   onCheck,
 }: {
@@ -50,7 +47,6 @@ export function MissingWorkspaceWarning({
   readonly path: string;
   readonly changeProject: boolean;
   readonly canMove: boolean;
-  readonly canLeaveProject: boolean;
   readonly checking: boolean;
   readonly onCheck: () => void;
 }) {
@@ -78,15 +74,13 @@ export function MissingWorkspaceWarning({
                 >
                   {changeProject ? <T>Change project folder</T> : <T>Choose folder</T>}
                 </Button>
-                {canLeaveProject ? (
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    onClick={() => openThreadWorkspaceDialog(thread, "scratch")}
-                  >
-                    <T>Continue without project</T>
-                  </Button>
-                ) : null}
+                <Button
+                  size="xs"
+                  variant="outline"
+                  onClick={() => openThreadWorkspaceDialog(thread, "scratch")}
+                >
+                  <T>Continue without project</T>
+                </Button>
               </>
             ) : null}
             <Button size="xs" variant="ghost" disabled={checking} onClick={onCheck}>
@@ -110,10 +104,9 @@ export function ThreadWorkspaceDialogHost() {
 }
 
 function ThreadWorkspaceDialog({ request }: { readonly request: ThreadWorkspaceDialogRequest }) {
-  const m = useMessages();
   const { thread, mode } = request;
   const gt = useGT();
-  const shell = useAtomValue(environmentThreadShells.threadWorkspaceAtom(thread));
+  const shell = useThreadShell(thread);
   const current = useProject(shell ? scopeProjectRef(thread.environmentId, shell.projectId) : null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState("");
@@ -254,9 +247,11 @@ function ThreadWorkspaceDialog({ request }: { readonly request: ThreadWorkspaceD
                   >
                     <Radio value={project.id} />
                     <span className="min-w-0">
-                      <span className="flex items-center gap-1.5 text-sm font-medium">
-                        <ProjectFavicon project={project} className="size-4" defer />
-                        <span dir={textDirection(project.title)}>{project.title}</span>
+                      <span
+                        className="block text-sm font-medium"
+                        dir={textDirection(project.title)}
+                      >
+                        {project.title}
                       </span>
                       <span className="block break-all font-mono text-xs text-muted-foreground">
                         {project.workspaceRoot}
@@ -267,11 +262,7 @@ function ThreadWorkspaceDialog({ request }: { readonly request: ThreadWorkspaceD
                 {showScratch ? (
                   <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-border p-3">
                     <Radio value="scratch" />
-                    <span className="flex items-center gap-1.5 text-sm font-medium">
-                      <MessageSquareDashedIcon
-                        aria-hidden="true"
-                        className="size-4 shrink-0 text-icon-muted"
-                      />
+                    <span className="text-sm font-medium">
                       <T>No project</T>
                     </span>
                   </label>

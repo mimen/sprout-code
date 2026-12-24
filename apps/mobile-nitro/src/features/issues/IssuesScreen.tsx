@@ -11,17 +11,16 @@ import {
   issueProjectChoices,
   type IssueProjectFilter,
 } from "@t3tools/client-runtime/issue-list";
-import { issueKeyIncludesScope } from "@t3tools/client-runtime/issue-presentation";
 import type { MergedIssueList } from "@t3tools/client-runtime/state/issues";
 import { issueTrackerDetailText } from "@t3tools/client-runtime/state/issue-trackers";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
+  EnvironmentId,
   IssueInvolvement,
   IssueListInput,
   IssueListSort,
   IssueListState,
-} from "@t3tools/contracts/issue";
+} from "@t3tools/contracts";
 import { msg, type Msg } from "gt-i18n";
 import {
   createContext,
@@ -33,8 +32,9 @@ import {
   useRef,
   useState,
 } from "react";
+import { Platform } from "nitro-ui-core";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
-import { ListDataSource, List, type ListRenderers, Text, View } from "nitro-ui-renderer";
+import { createListDataSource, List, type ListRenderers, Text, View } from "nitro-ui-renderer";
 
 import { type MessageResolver, m as mNow, useMessages } from "../../i18n/messages.ts";
 import { useSelectedSplitDetail } from "../../navigation/rootNavigation.ts";
@@ -45,7 +45,6 @@ import {
   type ForgeEnvironment,
   forgeEnvironmentsAtom,
   issues,
-  formatQueryError,
   mergedIssueLists,
 } from "../../state/forge.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
@@ -68,7 +67,6 @@ import { toneColor } from "../pull-requests/pullRequestPresentation.ts";
 import { issueListFiltersAtom } from "./issueListFilters.ts";
 import { issueStatus } from "./issuePresentation.ts";
 import { issueViewMatches, type IssueSavedViewScope } from "./issueSavedViews.ts";
-import { useListBottomPadding } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
 
 type Rows = {
@@ -112,7 +110,8 @@ function IssueRow(props: Rows["issue"]) {
   const splitRole = useSplitRole();
   const { entry } = props;
   const status = issueStatus(entry.state);
-  const keyNamesScope = issueKeyIncludesScope(entry);
+  // A Linear key already names its team; a git host's number needs the repository.
+  const keyNamesScope = entry.displayKey.startsWith(`${entry.scope}-`);
   return (
     <ForgeListRow
       icon={status.icon}
@@ -152,7 +151,6 @@ function IssueRow(props: Rows["issue"]) {
           scope: entry.scope,
           issueKey: entry.key,
           title: entry.displayKey,
-          url: entry.url,
         })
       }
     />
@@ -211,10 +209,9 @@ function issueListModel(input: {
   const moreFailure = [...held.values()].find((page) => page.moreFailure)?.moreFailure ?? null;
   const groups = groupIssues(held, query, input.projects, sort);
   const entries = groups.flatMap((group) => group.rows).sort(issueOrder(sort));
-  const error = list.failure === null ? null : formatQueryError(list.failure, m);
   const notices = [
     // An environment that failed while another answered: its issues are missing from the rows.
-    ...(entries.length > 0 && error ? [error] : []),
+    ...(entries.length > 0 && list.error ? [list.error] : []),
     ...groups.flatMap((group) => [
       ...(group.tracker.configured
         ? []
@@ -224,11 +221,11 @@ function issueListModel(input: {
       ...group.errors.map((error) => `${error.projectTitle}: ${error.message}`),
     ]),
   ];
-  const emptyMessage = error
+  const emptyMessage = list.error
     ? {
         icon: "exclamationmark.triangle",
         title: m(msg("Couldn't load issues")),
-        detail: error,
+        detail: list.error,
       }
     : scopedReachable.length > 0
       ? {
@@ -269,7 +266,7 @@ function issueListModel(input: {
     entries,
     notices,
     emptyMessage,
-    loadingFirst: list.awaitingFirstAnswer && list.answers.length === 0,
+    loadingFirst: list.isPending && list.answers.length === 0,
     moreFailure,
     continuable: [...held.values()].some((page) => Object.keys(page.nextCursors).length > 0),
   };
@@ -288,8 +285,7 @@ const label = <Value extends string>(
 export function IssuesScreen() {
   const theme = useTheme();
   const m = useMessages();
-  const insets = useSafeArea("left", "right");
-  const listBottomPadding = useListBottomPadding(16);
+  const insets = useSafeArea("left", "right", "bottom");
   const environments = useAtomValue(forgeEnvironmentsAtom);
   const projects = useAtomValue(environmentProjects.projectsAtom);
   const [state, setState] = useState<IssueListState>("open");
@@ -581,21 +577,20 @@ export function IssuesScreen() {
     </ChipRow>
   );
 
-  const [rows] = useState(
-    () =>
-      new ListDataSource<Rows>({
-        isContentEqualByType: {
-          issue: (left, right) =>
-            left.data.selected === right.data.selected &&
-            left.data.entry.url === right.data.entry.url &&
-            left.data.entry.updatedAt === right.data.entry.updatedAt &&
-            left.data.entry.state.name === right.data.entry.state.name &&
-            left.data.entry.title === right.data.entry.title &&
-            left.data.entry.commentCount === right.data.entry.commentCount &&
-            left.data.entry.labels.length === right.data.entry.labels.length &&
-            Math.floor(left.data.nowMs / 60_000) === Math.floor(right.data.nowMs / 60_000),
-        },
-      }),
+  const [rows] = useState(() =>
+    createListDataSource<Rows>({
+      isContentEqualByType: {
+        issue: (left, right) =>
+          left.data.selected === right.data.selected &&
+          left.data.entry.url === right.data.entry.url &&
+          left.data.entry.updatedAt === right.data.entry.updatedAt &&
+          left.data.entry.state.name === right.data.entry.state.name &&
+          left.data.entry.title === right.data.entry.title &&
+          left.data.entry.commentCount === right.data.entry.commentCount &&
+          left.data.entry.labels.length === right.data.entry.labels.length &&
+          Math.floor(left.data.nowMs / 60_000) === Math.floor(right.data.nowMs / 60_000),
+      },
+    }),
   );
 
   const splitRole = useSplitRole();
@@ -681,7 +676,7 @@ export function IssuesScreen() {
             left: insets.left,
             right: insets.right,
             top: 0,
-            bottom: listBottomPadding,
+            bottom: Platform.OS === "android" ? insets.bottom + 88 : 16,
           }}
           refreshControl={{ refreshing: pulled, onRefresh: refresh }}
           layout={{ flex: 1 }}

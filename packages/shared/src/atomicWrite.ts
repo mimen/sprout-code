@@ -18,8 +18,6 @@ const LOCKED_RENAME_RETRIES = 20;
 const LOCKED_RENAME_RETRY_DELAY = "100 millis";
 const CHUNK_WRITE_LENGTH = 1 << 20;
 
-export const ATOMIC_WRITE_TEMP_PREFIX = "t3-write-";
-
 // Saves keep the replaced file's mode and create new files owner-only; chmod, since the umask narrows an open mode.
 const replacedMode = (fs: FileSystem.FileSystem, targetPath: string) =>
   fs.stat(targetPath).pipe(
@@ -31,11 +29,9 @@ const replacedMode = (fs: FileSystem.FileSystem, targetPath: string) =>
   );
 
 /** Resolves symlink targets before renaming so writes preserve the link. Iterable contents stream in bounded batches. */
-export const writeFileStringAtomically = <E = never, R = never>(input: {
+export const writeFileStringAtomically = (input: {
   readonly filePath: string;
   readonly contents: string | Iterable<string>;
-  /** Runs once the new contents are on disk; a failure leaves the target untouched. */
-  readonly beforeRename?: Effect.Effect<void, E, R>;
 }) =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -50,7 +46,7 @@ export const writeFileStringAtomically = <E = never, R = never>(input: {
       const tempDirectory = yield* Effect.acquireRelease(
         fs.makeTempDirectory({
           directory: targetDirectory,
-          prefix: ATOMIC_WRITE_TEMP_PREFIX,
+          prefix: "t3-write-",
         }),
         (directory) => fs.remove(directory, { recursive: true }).pipe(Effect.ignore({ log: true })),
       );
@@ -85,7 +81,6 @@ export const writeFileStringAtomically = <E = never, R = never>(input: {
           yield* file.sync;
         }),
       );
-      if (input.beforeRename !== undefined) yield* input.beforeRename;
       if (platform !== "win32") {
         yield* fs.rename(tempPath, targetPath);
         // Persists the rename. The file has already been replaced, so a failure here must not

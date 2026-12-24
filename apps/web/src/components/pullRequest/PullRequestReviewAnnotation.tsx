@@ -1,5 +1,5 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
+  EnvironmentId,
   PullRequestActor,
   PullRequestDiffSide,
   PullRequestRef,
@@ -7,7 +7,7 @@ import type {
   PullRequestReviewThread,
   PullRequestThreadCommentsResult,
   PullRequestThreadComment,
-} from "@t3tools/contracts/pullRequest";
+} from "@t3tools/contracts";
 import {
   HammerIcon,
   MessageSquareIcon,
@@ -16,11 +16,12 @@ import {
   CircleCheckIcon,
   CircleIcon,
 } from "lucide-react";
-import { type M, msg, T, useGT, plural, part } from "gt-react";
+import { msg, T, useGT, plural, part } from "gt-react";
 import { type ReactNode, useRef, useState, useSyncExternalStore } from "react";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 
 import { RelativeTime } from "~/components/RelativeTime";
+import { m } from "~/i18n/messages";
 import { cn } from "~/lib/utils";
 import { markdownProseDirection } from "~/textDirection";
 import {
@@ -101,7 +102,7 @@ function submitKeys(input: {
   };
 }
 
-export function explainUnanchoredReviewSelection(m: M) {
+export function explainUnanchoredReviewSelection() {
   toastManager.add({
     type: "info",
     title: m(msg("Comments must be anchored to a line within the diff.")),
@@ -347,8 +348,6 @@ export function ReviewThreadCard({
           }
         : previous,
     );
-    // Text typed while the reply was in flight was not sent; keep it open.
-    if (unsentReplies.get(replyKey)?.text !== text) return;
     setReply("");
     setReplying(false);
   };

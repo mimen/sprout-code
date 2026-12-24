@@ -23,12 +23,9 @@ final class HybridT3Voice: HybridT3VoiceSpec {
   func configureRecordingSession(allowBluetooth: Bool) throws -> any Promise<Void> {
     return .async {
       let session = AVAudioSession.sharedInstance()
-      // Omitting .mixWithOthers adds ~800 ms to setActive(true) on iOS even when idle.
-      var options: AVAudioSession.CategoryOptions = [.defaultToSpeaker, .mixWithOthers]
+      var options: AVAudioSession.CategoryOptions = [.defaultToSpeaker]
       if allowBluetooth {
         options.insert(.allowBluetoothHFP)
-      } else {
-        options.insert(.allowBluetoothA2DP)
       }
       try session.setCategory(.playAndRecord, mode: .spokenAudio, options: options)
       try session.setActive(true)
@@ -116,13 +113,6 @@ final class HybridT3Voice: HybridT3VoiceSpec {
 
   func deleteRecording(path: String) throws {
     try? FileManager.default.removeItem(atPath: path)
-  }
-
-  func readRecording(path: String) throws -> any Promise<ArrayBuffer> {
-    return .async {
-      let data = try Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe)
-      return try ArrayBuffer.copy(data: data)
-    }
   }
 
   func decodeRecording(path: String) throws -> any Promise<ArrayBuffer> {

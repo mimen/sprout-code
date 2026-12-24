@@ -4,10 +4,9 @@ import {
   createLinkedPullRequestSummaryAtomFamily,
   pullRequestDetailToVcsStatus,
 } from "@t3tools/client-runtime/state/pull-requests";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { PullRequestSummary } from "@t3tools/contracts/pullRequest";
+import type { EnvironmentId, PullRequestSummary } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
-import * as Atom from "effect/reactivity/Atom";
+import { Atom } from "effect/reactivity";
 import { useMessages } from "gt-react-native";
 import { use, useMemo } from "react";
 

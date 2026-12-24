@@ -6,7 +6,7 @@ import {
 } from "@t3tools/shared/assistantCitations";
 import { Image } from "react-native";
 import type { LinkPillContent, MarkdownStyle } from "react-native-enriched-markdown";
-import type { ComposerContextRecord } from "@t3tools/contracts/composerContext";
+import type { ComposerContextRecord } from "@t3tools/contracts";
 import type { MessageResolver } from "../i18n/messages";
 import { contextChipAccent, contextChipPresentation } from "../lib/composerChipPresentation";
 import { CONTEXT_CHIP_ICON_SOURCES } from "../lib/contextChipIcons.generated";
@@ -68,10 +68,7 @@ export function withChipIcon(
 
 function presentation(
   url: string,
-  props: Pick<
-    SelectableMarkdownTextProps,
-    "linkCustomization" | "skills" | "models" | "textStyle" | "localFileLinks"
-  >,
+  props: Pick<SelectableMarkdownTextProps, "linkCustomization" | "skills" | "models" | "textStyle">,
 ): MarkdownLinkCustomization | undefined {
   const custom = props.linkCustomization?.(url);
   if (custom) return custom;
@@ -104,7 +101,7 @@ function presentation(
     };
   }
   const link = resolveMarkdownLinkPresentation(url);
-  if (link.kind === "file" && props.localFileLinks !== false)
+  if (link.kind === "file")
     return {
       label: link.label,
       icon: markdownFileIconSource(link.icon),
@@ -125,14 +122,7 @@ export function useEnrichedLinkVariants(
   props: SelectableMarkdownTextProps,
   fileHrefs: ReadonlySet<string>,
 ) {
-  const {
-    linkCustomization,
-    skills,
-    models,
-    textStyle,
-    fileEmbedLabel,
-    localFileLinks = true,
-  } = props;
+  const { linkCustomization, skills, models, textStyle, fileEmbedLabel } = props;
   const theme = useUniwindTheme();
   const { fontFamilies } = useAppearancePreferences();
   const links = useMemo(() => {
@@ -140,29 +130,17 @@ export function useEnrichedLinkVariants(
     for (const url of urls) {
       if (byUrl.has(url)) continue;
       const label = fileHrefs.has(url) ? fileEmbedLabel?.(url, false) : null;
-      const link = label ? resolveMarkdownLinkPresentation(url) : null;
       const value = label
         ? {
             label,
             color: textStyle.fileTextColor,
-            icon: markdownFileIconSource(
-              link?.kind === "file" ? link.icon : resolveMarkdownFileIcon(label),
-            ),
+            icon: markdownFileIconSource(resolveMarkdownFileIcon(label)),
           }
-        : presentation(url, { linkCustomization, skills, models, textStyle, localFileLinks });
+        : presentation(url, { linkCustomization, skills, models, textStyle });
       if (value) byUrl.set(url, value);
     }
     return byUrl;
-  }, [
-    urls,
-    linkCustomization,
-    skills,
-    models,
-    textStyle,
-    fileHrefs,
-    fileEmbedLabel,
-    localFileLinks,
-  ]);
+  }, [urls, linkCustomization, skills, models, textStyle, fileHrefs, fileEmbedLabel]);
   const chipForegrounds = useMemo(
     () =>
       new Map(

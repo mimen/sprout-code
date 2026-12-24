@@ -1,7 +1,4 @@
-import {
-  ASSISTANT_CITATION_MAX_COMMENT_LENGTH,
-  type AssistantCitation,
-} from "@t3tools/contracts/assistantCitations";
+import { ASSISTANT_CITATION_MAX_COMMENT_LENGTH, type AssistantCitation } from "@t3tools/contracts";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { useState } from "react";
 import { T, useGT } from "gt-react-native";
@@ -21,17 +18,14 @@ function contextBefore(prefix: string) {
   const flat = prefix.replace(/\s+/g, " ");
   if (flat.length <= CONTEXT_CHARS) return flat.trimStart();
   const cut = flat.slice(-CONTEXT_CHARS);
-  // A space only at the quote's edge marks no partial word to drop.
-  const start = cut.indexOf(" ") + 1;
-  return `…${cut.slice(start < cut.length ? start : 0)}`;
+  return `…${cut.slice(cut.indexOf(" ") + 1)}`;
 }
 
 function contextAfter(suffix: string) {
   const flat = suffix.replace(/\s+/g, " ");
   if (flat.length <= CONTEXT_CHARS) return flat.trimEnd();
   const cut = flat.slice(0, CONTEXT_CHARS);
-  const end = cut.lastIndexOf(" ");
-  return `${cut.slice(0, end > 0 ? end : -1)}…`;
+  return `${cut.slice(0, cut.lastIndexOf(" "))}…`;
 }
 
 export function AssistantCitationSheet(props: {
@@ -64,7 +58,6 @@ export function AssistantCitationSheet(props: {
       <ScrollView
         contentInsetAdjustmentBehavior={Platform.OS === "ios" ? "automatic" : "never"}
         automaticallyAdjustKeyboardInsets
-        keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
           paddingHorizontal: 20,
           paddingTop: 12,

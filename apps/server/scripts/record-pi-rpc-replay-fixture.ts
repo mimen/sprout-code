@@ -1,10 +1,7 @@
-import * as Function from "effect/Function";
+import { pipe } from "effect/Function";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import type {
-  ProviderReplayEntry,
-  ProviderReplayTranscript,
-} from "@t3tools/contracts/orchestrationV2";
+import type { ProviderReplayEntry, ProviderReplayTranscript } from "@t3tools/contracts";
 import * as Console from "effect/Console";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -13,26 +10,25 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import * as TestClock from "effect/testing/TestClock";
-import * as ChildProcess from "effect/process/ChildProcess";
-import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import { TestClock } from "effect/testing";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import {
   makePiRecordingSpawner,
   PI_REPLAY_ANY,
   PI_RPC_REPLAY_PROTOCOL,
   PiOrchestratorReplayHarness,
-} from "../src/orchestration-v2/Adapters/PiAdapter.testkit.ts";
-import * as PiAdapterTestkit from "../src/orchestration-v2/Adapters/PiAdapter.testkit.ts";
+} from "../src/orchestration-v2/Adapters/PiAdapterV2.testkit.ts";
+import * as PiAdapterV2Testkit from "../src/orchestration-v2/Adapters/PiAdapterV2.testkit.ts";
 import { PI_PROVIDER } from "@t3tools/provider-pi/server";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import { provideDeterministicTestRuntime } from "../testkit/DeterministicRuntime.ts";
-import { ORCHESTRATOR_REPLAY_FIXTURES } from "../testkit/fixtures/index.ts";
-import { materializeFixtureInput } from "../testkit/fixtures/shared.ts";
+import { provideDeterministicTestRuntime } from "../src/orchestration-v2/testkit/DeterministicRuntime.ts";
+import { ORCHESTRATOR_REPLAY_FIXTURES } from "../src/orchestration-v2/testkit/fixtures/index.ts";
+import { materializeFixtureInput } from "../src/orchestration-v2/testkit/fixtures/shared.ts";
 import {
   enabledInstanceSettings,
   runOrchestratorV2ProviderReplayScenario,
-} from "../testkit/ProviderReplayHarness.ts";
+} from "../src/orchestration-v2/testkit/ProviderReplayHarness.ts";
 import {
   checkpointWorkspace,
   makeCheckpointWorkspace,
@@ -108,7 +104,7 @@ function normalizeEntries(input: {
       .replaceAll(input.workspace, "<workspace>")
       .replaceAll(home.length > 1 ? home : "\0", "~")
       .replace(ISO_TIMESTAMP_PATTERN, (iso) =>
-        Function.pipe(
+        pipe(
           DateTime.makeUnsafe(iso),
           DateTime.toEpochMillis,
           shiftTime,
@@ -259,7 +255,7 @@ const record = Effect.gen(function* () {
         driver: PI_PROVIDER,
         decodeTranscript: Effect.succeed,
         makeProviderAdapterRegistryLayer: () =>
-          PiAdapterTestkit.layer({
+          PiAdapterV2Testkit.layer({
             scenario: fixture.name,
             binaryPath: piBinary,
             launchArgs,

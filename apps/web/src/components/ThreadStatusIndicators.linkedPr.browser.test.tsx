@@ -1,5 +1,4 @@
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
+import { EnvironmentId, type ThreadPullRequestLink } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 
 import { render } from "../../test/render";
@@ -12,7 +11,10 @@ const environmentId = EnvironmentId.make("environment-test");
 vi.mock(import("../state/entities"), async (original) => ({
   ...(await original()),
   useProject: () => null,
-  useServerConfigEnvironmentIds: () => new Set([environmentId]),
+  useServerConfigs: (() =>
+    new Map([
+      [environmentId, { environment: { capabilities: { threadPullRequests: true } } }],
+    ])) as never,
 }));
 
 it("updates palette PR status from linked snapshots without a legacy link or branch PR", async () => {

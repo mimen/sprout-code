@@ -15,21 +15,16 @@ import * as Path from "effect/Path";
 import * as Random from "effect/Random";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import * as Argument from "effect/cli/Argument";
-import * as Command from "effect/cli/Command";
-import * as Flag from "effect/cli/Flag";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import * as HttpClient from "effect/http/HttpClient";
-import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import * as HttpClientResponse from "effect/http/HttpClientResponse";
-import * as ChildProcess from "effect/process/ChildProcess";
-import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import { Argument, Command, Flag } from "effect/cli";
+import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 export type NativePlatform = "ios" | "android";
 const NativeClientRecord = Schema.Struct({ fingerprint: Schema.String, binary: Schema.String });
 const encodeRecord = Schema.encodeEffect(Schema.fromJsonString(NativeClientRecord));
 const decodeRecord = Schema.decodeUnknownEffect(Schema.fromJsonString(NativeClientRecord));
 const encodeOutput = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
+const isNotLink = Schema.is(Schema.Struct({ code: Schema.Literal("EINVAL") }));
 const decodeSimulators = Schema.decodeUnknownEffect(
   Schema.fromJsonString(
     Schema.Struct({
@@ -105,19 +100,25 @@ export const hashBundle = Effect.fn("hashBundle")(function* (root: string) {
   const visit = Effect.fn("mobile-native-client.visit")(function* (
     relative: string,
   ): Effect.fn.Return<void, FileSystemError, FileSystem.FileSystem | Digest.Digest> {
-    const children = (yield* fs.readDirectoryEntries(path.join(root, relative))).toSorted((a, b) =>
-      a.name.localeCompare(b.name, "en"),
+    const names = (yield* fs.readDirectory(path.join(root, relative))).sort((a, b) =>
+      a.localeCompare(b, "en"),
     );
-    for (const { name, type } of children) {
+    for (const name of names) {
       const key = path.join(relative, name);
       const absolute = path.join(root, key);
-      const kind = type === "Unknown" ? (yield* fs.lstat(absolute)).type : type;
-      if (kind === "SymbolicLink") {
-        const link = yield* fs.readLink(absolute);
+      // FileSystem.stat follows links; readLink distinguishes them without following a cycle.
+      const link = yield* fs.readLink(absolute).pipe(
+        Effect.catchIf(
+          (error) => isNotLink(error.reason.cause),
+          () => Effect.succeed(null),
+        ),
+      );
+      if (link !== null) {
         entries.push(`link:${key}:${link}`);
         continue;
       }
-      if (kind === "Directory") {
+      const info = yield* fs.stat(absolute);
+      if (info.type === "Directory") {
         entries.push(`directory:${key}`);
         yield* visit(key);
       } else {

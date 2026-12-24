@@ -5,20 +5,20 @@
  */
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import type {
-  IssueActor,
-  IssueCapabilities,
-  IssueComment,
-  IssueEvent,
-  IssueExternalTemplate,
-  IssueLinkedPullRequest,
-  IssueReaction,
-  IssueReactionContent,
-  IssueState,
-  IssueTemplate,
-  IssueViewerPermissions,
-  StandaloneIssueTrackerDescriptor,
-} from "@t3tools/contracts/issue";
+import {
+  type IssueActor,
+  type IssueCapabilities,
+  type IssueComment,
+  type IssueEvent,
+  type IssueExternalTemplate,
+  type IssueLinkedPullRequest,
+  type IssueReaction,
+  type IssueReactionContent,
+  type IssueState,
+  type IssueTemplate,
+  type IssueViewerPermissions,
+  type StandaloneIssueTrackerDescriptor,
+} from "@t3tools/contracts";
 import {
   IssueTrackerError,
   type IssueInvolvementFilter,
@@ -407,7 +407,10 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, LinearApi.Lin
         : Effect.succeed(member.id);
     };
 
-    const viewerId = linear.viewer().pipe(Effect.map((data) => data.viewer.id));
+    const viewerId: Effect.Effect<string | null> = linear.viewer().pipe(
+      Effect.map((data) => data.viewer.id),
+      Effect.orElseSucceed(() => null),
+    );
 
     const api: StandaloneIssueTrackerApi = {
       kind: LinearApi.KIND,
@@ -528,7 +531,7 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, LinearApi.Lin
           after: input.cursor,
         });
         const viewer = page.nodes.some((comment) => comment.reactions.length > 0)
-          ? yield* viewerId.pipe(Effect.orElseSucceed(() => null))
+          ? yield* viewerId
           : null;
         return {
           comments: page.nodes.map((comment) => toComment(comment, viewer)),
@@ -556,17 +559,11 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, LinearApi.Lin
       }),
 
       update: Effect.fn("LinearIssueTracker.update")(function* (input) {
-        // Checked first so a malformed key does not start the team read alongside the issue read.
-        yield* requireIdentifier("update", input.key);
-        const [{ identifier }, scope] = yield* Effect.all(
-          [
-            requireTeamIssue("update", input),
-            input.labels !== undefined || input.assignees !== undefined
-              ? requireTeam("update", input.scope)
-              : Effect.succeed(null),
-          ],
-          { concurrency: "unbounded" },
-        );
+        const { identifier } = yield* requireTeamIssue("update", input);
+        const scope =
+          input.labels !== undefined || input.assignees !== undefined
+            ? yield* requireTeam("update", input.scope)
+            : null;
         yield* linear.updateIssue(identifier, {
           ...(input.title === undefined ? {} : { title: input.title }),
           ...(input.body === undefined ? {} : { description: input.body }),
@@ -580,11 +577,12 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, LinearApi.Lin
       }),
 
       setState: Effect.fn("LinearIssueTracker.setState")(function* (input) {
-        const issue = yield* requireTeamIssue("setState", input);
-        const wanted = issue.team.states.nodes.find((state) => state.name === input.state);
+        const { identifier } = yield* requireTeamIssue("setState", input);
+        const scope = yield* requireTeam("setState", input.scope);
+        const wanted = scope.team.states.nodes.find((state) => state.name === input.state);
         if (wanted === undefined)
           return yield* failed("setState", `This team's workflow has no "${input.state}" state.`);
-        yield* linear.updateIssue(issue.identifier, { stateId: wanted.id });
+        yield* linear.updateIssue(identifier, { stateId: wanted.id });
       }),
 
       setReaction: Effect.fn("LinearIssueTracker.setReaction")(function* (input) {
@@ -604,13 +602,12 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, LinearApi.Lin
           yield* linear.createReaction({ ...target, emoji });
           return;
         }
-        const matching = subject.reactions.filter(
-          (reaction) =>
-            reaction.user !== null && CONTENT_BY_EMOJI.get(reaction.emoji) === input.content,
-        );
-        if (matching.length === 0) return;
         const viewer = yield* viewerId;
-        const own = matching.find((reaction) => reaction.user?.id === viewer);
+        const { reactions } = subject;
+        const own = reactions.find(
+          (reaction) =>
+            CONTENT_BY_EMOJI.get(reaction.emoji) === input.content && reaction.user?.id === viewer,
+        );
         if (own !== undefined) yield* linear.deleteReaction(own.id);
       }),
 

@@ -12,9 +12,8 @@ import {
 } from "@t3tools/client-runtime/issue-list";
 import { issueTrackerDetailText } from "@t3tools/client-runtime/state/issue-trackers";
 import { issueEntryKey } from "@t3tools/client-runtime/state/issues";
-import { leftOutEnvironmentIds } from "@t3tools/client-runtime/state/workspace";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type {
+  EnvironmentId,
   IssueInvolvement,
   IssueListCursors,
   IssueListInput,
@@ -22,7 +21,8 @@ import type {
   IssueListState,
   IssueTrackerKind,
   IssueTrackerSummary,
-} from "@t3tools/contracts/issue";
+  ProjectId,
+} from "@t3tools/contracts";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
   ArrowDownUpIcon,
@@ -36,7 +36,7 @@ import {
   UserCheckIcon,
   UsersIcon,
 } from "lucide-react";
-import * as Atom from "effect/reactivity/Atom";
+import { Atom } from "effect/reactivity";
 import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
 import {
   Fragment,
@@ -70,7 +70,7 @@ import {
   PullRequestSearchInput,
   type PullRequestFilterOption,
 } from "~/components/pullRequest/PullRequestListFilters";
-import { type MessageResolver, type Unresolved } from "~/i18n/messages";
+import { m, type MessageResolver, type Unresolved } from "~/i18n/messages";
 import { resolveFilterOptions } from "../pullRequest/pullRequestListOptions";
 import { IssueFiltersMenu } from "./IssueListFilterPickers";
 import { issueFilterProjects, issueListTargets, issueProjectKeys } from "./issuesSearch.logic";
@@ -119,7 +119,6 @@ import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime"
 import { useProjects } from "~/state/entities";
 import { useEnvironments, useIssuesSupported } from "~/state/environments";
 import { issueEnvironment, useIssueList } from "~/state/issues";
-import { environmentSummaries } from "~/state/presentation";
 import { useDebouncedValue } from "~/state/queries";
 import { primaryServerKeybindingsAtom } from "~/state/server";
 import { TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR } from "~/components/chat/composerFocusRedirect";
@@ -248,7 +247,7 @@ export function IssuesPage() {
   const everyProjectHidden =
     filterProjects.length > 0 &&
     filterProjects.every((project) => hiddenProjects.has(pullRequestProjectKey(project)));
-  const eligibleTargets = everyProjectHidden
+  const targets = everyProjectHidden
     ? []
     : issueListTargets(
         capableEnvironments.map((e) => e.environmentId),
@@ -256,28 +255,7 @@ export function IssuesPage() {
         search.hideProjects,
         listInput,
       );
-  const connections = useAtomValue(environmentSummaries.environmentsAtom);
-  const targetIds = new Set(eligibleTargets.map((target) => target.environmentId));
-  const leftOut = leftOutEnvironmentIds(
-    connections.filter((connection) => targetIds.has(connection.environmentId)),
-  );
-  const targets = eligibleTargets.filter((target) => !leftOut.has(target.environmentId));
-  const read = useIssueList(targets);
-  // A saved list settles while its machine connects. It counts as loading then, as without one, but
-  // not once connecting has failed before the first answer: a machine that is down holds up no other.
-  const list = {
-    ...read,
-    isPending:
-      read.isPending ||
-      read.answers.some(([environmentId, answer]) =>
-        connections.some(
-          (each) =>
-            each.environmentId === environmentId &&
-            (each.connectionState === "connecting" || each.connectionState === "reconnecting") &&
-            (each.connectionError === null || !("saved" in answer)),
-        ),
-      ),
-  };
+  const list = useIssueList(targets);
   // Refreshing a list still loading would cancel it and start over, losing the scopes already read.
   useLiveRefresh(
     () => {
@@ -290,30 +268,25 @@ export function IssuesPage() {
     Atom.make<ReadonlyMap<EnvironmentId, HeldIssuePage>>(new Map()),
   );
   const [pages, setPages] = useAtom(pagesAtom);
-  // A peer joining or leaving does not change the pages loaded for this machine.
-  const keys = new Map(
-    targets.map(({ environmentId, input }) => [environmentId, JSON.stringify(input)] as const),
-  );
-  const held = holdIssuePages(list.answers, pages, keys);
-  const activeList = useRef<{ keys: typeof keys; readAnswers: typeof list.readAnswers } | null>(
-    null,
-  );
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Read the mounted targets and their latest answers when a continuation settles.
+  const listKey = JSON.stringify(targets);
+  const held = holdIssuePages(list.answers, pages, listKey);
+  const activeListKey = useRef<string | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Tracks which listing is mounted when a continuation settles.
   useLayoutEffect(() => {
-    activeList.current = { keys, readAnswers: list.readAnswers };
+    activeListKey.current = listKey;
     return () => {
-      activeList.current = null;
+      activeListKey.current = null;
     };
-  });
+  }, [listKey]);
   const loadPage = useAtomCommand(issueEnvironment.listPage, { reportFailure: false });
   const readPage = async (environmentId: EnvironmentId, cursors: IssueListCursors) => {
     const input = targets.find((target) => target.environmentId === environmentId)?.input;
-    if (!input) return { failure: resolve(msg("The next page failed.")) };
+    if (!input) return { failure: m(msg("The next page failed.")) };
     const result = await loadPage({ environmentId, input: { ...input, cursors } });
     if (result._tag !== "Failure") return result.value;
     const failure = squashAtomCommandFailure(result);
     return {
-      failure: failure instanceof Error ? failure.message : resolve(msg("The next page failed.")),
+      failure: failure instanceof Error ? failure.message : m(msg("The next page failed.")),
     };
   };
   const [rereadPages] = useState(createIssuePageRereader);
@@ -333,10 +306,9 @@ export function IssuesPage() {
     setLoadingMore(`${environmentId} ${host}`);
     const result = await readPage(environmentId, cursors);
     setLoadingMore(null);
-    const active = activeList.current;
-    if (active?.keys.get(environmentId) !== page.list) return;
+    if (activeListKey.current !== listKey) return;
     setPages((current) =>
-      applyIssueContinuations(current, active.readAnswers(), active.keys, [
+      applyIssueContinuations(current, list.readAnswers(), listKey, [
         { environmentId, page, result, cursors },
       ]),
     );
@@ -396,10 +368,7 @@ export function IssuesPage() {
     resolve,
   );
 
-  const updateSearch = (
-    patch: { [Key in keyof IssuesSearch]?: IssuesSearch[Key] | undefined },
-    options?: { readonly replace: boolean },
-  ) => {
+  const updateSearch = (patch: { [Key in keyof IssuesSearch]?: IssuesSearch[Key] | undefined }) => {
     const merged = { ...search, ...patch };
     const next: IssuesSearch = {
       who: merged.who ?? search.who,
@@ -420,10 +389,8 @@ export function IssuesPage() {
       ...(merged.key ? { key: merged.key } : {}),
     };
     writeIssueListPreferences(issueListPreferences(next));
-    void navigate({ search: next, ...options });
+    void navigate({ search: next });
   };
-  // Typing must not add a history entry per character.
-  const updateQuery = (q: string) => updateSearch({ q: q || undefined }, { replace: true });
   const clearedSelection = {
     selectedEnvironmentId: undefined,
     selectedProjectId: undefined,
@@ -495,9 +462,7 @@ export function IssuesPage() {
       group.rows.some(
         (row) =>
           row.environmentId === target.environmentId &&
-          issueEntryKey(row) === issueEntryKey(target) &&
-          // The issue of a saved row can be closed since, so the row loads nothing ahead.
-          !("saved" in (held.get(row.environmentId)?.answer ?? {})),
+          issueEntryKey(row) === issueEntryKey(target),
       ),
     ),
   );
@@ -617,16 +582,13 @@ export function IssuesPage() {
 
   const listBody: ReactNode = !issuesSupported ? (
     <PullRequestsUnavailableState
-      icon={<IssueGlyph.issue />}
       title={gt`Issues unavailable`}
       error={gt`Update this environment's T3 Code server to browse issues.`}
     />
-  ) : noneAnswered && list.awaitingFirstAnswer ? (
-    <PullRequestListGhost ariaLabel={gt`Loading issues`} />
+  ) : noneAnswered && list.isPending ? (
+    <PullRequestListGhost />
   ) : noneAnswered && list.error ? (
     <PullRequestsUnavailableState
-      icon={<IssueGlyph.issue />}
-      title={gt`Could not load issues`}
       error={list.error}
       onRetry={list.retry}
       refreshing={list.isPending}
@@ -827,8 +789,8 @@ export function IssuesPage() {
                       (search.q ?? "") !== debouncedQuery ||
                       (debouncedQuery.length > 0 && list.isPending)
                     }
-                    onChange={updateQuery}
-                    onSubmit={updateQuery}
+                    onChange={(q) => updateSearch({ q: q || undefined })}
+                    onSubmit={(q) => updateSearch({ q: q || undefined })}
                   />
                 </div>
                 <PullRequestCompactFilterMenu
@@ -973,7 +935,6 @@ export function IssuesPage() {
                     scope: renderedSurface.scope,
                     key: renderedSurface.key,
                   })}
-                  url={renderedSurface.url}
                   onSelectPullRequest={(reference) => {
                     useRightPanelStore.getState().openPullRequest(rightPanelRef, {
                       projectId: reference.projectId,

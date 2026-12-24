@@ -1,33 +1,26 @@
 import {
-  type McpServerConfig,
-  type McpServerTransport,
-  type McpServerName,
-  type ResolvedMcpServer,
-  mcpServerTransportSummary,
-  mcpServerVariableRecord,
-} from "@t3tools/contracts/agentTools";
-import type { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { managedCapabilityDenial } from "@t3tools/contracts/managedPolicy";
-import {
   type McpGatewayServerInput,
   type McpGatewaySignOutInput,
   type McpGatewayServers,
-  type McpGatewayServersInput,
   type McpServerIcons as McpServerIconsResult,
   type McpGatewaySignInCompleteInput,
   type McpGatewaySignInStartResult,
+  type McpServerConfig,
+  type McpServerTransport,
+  type McpServerName,
+  type ServerSettings as ServerSettingsValue,
+  mcpServerTransportSummary,
+  mcpServerVariableRecord,
+  ProviderMcpSignInError,
+  type ResolvedMcpServer,
   type ProviderMcpSignInCompleteInput,
   type ProviderMcpSignInCompleteResult,
   type ProviderMcpSignInStartInput,
   type ProviderMcpSignInStartResult,
-  ProviderMcpSignInError,
-} from "@t3tools/contracts/provider";
-import type {
-  ServerSettings as ServerSettingsValue,
-  ServerSettingsError,
-} from "@t3tools/contracts/settings";
+  type ServerSettingsError,
+  type ThreadId,
+} from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -58,7 +51,7 @@ import * as ThreadManagementService from "../orchestration-v2/ThreadManagementSe
 /**
  * Signs an agent's MCP server in through the session that reported it needs
  * one. Agents keep the credential themselves, so this never starts a session.
- * With the MCP gateway on, T3 signs a server it can relay in itself and keeps the token.
+ * With the Labs MCP gateway, T3 signs a server it can relay in itself and keeps the token.
  */
 export class McpSignIn extends Context.Service<
   McpSignIn,
@@ -69,16 +62,11 @@ export class McpSignIn extends Context.Service<
     readonly complete: (
       input: ProviderMcpSignInCompleteInput,
     ) => Effect.Effect<ProviderMcpSignInCompleteResult, ProviderMcpSignInError>;
-    /**
-     * The environment's servers as the gateway sees them, or one project's own, for
-     * Settings → Tools. No secrets.
-     */
-    readonly gatewayServers: (
-      input: McpGatewayServersInput,
-    ) => Effect.Effect<McpGatewayServers, ServerSettingsError>;
+    /** The environment's servers as the gateway sees them, for Settings → Tools. No secrets. */
+    readonly gatewayServers: Effect.Effect<McpGatewayServers, ServerSettingsError>;
     /** Each server's icon, without the status checks `gatewayServers` makes. */
     readonly serverIcons: Effect.Effect<McpServerIconsResult, ServerSettingsError>;
-    /** T3's own sign-in to one of the environment's servers or a project's own, outside any thread. */
+    /** T3's own sign-in to one of the environment's servers, outside any thread. */
     readonly gatewaySignInStart: (
       input: McpGatewayServerInput,
     ) => Effect.Effect<McpGatewaySignInStartResult, ProviderMcpSignInError>;
@@ -90,6 +78,10 @@ export class McpSignIn extends Context.Service<
       input: McpGatewaySignOutInput,
     ) => Effect.Effect<void, ProviderMcpSignInError>;
     /**
+     * After an agent saves one of the environment's servers: a grant for an address it no longer
+     * has goes, and one that signs in with OAuth asks the agent's thread for a sign-in.
+     */
+    /**
      * Saves one of the environment's servers for an agent, `null` removing it. A grant left at an
      * address it newly takes goes first, so a failure stops the save; a removed or changed
      * address is signed out after it, and a server that signs in with OAuth asks the agent's
@@ -99,8 +91,6 @@ export class McpSignIn extends Context.Service<
       readonly threadId: ThreadId | undefined;
       readonly name: McpServerName;
       readonly config: McpServerConfig | null;
-      /** Whether it starts with every session; undefined leaves that as it is. */
-      readonly eager?: boolean | undefined;
     }) => Effect.Effect<ServerSettingsValue, ServerSettingsError | ProviderMcpSignInError>;
   }
 >()("t3/mcpApps/McpSignIn") {}
@@ -150,14 +140,12 @@ const make = Effect.gen(function* () {
   const notices = yield* McpSignInNotices.McpSignInNotices;
   const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
   const signedIn = Effect.fn("McpSignIn.signedIn")(
-    function* (server: string, target: ProviderMcpSignInStartInput | McpGatewayServerInput) {
+    function* (server: string, target?: ProviderMcpSignInStartInput) {
       yield* mcpSessions.clearStartupFailures(
         (entry) =>
           entry.name === server &&
-          (!("threadId" in target)
-            ? target.projectId === undefined
-              ? entry.definedBy === "settings"
-              : entry.definedBy === "project" && entry.projectId === target.projectId
+          (target === undefined
+            ? entry.definedBy === "settings"
             : entry.signIn?.threadId === target.threadId &&
               entry.signIn.providerThreadId === target.providerThreadId),
       );
@@ -171,26 +159,28 @@ const make = Effect.gen(function* () {
     },
     Effect.ignoreCause({ log: true }),
   );
-  const gatewayDenial = Option.isNone(settings)
-    ? undefined
-    : managedCapabilityDenial(settings.value.managedPolicy, "mcpGateway");
+  const gatewayEnabled = Option.isNone(settings)
+    ? Effect.succeed(false)
+    : settings.value.getSettings.pipe(
+        Effect.map((current) => current.mcpGatewayEnabled),
+        Effect.orElseSucceed(() => false),
+      );
   /**
    * Who runs each sign-in, fixed when it starts, so completion can't switch owners. Each start
    * stores a new entry, so a completion clears only its own, never a newer attempt's.
    */
   const owners = new Map<string, { readonly owner: "t3" | "agent" }>();
-  const startLocks = yield* KeyedLock.make<string>();
   const ownerKey = (input: ProviderMcpSignInStartInput) =>
     `${input.threadId}\u0000${input.providerThreadId}\u0000${input.server}`;
 
   /**
-   * The server, when T3 signs it in itself for the gateway rather than the agent: no
-   * policy turns it off, and the card's provider thread on the provider instance the gateway routed for.
+   * The server, when T3 signs it in itself for the gateway rather than the agent: Labs on now,
+   * and the card's provider thread on the provider instance the gateway routed for.
    */
   const gatewayTarget = Effect.fn("McpSignIn.gatewayTarget")(function* (
     input: ProviderMcpSignInStartInput,
   ) {
-    if (Option.isNone(gateway) || Option.isNone(oauth) || gatewayDenial !== undefined) {
+    if (Option.isNone(gateway) || Option.isNone(oauth) || !(yield* gatewayEnabled)) {
       return undefined;
     }
     const projection = yield* threadManagement.getThreadRecords(input.threadId, [
@@ -331,6 +321,7 @@ const make = Effect.gen(function* () {
   const start = Effect.fn("McpSignIn.start")(
     function* (input: ProviderMcpSignInStartInput) {
       const key = ownerKey(input);
+      owners.delete(key);
       const target = yield* gatewayTarget(input);
       if (target !== undefined) {
         const started = yield* target.oauth.start(target.server).pipe(Effect.result);
@@ -348,11 +339,11 @@ const make = Effect.gen(function* () {
         if (Option.isNone(native)) return yield* fail(input.server, started.failure.detail);
       }
       const { providerThread, mcpSignIn } = yield* resolve(input);
+      owners.set(key, { owner: "agent" });
       const { authorizationUrl } = yield* mcpSignIn.start({
         providerThread,
         server: input.server,
       });
-      owners.set(key, { owner: "agent" });
       if (authorizationUrl === null) yield* signedIn(input.server, input);
       return {
         authorizationUrl,
@@ -360,9 +351,9 @@ const make = Effect.gen(function* () {
       };
     },
     (effect, input) =>
-      startLocks
-        .withLock(ownerKey(input), effect)
-        .pipe(Effect.catch(toSignInError(input, `Couldn't start the sign-in to ${input.server}.`))),
+      effect.pipe(
+        Effect.catch(toSignInError(input, `Couldn't start the sign-in to ${input.server}.`)),
+      ),
   );
 
   /**
@@ -415,14 +406,11 @@ const make = Effect.gen(function* () {
     function* (input: ProviderMcpSignInCompleteInput) {
       const key = ownerKey(input);
       const attempt = owners.get(key);
-      if (attempt === undefined) {
-        return yield* fail(input.server, `Start the sign-in to ${input.server} again.`);
-      }
       const forget = () => {
         if (owners.get(key) === attempt) owners.delete(key);
       };
-      if (attempt.owner === "t3") {
-        // The provider instance and the server must all still route through T3.
+      if (attempt?.owner === "t3") {
+        // Labs, the provider instance and the server must all still route through T3.
         const target = yield* gatewayTarget(input);
         if (target === undefined) {
           forget();
@@ -451,13 +439,8 @@ const make = Effect.gen(function* () {
       ),
   );
 
-  /**
-   * The environment's own servers, or one project's own, from current settings with secrets
-   * materialized. A project's switch on an inherited server is not a server of its own.
-   */
-  const configuredServers = Effect.fn("McpSignIn.configuredServers")(function* (
-    projectId: ProjectId | undefined,
-  ) {
+  /** The environment's own servers, from current settings with secrets materialized. */
+  const environmentServers = Effect.gen(function* () {
     const none = {
       enabled: false,
       servers: [] as const,
@@ -469,32 +452,21 @@ const make = Effect.gen(function* () {
     const current = yield* settings.value.getSettings;
     // Every configured server, switched off ones included, so a sign-in they hold can go.
     const switchedOn = new Set(
-      resolveAgentTools(current, projectId ?? null).servers.map((server) => server.name),
+      resolveAgentTools(current, null).servers.map((server) => server.name),
     );
-    const own =
-      projectId === undefined
-        ? current.mcpServers
-        : (current.projectSettingsOverrides[projectId]?.mcpServers ?? {});
-    const saved = Object.entries(own)
-      .flatMap(([name, { transport }]) => (transport === undefined ? [] : [{ name, transport }]))
+    const saved = Object.entries(current.mcpServers)
+      .map(([name, config]) => ({ name, transport: config.transport }))
       .toSorted((left, right) => left.name.localeCompare(right.name));
     const servers = yield* expanded(saved);
     // Summaries come from the saved config: an expanded one can hold a variable's secret value.
     const summaries = new Map(
       saved.map((server) => [server.name, mcpServerTransportSummary(server.transport)] as const),
     );
-    return { enabled: gatewayDenial === undefined, servers, switchedOn, summaries };
+    return { enabled: current.mcpGatewayEnabled, servers, switchedOn, summaries };
   });
-  const serversFor = ({ server, projectId }: McpGatewayServerInput) =>
-    configuredServers(projectId).pipe(
+  const serversFor = (server: string) =>
+    environmentServers.pipe(
       Effect.mapError(() => fail(server, "Couldn't read this environment's settings.")),
-    );
-  const notConfigured = ({ server, projectId }: McpGatewayServerInput) =>
-    fail(
-      server,
-      projectId === undefined
-        ? `${server} isn't one of this environment's servers.`
-        : `${server} isn't one of this project's servers.`,
     );
 
   const unavailableReason = (
@@ -538,7 +510,7 @@ const make = Effect.gen(function* () {
   });
 
   const serverIcons = Effect.gen(function* () {
-    const { servers } = yield* configuredServers(undefined);
+    const { servers } = yield* environmentServers;
     const found = yield* Effect.forEach(
       servers,
       (server) =>
@@ -555,10 +527,8 @@ const make = Effect.gen(function* () {
     return { icons: Object.fromEntries(found.flat()) };
   }).pipe(Effect.withSpan("McpSignIn.serverIcons"));
 
-  const gatewayServers = Effect.fn("McpSignIn.gatewayServers")(function* ({
-    projectId,
-  }: McpGatewayServersInput) {
-    const { enabled, servers, switchedOn, summaries } = yield* configuredServers(projectId);
+  const gatewayServers = Effect.gen(function* () {
+    const { enabled, servers, switchedOn, summaries } = yield* environmentServers;
     const listed = yield* Effect.forEach(
       servers,
       (server) =>
@@ -594,31 +564,30 @@ const make = Effect.gen(function* () {
             signIn:
               signIn === "signedIn" && stillHolds
                 ? ("signed-in" as const)
-                : signIn === "signedIn" || signIn === "signedOut"
+                : signIn === "signedIn"
                   ? ("signed-out" as const)
-                  : signIn === "unreachable" || signIn === "untrustedCertificate"
-                    ? ("unreachable" as const)
-                    : ("no-sign-in" as const),
-            ...(signIn === "untrustedCertificate"
-              ? { unreachableReason: "untrusted-certificate" as const }
-              : {}),
+                  : signIn === "signedOut"
+                    ? ("signed-out" as const)
+                    : signIn === "unreachable"
+                      ? ("unreachable" as const)
+                      : ("no-sign-in" as const),
           };
         }),
       { concurrency: 4 },
     );
-    return { enabled, servers: listed, ...(projectId === undefined ? {} : { projectId }) };
-  });
+    return { enabled, servers: listed };
+  }).pipe(Effect.withSpan("McpSignIn.gatewayServers"));
 
   /** A server T3 may sign in to for the gateway right now. */
-  const gatewayServer = Effect.fn("McpSignIn.gatewayServer")(function* (
-    input: McpGatewayServerInput,
-  ) {
-    const name = input.server;
-    const { enabled, servers, switchedOn } = yield* serversFor(input);
+  const gatewayServer = Effect.fn("McpSignIn.gatewayServer")(function* (name: string) {
+    const { enabled, servers, switchedOn } = yield* serversFor(name);
     const server = servers.find((candidate) => candidate.name === name);
-    if (server === undefined) return yield* notConfigured(input);
+    if (server === undefined)
+      return yield* fail(name, `${name} isn't one of this environment's servers.`);
     const unavailable = unavailableReason(enabled, switchedOn, server);
-    if (gatewayDenial !== undefined) return yield* fail(name, gatewayDenial);
+    if (unavailable === "labs-off") {
+      return yield* fail(name, "Turn on Labs → MCP gateway to sign servers in here.");
+    }
     if (unavailable !== undefined || Option.isNone(oauth)) {
       return yield* fail(name, `T3 Code can't sign ${name} in for the gateway.`);
     }
@@ -628,7 +597,7 @@ const make = Effect.gen(function* () {
   const gatewaySignInStart = Effect.fn("McpSignIn.gatewaySignInStart")(function* (
     input: McpGatewayServerInput,
   ) {
-    const { server, oauth: client } = yield* gatewayServer(input);
+    const { server, oauth: client } = yield* gatewayServer(input.server);
     const { authorizationUrl } = yield* client
       .start(server)
       .pipe(Effect.mapError((error) => fail(input.server, error.detail)));
@@ -638,11 +607,11 @@ const make = Effect.gen(function* () {
   const gatewaySignInComplete = Effect.fn("McpSignIn.gatewaySignInComplete")(function* (
     input: McpGatewaySignInCompleteInput,
   ) {
-    const { server, oauth: client } = yield* gatewayServer(input);
+    const { server, oauth: client } = yield* gatewayServer(input.server);
     yield* client
       .complete(server, input.callbackUrl)
       .pipe(Effect.mapError((error) => fail(input.server, error.detail)));
-    yield* signedIn(input.server, input);
+    yield* signedIn(input.server);
     // Live sessions offered the server connect it now, as after a thread's own sign-in. Each is
     // best effort: one that can't still picks the sign-in up when it next opens.
     if (Option.isSome(gateway)) {
@@ -708,7 +677,7 @@ const make = Effect.gen(function* () {
     return false;
   });
 
-  // The gateway being off doesn't block it: every sign-in needs a way out.
+  // Labs off doesn't block it: every sign-in needs a way out.
   const gatewaySignOut = Effect.fn("McpSignIn.gatewaySignOut")(function* (
     input: McpGatewaySignOutInput,
   ) {
@@ -719,11 +688,10 @@ const make = Effect.gen(function* () {
       Effect.mapError(() => fail(input.server, "Couldn't read this environment's settings.")),
     );
     const { server: name, removingFrom } = input;
-    const projectId = removingFrom === undefined ? input.projectId : removingFrom;
     const transport =
-      projectId == null
+      removingFrom == null
         ? current.mcpServers[name]?.transport
-        : current.projectSettingsOverrides[projectId]?.mcpServers?.[name]?.transport;
+        : current.projectSettingsOverrides[removingFrom]?.mcpServers?.[name]?.transport;
     if (!transport) return yield* fail(name, `${name} isn't configured here.`);
     if (
       removingFrom !== undefined &&
@@ -820,7 +788,6 @@ const make = Effect.gen(function* () {
       if (Option.isSome(gateway)) yield* gateway.value.serverChanged(input.name);
     }
     if (input.threadId === undefined || after?.type !== "http" || Option.isNone(settings)) return;
-    if (gatewayDenial !== undefined) return;
     // The server this thread reaches under that name, a project's own one included: only the one
     // just saved is announced.
     const read = yield* Effect.all([
@@ -849,7 +816,6 @@ const make = Effect.gen(function* () {
     readonly threadId: ThreadId | undefined;
     readonly name: McpServerName;
     readonly config: McpServerConfig | null;
-    readonly eager?: boolean | undefined;
   }) {
     if (Option.isNone(settings)) {
       return yield* fail(input.name, "This environment's settings aren't available.");
@@ -864,9 +830,6 @@ const make = Effect.gen(function* () {
     return yield* Effect.gen(function* () {
       const saved = yield* settings.value.updateSettings({
         mcpServers: { [input.name]: input.config },
-        ...(input.eager === undefined
-          ? {}
-          : { setMcpServerEager: { name: input.name, eager: input.eager } }),
       });
       yield* serverSaved({
         current,

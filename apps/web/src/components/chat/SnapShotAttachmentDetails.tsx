@@ -1,5 +1,5 @@
-import type { SnapShotSource } from "@t3tools/contracts/chatAttachment";
-import { useMessages, T, useGT } from "gt-react";
+import type { SnapShotSource } from "@t3tools/contracts";
+import { T, useGT } from "gt-react";
 import { CheckIcon, CopyIcon, ImageIcon, TextIcon } from "lucide-react";
 import { Suspense, useRef, useState } from "react";
 
@@ -78,14 +78,11 @@ function snapShotIncludesAccessibility(source: SnapShotSource): boolean {
 
 export function SnapShotCopyButton({
   onCopy,
-  expanded = false,
   side = "top",
 }: {
   onCopy: () => Promise<void>;
-  expanded?: boolean;
   side?: "top" | "right" | "bottom" | "left";
 }) {
-  const m = useMessages();
   const gt = useGT();
   const ref = useRef<HTMLButtonElement>(null);
   const [copied, setCopied] = useState(false);
@@ -96,7 +93,7 @@ export function SnapShotCopyButton({
         render={
           <Button
             ref={ref}
-            aria-label={copied ? gt`Copied` : gt`Copy snapshot`}
+            aria-label={gt`Copy snapshot`}
             disabled={copied}
             onClick={(event) => {
               event.stopPropagation();
@@ -109,19 +106,18 @@ export function SnapShotCopyButton({
                   showAnchoredCopyErrorToast(
                     ref,
                     error instanceof Error ? error : new Error(String(error)),
-                    m,
                   ),
               );
             }}
-            size={expanded ? "icon" : "xs"}
-            variant={expanded ? "media-action" : "ghost-muted"}
+            size="xs"
+            variant="ghost-muted"
           />
         }
       >
         {copied ? (
-          <CheckIcon className={expanded ? undefined : "size-3 text-primary"} aria-hidden="true" />
+          <CheckIcon className="size-3 text-primary" aria-hidden="true" />
         ) : (
-          <CopyIcon className={expanded ? undefined : "size-3"} aria-hidden="true" />
+          <CopyIcon className="size-3" aria-hidden="true" />
         )}
       </TooltipTrigger>
       <TooltipPopup side={side}>
@@ -134,13 +130,11 @@ export function SnapShotCopyButton({
 export function SnapShotContentsButton({
   source,
   className,
-  expanded = false,
   side = "top",
   onCopySnapshot,
 }: {
   source: SnapShotSource;
   className?: string;
-  expanded?: boolean;
   side?: "top" | "right" | "bottom" | "left";
   onCopySnapshot?: (() => Promise<void>) | undefined;
 }) {
@@ -163,14 +157,14 @@ export function SnapShotContentsButton({
                   }
                   className={className}
                   onClick={(event) => event.stopPropagation()}
-                  size={expanded ? "icon" : "icon-micro"}
-                  variant={expanded ? "media-action" : "overlay"}
+                  size="icon-micro"
+                  variant="overlay"
                 />
               }
             />
           }
         >
-          <ContentsIcon className={expanded ? undefined : "size-3"} aria-hidden="true" />
+          <ContentsIcon className="size-3" aria-hidden="true" />
         </TooltipTrigger>
         <TooltipPopup side={side}>{tooltip}</TooltipPopup>
       </Tooltip>
@@ -242,7 +236,7 @@ export function SnapShotAttachmentDetails({
             onCopySnapshot={onCopySnapshot}
           />
         </div>
-        <div dir="auto" className="truncate text-3xs leading-3.5 text-white/70">
+        <div className="truncate text-3xs leading-3.5 text-white/70">
           {source.windowTitle || gt`Captured window`}
         </div>
       </div>

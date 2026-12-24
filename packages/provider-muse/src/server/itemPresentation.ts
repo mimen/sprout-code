@@ -1,8 +1,4 @@
-import type {
-  OrchestrationV2TurnItem,
-  OrchestrationV2TurnItemStatus,
-} from "@t3tools/contracts/orchestrationV2";
-import { commandDescription } from "@t3tools/shared/toolActivity";
+import type { OrchestrationV2TurnItem, OrchestrationV2TurnItemStatus } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -33,7 +29,7 @@ type MuseToolPresentation = {
   readonly status: OrchestrationV2TurnItemStatus;
   readonly title: string | null;
 } & (
-  | Fields<"command_execution", "type" | "input" | "output" | "exitCode" | "description">
+  | Fields<"command_execution", "type" | "input" | "output" | "exitCode">
   | Fields<"file_change", "type" | "fileName" | "oldStr" | "newStr" | "diffStr">
   | Fields<"web_search", "type" | "patterns" | "results">
   | Fields<"dynamic_tool", "type" | "toolName" | "input" | "output">
@@ -48,10 +44,6 @@ export function museItemStatus(item: MuseItem): OrchestrationV2TurnItemStatus {
   )
     return "completed";
   return "failed";
-}
-
-export function isMuseCommand(item: MuseItem) {
-  return item.kind === "userShell" || /shell|bash|exec_command/i.test(item.tool ?? "");
 }
 
 export function museToolPresentation(
@@ -94,11 +86,10 @@ export function museToolPresentation(
     "";
   const output = detail ? [detail, text].filter(Boolean).join("\n") : text;
 
-  if (isMuseCommand(item)) {
+  if (item.kind === "userShell" || /shell|bash|exec_command/i.test(item.tool ?? "")) {
     return {
       ...shared,
       type: "command_execution",
-      ...commandDescription(args),
       input: item.commandText ?? stringArg("command", "cmd") ?? item.args ?? "",
       output,
       ...(item.exitCode === undefined ? {} : { exitCode: item.exitCode }),
@@ -122,15 +113,6 @@ export function museToolPresentation(
   }
   if (item.kind === "toolCall" && /web|browse|fetch/i.test(toolName)) {
     const query = stringArg("query", "url", "pattern")?.trim();
-    const patterns = query ? [query] : [];
-    if (Array.isArray(args?.urls)) {
-      for (const value of args.urls) {
-        const url = typeof value === "string" ? URL.parse(value.trim()) : null;
-        if (url?.protocol === "https:" || url?.protocol === "http:") {
-          patterns.push(url.origin + url.pathname);
-        }
-      }
-    }
     const pageUrl = stringArg("url")?.trim();
     const hits =
       item.tool === "web_search" && !detail
@@ -147,7 +129,7 @@ export function museToolPresentation(
     return {
       ...shared,
       type: "web_search",
-      ...(patterns.length ? { patterns } : {}),
+      ...(query ? { patterns: [query] } : {}),
       ...(results.length ? { results } : {}),
     };
   }

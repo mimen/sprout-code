@@ -15,9 +15,8 @@ import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import type {
   PullRequestReviewerCandidate,
   PullRequestReviewerCandidateList,
-} from "@t3tools/contracts/pullRequest";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Atom from "effect/reactivity/Atom";
+} from "@t3tools/contracts";
+import { AsyncResult, Atom } from "effect/reactivity";
 import { msg, select } from "gt-i18n";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRoute } from "nitro-ui-navigation";
@@ -184,7 +183,7 @@ export function PullRequestReviewersScreen() {
       {pr !== null && !listCandidates ? (
         <ReviewerById params={params} allowed={allowed} />
       ) : (
-        <ScrollPage lazy gap={12} paddingTop={16} paddingBottom={24} paddingHorizontal={16}>
+        <ScrollPage gap={12} paddingTop={16} paddingBottom={24} paddingHorizontal={16}>
           <Text key="hint" fontSize={12} color={theme.secondary} numberOfLines={0}>
             {m(
               msg(
@@ -315,7 +314,7 @@ function ReviewerById(props: {
   };
   const enabled = props.allowed && id.trim() !== "" && !busy;
   return (
-    <ScrollPage lazy gap={16} paddingTop={16} paddingBottom={24} paddingHorizontal={16}>
+    <ScrollPage gap={16} paddingTop={16} paddingBottom={24} paddingHorizontal={16}>
       <Text key="hint" fontSize={14} color={theme.secondary} numberOfLines={0}>
         {m(msg("This provider accepts a reviewer ID but cannot list candidates."))}
       </Text>

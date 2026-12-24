@@ -77,14 +77,7 @@ export type ClientWireMetric = typeof ClientWireMetricSchema.Type;
 
 export const ClientWireBenchmarkSchema = Schema.Struct({
   schemaVersion: Schema.Literal(1),
-  metrics: Schema.Array(ClientWireMetricSchema).check(
-    Schema.isMinLength(1),
-    Schema.makeFilter(
-      (metrics) =>
-        new Set(metrics.map((metric) => metric.id)).size === metrics.length ||
-        "duplicate client wire metric ID",
-    ),
-  ),
+  metrics: Schema.Array(ClientWireMetricSchema).check(Schema.isMinLength(1)),
 });
 export type ClientWireBenchmark = typeof ClientWireBenchmarkSchema.Type;
 

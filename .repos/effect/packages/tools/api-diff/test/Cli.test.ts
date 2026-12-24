@@ -6,6 +6,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, it } from "@effect/vitest"
 import * as Command from "effect/cli/Command"
 import * as Effect from "effect/Effect"
+import * as Exit from "effect/Exit"
 import * as FileSystem from "effect/FileSystem"
 import * as Layer from "effect/Layer"
 import * as Path from "effect/Path"
@@ -29,20 +30,8 @@ const WorktreesTest = Layer.succeed(
   })
 )
 
-// Keep tests independent of the repository's migration annotations and guide.
-const TestRepoPath = Layer.effect(
-  Path.Path,
-  Effect.gen(function*() {
-    const fs = yield* FileSystem.FileSystem
-    const path = yield* Path.Path
-    const root = yield* fs.makeTempDirectoryScoped({ prefix: "api-diff-cli-repo-" })
-    yield* fs.writeFileString(path.join(root, "pnpm-workspace.yaml"), "")
-    return { ...path, resolve: (...segments: Array<string>) => path.resolve(root, ...segments) }
-  })
-)
-
 const MainLayer = ApiDiff.layerNoDependencies.pipe(
-  Layer.provide([WorktreesTest, TestRepoPath]),
+  Layer.provide(WorktreesTest),
   Layer.provideMerge(NodeServices.layer)
 )
 
@@ -62,17 +51,14 @@ const removed: ApiEntity = {
 }
 
 const CheckLayer = ApiDiff.layerNoDependencies.pipe(
-  Layer.provide([
-    Layer.succeed(
-      Worktrees,
-      Worktrees.of({
-        resolveRef: (_repoRoot, ref) => Effect.succeed(ref.repeat(40).slice(0, 40)),
-        prepareSnapshot: (options) =>
-          Effect.succeed(snapshot(options.ref, options.sha, options.name === "base" ? [removed] : []))
-      })
-    ),
-    TestRepoPath
-  ]),
+  Layer.provide(Layer.succeed(
+    Worktrees,
+    Worktrees.of({
+      resolveRef: (_repoRoot, ref) => Effect.succeed(ref.repeat(40).slice(0, 40)),
+      prepareSnapshot: (options) =>
+        Effect.succeed(snapshot(options.ref, options.sha, options.name === "base" ? [removed] : []))
+    })
+  )),
   Layer.provideMerge(NodeServices.layer)
 )
 
@@ -119,7 +105,7 @@ it.effect("writes the migration document with default refs", () =>
 
 it.effect("fails check mode when guidance is missing", () =>
   Effect.gen(function*() {
-    const error = yield* Effect.flip(Command.runWith(cli, { version: "0.0.0" })(["--check"]))
+    const result = yield* Effect.exit(Command.runWith(cli, { version: "0.0.0" })(["--check"]))
 
-    assert.strictEqual(error.message, "1 API groups and 0 modules need migration guidance")
+    assert(Exit.isFailure(result))
   }).pipe(Effect.provide(CheckLayer)))

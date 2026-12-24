@@ -1,4 +1,4 @@
-import type { UsageTokenTotals } from "@t3tools/contracts/usage";
+import type { UsageTokenTotals } from "@t3tools/contracts";
 import {
   isModelCostUnknown,
   splitOutputTokens,

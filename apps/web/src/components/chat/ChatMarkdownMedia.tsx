@@ -1,16 +1,6 @@
 import { mediaFileReference, mediaUrlReference } from "@t3tools/client-runtime/media-reference";
-import type {
-  AssetImageDimensions,
-  AssetResource,
-  SOURCE_CONTROL_MEDIA_ASSET,
-} from "@t3tools/contracts/assets";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import {
-  isWindowsAbsolutePath,
-  normalizeProjectPathForComparison,
-  resolveWorkspaceFilePath,
-} from "@t3tools/shared/path";
+import type { AssetResource, EnvironmentId, SOURCE_CONTROL_MEDIA_ASSET } from "@t3tools/contracts";
+import { isWindowsAbsolutePath } from "@t3tools/shared/path";
 import { msg, useGT, useMessages } from "gt-react";
 import { TriangleAlertIcon } from "lucide-react";
 import {
@@ -31,9 +21,8 @@ import {
 } from "../../assets/assetUrls";
 import type { MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
-import { DRIVE_COLON } from "@t3tools/shared/markdownClipboard";
-import { rightPanelHostRef, useRightPanelStore } from "../../rightPanelStore";
-import { readProject, readThreadShell } from "../../state/entities";
+import { DRIVE_COLON } from "../../markdown-clipboard";
+import { useRightPanelStore } from "../../rightPanelStore";
 import { cancelDetachedImage } from "../media/cancelDetachedImage";
 import { MediaActions, type MediaActionSource } from "../media/MediaActions";
 import { MediaVideoPlayer } from "../media/MediaVideoPlayer";
@@ -409,33 +398,6 @@ type ChatMarkdownAssetResource = Extract<
   }
 >;
 
-export function threadPanelRoot(ref: ScopedThreadRef): string | undefined {
-  const shell = readThreadShell(ref);
-  if (!shell) return undefined;
-  return (
-    shell.worktreePath ??
-    (shell.projectId
-      ? readProject({ environmentId: ref.environmentId, projectId: shell.projectId })?.workspaceRoot
-      : undefined)
-  );
-}
-
-// The panel reads relative paths from its host thread's folder. A pull request body's `cwd` is
-// the checkout of its repository, and a side chat's can be its own folder.
-export function resolvePanelFilePath(
-  threadRef: ScopedThreadRef,
-  path: string,
-  workspaceRoot: string | undefined,
-): string {
-  const panelRoot = threadPanelRoot(rightPanelHostRef(threadRef));
-  return workspaceRoot &&
-    panelRoot !== undefined &&
-    normalizeProjectPathForComparison(workspaceRoot) !==
-      normalizeProjectPathForComparison(panelRoot)
-    ? resolveWorkspaceFilePath(path, workspaceRoot)
-    : path;
-}
-
 export function assetMediaActionsSource(input: {
   readonly environmentId: EnvironmentId;
   readonly resource: ChatMarkdownAssetResource;
@@ -473,12 +435,10 @@ export function assetMediaActionsSource(input: {
     !input.pending &&
     (resource._tag === "media-file" || resource._tag === "workspace-file")
       ? {
-          onOpenFile: () => {
-            const target = { environmentId, threadId: resource.threadId };
+          onOpenFile: () =>
             useRightPanelStore
               .getState()
-              .openFile(target, resolvePanelFilePath(target, relativePath, input.workspaceRoot));
-          },
+              .openFile({ environmentId, threadId: resource.threadId }, relativePath),
         }
       : {}),
   };
@@ -496,8 +456,6 @@ export const ChatMarkdownAssetImage = memo(function ChatMarkdownAssetImage(props
   readonly standalone?: boolean | undefined;
   readonly maxHeightRem?: number | undefined;
   readonly style?: CSSProperties | undefined;
-  /** The image's size known before its asset URL arrives, such as one its message recorded. */
-  readonly knownSize?: AssetImageDimensions | undefined;
   readonly className?: string | undefined;
   readonly imageProps?:
     | Omit<ComponentProps<"img">, "src" | "alt" | "className" | "style">
@@ -542,8 +500,7 @@ export const ChatMarkdownAssetImage = memo(function ChatMarkdownAssetImage(props
       : fallbackSrc === undefined
         ? null
         : fallbackSrc + (props.srcFragment ?? "");
-  const knownSize =
-    (assetUrl._tag === "Success" ? assetUrl.imageDimensions : undefined) ?? props.knownSize;
+  const knownSize = assetUrl._tag === "Success" ? assetUrl.imageDimensions : undefined;
   const maxHeightRem = props.maxHeightRem ?? 30;
   const unavailable = assetUrl._tag === "Failure" && fallbackSrc === undefined;
   const style =

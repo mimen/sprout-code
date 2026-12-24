@@ -1,7 +1,6 @@
-import type { DesktopPreviewColorScheme } from "@t3tools/contracts/ipc";
+import type { DesktopPreviewColorScheme } from "@t3tools/contracts";
 import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react";
 import { Minus, MoreVertical, Plus as PlusIcon, RotateCcw } from "lucide-react";
-import type { ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import {
@@ -51,7 +50,7 @@ interface Props {
   deviceToolbarVisible: boolean;
   onToggleDeviceToolbar: () => void;
   nativePictureInPicture: boolean;
-  profileLabel: ReactNode;
+  profileName: string | undefined;
   findShortcutLabel?: string | null;
   move?: { readonly label: string; readonly onMove: () => void };
 }
@@ -86,7 +85,7 @@ export function PreviewMoreMenu({
   deviceToolbarVisible,
   onToggleDeviceToolbar,
   nativePictureInPicture,
-  profileLabel,
+  profileName,
   findShortcutLabel,
   move,
 }: Props) {
@@ -109,7 +108,7 @@ export function PreviewMoreMenu({
         </MenuItem>
         {actions.openDevTools ? (
           <MenuItem onClick={actions.openDevTools} disabled={disabled}>
-            <T>Toggle DevTools</T>
+            <T>Open DevTools</T>
           </MenuItem>
         ) : null}
         {actions.toggleNativePictureInPicture ? (
@@ -188,11 +187,11 @@ export function PreviewMoreMenu({
         </MenuItem>
         <MenuSeparator />
         <MenuGroup>
-          {profileLabel ? (
+          {profileName ? (
             <MenuGroupLabel className="max-w-64">
-              <span className="block wrap-anywhere">
+              <span className="block truncate">
                 <T>
-                  Profile: <Var>{profileLabel}</Var>
+                  Profile: <Var>{profileName}</Var>
                 </T>
               </span>
             </MenuGroupLabel>

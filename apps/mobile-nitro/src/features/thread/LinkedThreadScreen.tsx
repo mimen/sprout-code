@@ -10,14 +10,14 @@ import {
   createThreadFeedCache,
   type ThreadFeedEntry,
 } from "@t3tools/client-runtime/work-log/thread-feed";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import { msg } from "gt-i18n";
 import { useState } from "react";
 import { useRoute } from "nitro-ui-navigation";
 import { Text, View } from "nitro-ui-renderer";
 
-import { useLocale, useMessages } from "../../i18n/messages.ts";
+import { useMessages } from "../../i18n/messages.ts";
 import type { DetailRoutes } from "../../routes.ts";
 import { environmentPresentations } from "../../state/environments.ts";
 import { peerLinkEnvironment } from "../../state/peerLinks.ts";
@@ -28,7 +28,6 @@ import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { Markdown } from "../markdown/Markdown.tsx";
-import { useFloatingBottom } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
 
 /** One feed entry, reading rows only: what needs the thread's environment is left out. */
@@ -118,11 +117,9 @@ export type LinkedThreadInspectorProps = DetailRoutes["LinkedThread"] & {
  * this app is connected to. The app never connects to the linked one, so the view only reads.
  */
 export function LinkedThreadScreen(props?: { readonly inspector?: LinkedThreadInspectorProps }) {
-  const locale = useLocale();
   const theme = useTheme();
   const m = useMessages();
-  const insets = useSafeArea("left", "right");
-  const footerBottom = useFloatingBottom(6, 10);
+  const insets = useSafeArea("bottom", "left", "right");
   const routeParams = useRoute().params as DetailRoutes["LinkedThread"];
   const inspector = props?.inspector;
   const params = inspector ?? routeParams;
@@ -158,8 +155,6 @@ export function LinkedThreadScreen(props?: { readonly inspector?: LinkedThreadIn
           attempts: projection.attempts,
           nodes: projection.nodes,
           cache: feedCache,
-          resolve: m,
-          locale,
         });
   const working = projection !== null && isLinkedThreadWorking(projection);
   const showHistoryError =
@@ -251,7 +246,7 @@ export function LinkedThreadScreen(props?: { readonly inspector?: LinkedThreadIn
         layout={{
           marginLeft: insets.left + 12,
           marginRight: insets.right + 12,
-          marginBottom: footerBottom,
+          marginBottom: Math.max(insets.bottom, 10) + 6,
           paddingLeft: 16,
           paddingRight: 16,
           paddingTop: 12,

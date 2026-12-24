@@ -1,11 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
 import { providerClients } from "@t3tools/client-runtime/provider-clients";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
+  EnvironmentId,
   ServerProviderUsageWindow,
+  ThreadId,
   UsageLimitsReport,
-} from "@t3tools/contracts/providerUsageLimits";
+} from "@t3tools/contracts";
 import {
   collectProviderUsageLimits,
   paceOf,
@@ -64,11 +65,7 @@ export function ComposerUsageLimits(props: {
       : null;
   const now = report ? Date.parse(report.createdAt) : props.openedAt;
   const close = (
-    <Pressable
-      onPress={props.onClose}
-      accessibilityTitle={m(msg("Dismiss usage limits"))}
-      layout={{ padding: 4 }}
-    >
+    <Pressable onPress={props.onClose} layout={{ padding: 4 }}>
       <Icon name="xmark" size={14} color={theme.muted} />
     </Pressable>
   );

@@ -1,6 +1,6 @@
 import { T, msg, useGT, useMessages } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-
+import { m } from "~/i18n/messages";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import {
   isAtomCommandInterrupted,
@@ -12,8 +12,7 @@ import { stackedThreadToast, toastManager } from "../ui/toast";
 import { useRemoveClonedProject } from "../../hooks/useRemoveClonedProject";
 import { sourceControlEnvironment } from "../../state/sourceControl";
 import { useProjectClone } from "../../state/projectClones";
-import type { ScopedProjectRef } from "@t3tools/contracts/environment";
-import { projectCloneDisplayName } from "@t3tools/contracts/projectClone";
+import { projectCloneDisplayName, type ScopedProjectRef } from "@t3tools/contracts";
 import { projectCloneProgressSummary } from "@t3tools/client-runtime/contract-labels";
 import { dismissProjectFileCopy, useProjectFileCopy } from "../../lib/addProjectToMachine";
 import { type ComposerBannerStackItem } from "./ComposerBannerStack";
@@ -45,7 +44,7 @@ export function useProjectCloneBanner(activeProjectRef: ScopedProjectRef | null)
         stackedThreadToast({
           type: "error",
           title,
-          description: thrownErrorMessage(error, messages) ?? messages(msg("An error occurred.")),
+          description: thrownErrorMessage(error, m) ?? m(msg("An error occurred.")),
         }),
       );
     }
@@ -88,7 +87,7 @@ export function useProjectCloneBanner(activeProjectRef: ScopedProjectRef | null)
             size="xs"
             variant="ghost"
             onClick={() =>
-              void runProjectCloneActionStable(messages(msg("Failed to cancel clone")), () =>
+              void runProjectCloneActionStable(m(msg("Failed to cancel clone")), () =>
                 cancelProjectClone({ environmentId, input: { projectId } }),
               )
             }
@@ -118,7 +117,7 @@ export function useProjectCloneBanner(activeProjectRef: ScopedProjectRef | null)
             size="xs"
             variant="ghost"
             onClick={() =>
-              void runProjectCloneActionStable(messages(msg("Failed to retry clone")), () =>
+              void runProjectCloneActionStable(m(msg("Failed to retry clone")), () =>
                 retryProjectClone({ environmentId, input: { projectId } }),
               )
             }

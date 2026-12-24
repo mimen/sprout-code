@@ -4,8 +4,7 @@ import {
   type PullRequestComment,
   type PullRequestCommit,
   type PullRequestConversationThread,
-} from "@t3tools/contracts/pullRequest";
-import { orderByTime } from "@t3tools/client-runtime/time-order";
+} from "@t3tools/contracts";
 
 export type ActivityEvent =
   | { readonly kind: "comment"; readonly key: string; readonly comment: PullRequestComment }
@@ -17,11 +16,14 @@ export type ActivityEvent =
   | { readonly kind: "commit"; readonly key: string; readonly commit: PullRequestCommit };
 
 function eventDate(event: ActivityEvent) {
-  return event.kind === "comment"
-    ? event.comment.createdAt
-    : event.kind === "discussion"
-      ? (event.thread.comments[0]?.createdAt ?? "")
-      : event.commit.committedDate;
+  const date =
+    event.kind === "comment"
+      ? event.comment.createdAt
+      : event.kind === "discussion"
+        ? (event.thread.comments[0]?.createdAt ?? "")
+        : event.commit.committedDate;
+  const time = Date.parse(date);
+  return Number.isFinite(time) ? time : 0;
 }
 
 /**
@@ -51,5 +53,7 @@ export function pullRequestActivityEvents(
       commit,
     })),
   ];
-  return orderByTime(events, eventDate, newestFirst);
+  return events.sort((left, right) =>
+    newestFirst ? eventDate(right) - eventDate(left) : eventDate(left) - eventDate(right),
+  );
 }

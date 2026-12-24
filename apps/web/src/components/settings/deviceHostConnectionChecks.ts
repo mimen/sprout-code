@@ -1,12 +1,14 @@
-import { translatableError, thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
   type DeviceHostSummary,
   type DevicePlatformAvailability,
+  type EnvironmentId,
   SshDeviceHostConfig,
-} from "@t3tools/contracts/device";
+} from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
-import { getMessages, msg } from "gt-react";
+import { msg } from "gt-react";
+
+import { m } from "../../i18n/messages";
 
 export interface DeviceHostCheckTarget {
   environmentId: EnvironmentId;
@@ -47,7 +49,7 @@ export async function checkDeviceHostConnections(
     targets.map(async (target) => {
       report(target.environmentId, { status: "pending" });
       try {
-        if (!target.connected) throw translatableError(msg("Environment disconnected"));
+        if (!target.connected) throw new Error(m(msg("Environment disconnected")));
         const result = await probe(target.environmentId, host);
         report(
           target.environmentId,
@@ -60,7 +62,6 @@ export async function checkDeviceHostConnections(
               },
         );
       } catch (error) {
-        const m = await getMessages();
         report(target.environmentId, {
           status: "failed",
           error:

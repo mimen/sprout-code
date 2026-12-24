@@ -1,7 +1,4 @@
-import {
-  ASSISTANT_CITATION_MAX_COMMENT_LENGTH,
-  type AssistantCitation,
-} from "@t3tools/contracts/assistantCitations";
+import { ASSISTANT_CITATION_MAX_COMMENT_LENGTH, type AssistantCitation } from "@t3tools/contracts";
 import {
   collectAssistantCitations,
   formatAssistantCitationHref,

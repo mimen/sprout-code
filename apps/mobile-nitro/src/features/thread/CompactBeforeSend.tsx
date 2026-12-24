@@ -1,10 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import { compactBeforeSendTokens } from "@t3tools/client-runtime/state/context-window";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { ServerConfig } from "@t3tools/contracts/server";
+import type { ModelSelection, ScopedThreadRef, ServerConfig } from "@t3tools/contracts";
 import { formatTokens } from "@t3tools/shared/usageFormat";
-import * as Atom from "effect/reactivity/Atom";
+import { Atom } from "effect/reactivity";
 import { Text } from "nitro-ui-renderer";
 
 import { keepFullHistoryAtom, setKeepFullHistory } from "../../state/composerDrafts.ts";
@@ -70,10 +68,8 @@ export function useCompactBeforeSend(
   return {
     tokens,
     keepFullHistory,
-    /** The opt-out as it stands now; the composer stays up during uploads, so it can change. */
-    readKeepFullHistory: (): boolean => appAtomRegistry.get(keepFullHistoryAtom(composerKey)),
     /** Whether sending `text` now compacts first; checked at the exact send time. */
-    compactsOnSend: (text: string, keepFullHistory: boolean): boolean =>
+    compactsOnSend: (text: string): boolean =>
       tokens !== null &&
       !keepFullHistory &&
       tokensFor(

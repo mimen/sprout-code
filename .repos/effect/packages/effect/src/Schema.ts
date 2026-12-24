@@ -78,6 +78,7 @@ import * as Order from "./Order.ts"
 import * as Pipeable from "./Pipeable.ts"
 import * as Predicate from "./Predicate.ts"
 import * as Rational_ from "./Rational.ts"
+import type * as Record_ from "./Record.ts"
 import * as Redacted_ from "./Redacted.ts"
 import * as RegExp_ from "./RegExp.ts"
 import * as Result_ from "./Result.ts"
@@ -14835,8 +14836,7 @@ export const SignaturePublicKey = <A extends Signature_.Algorithm>(algorithm: A)
 
 /**
  * Schema that decodes a raw public key into a `Signature.PublicKey`: 32 bytes
- * for Ed25519, an uncompressed SEC1 point for ECDSA, or the FIPS 204 encoding
- * for ML-DSA.
+ * for Ed25519, or an uncompressed SEC1 point for ECDSA.
  *
  * **Details**
  *
@@ -14851,7 +14851,7 @@ export const SignaturePublicKey = <A extends Signature_.Algorithm>(algorithm: A)
  * @since 4.0.0
  */
 export const SignaturePublicKeyFromBytes = <
-  A extends Signature_.Ed25519 | Signature_.Ecdsa | Signature_.MlDsa
+  A extends Signature_.Ed25519 | Signature_.Ecdsa
 >(algorithm: A): decodeTo<SignaturePublicKey<A>, Uint8Array> =>
   cryptoKeyFromBytes(
     "SignaturePublicKeyFromBytes",
@@ -14930,7 +14930,7 @@ export const SignaturePrivateKey = <A extends Signature_.Algorithm>(algorithm: A
   )
 
 /**
- * Schema that decodes an Ed25519 or ML-DSA seed into a `Signature.PrivateKey`.
+ * Schema that decodes an Ed25519 seed into a `Signature.PrivateKey`.
  *
  * **Details**
  *
@@ -14946,7 +14946,7 @@ export const SignaturePrivateKey = <A extends Signature_.Algorithm>(algorithm: A
  * @since 4.0.0
  */
 export const SignaturePrivateKeyFromBytes = <
-  A extends Signature_.Ed25519 | Signature_.MlDsa
+  A extends Signature_.Ed25519
 >(algorithm: A, options?: CryptoKeyOptions): decodeTo<SignaturePrivateKey<A>, Uint8Array> =>
   cryptoKeyFromBytes(
     "SignaturePrivateKeyFromBytes",
@@ -16208,7 +16208,7 @@ export const Cookie: Cookie = declare(
 export interface Cookies extends
   declare<
     Cookies_.Cookies,
-    ReadonlyArray<Cookies_.Cookie>
+    Record_.ReadonlyRecord<string, Cookies_.Cookie>
   >
 {
   readonly "Rebuild": Cookies
@@ -16220,7 +16220,7 @@ export interface Cookies extends
  * **Details**
  *
  * JSON encoding uses `Set-Cookie` header strings, while isomorphic encoding uses
- * the ordered array of cookies.
+ * a readonly record of cookie values.
  *
  * @stability unstable
  * @category schemas
@@ -16244,9 +16244,9 @@ export const Cookies: Cookies = declare(
       ),
     toCodecIso: () =>
       link<Cookies_.Cookies>()(
-        ArraySchema(Cookie),
+        Record(String, Cookie),
         SchemaTransformation.transform({
-          decode: Cookies_.fromIterable,
+          decode: Cookies_.fromReadonlyRecord,
           encode: (cookies) => cookies.cookies
         })
       )

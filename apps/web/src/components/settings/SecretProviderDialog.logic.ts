@@ -1,9 +1,9 @@
-import { SecretProviderId } from "@t3tools/contracts/secretReference";
 import {
+  SecretProviderId,
   SecretProviderKind,
   SecretProviderLabel,
   type SecretProviderConfig,
-} from "@t3tools/contracts/settings";
+} from "@t3tools/contracts";
 import {
   OnePasswordSecretProviderConfig,
   type OnePasswordAccount,
@@ -11,9 +11,9 @@ import {
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { mSource, msg } from "gt-react";
+import { msg } from "gt-react";
 
-import type { MessageResolver } from "../../i18n/messages";
+import { m, type MessageResolver } from "../../i18n/messages";
 
 const decodeSecretProviderId = Schema.decodeOption(SecretProviderId);
 const decodeOnePasswordConfig = Schema.decodeUnknownOption(OnePasswordSecretProviderConfig);
@@ -86,7 +86,7 @@ export function secretProviderFromDraft(
   draft: SecretProviderDraft,
   existingIds: ReadonlySet<string>,
   target: SecretProviderTarget,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ): Result.Result<
   { readonly id: SecretProviderId; readonly config: SecretProviderConfig },
   SecretProviderDraftIssues

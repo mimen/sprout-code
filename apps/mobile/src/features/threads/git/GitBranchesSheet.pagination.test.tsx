@@ -1,8 +1,6 @@
-import type { VcsListRefsInput, VcsListRefsResult, VcsRef } from "@t3tools/contracts/git";
+import type { VcsListRefsInput, VcsListRefsResult, VcsRef } from "@t3tools/contracts";
 import { RegistryContext } from "@effect/atom-react";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Atom from "effect/reactivity/Atom";
-import * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { act, useLayoutEffect, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";

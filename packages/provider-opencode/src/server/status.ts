@@ -1,13 +1,14 @@
 import { resolveProviderProbeTimeoutMs } from "@t3tools/provider-core/server/snapshotProbe";
-import type { ModelCapabilities, ProviderOptionDescriptor } from "@t3tools/contracts/model";
-import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
-import type {
-  ServerProvider,
-  ServerProviderModel,
-  ServerProviderSkill,
-  ServerProviderSlashCommand,
-} from "@t3tools/contracts/server";
-import { settingsSecretLiteral } from "@t3tools/contracts/settingsSecretValue";
+import {
+  ProviderDriverKind,
+  type ModelCapabilities,
+  type ProviderOptionDescriptor,
+  type ServerProvider,
+  type ServerProviderModel,
+  type ServerProviderSkill,
+  type ServerProviderSlashCommand,
+  settingsSecretLiteral,
+} from "@t3tools/contracts";
 import type { OpenCodeSettings } from "../settings.ts";
 import * as Cause from "effect/Cause";
 import * as Schema from "effect/Schema";
@@ -36,7 +37,7 @@ import {
 import * as OpenCodeRuntime from "./OpenCodeRuntime.ts";
 import type { ProbedOpenCode } from "./versionProbe.ts";
 import type { Agent, ProviderListResponse } from "@opencode-ai/sdk/v2";
-import * as Predicate from "effect/Predicate";
+import { ServiceUnavailableError } from "@opencode/protocol/errors";
 import * as OpenCodeServerOwner from "./OpenCodeServerOwner.ts";
 
 const OPENCODE_PRESENTATION = {
@@ -337,11 +338,8 @@ function markOpenCodeLegacy(
     readonly release: OpenCodeRelease;
   }>,
 ): Array<ServerProviderModel> {
-  const familyKey = ({ providerID, id, family }: OpenCodeRelease) => {
-    // OpenRouter dates a rotating alias by its creation, even when its target changes.
-    if (providerID === "openrouter" && id.startsWith("~")) return undefined;
-    return family ? `${providerID}/${family}` : undefined;
-  };
+  const familyKey = ({ providerID, family }: OpenCodeRelease) =>
+    family ? `${providerID}/${family}` : undefined;
   const active = new Map<
     string,
     Array<{ readonly released: number; readonly line: string; readonly price: string | undefined }>
@@ -530,8 +528,6 @@ export interface OpenCode2Model extends OpenCodeRelease {
   readonly name: string;
   readonly providerName?: string;
   readonly variants: ReadonlyArray<{ readonly id: string }>;
-  /** The model OpenCode itself would start a session with. */
-  readonly isDefault?: boolean | undefined;
 }
 
 // Sub-provider names distinguish overlapping catalog entries.
@@ -558,7 +554,6 @@ const catalogFingerprint = (models: ReadonlyArray<OpenCode2Model>) =>
         model.released,
         model.deprecated,
         model.price,
-        model.isDefault,
       ]),
     )
     .toSorted()
@@ -567,12 +562,11 @@ const catalogFingerprint = (models: ReadonlyArray<OpenCode2Model>) =>
 // A cold OpenCode 2.2.5 503s model reads for about a minute while its location plugins activate.
 const PLUGIN_ACTIVATION_DEADLINE = "2 minutes";
 
+const isServiceUnavailable = Schema.is(ServiceUnavailableError);
 const isActivatingPlugins = (error: unknown): boolean =>
   OpenCodeRuntime.isOpenCodeRuntimeError(error)
     ? isActivatingPlugins(error.cause)
-    : Predicate.isObject(error) &&
-      error._tag === "ServiceUnavailableError" &&
-      error.service === "plugin";
+    : isServiceUnavailable(error) && error.service === "plugin";
 
 /** A cold server can list a partial catalog; two agreeing reads reduce that startup race. */
 const settleOpenCode2Catalog = <E>(
@@ -881,8 +875,7 @@ export function openCode2SkillsToServerProviderSkills(
       const description = trimOptional(skill.description);
       return {
         name: skill.id,
-        // Built-ins report a virtual `/builtin/<id>.md`; name them like OpenCode 1 so clients know no file exists.
-        path: skill.path === `/builtin/${skill.id}.md` ? `skill://${skill.id}` : skill.path,
+        path: skill.path,
         enabled: true,
         ...(skill.name === skill.id ? {} : { displayName: skill.name }),
         ...(description ? { description, shortDescription: description } : {}),
@@ -926,9 +919,6 @@ export function openCode2ProviderModels(
   settings: Pick<OpenCodeSettings, "customModels">,
   catalog: ReadonlyArray<OpenCode2Model>,
 ): ReadonlyArray<ServerProviderModel> {
-  // OpenCode lists newest first and falls back to its first text model, so without its answer
-  // the listed order beats the name sort below, which would put any "B..." model first.
-  const defaultModel = catalog.find((model) => model.isDefault) ?? catalog[0];
   return providerModelsFromSettings(
     markOpenCodeLegacy(
       catalog.map((model) => {
@@ -939,7 +929,6 @@ export function openCode2ProviderModels(
             name: model.name,
             ...(subProvider ? { subProvider } : {}),
             isCustom: false,
-            ...(model === defaultModel ? { isDefault: true } : {}),
             capabilities: openCode2ModelCapabilities(model),
           },
           release: model,
@@ -1123,12 +1112,13 @@ export const checkOpenCodeProviderStatus = Effect.fn("checkOpenCodeProviderStatu
   }) {
     // Preserve the helper's version even when its inventory request fails.
     version = server.version;
-    const client = yield* openCodeRuntime.createOpenCodeSdkClient({
-      baseUrl: server.url,
-      directory: cwd,
-      ...(server.serverPassword !== undefined ? { serverPassword: server.serverPassword } : {}),
-    });
-    return yield* openCodeRuntime.loadOpenCodeInventory(client);
+    return yield* openCodeRuntime.loadOpenCodeInventory(
+      openCodeRuntime.createOpenCodeSdkClient({
+        baseUrl: server.url,
+        directory: cwd,
+        ...(server.serverPassword !== undefined ? { serverPassword: server.serverPassword } : {}),
+      }),
+    );
   });
   const inventoryEffect = isExternalServer
     ? openCodeRuntime

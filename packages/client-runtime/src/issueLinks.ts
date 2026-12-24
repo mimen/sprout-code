@@ -1,10 +1,10 @@
-import type { RepositoryIdentity } from "@t3tools/contracts/environment";
 import {
   IssueTrackerKind,
   issueTrackerBindingScopes,
   type IssueRef,
   type IssueTrackerConnectionList,
-} from "@t3tools/contracts/issue";
+  type RepositoryIdentity,
+} from "@t3tools/contracts";
 import {
   LINEAR_HOST,
   LINEAR_KIND,

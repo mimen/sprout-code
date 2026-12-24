@@ -180,9 +180,9 @@ const makeXactAbortClient = Effect.fnUntraced(function*(
   }).pipe(Effect.provide(Reactivity.layer))
 })
 
-it.layer(MssqlContainer.layerClient, { timeout: "90 seconds" })("PersistedQueue SQL Server", (it) => {
+it.layer(MssqlContainer.layerClient, { timeout: "90 seconds" })((it) => {
   // Keep claim tests serial on SQL Server: concurrent table creation deadlocks
-  // on the system catalog.
+  // on the system catalog and competes with the deadlock test below.
   PersistedQueueSqlTest.suiteWith(it, { concurrentClaims: false })
 
   it.effect("PersistedQueue offers, claims and settlements do not deadlock", () =>

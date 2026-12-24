@@ -1,14 +1,14 @@
 import type {
   GitRunStackedActionResult,
   GitStackedAction,
+  PullRequestChangeBreakdown,
+  ReviewDiffPreviewSource,
   VcsStatusResult,
-} from "@t3tools/contracts/git";
-import type { PullRequestChangeBreakdown } from "@t3tools/contracts/pullRequest";
-import type { ReviewDiffPreviewSource } from "@t3tools/contracts/review";
+} from "@t3tools/contracts";
 import { summarizeChangedFiles } from "@t3tools/shared/changedFileKind";
 import { isTemporaryWorktreeBranch } from "@t3tools/shared/git";
-import { mSource, msg, select } from "gt-react";
-import type { MessageResolver } from "../i18n/messages";
+import { msg, select } from "gt-react";
+import { m, type MessageResolver } from "../i18n/messages";
 import { changeRequestTermKind } from "./pullRequest/changeRequestTerm";
 import type { ChangeRequestTerminology } from "@t3tools/client-runtime/source-control-clients";
 import {
@@ -75,7 +75,7 @@ export function resolveGitActionProgressPresentation(
     readonly phaseStartedAtMs: number | null;
     readonly hookStartedAtMs: number | null;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ): GitActionProgressPresentation | null {
   if (
     !input.isRunning ||
@@ -105,7 +105,7 @@ export function resolveGitActionProgressPresentation(
 export function formatGitActionElapsed(
   startedAtMs: number | null,
   nowMs: number,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ): string | null {
   if (startedAtMs === null) {
     return null;
@@ -125,7 +125,7 @@ export function buildMenuItems(
   gitStatus: VcsStatusResult | null,
   isBusy: boolean,
   hasPrimaryRemote = true,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ): GitActionMenuItem[] {
   if (!gitStatus) return [];
   const terminology = changeRequestTerminologyFor(gitStatus);
@@ -135,10 +135,21 @@ export function buildMenuItems(
   const hasOpenPr = gitStatus.pr?.state === "open";
   const isBehind = gitStatus.behindCount > 0;
   const hasDefaultBranchDelta = (gitStatus.aheadOfDefaultCount ?? gitStatus.aheadCount) > 0;
+  const canPushWithoutUpstream = hasPrimaryRemote && !gitStatus.hasUpstream;
   const canCommit = !isBusy && hasChanges;
-  const canPush = !isBusy && hasBranch && !isBehind && gitStatus.aheadCount > 0 && hasPrimaryRemote;
+  const canPush =
+    !isBusy &&
+    hasBranch &&
+    !isBehind &&
+    gitStatus.aheadCount > 0 &&
+    (gitStatus.hasUpstream || canPushWithoutUpstream);
   const canCreatePr =
-    !isBusy && hasBranch && !hasOpenPr && hasDefaultBranchDelta && !isBehind && hasPrimaryRemote;
+    !isBusy &&
+    hasBranch &&
+    !hasOpenPr &&
+    hasDefaultBranchDelta &&
+    !isBehind &&
+    (gitStatus.hasUpstream || canPushWithoutUpstream);
 
   const commitItem: GitActionMenuItem = {
     id: "commit",
@@ -201,7 +212,7 @@ export function getMenuActionDisabledReason(
     isBusy: boolean;
     hasPrimaryRemote: boolean;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ): string | null {
   if (!item.disabled) return null;
   if (isBusy) return resolve(msg("Git action in progress."));
@@ -227,7 +238,7 @@ export function getMenuActionDisabledReason(
     if (isBehind) {
       return resolve(msg("Branch is behind upstream. Pull/rebase before pushing."));
     }
-    if (!hasPrimaryRemote) {
+    if (!gitStatus.hasUpstream && !hasPrimaryRemote) {
       return resolve(msg('Add an "origin" remote before pushing.'));
     }
     if (!isAhead) {
@@ -248,7 +259,7 @@ export function getMenuActionDisabledReason(
       )}.`,
     );
   }
-  if (!hasPrimaryRemote) {
+  if (!gitStatus.hasUpstream && !hasPrimaryRemote) {
     return resolve(
       msg`Add an "origin" remote before creating a ${select(
         { term: changeRequestTermKind(terminology) },
@@ -314,7 +325,7 @@ export function resolveQuickAction(
   isBusy: boolean,
   isDefaultRef = false,
   hasPrimaryRemote = true,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ): GitQuickAction {
   if (isBusy) {
     return {
@@ -362,7 +373,7 @@ export function resolveQuickAction(
   }
 
   if (hasChanges) {
-    if (isBehind || !hasPrimaryRemote) {
+    if (isBehind || (!gitStatus.hasUpstream && !hasPrimaryRemote)) {
       return {
         label: resolve(msg({ context: "verb, git action" })`Commit`),
         disabled: false,
@@ -395,15 +406,13 @@ export function resolveQuickAction(
     };
   }
 
-  const openPublishAction = (): GitQuickAction => ({
-    label: resolve(msg("Publish repository")),
-    disabled: false,
-    kind: "open_publish",
-  });
-
   if (!gitStatus.hasUpstream) {
     if (!hasPrimaryRemote) {
-      return openPublishAction();
+      return {
+        label: resolve(msg("Publish repository")),
+        disabled: false,
+        kind: "open_publish",
+      };
     }
     if (!isAhead) {
       if (hasOpenPr) {
@@ -464,9 +473,6 @@ export function resolveQuickAction(
   }
 
   if (isAhead) {
-    if (!hasPrimaryRemote) {
-      return openPublishAction();
-    }
     if (hasOpenPr || isDefaultRef) {
       return {
         label: resolve(msg({ context: "verb, git action" })`Push`),
@@ -502,9 +508,6 @@ export function resolveQuickAction(
   }
 
   if (hasDefaultBranchDelta && !isDefaultRef) {
-    if (!hasPrimaryRemote) {
-      return openPublishAction();
-    }
     return {
       label: resolve(
         msg`Create ${select(
@@ -537,7 +540,7 @@ export function resolveDefaultBranchActionDialogCopy(
     includesCommit: boolean;
     terminology: ChangeRequestTerminology;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ): DefaultBranchActionDialogCopy {
   const branch = input.branchName;
   const term = changeRequestTermKind(input.terminology);
@@ -608,7 +611,7 @@ export function resolveFeatureBranchUnavailableReason(
     branchName: string;
     hasWorkingTreeChanges: boolean;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ): string | null {
   if (!input.hasWorkingTreeChanges) {
     return resolve(

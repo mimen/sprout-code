@@ -9,11 +9,8 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import * as Argument from "effect/cli/Argument";
-import * as Command from "effect/cli/Command";
-import * as Flag from "effect/cli/Flag";
-import * as ChildProcess from "effect/process/ChildProcess";
-import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import { Argument, Command, Flag } from "effect/cli";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 const FRAME_RATE = 30;
 const GIF_FRAME_RATE = 15;
@@ -172,7 +169,6 @@ export const makeClip = Effect.fn("whatsNewClip.makeClip")(function* (input: {
     },
     onSome: (value) => path.resolve(value),
   });
-  yield* fs.makeDirectory(path.dirname(output), { recursive: true });
   const base = output.replace(/\.mp4$/i, "");
   const poster = `${base}.webp`;
   const gif = `${base}.gif`;

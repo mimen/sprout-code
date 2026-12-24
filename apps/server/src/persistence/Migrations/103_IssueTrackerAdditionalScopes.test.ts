@@ -1,6 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { ProjectId } from "@t3tools/contracts/baseSchemas";
-import { IssueTrackerKind } from "@t3tools/contracts/issue";
+import { IssueTrackerKind, ProjectId } from "@t3tools/contracts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";

@@ -1,6 +1,9 @@
 import { useAtomCommand } from "~/state/use-atom-command";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { PullRequestRef, PullRequestReviewerCandidate } from "@t3tools/contracts/pullRequest";
+import type {
+  EnvironmentId,
+  PullRequestRef,
+  PullRequestReviewerCandidate,
+} from "@t3tools/contracts";
 import {
   hostReviewerQuery,
   reviewerCandidateView,
@@ -17,7 +20,7 @@ import { CheckIcon, UserPlusIcon } from "lucide-react";
 import { msg, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
-import { type MessageResolver } from "~/i18n/messages";
+import { m, type MessageResolver } from "~/i18n/messages";
 
 import { pullRequestEnvironment } from "~/state/pullRequests";
 import { useEnvironmentQuery } from "~/state/query";
@@ -113,11 +116,11 @@ export function PullRequestReviewerPicker({
     toastManager.add({
       type: "error",
       title: requested
-        ? resolve(msg`Could not ask ${{ logins }} for a review`)
-        : resolve(msg`Could not take back the review request to ${{ logins }}`),
+        ? m(msg`Could not ask ${{ logins }} for a review`)
+        : m(msg`Could not take back the review request to ${{ logins }}`),
       description: readableFailure(
         squashAtomCommandFailure(result),
-        resolve(
+        m(
           msg(
             "The host refused it. Check that you have write access on this repository, and that they still have access to it.",
           ),

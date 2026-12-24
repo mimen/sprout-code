@@ -1,6 +1,5 @@
-import { TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts/orchestrationV2";
-import type { AcpAdapterFlavor } from "@t3tools/provider-acp/server/adapter";
+import { type OrchestrationV2UserInputQuestion, TrimmedNonEmptyString } from "@t3tools/contracts";
+import type { AcpAdapterV2Flavor } from "@t3tools/provider-acp/server/adapter";
 import * as Schema from "effect/Schema";
 
 const isForm = Schema.is(
@@ -24,9 +23,9 @@ const isCompanion = Schema.is(
 );
 
 /** OMP askDialog pairs qN choices with qN__other and puts the question in title. */
-export const extractOmpElicitationForm: NonNullable<AcpAdapterFlavor["extractElicitationForm"]> = (
-  request,
-) => {
+export const extractOmpElicitationForm: NonNullable<
+  AcpAdapterV2Flavor["extractElicitationForm"]
+> = (request) => {
   if (request.mode !== "form" || !isForm(request.requestedSchema)) return undefined;
   const { properties } = request.requestedSchema;
   const questions: OrchestrationV2UserInputQuestion[] = [];

@@ -1,24 +1,31 @@
 import { describe, expect, it } from "@effect/vitest";
 
-import { parseRateTable, priceUsageWithCacheSavings } from "../../usage/usagePricing.ts";
+import { parseRateTable, priceUsage } from "../../usage/usagePricing.ts";
 import { claudeUsageFormat, parseClaudeLine } from "./claudeUsage.ts";
 
-function claudeLine(input: { messageId: string; contentType: string }): string {
+function claudeLine(overrides: {
+  messageId: string;
+  contentType: string;
+  model?: string;
+  outputTokens?: number;
+  speed?: string;
+}): string {
   return JSON.stringify({
     type: "assistant",
     timestamp: "2026-08-07T04:05:13.944Z",
     sessionId: "5a128faa-8253-489e-b935-6c08e8e670c0",
     cwd: "/home/theo/project",
     message: {
-      id: input.messageId,
+      id: overrides.messageId,
       role: "assistant",
-      model: "claude-fable-5",
-      content: [{ type: input.contentType }],
+      model: overrides.model ?? "claude-fable-5",
+      content: [{ type: overrides.contentType }],
       usage: {
         input_tokens: 2,
         cache_creation_input_tokens: 66818,
         cache_read_input_tokens: 1000,
-        output_tokens: 286,
+        output_tokens: overrides.outputTokens ?? 286,
+        ...(overrides.speed === undefined ? {} : { speed: overrides.speed }),
       },
     },
   });
@@ -175,6 +182,6 @@ describe("Claude cache write pricing", () => {
 
     if (record === undefined) throw new Error("expected a usage record");
     // 0.4M x $6.25/M + 0.6M x $10/M
-    expect(priceUsageWithCacheSavings(rates, record).costUsd).toBeCloseTo(8.5, 9);
+    expect(priceUsage(rates, record).costUsd).toBeCloseTo(8.5, 9);
   });
 });

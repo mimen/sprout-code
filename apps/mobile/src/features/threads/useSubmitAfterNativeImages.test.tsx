@@ -52,24 +52,8 @@ function setup() {
   };
 }
 
-it("keeps the draft unsent when an accepted paste fails", async () => {
+it("does not send when conversion finishes without adding an image", async () => {
   using state = setup();
-  const release = state.queue.afterDictation("queue");
-  const finishContext = state.queue.beginContextPaste();
-  act(() => finishContext(false));
-  act(release);
-  expect(state.onSubmit).not.toHaveBeenCalled();
-  const releaseText = state.queue.afterDictation();
-  await act(async () => {
-    const finishText = state.queue.beginTextPaste();
-    releaseText();
-    finishText(false);
-  });
-  expect(state.onSubmit).not.toHaveBeenCalled();
-  state.queue.imagesPending(1);
-  expect(state.queue.deferSend()).toBe(true);
-  act(() => state.queue.imagesPending(-1));
-  expect(state.onSubmit).not.toHaveBeenCalled();
   const paste = state.queue.pasteImages(["image"]);
   expect(state.queue.deferSend()).toBe(true);
   await state.finish(false);
@@ -91,32 +75,13 @@ it("keeps the draft unsent when an accepted paste fails", async () => {
   expect(state.onSubmit).toHaveBeenCalledOnce();
 });
 
-it("sends once when dictation and pastes finish on the original draft", async () => {
+it("waits for other attachment preparation and sends once after all images join the draft", async () => {
   using state = setup();
-  const release = state.queue.afterDictation("steer");
-  const finishContext = state.queue.beginContextPaste();
-  act(release);
-  expect(state.onSubmit).not.toHaveBeenCalled();
-  act(() => finishContext(true));
-  expect(state.onSubmit).toHaveBeenCalledExactlyOnceWith("steer");
-  state.onSubmit.mockClear();
-  const stale = state.queue.afterDictation();
-  const finishStale = state.queue.beginContextPaste();
-  act(stale);
-  state.reset();
-  expect(state.queue.deferSend()).toBe(false);
-  const next = state.queue.beginContextPaste();
-  act(() => finishStale(false));
-  expect(state.queue.isPending()).toBe(true);
-  act(() => next(true));
-  expect(state.onSubmit).not.toHaveBeenCalled();
-  state.queue.imagesPending(2);
-  expect(state.queue.deferSend("queue")).toBe(true);
   const first = state.queue.pasteImages(["first"]);
   const second = state.queue.pasteImages(["second"]);
+  state.queue.deferSend("queue");
   state.queue.deferSend("steer");
   await state.finish(true);
-  act(() => state.queue.imagesPending(-2));
   expect(state.onSubmit).not.toHaveBeenCalled();
   state.setBlocked(true);
   await state.finish(true);

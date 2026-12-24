@@ -1,7 +1,4 @@
-import {
-  isGitLabApprovalWithdrawal,
-  type ActivityFilter,
-} from "@t3tools/client-runtime/pull-request-activity-filter";
+import type { ActivityFilter } from "@t3tools/client-runtime/pull-request-activity-filter";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import type {
   PullRequestComment,
@@ -10,7 +7,7 @@ import type {
   PullRequestDetail,
   PullRequestReaction,
   PullRequestReactionContent,
-} from "@t3tools/contracts/pullRequest";
+} from "@t3tools/contracts";
 import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 import { memo, type ReactNode } from "react";
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
@@ -26,10 +23,11 @@ import { MenuOverlay } from "../../ui/MenuButton.tsx";
 import { ReactionPills } from "../forge/ReactionPills.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { type Theme, useTheme } from "../../ui/theme.ts";
-import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
+import { relativeTime } from "../home/threadRowStatus.ts";
 import { PullRequestBody, PullRequestBodyToggle } from "./PullRequestBody.tsx";
 import { pullRequestTarget, type PullRequestParams } from "./pullRequestDiff.ts";
 import type { PullRequestPermissions } from "./pullRequestPermissions.ts";
+import type { ActivityEvent } from "./pullRequestTimeline.ts";
 import { Avatar } from "./PullRequestUI.tsx";
 
 const normalizedReviewState = (state: string | null) => state?.toUpperCase().replaceAll("-", "_");
@@ -272,7 +270,7 @@ function EventHeader(props: {
         </Text>
       </View>
       <Text fontSize={11} color={theme.tertiary}>
-        {formatCompactRelativeTime(props.date, m, props.nowMs)}
+        {relativeTime(props.date, props.nowMs)}
       </Text>
     </View>
   );
@@ -307,37 +305,20 @@ export const TimelineCommentRow = memo(function TimelineCommentRow(props: {
   const collapsed = long && !expanded;
   const state = normalizedReviewState(comment.reviewState);
   const approved = state === "APPROVED";
-  const historical = comment.approvalConfirmed === false;
   const changes = state === "CHANGES_REQUESTED";
   return (
     <TimelineEvent
       icon={approved ? "checkmark" : changes ? "doc.text" : "text.bubble"}
-      {...(approved && !historical
-        ? { tone: "success" as const }
-        : changes
-          ? { tone: "danger" as const }
-          : {})}
+      {...(approved ? { tone: "success" as const } : changes ? { tone: "danger" as const } : {})}
     >
       <EventHeader
         author={comment.author}
         verb={
           approved
-            ? historical
-              ? m(
-                  msg({
-                    context: "timeline event, follows the author's name",
-                  })`previously approved`,
-                )
-              : m(msg({ context: "timeline event, follows the author's name" })`approved`)
+            ? m(msg({ context: "timeline event, follows the author's name" })`approved`)
             : changes
               ? m(msg({ context: "timeline event, follows the author's name" })`requested changes`)
-              : isGitLabApprovalWithdrawal(comment, props.pr?.provider)
-                ? m(
-                    msg({
-                      context: "timeline event, follows the author's name",
-                    })`withdrew approval`,
-                  )
-                : m(msg({ context: "timeline event, follows the author's name" })`commented`)
+              : m(msg({ context: "timeline event, follows the author's name" })`commented`)
         }
         date={comment.createdAt}
         nowMs={props.nowMs}
@@ -458,6 +439,39 @@ export const TimelineCommitRow = memo(function TimelineCommitRow(props: {
     </TimelineEvent>
   );
 });
+
+/** One timeline row; comments get apps/mobile's footer with reactions and edit. */
+export function ActivityEventRow(props: {
+  readonly event: ActivityEvent;
+  readonly params: PullRequestParams;
+  readonly pr: PullRequestDetail | null;
+  readonly permissions: PullRequestPermissions;
+  readonly nowMs: number;
+  readonly expanded: boolean;
+  readonly onToggleExpanded: () => void;
+}) {
+  const { event } = props;
+  switch (event.kind) {
+    case "comment":
+      return (
+        <TimelineCommentRow
+          comment={event.comment}
+          params={props.params}
+          pr={props.pr}
+          permissions={props.permissions}
+          nowMs={props.nowMs}
+          expanded={props.expanded}
+          onToggleExpanded={props.onToggleExpanded}
+        />
+      );
+    case "discussion":
+      return (
+        <TimelineDiscussionRow thread={event.thread} params={props.params} nowMs={props.nowMs} />
+      );
+    case "commit":
+      return <TimelineCommitRow commit={event.commit} />;
+  }
+}
 
 const KINDS = [
   { id: "all", title: msg("All activity") },

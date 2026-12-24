@@ -7,8 +7,8 @@ import {
   type IssueLabelCandidate,
   type IssueRef,
   IssueTrackerKind,
-} from "@t3tools/contracts/issue";
-import * as Atom from "effect/reactivity/Atom";
+} from "@t3tools/contracts";
+import { Atom } from "effect/reactivity";
 import { msg } from "gt-i18n";
 
 import { useMessages } from "../../i18n/messages.ts";

@@ -17,11 +17,15 @@ import {
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { AuthAccessWriteScope, type AuthMcpClientAccess } from "@t3tools/contracts/auth";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
+import {
+  AuthAccessWriteScope,
+  type AuthMcpClientAccess,
+  type EnvironmentId,
+  type OrchestrationV2ProjectedTurnItem,
+  type ProjectId,
+} from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { AsyncResult } from "effect/reactivity";
 import * as Result from "effect/Result";
 import { msg } from "gt-i18n";
 import { useRef, useState } from "react";
@@ -59,8 +63,9 @@ function ChoiceRow(props: {
   const theme = useTheme();
   return (
     <Pressable
-      onPress={props.onPress}
-      disabled={props.disabled}
+      onPress={() => {
+        if (!props.disabled) props.onPress();
+      }}
       layout={{
         flexDirection: "row",
         alignItems: "center",
@@ -159,9 +164,7 @@ function PendingHandoffRequest(props: {
     target?.environmentId === item.environmentId ? item.projectId : undefined;
   const needsProject =
     suggestedProject === undefined &&
-    (toLink !== undefined
-      ? targetsData?.scratch !== true
-      : chosen?.projectSelectionRequired === true);
+    (toLink !== undefined || chosen?.projectSelectionRequired === true);
   const project = useHandoffProject(
     { environmentId: props.environmentId, threadId: item.threadId },
     target?.environmentId,

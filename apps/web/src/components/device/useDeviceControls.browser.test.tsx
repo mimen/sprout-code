@@ -1,11 +1,10 @@
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { DeviceDetail, DeviceSummary } from "@t3tools/contracts/device";
+import { EnvironmentId, type DeviceDetail, type DeviceSummary } from "@t3tools/contracts";
 import type { DeviceHubAccess } from "@t3tools/client-runtime/device/hub-access";
 import type { AtomCommandConcurrency } from "@t3tools/client-runtime/state/runtime";
 import { RegistryContext } from "@effect/atom-react";
 import * as Cause from "effect/Cause";
-import type * as Effect from "effect/Effect";
-import * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import type { Effect } from "effect/Effect";
+import { AtomRegistry } from "effect/reactivity";
 import { useEffect } from "react";
 import { expect, it, vi } from "vite-plus/test";
 
@@ -33,8 +32,8 @@ vi.mock(import("@t3tools/client-runtime/state/runtime"), async (original) => {
           registry: AtomRegistry.AtomRegistry,
           concurrency: AtomCommandConcurrency<unknown>,
           input: unknown,
-          effect: Effect.Effect<DeviceDetail, Error>,
-        ) => Effect.Effect<DeviceDetail, Error>;
+          effect: Effect<DeviceDetail, Error>,
+        ) => Effect<DeviceDetail, Error>;
       };
       readonly concurrency?: AtomCommandConcurrency<unknown>;
     },

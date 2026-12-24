@@ -1,4 +1,4 @@
-import type { FilesystemEntryMetadata } from "@t3tools/contracts/filesystem";
+import type { FilesystemEntryMetadata } from "@t3tools/contracts";
 import { filePreviewDelimiter } from "@t3tools/shared/delimitedPreview";
 import {
   joinPath,
@@ -62,31 +62,22 @@ function normalizeRelativePath(value: string): string | null {
 export function resolveFileLinkPath(
   workspaceRoot: string | null | undefined,
   targetPath: string,
-  homeDirectory?: string,
 ): string | null {
   if (targetPath.startsWith("~/") || targetPath.startsWith("~\\")) {
     if (!workspaceRoot) return null;
-    const expanded = resolvePathLinkTarget(targetPath, workspaceRoot, homeDirectory);
+    const expanded = resolvePathLinkTarget(targetPath, workspaceRoot);
     return isAbsolutePath(expanded) ? expanded : null;
   }
-  if (isAbsolutePath(targetPath)) return targetPath;
-  const relativePath = normalizeRelativePath(targetPath);
-  if (relativePath !== null || !workspaceRoot || !targetPath.split(/[\\/]/).includes("..")) {
-    return relativePath;
-  }
-  // Above `/` there is nothing to collapse, so the result keeps its `..`.
-  const resolved = resolveMarkdownLinkPath(targetPath, workspaceRoot);
-  return resolved.split(/[\\/]/).includes("..") ? null : resolved;
+  return isAbsolutePath(targetPath) ? targetPath : normalizeRelativePath(targetPath);
 }
 
 export function resolveMarkdownFileLinkPath(
   workspaceRoot: string,
   markdownDirectory: string,
   targetPath: string,
-  homeDirectory?: string,
 ): string | null {
   if (targetPath.startsWith("~/") || targetPath.startsWith("~\\")) {
-    return resolveFileLinkPath(workspaceRoot, targetPath, homeDirectory);
+    return resolveFileLinkPath(workspaceRoot, targetPath);
   }
   return resolveMarkdownLinkPath(targetPath, markdownDirectory);
 }

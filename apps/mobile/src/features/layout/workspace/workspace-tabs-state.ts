@@ -1,4 +1,4 @@
-import * as Atom from "effect/reactivity/Atom";
+import { Atom } from "effect/reactivity";
 import {
   NAVIGATION_TAB_ORDER,
   navigationCustomizationAvailable,

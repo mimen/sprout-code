@@ -1,4 +1,4 @@
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 
 export type LinkedThreadRouteParams = {
   readonly viaEnvironmentId: string;

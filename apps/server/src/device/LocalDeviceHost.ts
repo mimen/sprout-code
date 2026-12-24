@@ -1,14 +1,13 @@
-import { ensureDeviceDirectory } from "./DeviceDirectory.ts";
 import { pruneLocalDeviceTools } from "./deviceToolMaintenance.ts";
+import { deviceToolInstallMessage } from "@t3tools/contracts";
+// The hub runs at origin root; T3 strips its prefix and the Device panel derives stream URLs from it.
 import {
-  deviceToolInstallMessage,
-  LOCAL_DEVICE_HOST_ID,
-  LOCAL_DEVICE_HOST_LABEL,
   type DeviceHostSummary,
   type DevicePlatform,
   type DevicePlatformAvailability,
-} from "@t3tools/contracts/device";
-// The hub runs at origin root; T3 strips its prefix and the Device panel derives stream URLs from it.
+  LOCAL_DEVICE_HOST_ID,
+  LOCAL_DEVICE_HOST_LABEL,
+} from "@t3tools/contracts";
 import { waitForHttpReady } from "@t3tools/shared/httpReadiness";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
@@ -31,7 +30,7 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
-import * as HttpClient from "effect/http/HttpClient";
+import { HttpClient } from "effect/http";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
@@ -240,9 +239,7 @@ const hubEnvironment = Effect.fn("LocalDeviceHost.hubEnvironment")(function* (
           Effect.orElseSucceed(() => ""),
         ),
     );
-    // The hub's headless -gpu auto selects software rendering even on GPU-equipped Macs and PCs.
-    const gpu = platform === "win32" || platform === "darwin" ? "-gpu host" : "";
-    const overrides = [gpu, ...cameraArgs].filter(Boolean).join(" ");
+    const overrides = cameraArgs.filter(Boolean).join(" ");
     if (overrides) {
       env.EXPO_DEVICE_HUB_EMULATOR_EXTRA_ARGS = [overrides, env.EXPO_DEVICE_HUB_EMULATOR_EXTRA_ARGS]
         .filter(Boolean)
@@ -432,20 +429,6 @@ export const make = Effect.fn("LocalDeviceHost.make")(function* () {
     return `${Option.getOrUndefined(info.value.mtime)?.getTime()}:${info.value.size}`;
   });
 
-  const prepareDirectory = (directory: string) =>
-    ensureDeviceDirectory(config.stateDir, directory).pipe(
-      Effect.provideService(FileSystem.FileSystem, fs),
-      Effect.provideService(Path.Path, path),
-      Effect.mapError(
-        (cause) =>
-          new DeviceHost.DeviceHostError({
-            hostId,
-            step: "preparing the device state directory",
-            cause,
-          }),
-      ),
-    );
-
   const spawnHub = Effect.fn("LocalDeviceHost.spawnHub")(function* (
     hubTool: DeviceToolPaths,
     nodePath: string,
@@ -453,10 +436,12 @@ export const make = Effect.fn("LocalDeviceHost.make")(function* () {
   ): Effect.fn.Return<HubProcess, DeviceHost.DeviceHostError> {
     yield* reapStaleHub;
     const stamp = yield* emulatorStamp;
-    yield* prepareDirectory(agentDeviceStateDir(path, config.stateDir));
+    yield* fs
+      .makeDirectory(agentDeviceStateDir(path, config.stateDir), { recursive: true })
+      .pipe(Effect.ignore);
     // The hub records its token in this folder, kept with the rest of the server's state.
     const hubStateDir = path.join(config.stateDir, "device", "hub");
-    yield* prepareDirectory(hubStateDir);
+    yield* fs.makeDirectory(hubStateDir, { recursive: true, mode: 0o700 }).pipe(Effect.ignore);
     const port = yield* net.reserveLoopbackPort("127.0.0.1").pipe(
       Effect.mapError(
         (cause) =>
@@ -627,7 +612,7 @@ export const make = Effect.fn("LocalDeviceHost.make")(function* () {
     | DeviceHost.AgentDeviceStartError
   > {
     const stateDir = agentDeviceStateDir(path, config.stateDir);
-    yield* prepareDirectory(stateDir);
+    yield* fs.makeDirectory(stateDir, { recursive: true }).pipe(Effect.ignore);
     const existing = yield* readDaemonFile().pipe(Effect.option);
     const daemonEnvironment: NodeJS.ProcessEnv = {
       ...(yield* currentHostEnvironment),
@@ -1007,12 +992,9 @@ export const make = Effect.fn("LocalDeviceHost.make")(function* () {
     }),
   );
 
-  let stopped = false;
   const stop: DeviceHost.DeviceHost["Service"]["stop"] = startLock.withPermits(1)(
     Effect.gen(function* () {
       const running = yield* Ref.getAndSet(runningRef, null);
-      // The scope finalizer follows early shutdown. The first stop still reaps an inherited daemon.
-      if (!running && stopped) return;
       // Hub cleanup waits for its exit unbounded; it must not strand the detached agent daemon.
       yield* Effect.all(
         [
@@ -1023,7 +1005,6 @@ export const make = Effect.fn("LocalDeviceHost.make")(function* () {
         ],
         { concurrency: "unbounded", discard: true },
       );
-      stopped = true;
     }),
   );
 

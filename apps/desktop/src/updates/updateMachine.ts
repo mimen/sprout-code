@@ -3,7 +3,7 @@ import type {
   DesktopUpdateChannel,
   DesktopUpdateReleaseNote,
   DesktopUpdateState,
-} from "@t3tools/contracts/ipc";
+} from "@t3tools/contracts";
 
 function nextStatusAfterDownloadFailure(
   currentState: DesktopUpdateState,

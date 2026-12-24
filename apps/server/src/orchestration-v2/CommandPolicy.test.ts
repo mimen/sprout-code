@@ -2,23 +2,21 @@ import { assert, it } from "@effect/vitest";
 import {
   CommandId,
   MessageId,
+  type OrchestrationV2ProviderCapabilities,
+  type OrchestrationV2ThreadProjection,
+  ProviderInstanceId,
   ProviderSessionId,
   ProviderThreadId,
   RunAttemptId,
   RunId,
   ThreadId,
-} from "@t3tools/contracts/baseSchemas";
-import type {
-  OrchestrationV2ProviderCapabilities,
-  OrchestrationV2ThreadProjection,
-} from "@t3tools/contracts/orchestrationV2";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
-import { ClaudeProviderCapabilities } from "./Adapters/ClaudeAdapter.ts";
-import { CursorProviderCapabilities } from "@t3tools/provider-cursor/testing";
+import { ClaudeProviderCapabilitiesV2 } from "./Adapters/ClaudeAdapterV2.ts";
+import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { CursorProviderCapabilitiesV2 } from "@t3tools/provider-cursor/testing";
 import * as CommandPolicy from "./CommandPolicy.ts";
-import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 
 const commandId = CommandId.make("command-policy-test");
 const threadId = ThreadId.make("command-policy-thread");
@@ -26,7 +24,7 @@ const activeRunId = RunId.make("command-policy-active-run");
 const activeAttemptId = RunAttemptId.make("command-policy-active-attempt");
 const userMessageId = MessageId.make("command-policy-user-message");
 
-const baseCapabilities: OrchestrationV2ProviderCapabilities = CodexProviderCapabilities;
+const baseCapabilities: OrchestrationV2ProviderCapabilities = CodexProviderCapabilitiesV2;
 
 function capabilities(
   override: (current: OrchestrationV2ProviderCapabilities) => OrchestrationV2ProviderCapabilities,
@@ -275,7 +273,7 @@ layer("CommandPolicyV2", (it) => {
         commandId,
         threadId,
         providerInstanceId: ProviderInstanceId.make("cursor"),
-        capabilities: CursorProviderCapabilities,
+        capabilities: CursorProviderCapabilitiesV2,
         sameProvider: true,
         hasStrongNativeSource: true,
         hasNativeTurnBoundary: false,
@@ -291,28 +289,28 @@ layer("CommandPolicyV2", (it) => {
   it.effect.each([
     {
       provider: "codex",
-      capabilities: CodexProviderCapabilities,
+      capabilities: CodexProviderCapabilitiesV2,
       hasNativeTurnBoundary: true,
       busyStrategy: "native_fork",
     },
     {
       provider: "codex without busy forks",
       capabilities: {
-        ...CodexProviderCapabilities,
-        threads: { ...CodexProviderCapabilities.threads, canForkWhileSourceRunning: undefined },
+        ...CodexProviderCapabilitiesV2,
+        threads: { ...CodexProviderCapabilitiesV2.threads, canForkWhileSourceRunning: undefined },
       },
       hasNativeTurnBoundary: true,
       busyStrategy: "portable_context",
     },
     {
       provider: "codex",
-      capabilities: CodexProviderCapabilities,
+      capabilities: CodexProviderCapabilitiesV2,
       hasNativeTurnBoundary: false,
       busyStrategy: "portable_context",
     },
     {
       provider: "claudeAgent",
-      capabilities: ClaudeProviderCapabilities,
+      capabilities: ClaudeProviderCapabilitiesV2,
       hasNativeTurnBoundary: false,
       busyStrategy: "native_fork",
     },

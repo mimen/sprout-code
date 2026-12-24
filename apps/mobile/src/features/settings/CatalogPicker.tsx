@@ -1,4 +1,3 @@
-import { foldSearchText } from "@t3tools/shared/path";
 import { type ReactNode, useState } from "react";
 import { TextInput, View } from "react-native";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -42,10 +41,10 @@ export function CatalogPicker<Entry extends CatalogEntry>({
 }) {
   const [query, setQuery] = useState("");
   const [showAll, setShowAll] = useState(false);
-  const needle = foldSearchText(query.trim());
+  const needle = query.trim().toLowerCase();
   const selected = items.find((entry) => entry.id === value);
   const matches = items.filter((entry) =>
-    foldSearchText(`${entry.name} ${entry.id}`).includes(needle),
+    `${entry.name} ${entry.id}`.toLowerCase().includes(needle),
   );
   const shown = showAll ? matches : matches.slice(0, SHOWN_ROWS);
   const row = (entry: Entry) => {

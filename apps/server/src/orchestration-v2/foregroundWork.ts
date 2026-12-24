@@ -1,5 +1,4 @@
-import type { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationV2DomainEvent } from "@t3tools/contracts/orchestrationV2";
+import type { OrchestrationV2DomainEvent, RunId, ThreadId } from "@t3tools/contracts";
 
 // Feed each consumer's events in commit order. A tool finishing while its run is still
 // running cannot end background work. The run transition itself triggers a fresh read.

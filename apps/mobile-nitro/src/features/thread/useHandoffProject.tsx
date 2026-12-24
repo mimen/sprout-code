@@ -6,10 +6,12 @@ import {
 import {
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
-} from "@t3tools/contracts/auth";
-import type { EnvironmentId, ProjectId, TurnItemId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { ThreadHandoffProjectChoice } from "@t3tools/contracts/rpc";
+  type EnvironmentId,
+  type ProjectId,
+  type ScopedThreadRef,
+  type ThreadHandoffProjectChoice,
+  type TurnItemId,
+} from "@t3tools/contracts";
 import { withoutRemoteUrlCredentials } from "@t3tools/shared/cloneUrl";
 import { msg } from "gt-i18n";
 import { useState } from "react";
@@ -39,8 +41,9 @@ function ProjectChoiceRow(props: {
   const theme = useTheme();
   return (
     <Pressable
-      onPress={props.onPress}
-      disabled={props.disabled}
+      onPress={() => {
+        if (!props.disabled) props.onPress();
+      }}
       layout={{
         flexDirection: "row",
         alignItems: "center",

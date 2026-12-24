@@ -12,8 +12,7 @@ import {
   type PreviewStreamInput,
   type PreviewStreamSelectMenu,
 } from "@t3tools/client-runtime/preview/server-browser-stream";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { PreviewStreamHostSetup } from "@t3tools/contracts/preview";
+import type { EnvironmentId, PreviewStreamHostSetup } from "@t3tools/contracts";
 import {
   useEffectEvent,
   useImperativeHandle,
@@ -22,7 +21,7 @@ import {
   useState,
   type Ref,
 } from "react";
-import { type M, getMessages, msg, useGT, useMessages } from "gt-react-native";
+import { msg, useGT, useMessages } from "gt-react-native";
 import { Platform, Pressable, TextInput, View } from "react-native";
 import { LegendList } from "@legendapp/list/react-native";
 import { WebView } from "react-native-webview";
@@ -32,6 +31,7 @@ import { AppText } from "../../components/ui/AppText";
 import { ListChoiceRow } from "../../components/ui/ListChoiceRow";
 import { Sheet } from "../../components/ui/Sheet";
 import { PdfPreview } from "../../components/PdfPreview";
+import { m } from "../../i18n/messages";
 import { downloadAndShareAttachment } from "../../lib/attachmentDownload";
 import { removeDocumentPickerCacheFiles } from "../../lib/composerImages";
 import { beginForegroundHandoff } from "../../lib/foreground-handoff";
@@ -99,16 +99,13 @@ async function sendFilesToPage(chooser: PreviewStreamFileChooser, pick: boolean)
       body,
       credentials: chooser.credentials ? "include" : "omit",
     });
-    if (!response.ok)
-      throw new Error(
-        (await response.text()) || (await getMessages())(msg("The upload was refused.")),
-      );
+    if (!response.ok) throw new Error((await response.text()) || m(msg("The upload was refused.")));
   } finally {
     await removeDocumentPickerCacheFiles(stagedUris);
   }
 }
 
-function offerDownload(download: PreviewStreamDownload, m: M) {
+function offerDownload(download: PreviewStreamDownload) {
   Dialog.alert(m(msg`Downloaded ${{ fileName: download.fileName }}`), undefined, [
     { text: m(msg("Not now")), style: "cancel" },
     {
@@ -290,10 +287,8 @@ function PreviewStreamDocumentView({
         () => setFileChooser((current) => (current === chooser ? null : current)),
         (cause: unknown) =>
           Dialog.alert(
-            messages(msg("Could not send the files to the page")),
-            cause instanceof Error
-              ? (errorDisplayMessage(cause, messages) ?? cause.message)
-              : undefined,
+            m(msg("Could not send the files to the page")),
+            cause instanceof Error ? (errorDisplayMessage(cause, m) ?? cause.message) : undefined,
           ),
       )
       .finally(() => setUploadingChooser((current) => (current === chooser ? null : current)));
@@ -310,7 +305,7 @@ function PreviewStreamDocumentView({
       (text) => {
         if (text) command({ type: "text", text });
       },
-      () => Dialog.alert(messages(msg("Could not read the clipboard"))),
+      () => Dialog.alert(m(msg("Could not read the clipboard"))),
     );
   const clearBootstrapTimer = () => {
     if (bootstrapTimer.current === null) return;
@@ -331,7 +326,7 @@ function PreviewStreamDocumentView({
     setStatus("error");
   };
   const bootstrapTimedOut = useEffectEvent(() =>
-    fail(messages(msg("Browser viewer could not start. Reconnect to try again."))),
+    fail(m(msg("Browser viewer could not start. Reconnect to try again."))),
   );
   const streamEnded = useEffectEvent(() => {
     onStreamingChange?.(false);
@@ -367,7 +362,7 @@ function PreviewStreamDocumentView({
   }));
   const processTerminated = () => {
     if (!active.current || failed.current) return;
-    if (!onRecoverProcess()) fail(messages(msg("Browser viewer stopped. Reconnect to try again.")));
+    if (!onRecoverProcess()) fail(m(msg("Browser viewer stopped. Reconnect to try again.")));
   };
   return (
     <View className="flex-1" style={{ backgroundColor: background }}>
@@ -405,12 +400,8 @@ function PreviewStreamDocumentView({
           allowsPictureInPictureMediaPlayback
           mediaPlaybackRequiresUserAction={false}
           style={{ flex: 1, backgroundColor: background }}
-          onError={() =>
-            fail(messages(msg("Browser viewer could not load. Reconnect to try again.")))
-          }
-          onHttpError={() =>
-            fail(messages(msg("Browser viewer could not load. Reconnect to try again.")))
-          }
+          onError={() => fail(m(msg("Browser viewer could not load. Reconnect to try again.")))}
+          onHttpError={() => fail(m(msg("Browser viewer could not load. Reconnect to try again.")))}
           onContentProcessDidTerminate={processTerminated}
           onRenderProcessGone={processTerminated}
           onShouldStartLoadWithRequest={(request) =>
@@ -434,20 +425,18 @@ function PreviewStreamDocumentView({
               case "unauthorized":
                 if (!onUnauthorized()) {
                   fail(
-                    messages(
-                      msg("This session can't open the browser stream. Reconnect to try again."),
-                    ),
+                    m(msg("This session can't open the browser stream. Reconnect to try again.")),
                   );
                 }
                 return;
               case "gone":
                 setGone(true);
-                fail(messages(msg("This tab was closed.")));
+                fail(m(msg("This tab was closed.")));
                 onGone?.();
                 return;
               case "hostSetup":
                 setHostSetup({ need: message.need, command: message.command });
-                fail(previewStreamHostSetupMessage(message, messages));
+                fail(previewStreamHostSetupMessage(message, m));
                 return;
               case "viewport":
                 onViewport?.(message);
@@ -459,7 +448,7 @@ function PreviewStreamDocumentView({
                 void Clipboard.setStringAsync(message.text).catch(() => undefined);
                 return;
               case "download":
-                offerDownload(message, messages);
+                offerDownload(message);
                 return;
               case "fileChooser":
                 setFileChooser(message.chooser);
@@ -473,7 +462,7 @@ function PreviewStreamDocumentView({
               case "status":
                 if (message.status !== "connecting") clearBootstrapTimer();
                 if (message.status === "error") {
-                  fail(message.detail ?? messages(msg("Browser stream failed.")));
+                  fail(message.detail ?? m(msg("Browser stream failed.")));
                   return;
                 }
                 setStatus(message.status);

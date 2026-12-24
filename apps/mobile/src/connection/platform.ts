@@ -6,8 +6,8 @@ import {
 } from "@t3tools/client-runtime/connection";
 import { managedRelayAccountChanges, managedRelaySessionAtom } from "@t3tools/client-runtime/relay";
 import * as Clock from "effect/Clock";
-import { translatableDetail } from "@t3tools/client-runtime/errors";
 import { msg } from "gt-react-native";
+import { m } from "../i18n/messages";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -82,9 +82,7 @@ const layerCapabilities = Layer.effectContext(
           if (session === null) {
             return yield* new ConnectionBlockedError({
               reason: "authentication",
-              ...translatableDetail(
-                msg`Sign in to ${{ product: "T3 Connect" }} to connect this environment.`,
-              ),
+              detail: m(msg`Sign in to ${{ product: "T3 Connect" }} to connect this environment.`),
             });
           }
           const token = yield* session.readClerkToken().pipe(
@@ -99,7 +97,7 @@ const layerCapabilities = Layer.effectContext(
           if (token === null) {
             return yield* new ConnectionBlockedError({
               reason: "authentication",
-              ...translatableDetail(msg`The ${{ product: "T3 Connect" }} session is unavailable.`),
+              detail: m(msg`The ${{ product: "T3 Connect" }} session is unavailable.`),
             });
           }
           return token;
@@ -123,7 +121,7 @@ const layerCapabilities = Layer.effectContext(
               (cause) =>
                 new ConnectionTransientError({
                   reason: "remote-unavailable",
-                  ...translatableDetail(
+                  detail: m(
                     msg`Could not load the mobile device identity: ${{ cause: String(cause) }}`,
                   ),
                 }),
@@ -145,7 +143,7 @@ const layerCapabilities = Layer.effectContext(
             Effect.fail(
               new ConnectionBlockedError({
                 reason: "unsupported",
-                ...translatableDetail(
+                detail: m(
                   msg`${{ feature: "SSH" }} environments are only available in the desktop app.`,
                 ),
               }),
@@ -155,7 +153,7 @@ const layerCapabilities = Layer.effectContext(
             Effect.fail(
               new ConnectionBlockedError({
                 reason: "unsupported",
-                ...translatableDetail(
+                detail: m(
                   msg`${{ feature: "SSH" }} environments are only available in the desktop app.`,
                 ),
               }),

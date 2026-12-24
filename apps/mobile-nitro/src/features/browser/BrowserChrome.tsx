@@ -8,7 +8,6 @@ import { Text, TextInput, View } from "nitro-ui-renderer";
 import { useMessages } from "../../i18n/messages.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
-import { useBottomInset } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { useTheme } from "../../ui/theme.ts";
 
@@ -38,8 +37,7 @@ export function BrowserChrome(props: {
   readonly bar: BrowserBarProps;
   readonly children: ReactNode;
 }) {
-  const insets = useSafeArea("top", "left", "right");
-  const bottomInset = useBottomInset();
+  const insets = useSafeArea("top", "left", "right", "bottom");
   const theme = useTheme();
   const surface = props.bar.pageColor || theme.sheet;
   return (
@@ -48,7 +46,7 @@ export function BrowserChrome(props: {
       style={{ background: surface }}
     >
       <BrowserBar {...props.bar} surface={surface} topInset={insets.top} />
-      <View layout={{ flex: 1, paddingBottom: bottomInset }}>{props.children}</View>
+      <View layout={{ flex: 1, paddingBottom: insets.bottom }}>{props.children}</View>
     </View>
   );
 }

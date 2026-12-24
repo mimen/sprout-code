@@ -1,20 +1,19 @@
 import type { VoiceInputState } from "@t3tools/client-runtime/voice-input";
 import { speechModelDownloadPercent } from "@t3tools/shared/speech";
-import { mSource, msg, useGT, useMessages } from "gt-react";
+import { msg, useGT, useMessages } from "gt-react";
 import { MicIcon, XIcon } from "lucide-react";
 import { useEffect, useEffectEvent, type PointerEvent } from "react";
 
 import { VoiceInputErrorPill } from "./VoiceInputErrorPill";
 import { VoiceLevelLine } from "./VoiceLevelLine";
-import { VOICE_LEVEL_PILL_METER, VOICE_LEVEL_PILL_SURFACE, VoiceInputPill } from "./VoiceInputPill";
-import type { MessageResolver } from "~/i18n/messages";
+import { VoiceInputPill } from "./VoiceInputPill";
+import { m, type MessageResolver } from "~/i18n/messages";
 import { cn } from "~/lib/utils";
 import { useVoiceTranscriptionDestination } from "~/speech/useEnvironmentSpeechInput";
 import {
-  IDLE_VOICE_STATE,
   SILENT_LEVEL_HISTORY,
   useRetainedVoiceInputSession,
-  useVoiceInputSessionSnapshot,
+  useVoiceInputSessionActivity,
 } from "~/speech/voiceInputSession";
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
@@ -28,7 +27,7 @@ const keepFocus = (event: PointerEvent) => event.preventDefault();
 export function resolveSpeechPresentation(
   state: VoiceInputState,
   progress: DownloadProgress,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ): { status: string | null; active: boolean } {
   switch (state.phase) {
     case "idle":
@@ -172,21 +171,7 @@ export function ComposerSpeechControls(
   props: SpeechControlsProps & { onCancel(): void; onSkipPostProcessing(): void },
 ) {
   const gt = useGT();
-  // With a floating status, ComposerSpeechNotice shows (and clears) the note instead.
-  const heardNothing = useQuietNoSpeech(
-    props.floatingStatus ? IDLE_VOICE_STATE : props.state,
-    props.onCancel,
-  );
   if (props.floatingStatus) return <ComposerSpeechButton {...props} />;
-  if (heardNothing) {
-    return (
-      <VoiceInputPill size={props.size}>
-        <span role="status" className="px-3 text-sm text-muted-foreground">
-          {gt`No speech heard`}
-        </span>
-      </VoiceInputPill>
-    );
-  }
   if (props.state.phase === "error") {
     return (
       <VoiceInputErrorPill
@@ -258,29 +243,28 @@ function ComposerSpeechDownload(props: {
   );
 }
 
-/** Subscribe here so microphone levels never re-render the editor. */
+/**
+ * While a draft records, a full row of level bars stands in for its text. It subscribes to the
+ * level itself, so the editor around it does not re-render many times a second.
+ */
 export function ComposerDictationLevel(props: {
   ownerKey: string;
   live: boolean;
-  /**
-   * `row` fills an empty draft; `pill` is the capsule's meter that floats above the editor.
-   * `compact` shares the controls row.
-   */
+  /** `row` fills an empty draft; `pill` is the short meter that floats above a draft with text. `compact` shares the controls row. */
   size?: "row" | "pill" | "compact";
 }) {
   const { session } = useRetainedVoiceInputSession(useVoiceTranscriptionDestination());
-  const { target } = useVoiceInputSessionSnapshot(session);
-  const owns = session !== null && target?.ownerKey === props.ownerKey;
+  const { levels } = useVoiceInputSessionActivity(session, props.ownerKey);
   // After Stop the bars hold their last shape, dimmed, until the transcript takes their place.
   return (
     <VoiceLevelLine
-      subscribe={owns ? session.subscribeLevel : undefined}
+      revision={levels}
       history={session?.getLevelHistory() ?? SILENT_LEVEL_HISTORY}
-      fadeEdges={props.size === "pill" ? "symmetric" : true}
+      fadeEdges
       className={cn(
         "text-foreground",
         props.size === "pill"
-          ? cn(VOICE_LEVEL_PILL_METER, "mx-0.5 w-48")
+          ? "h-5 w-40 shrink-0"
           : props.size === "compact"
             ? "h-5 min-w-6 flex-1"
             : "h-8 w-full",
@@ -290,17 +274,19 @@ export function ComposerDictationLevel(props: {
   );
 }
 
+/**
+ * The level meter for a draft that already had text when dictation began. It floats above the
+ * composer, so the text stays readable while its transcript is on the way.
+ */
 export function ComposerDictationLevelPill(props: { ownerKey: string; live: boolean }) {
   return (
-    <div
-      className={cn(
-        VOICE_LEVEL_PILL_SURFACE,
-        "flex h-8 items-center rounded-full px-0.75",
-        // Rises into place from the composer below it.
-        "origin-bottom transition-[opacity,translate,scale] duration-260 ease-out starting:translate-y-[3px] starting:scale-94 starting:opacity-0 motion-reduce:transition-none",
-      )}
-    >
-      <ComposerDictationLevel size="pill" ownerKey={props.ownerKey} live={props.live} />
+    // The capsule is translucent; this backs it so the conversation under it does not show through.
+    <div className="rounded-full bg-popover shadow-lg">
+      <VoiceInputPill>
+        <span className="flex items-center px-3">
+          <ComposerDictationLevel size="pill" ownerKey={props.ownerKey} live={props.live} />
+        </span>
+      </VoiceInputPill>
     </div>
   );
 }

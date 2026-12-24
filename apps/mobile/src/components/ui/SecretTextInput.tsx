@@ -1,29 +1,22 @@
 import { useState } from "react";
 import { View } from "react-native";
 
-import { cn } from "../../lib/cn";
-import { AppTextInput, PLAIN_INPUT_CLASS_NAME, PLAIN_INPUT_LINE_STYLE } from "./AppText";
+import { AppTextInput } from "./AppText";
 import { SecretRevealButton } from "./SecretRevealButton";
 import type { SecretTextInputProps } from "./SecretTextInput.types";
 
 /** Masked field for a value that must stay out of password managers and suggestions. */
-export function SecretTextInput({
-  onMount,
-  secret = true,
-  plain = false,
-  ...props
-}: SecretTextInputProps) {
+export function SecretTextInput({ onMount, secret = true, ...props }: SecretTextInputProps) {
   const [revealed, setRevealed] = useState(false);
   const returnKeyType = props.returnKeyType ?? "done";
   return (
-    <View className={cn("justify-center", plain && "flex-1")}>
+    <View className="justify-center">
       <AppTextInput
         ref={onMount}
-        className={cn(plain && PLAIN_INPUT_CLASS_NAME, secret && (plain ? "pr-9" : "pr-12"))}
-        style={plain ? PLAIN_INPUT_LINE_STYLE : undefined}
+        className={secret ? "pr-12" : undefined}
         accessibilityLabel={props.accessibilityLabel}
         placeholder={props.placeholder}
-        value={props.saving && secret ? "" : props.value}
+        value={props.value}
         onChangeText={props.onChangeText}
         editable={props.editable}
         secureTextEntry={secret && !revealed}
@@ -38,7 +31,7 @@ export function SecretTextInput({
         onSubmitEditing={(event) => props.onSubmitEditing(event.nativeEvent.text)}
       />
       {secret ? (
-        <View className={cn("absolute", plain ? "-right-2.5" : "right-1.5")}>
+        <View className="absolute right-1.5">
           <SecretRevealButton revealed={revealed} onPress={() => setRevealed(!revealed)} />
         </View>
       ) : null}

@@ -5,14 +5,13 @@ import {
   type VcsActionState,
   type VcsActionTarget,
 } from "@t3tools/client-runtime/state/vcs";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import * as Atom from "effect/reactivity/Atom";
+import type { ScopedThreadRef } from "@t3tools/contracts";
+import { Atom } from "effect/reactivity";
 import * as Haptics from "expo-haptics";
 import { msg, useMessages } from "gt-react-native";
 import { useSyncExternalStore } from "react";
 
 import type { MessageResolver } from "../i18n/messages";
-import { useAppForeground } from "../lib/appState";
 import { appAtomRegistry } from "./atom-registry";
 import { vcsActionManager } from "./vcs";
 
@@ -143,11 +142,10 @@ export function useGitActionProgress(
     resultKey === null ? undefined : results.get(resultKey)?.notification,
   );
   const resolve = useMessages();
-  const foreground = useAppForeground();
 
   // Only a running action shows elapsed time, so only it subscribes to the second tick.
   const nowMs = useSyncExternalStore(
-    actionState.isRunning && foreground ? secondTick.subscribe : subscribeNever,
+    actionState.isRunning ? secondTick.subscribe : subscribeNever,
     secondTick.getSnapshot,
   );
 

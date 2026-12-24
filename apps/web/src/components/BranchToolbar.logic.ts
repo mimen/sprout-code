@@ -1,21 +1,31 @@
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { EnvironmentMachineKind, WorktreeSubmodules } from "@t3tools/contracts/environment";
-import type { VcsRef } from "@t3tools/contracts/git";
-import { gitCommandErrorDetail, thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import {
+  GitCommandError,
+  type EnvironmentId,
+  type EnvironmentMachineKind,
+  type VcsRef,
+  type ProjectId,
+  type WorktreeSubmodules,
+} from "@t3tools/contracts";
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type { ThreadStructureRuntime } from "@t3tools/client-runtime/state/shell";
 import * as Schema from "effect/Schema";
-import { type M, mSource, msg } from "gt-react";
+import { msg } from "gt-react";
 import { refSearchMatches, sanitizeNewRefName } from "@t3tools/shared/git";
 import { workspaceRelativeFilePath } from "@t3tools/shared/path";
 import { toSortableTimestamp } from "@t3tools/client-runtime/state/thread-sort";
-import type { MessageResolver } from "../i18n/messages";
+import { m, type MessageResolver } from "../i18n/messages";
 import { deriveCanInterruptRunningThread } from "../session-logic";
 export { deriveLocalBranchNameFromRemoteRef, sanitizeNewRefName } from "@t3tools/shared/git";
 
-export function toBranchActionErrorMessage(error: unknown, m: M): string {
-  return (
-    gitCommandErrorDetail(error) ?? thrownErrorMessage(error, m) ?? m(msg("An error occurred."))
-  );
+const isGitCommandError = Schema.is(GitCommandError);
+
+// A toast clamps to a few lines, so Git failures show their sanitized detail
+// rather than the message's operation and cwd prefix.
+export function toBranchActionErrorMessage(error: unknown): string {
+  if (isGitCommandError(error)) {
+    return error.reason === undefined ? error.detail : `${error.detail} (${error.reason})`;
+  }
+  return thrownErrorMessage(error, m) ?? m(msg("An error occurred."));
 }
 
 export interface EnvironmentOption {
@@ -48,7 +58,7 @@ export function resolveEnvironmentOptionLabel(
     runtimeLabel?: string | null;
     savedLabel?: string | null;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ): string {
   const runtimeLabel = normalizeDisplayLabel(input.runtimeLabel);
   const savedLabel = normalizeDisplayLabel(input.savedLabel);
@@ -110,7 +120,7 @@ export function resolveContextStripLabelsCompact(input: {
     : input.neededWidth > input.availableWidth;
 }
 
-export function resolveEnvModeLabel(mode: EnvMode, resolve: MessageResolver = mSource): string {
+export function resolveEnvModeLabel(mode: EnvMode, resolve: MessageResolver = m): string {
   return mode === "worktree" ? resolve(msg("New worktree")) : resolve(msg("Current checkout"));
 }
 
@@ -122,7 +132,7 @@ export const WORKTREE_SUBMODULES_LABELS: Record<WorktreeSubmodules, string> = {
 
 export function resolveCurrentWorkspaceLabel(
   activeWorktreePath: string | null,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ): string {
   return activeWorktreePath
     ? resolve(msg("Current worktree"))
@@ -132,7 +142,7 @@ export function resolveCurrentWorkspaceLabel(
 export function resolveLockedWorkspaceLabel(
   activeWorktreePath: string | null,
   effectiveEnvMode: EnvMode,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ): string {
   if (activeWorktreePath)
     return activeWorktreePath.split(/[\\/]/).findLast(Boolean) ?? resolve(msg("Worktree"));
@@ -181,7 +191,7 @@ export function resolvePreviousWorktreeSeed(input: {
 
 export function resolvePreviousWorktreeLabel(
   seed: PreviousWorktreeSeed,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ): string {
   return seed.branch
     ? resolve(msg`Previous worktree (${{ branch: seed.branch }})`)
@@ -234,14 +244,14 @@ export function resolveBranchToolbarValue(input: {
   envMode: EnvMode;
   activeWorktreePath: string | null;
   activeThreadBranch: string | null;
-  /** From `resolveCheckoutBranch`: `null` when the checkout has a detached HEAD. */
-  currentGitBranch: string | null;
+  /** `null` when the checkout has a detached HEAD, `undefined` until its status is known. */
+  currentGitBranch: string | null | undefined;
 }): string | null {
   const { envMode, activeWorktreePath, activeThreadBranch, currentGitBranch } = input;
   if (envMode === "worktree" && !activeWorktreePath) {
-    return activeThreadBranch ?? currentGitBranch;
+    return activeThreadBranch ?? currentGitBranch ?? null;
   }
-  return currentGitBranch;
+  return currentGitBranch === undefined ? activeThreadBranch : currentGitBranch;
 }
 
 export interface BranchHold {
@@ -292,7 +302,7 @@ export function resolveBranchTriggerLabel(
     resolvedActiveBranchIsRemote: boolean | null;
     startFromOrigin: boolean;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ): string {
   const {
     activeWorktreePath,
@@ -337,20 +347,16 @@ export function resolveLocalCheckoutBranchMismatch(input: {
 }
 
 /**
- * Keeps a picked ref's worktree claim only when a read in that worktree still finds it held
- * there: checked out, or being rebased or bisected. `freshRead` is `null` when the read failed.
+ * Keeps a picked ref's worktree claim only when a read in that worktree finds it checked out.
+ * `freshRead` is `null` when the read failed.
  */
 export function resolveConfirmedSelectedRef(
   listedRef: VcsRef,
   freshRead: { readonly refs: ReadonlyArray<VcsRef> } | null,
 ): VcsRef {
   const checkedOut =
-    freshRead?.refs.some(
-      (ref) =>
-        ref.name === listedRef.name &&
-        !ref.isRemote &&
-        (ref.current || ref.worktreePath === listedRef.worktreePath),
-    ) ?? false;
+    freshRead?.refs.some((ref) => ref.name === listedRef.name && !ref.isRemote && ref.current) ??
+    false;
   return checkedOut ? listedRef : { ...listedRef, worktreePath: null };
 }
 

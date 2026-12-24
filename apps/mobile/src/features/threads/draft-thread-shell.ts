@@ -1,11 +1,16 @@
 import { presentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId, ThreadId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { RuntimeMode, ProviderInteractionMode } from "@t3tools/contracts/providerPolicy";
+import type {
+  EnvironmentId,
+  ThreadId,
+  ProjectId,
+  ModelSelection,
+  RuntimeMode,
+  ProviderInteractionMode,
+} from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
-import { mSource, msg } from "gt-react-native";
+import { msg } from "gt-react-native";
 
-import type { MessageResolver } from "../../i18n/messages";
+import { m, type MessageResolver } from "../../i18n/messages";
 
 export function draftThreadShell(
   input: {
@@ -19,7 +24,7 @@ export function draftThreadShell(
     readonly worktreePath: string | null;
     readonly createdAt: string;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ) {
   const timestamp = DateTime.makeUnsafe(input.createdAt);
   return presentThreadShell(input.environmentId, {

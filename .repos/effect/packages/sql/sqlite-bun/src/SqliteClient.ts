@@ -282,10 +282,10 @@ export const make = (
         isTransaction,
         releaseSavepoint: (name) => `RELEASE SAVEPOINT ${name}`,
         beginTransaction: options.readonly === true ? "BEGIN" : "BEGIN IMMEDIATE",
-        spanAttributes: Object.entries({
-          [ATTR_DB_SYSTEM_NAME]: "sqlite",
-          ...options.spanAttributes
-        }),
+        spanAttributes: [
+          ...(options.spanAttributes ? Object.entries(options.spanAttributes) : []),
+          [ATTR_DB_SYSTEM_NAME, "sqlite"]
+        ],
         transformRows
       })) as SqliteClient & Client.SqlClient,
       {

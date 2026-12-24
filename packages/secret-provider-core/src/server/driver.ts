@@ -1,9 +1,9 @@
-import type { SecretProviderKind } from "@t3tools/contracts/settings";
+import type { SecretProviderKind } from "@t3tools/contracts";
 import type * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
-import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import type { ChildProcessSpawner } from "effect/process";
 
 import type { SecretProviderDefinition } from "../shared/definition.ts";
 

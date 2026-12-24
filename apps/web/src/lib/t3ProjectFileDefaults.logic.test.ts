@@ -1,8 +1,7 @@
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ProjectReadFileResult } from "@t3tools/contracts/project";
+import { EnvironmentId, type ProjectReadFileResult } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { AsyncResult } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 const projectFile = vi.hoisted(async () => {

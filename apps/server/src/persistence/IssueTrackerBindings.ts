@@ -4,12 +4,12 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
-import { ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
   IssueTrackerAccountId,
   IssueTrackerKind,
   IssueTrackerProjectBinding,
-} from "@t3tools/contracts/issue";
+  ProjectId,
+} from "@t3tools/contracts";
 
 import {
   PersistenceDecodeError,
@@ -52,13 +52,11 @@ export class IssueTrackerBindingsRepository extends Context.Service<
     }) => Effect.Effect<void, IssueTrackerBindingsRepositoryError>;
     /**
      * Unbinds every project that pointed at one account, when its credential is removed, and
-     * forgets an added account unless `keepAccount` is set. A null account is the tracker's
-     * first, which has no row.
+     * forgets an added account. A null account is the tracker's first, which has no row.
      */
     readonly removeAccount: (input: {
       readonly tracker: IssueTrackerKind;
       readonly accountId: IssueTrackerAccountId | null;
-      readonly keepAccount?: boolean;
     }) => Effect.Effect<void, IssueTrackerBindingsRepositoryError>;
     /** The accounts added beside each tracker's first, oldest first. */
     readonly listAccounts: Effect.Effect<
@@ -158,16 +156,14 @@ const make = Effect.gen(function* () {
       Effect.mapError(toSqlOrDecodeError("setIssueTrackerBinding", "IssueTrackerBinding")),
     ),
     removeAccount: Effect.fn("IssueTrackerBindingsRepository.removeAccount")(
-      function* ({ tracker, accountId, keepAccount }) {
+      function* ({ tracker, accountId }) {
         yield* sql.withTransaction(
           accountId === null
             ? sql`DELETE FROM issue_tracker_bindings WHERE tracker = ${tracker} AND account_id IS NULL`
-            : keepAccount === true
-              ? sql`DELETE FROM issue_tracker_bindings WHERE tracker = ${tracker} AND account_id = ${accountId}`
-              : Effect.andThen(
-                  sql`DELETE FROM issue_tracker_bindings WHERE tracker = ${tracker} AND account_id = ${accountId}`,
-                  sql`DELETE FROM issue_tracker_accounts WHERE tracker = ${tracker} AND account_id = ${accountId}`,
-                ),
+            : Effect.andThen(
+                sql`DELETE FROM issue_tracker_bindings WHERE tracker = ${tracker} AND account_id = ${accountId}`,
+                sql`DELETE FROM issue_tracker_accounts WHERE tracker = ${tracker} AND account_id = ${accountId}`,
+              ),
         );
       },
       Effect.mapError(

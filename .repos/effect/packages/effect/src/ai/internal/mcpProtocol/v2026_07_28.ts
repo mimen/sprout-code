@@ -209,7 +209,7 @@ const projectResourceTemplate = (resourceTemplate: PublicMcpSchema.ResourceTempl
 
 const projectPrompt = (prompt: PublicMcpSchema.Prompt) => Schema.encodeEffect(McpSchema.Prompt)(prompt)
 
-const projectTool = McpProtocol.makeToolProjector(McpSchema.Tool, (tool) => tool)
+const projectTool = (tool: PublicMcpSchema.Tool) => McpProtocol.transcode(PublicMcpSchema.Tool, McpSchema.Tool, tool)
 
 const privateStaleCache = {
   ttlMs: 0,
@@ -683,7 +683,11 @@ export const makeHandlers = (
         .pipe(
           Effect.catchTag(
             ["ToolExecutionError", "InvalidToolInput"],
-            (error) => Effect.succeed(McpCore.OperationOutcome.Complete(McpProtocol.toolInvocationErrorResult(error)))
+            (error) =>
+              Effect.succeed(McpCore.OperationOutcome.Complete(PublicMcpSchema.CallToolResult.make({
+                content: [PublicMcpSchema.TextContent.make({ type: "text", text: error.message })],
+                isError: true
+              })))
           )
         )
       if (outcome._tag === "InputRequired") {

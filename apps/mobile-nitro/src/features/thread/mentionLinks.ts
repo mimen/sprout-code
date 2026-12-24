@@ -1,10 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
-import { resolveProviderMentionSkillsForCwd } from "@t3tools/client-runtime/providerSkills";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { resolveProviderSkillsForCwd } from "@t3tools/client-runtime/providerSkills";
+import { EnvironmentId, type ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import * as Atom from "effect/reactivity/Atom";
+import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
 
 import { serverEnvironment } from "../../state/server.ts";
@@ -56,11 +55,9 @@ const threadSkillsAtom = Atom.family((key: string) => {
     const cwd =
       get(environmentThreadDetails.worktreePathAtom(ref)) ??
       get(projectAtomOrNone(environmentId, shell?.projectId))?.workspaceRoot;
-    const skills = resolveProviderMentionSkillsForCwd(
-      provider,
-      cwd,
-      get(serverEnvironment.skillMentionsAtom(environmentId)),
-    ).map(({ name, displayName, path }): MentionSkill => ({ name, displayName, path }));
+    const skills = resolveProviderSkillsForCwd(provider, cwd).map(
+      ({ name, displayName, path }): MentionSkill => ({ name, displayName, path }),
+    );
     const previous = Option.getOrUndefined(get.self<ReadonlyArray<MentionSkill>>());
     return previous?.length === skills.length &&
       previous.every((skill, index) => {
@@ -101,17 +98,6 @@ const modelMentionsAtom = Atom.family((key: string) => {
       : models;
   }).pipe(Atom.withLabel("nitro:model-mentions"));
 });
-
-/** The models `text` names, as the environment's providers label them. */
-export function useMentionedModels(
-  environmentId: EnvironmentId,
-  text: string,
-): ReadonlyArray<MentionModel> {
-  const sources = useMemo(() => mentionedModelSources(text), [text]);
-  return useAtomValue(
-    sources.length > 0 ? modelMentionsAtom([environmentId, ...sources].join("\n")) : noModelsAtom,
-  );
-}
 
 export function hasMentionCandidates(text: string): boolean {
   const candidates = mentionCandidates(text);

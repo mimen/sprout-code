@@ -1,9 +1,10 @@
-import { ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
-import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
-import type { ProjectTrackedFolder } from "@t3tools/contracts/project";
-import type { TaskFolderError } from "@t3tools/contracts/workspaceFolders";
-import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import {
+  type ManagedPolicyDocument,
+  type OrchestrationV2ThreadShell,
+  ProjectId,
+  type ProjectTrackedFolder,
+  type TaskFolderError,
+} from "@t3tools/contracts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -15,7 +16,7 @@ import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
+import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as LayoutCommandApprovals from "./LayoutCommandApprovals.ts";
 import * as LayoutCommandApprovalWrites from "./LayoutCommandApprovalWrites.ts";
@@ -24,15 +25,13 @@ import * as TaskFolderStore from "./TaskFolderStore.ts";
 
 export const taskFoldersTestProjectId = ProjectId.make("project:task-folders");
 
-/** Dynamic project and thread state the test fills in once its folders exist. */
+/** What the mocked stores answer with; a test fills it in once its folders exist. */
 export interface TaskFoldersTestState {
   workspaceRoot: string;
   trackedFolders: ReadonlyArray<ProjectTrackedFolder>;
   thread: { worktreePath: string | null; branch: string | null } | null;
   /** Runs after each read of an approval, in the fiber that asked. */
   onApprovalRead?: Effect.Effect<void>;
-  /** Runs once the thread worktree query has returned its snapshot. */
-  onWorktreePathsRead?: Effect.Effect<void>;
   /** Runs after each listing of a repository's branches, in the fiber that asked. */
   onBranchListing?: Effect.Effect<void>;
   /** Runs before each worktree checkout reaches Git, in the fiber that asked. */
@@ -45,34 +44,44 @@ export interface TaskFoldersTestState {
   otherProjectRoots?: ReadonlyArray<string>;
 }
 
-/** The real service, workflow, and stores over real Git, with hooks for concurrency tests. */
+/**
+ * The real service and record over real Git, for tests that create and remove worktrees. The
+ * workflow service only adds settings lookups on top of the driver, so the driver stands in.
+ */
 export const layerTaskFoldersWithGit = (
   state: TaskFoldersTestState,
   policy?: ManagedPolicyDocument,
 ) => {
-  const sqlite = SqlitePersistence.layerMemory;
-  const layerWorkflow = Layer.effect(
-    GitWorkflowService.GitWorkflowService,
-    Effect.map(GitWorkflowService.GitWorkflowService, (workflow) =>
-      GitWorkflowService.GitWorkflowService.of({
-        ...workflow,
+  const layerWorkflow = Layer.unwrap(
+    Effect.gen(function* () {
+      const git = yield* GitVcsDriver.GitVcsDriver;
+      const succeeds = (cwd: string, args: ReadonlyArray<string>) =>
+        git
+          .execute({ operation: "task-folders-test", cwd, args, allowNonZeroExit: true })
+          .pipe(Effect.map((result) => (result.exitCode === 0 ? result.stdout.trim() : null)));
+      return Layer.mock(GitWorkflowService.GitWorkflowService)({
         createWorktree: (input, options) =>
           (state.onCreateWorktree?.(input.cwd) ?? Effect.void).pipe(
-            Effect.andThen(workflow.createWorktree(input, options)),
+            Effect.andThen(git.createWorktree(input, options)),
           ),
+        removeWorktree: git.removeWorktree,
+        deleteLocalBranch: git.deleteLocalBranch,
         listLocalBranchNames: (cwd) =>
-          workflow
+          git
             .listLocalBranchNames(cwd)
             .pipe(Effect.tap(() => Effect.suspend(() => state.onBranchListing ?? Effect.void))),
-      }),
-    ),
-  ).pipe(
-    Layer.provide(GitWorkflowService.layerGitOnly),
-    Layer.provide(VcsDriverRegistry.layer),
-    Layer.provide(VcsProcess.layer),
-    Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+        pruneWorktrees: git.pruneWorktrees,
+        renameBranch: git.renameBranch,
+        fetchWorktreeBaseCommit: git.fetchWorktreeBaseCommit,
+        hasCommit: ({ cwd, refName }) =>
+          succeeds(cwd, ["rev-parse", "--verify", "--quiet", `${refName}^{commit}`]).pipe(
+            Effect.map((commit) => commit !== null),
+          ),
+        currentBranch: (cwd) => succeeds(cwd, ["symbolic-ref", "--short", "--quiet", "HEAD"]),
+      });
+    }),
   );
-  const project = (): ProjectStore.ProjectRow => ({
+  const project = () => ({
     projectId: taskFoldersTestProjectId,
     title: "Shop",
     hasCustomTitle: false,
@@ -90,55 +99,6 @@ export const layerTaskFoldersWithGit = (
     workspaceRoot: state.workspaceRoot,
     trackedFolders: state.trackedFolders,
   });
-  const layerProjectStore = Layer.effect(
-    ProjectStore.ProjectStoreV2,
-    Effect.map(ProjectStore.ProjectStoreV2, (store) =>
-      ProjectStore.ProjectStoreV2.of({
-        ...store,
-        get: () => Effect.succeedSome(project()),
-        listShells: () =>
-          Effect.sync(() =>
-            [state.workspaceRoot, ...(state.otherProjectRoots ?? [])].map((workspaceRoot) => ({
-              ...project(),
-              id: taskFoldersTestProjectId,
-              title: workspaceRoot.split(/[\\/]/).at(-1)!,
-              workspaceRoot,
-              repositoryIdentity: null,
-            })),
-          ),
-        findActiveByWorkspaceRoot: (workspaceRoot) =>
-          Effect.succeed(
-            workspaceRoot === state.workspaceRoot ? Option.some(project()) : Option.none(),
-          ),
-      }),
-    ),
-  ).pipe(Layer.provide(ProjectStore.layer), Layer.provide(sqlite));
-  const layerProjectionStore = Layer.effect(
-    ProjectionStore.ProjectionStoreV2,
-    Effect.map(ProjectionStore.ProjectionStoreV2, (store) =>
-      ProjectionStore.ProjectionStoreV2.of({
-        ...store,
-        getThreadWorktreePaths: (options) =>
-          store
-            .getThreadWorktreePaths(options)
-            .pipe(Effect.tap(() => state.onWorktreePathsRead ?? Effect.void)),
-        getThreadShell: () =>
-          Effect.succeed(
-            state.thread === null
-              ? null
-              : ({
-                  projectId: taskFoldersTestProjectId,
-                  deletedAt: null,
-                  ...state.thread,
-                } as OrchestrationV2ThreadShell),
-          ),
-      }),
-    ),
-  ).pipe(
-    Layer.provide(ProjectionStore.layer),
-    Layer.provide(sqlite),
-    Layer.provide(NodeCrypto.layer),
-  );
   return TaskFolders.layer.pipe(
     Layer.provideMerge(
       Layer.effect(
@@ -174,10 +134,35 @@ export const layerTaskFoldersWithGit = (
     Layer.provide(layerWorkflow),
     Layer.provide(
       Layer.mergeAll(
-        layerProjectStore,
-        layerProjectionStore,
+        Layer.mock(ProjectStore.ProjectStoreV2)({
+          get: () => Effect.succeedSome(project()),
+          listShells: () =>
+            Effect.sync(() =>
+              [state.workspaceRoot, ...(state.otherProjectRoots ?? [])].map((workspaceRoot) => ({
+                ...project(),
+                id: taskFoldersTestProjectId,
+                title: workspaceRoot.split(/[\\/]/).at(-1)!,
+                workspaceRoot,
+              })),
+            ),
+          findActiveByWorkspaceRoot: (workspaceRoot) =>
+            Effect.succeed(
+              workspaceRoot === state.workspaceRoot ? Option.some(project()) : Option.none(),
+            ),
+        }),
+        Layer.mock(ProjectionStore.ProjectionStoreV2)({
+          getThreadShell: () =>
+            Effect.succeed(
+              state.thread === null
+                ? null
+                : ({
+                    projectId: taskFoldersTestProjectId,
+                    ...state.thread,
+                  } as OrchestrationV2ThreadShell),
+            ),
+        }),
         ServerSettings.layerTest(),
-        sqlite,
+        SqlitePersistence.layerMemory,
         Layer.effect(
           VcsProcess.VcsProcess,
           Effect.map(VcsProcess.VcsProcess, (processes) =>

@@ -1,4 +1,4 @@
-import type { ServerObservability } from "@t3tools/contracts/server";
+import type { ServerObservability } from "@t3tools/contracts";
 import {
   keepRoutineSample,
   ROUTINE_ATTRIBUTE,
@@ -12,11 +12,8 @@ import * as Latch from "effect/Latch";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Tracer from "effect/Tracer";
-import * as HttpClient from "effect/http/HttpClient";
-import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import * as HttpClientResponse from "effect/http/HttpClientResponse";
-import * as OtlpExporter from "effect/observability/OtlpExporter";
-import * as OtlpTracer from "effect/observability/OtlpTracer";
+import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
+import { OtlpExporter, OtlpTracer } from "effect/observability";
 
 const MAX_PENDING = 512;
 const BATCH_SIZE = 64;

@@ -1,13 +1,13 @@
 import {
   AuthAccessTokenType,
+  type AuthClientPresentationMetadata,
   AuthEnvironmentBootstrapTokenType,
   AuthTokenExchangeGrantType,
-  type AuthClientPresentationMetadata,
+  type ClientConnectionMethod,
   type AuthEnvironmentScope,
   type AuthWebSocketTicketResult,
   type AuthWebSocketTicketUse,
-} from "@t3tools/contracts/auth";
-import type { ClientConnectionMethod } from "@t3tools/contracts/baseSchemas";
+} from "@t3tools/contracts";
 import { encodeOAuthScope } from "@t3tools/shared/oauthScope";
 import { hashTelemetryId } from "@t3tools/shared/telemetryId";
 import * as Effect from "effect/Effect";
@@ -43,42 +43,37 @@ const clientMetadataTokenExchangeFields = (
   };
 };
 
-const CLIENT_ANALYTICS_PARAMS = [
-  "clientSurface",
-  "clientAppVersion",
-  "clientDeviceType",
-  "clientOs",
-  "clientWebDeployment",
-  "clientBrowser",
-  "clientOsMajorVersion",
-  "clientDeviceModel",
-  "connectionMethod",
-  "clientLabs",
-  "clientOwner",
-  "clientDevice",
-] as const;
+/** Hashes of who is connecting. Only hashes leave the client. */
+export interface ClientOwnerParams {
+  readonly connect?: string;
+  readonly device?: string;
+}
 
-/** Only analytics uses these fields. A remote host can have a different telemetry level. */
-export const appendClientAnalyticsParams = Effect.fnUntraced(function* (
+/**
+ * Tells the environment, for analytics, which T3 Connect account and device
+ * are connecting, so it can count the environment as theirs.
+ */
+export const readClientOwnerParams = Effect.gen(function* () {
+  const session = yield* Effect.serviceOption(ClientCapabilities.CloudSession);
+  const account = Option.isSome(session) ? yield* session.value.identity : Option.none();
+  const device = yield* (yield* ClientCapabilities.AnalyticsDevice).id;
+  return {
+    ...(Option.isSome(account) ? { connect: hashTelemetryId(account.value.accountId) } : {}),
+    ...(Option.isSome(device) ? { device: hashTelemetryId(device.value) } : {}),
+  } satisfies ClientOwnerParams;
+});
+
+export const appendClientConnectionParams = (
   url: URL,
   clientMetadata: AuthClientPresentationMetadata | undefined,
   connectionMethod?: ClientConnectionMethod,
-) {
-  const analytics = yield* ClientCapabilities.AnalyticsDevice;
-  if (analytics.enabled?.() === false) return;
-  const set = (name: (typeof CLIENT_ANALYTICS_PARAMS)[number], value: string) =>
-    url.searchParams.set(name, value);
-  const session = yield* Effect.serviceOption(ClientCapabilities.CloudSession);
-  const account = Option.isSome(session) ? yield* session.value.identity : Option.none();
-  const device = yield* analytics.id;
-  // The user may have turned telemetry off while the device read secure storage.
-  if (analytics.enabled?.() === false) return;
-
+  owners?: ClientOwnerParams,
+): void => {
   if (clientMetadata?.surface) {
-    set("clientSurface", clientMetadata.surface);
+    url.searchParams.set("clientSurface", clientMetadata.surface);
   }
   if (clientMetadata?.appVersion) {
-    set("clientAppVersion", clientMetadata.appVersion);
+    url.searchParams.set("clientAppVersion", clientMetadata.appVersion);
   }
   if (clientMetadata?.deviceType) {
     const deviceType =
@@ -87,59 +82,37 @@ export const appendClientAnalyticsParams = Effect.fnUntraced(function* (
         : clientMetadata.deviceType === "desktop" || clientMetadata.deviceType === "tablet"
           ? clientMetadata.deviceType
           : "unknown";
-    set("clientDeviceType", deviceType);
+    url.searchParams.set("clientDeviceType", deviceType);
   }
   if (clientMetadata?.os) {
-    set("clientOs", clientMetadata.os);
+    url.searchParams.set("clientOs", clientMetadata.os);
   }
   if (clientMetadata?.surface === "web") {
     if (clientMetadata.webDeployment) {
-      set("clientWebDeployment", clientMetadata.webDeployment);
+      url.searchParams.set("clientWebDeployment", clientMetadata.webDeployment);
     }
     if (clientMetadata.browser) {
-      set("clientBrowser", clientMetadata.browser);
+      url.searchParams.set("clientBrowser", clientMetadata.browser);
     }
   }
   if (clientMetadata?.surface === "mobile") {
     if (clientMetadata.osMajorVersion !== undefined) {
-      set("clientOsMajorVersion", String(clientMetadata.osMajorVersion));
+      url.searchParams.set("clientOsMajorVersion", String(clientMetadata.osMajorVersion));
     }
     if (clientMetadata.deviceModel) {
-      set("clientDeviceModel", clientMetadata.deviceModel);
+      url.searchParams.set("clientDeviceModel", clientMetadata.deviceModel);
     }
   }
   if (connectionMethod) {
-    set("connectionMethod", connectionMethod);
+    url.searchParams.set("connectionMethod", connectionMethod);
   }
-  const labs = analytics.labs?.() ?? [];
-  if (labs.length > 0) {
-    set("clientLabs", labs.join(","));
+  if (owners?.connect) {
+    url.searchParams.set("clientOwner", owners.connect);
   }
-  if (Option.isSome(account)) {
-    set("clientOwner", hashTelemetryId(account.value.accountId));
+  if (owners?.device) {
+    url.searchParams.set("clientDevice", owners.device);
   }
-  if (Option.isSome(device)) {
-    set("clientDevice", hashTelemetryId(device.value));
-  }
-});
-
-/**
- * A socket URL as this device's telemetry level allows it now. The level can drop between the
- * time the URL is built and the time the socket opens.
- */
-export const currentClientAnalyticsParams = Effect.fnUntraced(function* (socketUrl: string) {
-  const analytics = yield* ClientCapabilities.AnalyticsDevice;
-  const url = new URL(socketUrl);
-  if (analytics.enabled?.() === false) {
-    for (const name of CLIENT_ANALYTICS_PARAMS) url.searchParams.delete(name);
-  } else {
-    // The toggles can change after the URL is built, so the list is the current one.
-    const labs = analytics.labs?.() ?? [];
-    if (labs.length > 0) url.searchParams.set("clientLabs", labs.join(","));
-    else url.searchParams.delete("clientLabs");
-  }
-  return url.toString();
-});
+};
 
 export const exchangeRemoteDpopAccessToken = Effect.fn(
   "clientRuntime.authorization.exchangeRemoteDpopAccessToken",
@@ -300,7 +273,7 @@ export const issueRemoteDpopWebSocketTicket = Effect.fn(
   );
 });
 
-export function rpcSocketUrl(wsBaseUrl: string): URL {
+function rpcSocketUrl(wsBaseUrl: string): URL {
   const url = new URL(wsBaseUrl);
   if (url.pathname === "" || url.pathname === "/") {
     url.pathname = "/ws";
@@ -317,7 +290,12 @@ export const resolveDirectBearerWebSocketConnection = Effect.fn(
   readonly connectionMethod?: ClientConnectionMethod;
 }) {
   const url = rpcSocketUrl(input.wsBaseUrl);
-  yield* appendClientAnalyticsParams(url, input.clientMetadata, input.connectionMethod);
+  appendClientConnectionParams(
+    url,
+    input.clientMetadata,
+    input.connectionMethod,
+    yield* readClientOwnerParams,
+  );
   return {
     socketUrl: url.toString(),
     socketHeaders: { authorization: `Bearer ${input.bearerToken}` },
@@ -343,7 +321,12 @@ export const resolveRemoteWebSocketConnectionUrl = Effect.fn(
 
   const url = rpcSocketUrl(input.wsBaseUrl);
   url.searchParams.set("wsTicket", Redacted.value(issued.ticket));
-  yield* appendClientAnalyticsParams(url, input.clientMetadata, input.connectionMethod);
+  appendClientConnectionParams(
+    url,
+    input.clientMetadata,
+    input.connectionMethod,
+    yield* readClientOwnerParams,
+  );
   return url.toString();
 });
 
@@ -394,6 +377,11 @@ export const resolveRemoteDpopWebSocketConnectionUrl = Effect.fn(
   });
   url.searchParams.set("wsTicket", Redacted.value(issued.ticket));
   url.searchParams.set("dpop", upgradeProof);
-  yield* appendClientAnalyticsParams(url, input.clientMetadata, input.connectionMethod);
+  appendClientConnectionParams(
+    url,
+    input.clientMetadata,
+    input.connectionMethod,
+    yield* readClientOwnerParams,
+  );
   return url.toString();
 });

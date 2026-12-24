@@ -1,34 +1,31 @@
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { useFileContextMenu } from "./fileContextMenu";
 import type { RemoteOpenResolution } from "./remoteOpen";
 
 const state = vi.hoisted(() => ({
-  config: {
-    availableEditors: ["cursor", "file-manager"],
-    shellRevealInFileManager: true,
-    shellRevealInFileManagerKind: "files",
-    environment: { platform: { os: "linux" } },
-  },
   remoteOpen: { state: { mode: "local-exec" }, isResolved: true } as RemoteOpenResolution,
   openInEditor: vi.fn(async () => ({ _tag: "Success" })),
   openRemoteEditorUrl: vi.fn(async (_url: string) => true),
 }));
 
 vi.mock("@effect/atom-react", () => ({
-  useAtomValue: (_atom: unknown, select: (config: typeof state.config) => unknown) =>
-    select(state.config),
+  useAtomValue: () => ({
+    availableEditors: ["cursor", "file-manager"],
+    shellRevealInFileManager: true,
+    shellRevealInFileManagerKind: "xdg-open",
+    environment: { platform: { os: "linux" } },
+  }),
 }));
 vi.mock("gt-react", async (importOriginal) => {
   const gt = await importOriginal<typeof import("gt-react")>();
-  return { ...gt, useMessages: () => gt.mSource };
+  return { ...gt, useMessages: () => gt.mFallback };
 });
 vi.mock(import("./state/session"), async (original) => ({
   ...(await original()),
   useEnvironmentScope: () => true,
 }));
-vi.mock("./components/files/useFileCopy", () => ({ useFileCopy: () => null }));
 vi.mock("./editorMenuIcons", () => ({ useEditorMenuIcons: () => new Map() }));
 vi.mock("./state/use-atom-command", () => ({ useAtomCommand: () => state.openInEditor }));
 vi.mock(import("./remoteOpen"), async (original) => ({

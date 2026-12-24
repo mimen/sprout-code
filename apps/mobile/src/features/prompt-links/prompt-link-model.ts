@@ -1,6 +1,6 @@
 import { msg } from "gt-react-native";
 
-import type { MessageResolver } from "../../i18n/messages";
+import { m, type MessageResolver } from "../../i18n/messages";
 
 const PROMPT_LINK_PARAM_KEYS = ["prompt", "repo", "pr", "provider", "model"] as const;
 
@@ -33,7 +33,7 @@ export function promptLinkNotice(
     readonly modelUnavailable?: boolean;
     readonly pullRequestUnavailable?: number | null;
   },
-  resolve: MessageResolver,
+  resolve: MessageResolver = m,
 ): string {
   return [
     input.hiddenCharacters > 0

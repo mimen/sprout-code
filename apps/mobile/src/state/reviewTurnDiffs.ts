@@ -1,9 +1,7 @@
 import { reviewTurnDiffText } from "@t3tools/client-runtime/state/thread-repositories";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationGetTurnDiffResult } from "@t3tools/contracts/checkpointDiff";
+import type { EnvironmentId, OrchestrationGetTurnDiffResult, ThreadId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
-import * as Atom from "effect/reactivity/Atom";
-import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import { Atom, type AtomRegistry } from "effect/reactivity";
 
 const EMPTY_TURN_DIFFS = Object.freeze<Readonly<Record<number, string>>>({});
 

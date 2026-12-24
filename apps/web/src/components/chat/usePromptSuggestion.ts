@@ -1,5 +1,4 @@
-import type { EnvironmentId, RunId } from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
+import type { EnvironmentId, OrchestrationV2Run, RunId } from "@t3tools/contracts";
 import { useSyncExternalStore } from "react";
 
 import type { Thread } from "../../types";

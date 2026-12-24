@@ -22,10 +22,11 @@ import { Button } from "../ui/button";
 import {
   buildDiffFileTreeUpdates,
   compareDiffFileTreeEntries,
+  collectDirectoryPaths,
   diffFileTreeModel,
-  diffFileTreePositions,
   type DiffFileTreeEntry,
 } from "./diffFileTree.logic";
+import { diffFileTreePositions } from "@t3tools/client-runtime/diff-file-order";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 export type { DiffFileTreeEntry } from "./diffFileTree.logic";
@@ -63,7 +64,7 @@ export function DiffFileTree({
   const presented = diffFileTreeModel(paths);
   const modelPaths = presented.paths;
   const icons = presented.icons;
-  const directoryPaths = presented.directoryPaths;
+  const directoryPaths = collectDirectoryPaths(modelPaths);
   const positions = diffFileTreePositions(modelPaths);
   const [ordering] = useState(() => {
     let currentPositions: ReadonlyMap<string, number> = new Map();

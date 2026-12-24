@@ -14,7 +14,6 @@ export function removeWorktreeContents(worktreePath: string) {
     (process.getBuiltinModule("original-fs") as typeof NodeFS | undefined) ??
     process.getBuiltinModule("node:fs");
   // Links move as links, so nothing outside the tree is followed. `from` goes only once empty.
-  const movedLinks: string[] = [];
   const moveTree = (from: string, to: string) => {
     const { mode } = fs.statSync(from);
     // Moving back, a directory that was never removed is already there and keeps its mode.
@@ -26,10 +25,7 @@ export function removeWorktreeContents(worktreePath: string) {
       const source = NodePath.join(from, entry.name);
       const target = NodePath.join(to, entry.name);
       if (entry.isDirectory()) moveTree(source, target);
-      else {
-        fs.renameSync(source, target);
-        if (entry.isSymbolicLink()) movedLinks.push(target);
-      }
+      else fs.renameSync(source, target);
     }
     if (created) fs.chmodSync(to, mode);
     fs.rmdirSync(from);
@@ -49,9 +45,5 @@ export function removeWorktreeContents(worktreePath: string) {
     }
     throw cause;
   }
-  // A link into the worktree, such as a junction Next.js keeps in `.next`, now points nowhere.
-  // Electron 44's rmSync on Windows returns without deleting anything from a tree that holds one.
-  for (const link of movedLinks) fs.unlinkSync(link);
   fs.rmSync(aside, { recursive: true, force: true, maxRetries: 3 });
-  if (fs.existsSync(aside)) throw new Error(`'${aside}' is still there after deleting it`);
 }

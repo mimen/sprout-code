@@ -1,15 +1,8 @@
-import { speechLanguageLabel } from "@t3tools/client-runtime/speech-model-search";
-import type { EnvironmentSpeechModel, SpeechBenchmarkTier } from "@t3tools/contracts/speech";
+import type { EnvironmentSpeechModel, SpeechBenchmarkTier } from "@t3tools/contracts";
 import { T, useLocale, Var } from "gt-react";
 
 import { useFormattingLocale } from "../../i18n/I18nProvider";
-import { compareLanguageLabels } from "./SpeechLanguageSelect";
-
-export function useSpeechModelSizeFormatter() {
-  const locale = useFormattingLocale();
-  return (bytes: number) =>
-    `${Math.round(bytes / 1024 / 1024).toLocaleString(locale, { useGrouping: false })} MB`;
-}
+import { compareLanguageLabels, languageLabel } from "./SpeechLanguageSelect";
 
 const commonLanguages = [
   "en",
@@ -87,7 +80,7 @@ export function ModelBenchmarks({
           <span key={code}>
             {score ? (
               <T>
-                <Var>{speechLanguageLabel(code, locale)}</Var>:{" "}
+                <Var>{languageLabel(code, locale)}</Var>:{" "}
                 <strong className="font-medium text-foreground">
                   <Var>{score.grade}</Var>
                 </strong>{" "}
@@ -95,7 +88,7 @@ export function ModelBenchmarks({
               </T>
             ) : (
               <T>
-                <Var>{speechLanguageLabel(code, locale)}</Var>: not benchmarked
+                <Var>{languageLabel(code, locale)}</Var>: not benchmarked
               </T>
             )}
           </span>

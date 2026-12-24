@@ -1,11 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
-import { resolveCheckoutBranch } from "@t3tools/client-runtime/checkout-branch";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import { trimAsciiWhitespace } from "@t3tools/contracts/baseSchemas";
-import type { VcsRef } from "@t3tools/contracts/git";
+import { trimAsciiWhitespace, type VcsRef } from "@t3tools/contracts";
 import { sanitizeFeatureBranchName } from "@t3tools/shared/git";
-import * as Atom from "effect/reactivity/Atom";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { Atom, AsyncResult } from "effect/reactivity";
 import { msg } from "gt-i18n";
 import { useEffect, useMemo, useState } from "react";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
@@ -95,14 +92,10 @@ export function GitBranchesScreen() {
   const nextCursor = pages.at(-1)?.nextCursor ?? null;
   const loading = pages.length === 0;
 
-  const currentBranch = resolveCheckoutBranch(
-    git.status,
-    branches.find((branch) => branch.current)?.name ?? target?.branch ?? null,
-  );
+  const currentBranch = git.status?.refName ?? target?.branch ?? null;
   const [newBranch, setNewBranch] = useState("");
   const [baseOverride, setBaseOverride] = useState<string | null>(null);
-  const defaultBaseBranch = currentBranch ?? target?.branch ?? "main";
-  const worktreeBaseBranch = baseOverride ?? defaultBaseBranch;
+  const worktreeBaseBranch = baseOverride ?? currentBranch ?? "main";
   const baseBranch = trimAsciiWhitespace(worktreeBaseBranch);
   const [worktreeBranch, setWorktreeBranch] = useState("");
 
@@ -113,7 +106,7 @@ export function GitBranchesScreen() {
   return (
     <View layout={{ flex: 1 }} style={{ background: theme.screen }}>
       <NavigationBar title={{ text: m(msg("Branches & worktrees")) }} />
-      <ScrollPage lazy gap={24} paddingTop={16} paddingBottom={24} paddingHorizontal={16}>
+      <ScrollPage gap={24} paddingTop={16} paddingBottom={24} paddingHorizontal={16}>
         <View key="branch" layout={{ gap: 12 }}>
           <GroupedSection title={m(msg("New branch"))}>
             <FieldRow placeholder="feature/mobile-polish" defaultValue="" onChange={setNewBranch} />
@@ -135,7 +128,7 @@ export function GitBranchesScreen() {
         <View key="worktree" layout={{ gap: 12 }}>
           <GroupedSection title={m(msg("New worktree"))}>
             <FieldRow
-              key={defaultBaseBranch}
+              key={currentBranch ?? ""}
               placeholder="main"
               defaultValue={worktreeBaseBranch}
               onChange={setBaseOverride}

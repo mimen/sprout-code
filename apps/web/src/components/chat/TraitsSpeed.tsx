@@ -1,17 +1,15 @@
-import { serviceTierSpeed } from "@t3tools/client-runtime/model-traits";
-import type { ProviderOptionDescriptor } from "@t3tools/contracts/model";
-import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { ProviderDriverKind, ProviderOptionDescriptor } from "@t3tools/contracts";
 import { getProviderOptionCurrentValue } from "@t3tools/shared/model";
-import { mSource, msg, T } from "gt-react";
+import { msg, T } from "gt-react";
 import { ZapIcon } from "lucide-react";
-import type { MessageResolver } from "~/i18n/messages";
+import { m, type MessageResolver } from "~/i18n/messages";
 import { UltrafastIcon } from "../Icons";
 import { cn } from "~/lib/utils";
 import { ComposerControlIcon, type ComposerControlSize } from "./ComposerControl";
 
 export function getTraitsSpeedDisplay(
   descriptor: ProviderOptionDescriptor,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ): { label: string; speedIcon: "fast" | "ultrafast" | null } | null {
   if (descriptor.id === "fastMode" && descriptor.type === "boolean") {
     return {
@@ -26,12 +24,23 @@ export function getTraitsSpeedDisplay(
     return null;
   }
   const currentValue = getProviderOptionCurrentValue(descriptor);
-  const choice = descriptor.options.find(({ id }) => id === currentValue);
-  const speed = serviceTierSpeed(choice);
-  if (speed || (currentValue === "default" && descriptor.options.some(serviceTierSpeed))) {
+  const fastTier = descriptor.options.find(({ label }) => label === "Fast");
+  const ultrafastTier = descriptor.options.find(({ label }) => label === "Ultrafast");
+  if (
+    ((fastTier || ultrafastTier) && currentValue === "default") ||
+    (fastTier && currentValue === fastTier.id) ||
+    (ultrafastTier && currentValue === ultrafastTier.id)
+  ) {
     return {
-      label: choice?.label ?? resolve(msg({ context: "model speed" })`Normal`),
-      speedIcon: speed,
+      label:
+        descriptor.options.find(({ id }) => id === currentValue)?.label ??
+        resolve(msg({ context: "model speed" })`Normal`),
+      speedIcon:
+        ultrafastTier && currentValue === ultrafastTier.id
+          ? "ultrafast"
+          : fastTier && currentValue === fastTier.id
+            ? "fast"
+            : null,
     };
   }
   return null;

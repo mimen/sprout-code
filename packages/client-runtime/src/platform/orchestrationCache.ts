@@ -1,15 +1,15 @@
-import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
+  EnvironmentId,
   OrchestrationV2ShellSnapshotJson,
   OrchestrationV2ThreadDetailSnapshot,
   OrchestrationV2ThreadProjectionJson,
-} from "@t3tools/contracts/orchestrationV2";
+  ThreadId,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-// 3 can hold rows whose thread `group` an older decoder dropped; replay never resends it.
-export const ORCHESTRATION_CACHE_SCHEMA_VERSION = 4 as const;
+export const ORCHESTRATION_CACHE_SCHEMA_VERSION = 3 as const;
 // Older caches may contain human turns that bypassed server history budgets.
 // 7 can hold deferred-turn folds, which a client that reads only 5 would open as work-only folds.
 export const ORCHESTRATION_THREAD_CACHE_SCHEMA_VERSION = 7 as const;

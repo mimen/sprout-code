@@ -1,13 +1,13 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-
+import { m as resolveMessage } from "~/i18n/messages";
 import { useAtomValue } from "@effect/atom-react";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { DesktopUpdateChannel } from "@t3tools/contracts/ipc";
+import type { DesktopUpdateChannel } from "@t3tools/contracts";
 import { acceptsTrackSwitchRelease, desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
 import { isMacPlatform } from "@t3tools/shared/keybindings";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { useState } from "react";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { AsyncResult } from "effect/reactivity";
 
 import { APP_VERSION } from "~/branding";
 import { isLocalEnvironmentDisabled } from "~/localEnvironment";
@@ -160,8 +160,8 @@ function SwitchPlan({
                       downloadLocalUpdate(bridge, { notifyDownloaded: false, reportError }),
                   }
                 : {}),
-              // A newer build can finish downloading while the other machines switch tracks.
-              resolveInstallVersion: async (reportError) => {
+              // Install only a build the database check covers, pinned so nothing replaces it.
+              installLocal: async (reportError) => {
                 const { downloadedVersion } = await bridge.getUpdateState();
                 if (
                   downloadedVersion === null ||
@@ -173,12 +173,10 @@ function SwitchPlan({
                       ? gt`This app downloaded nothing, not ${{ version: release.version }} or newer.`
                       : gt`This app downloaded ${{ downloaded: downloadedVersion }}, not ${{ version: release.version }} or newer.`,
                   );
-                  return null;
+                  return false;
                 }
-                return downloadedVersion;
+                return installLocalUpdate(bridge, reportError, downloadedVersion);
               },
-              installLocal: (reportError, version) =>
-                installLocalUpdate(bridge, version, reportError),
             },
       ),
     );
@@ -186,7 +184,7 @@ function SwitchPlan({
       const error = squashAtomCommandFailure(result);
       fail(
         error instanceof Error
-          ? (thrownErrorMessage(error, m) ?? error.message)
+          ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
           : gt`An unexpected error occurred.`,
       );
     }

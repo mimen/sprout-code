@@ -152,13 +152,11 @@ const makeBatch = (options: {
     return Effect.succeed([] as unknown as BatchResults<Statements>)
   }
   const isBatch = statements.length > 1
-  return Effect.withFiber((fiber) =>
-    Effect.useSpan(
-      isBatch
-        ? batchSpanName(options.spanAttributes)
-        : fiber.getRef(Statement.SpanNameGenerator)(options.spanAttributes),
-      { kind: "client" },
-      Effect.fnUntraced(function*(span) {
+  return Effect.useSpan(
+    isBatch ? batchSpanName(options.spanAttributes) : Statement.spanName(options.spanAttributes),
+    { kind: "client" },
+    (span) =>
+      Effect.withFiber(Effect.fnUntraced(function*(fiber) {
         const transformer = fiber.getRef(Statement.CurrentTransformer)
         const prepared: Array<D1PreparedStatement> = []
         const transforms: Array<TransformRows | undefined> = []
@@ -203,8 +201,7 @@ const makeBatch = (options: {
           return transformRows ? transformRows(rows) : rows
         })
         return results as BatchResults<Statements>
-      })
-    )
+      }))
   )
 }
 
@@ -223,10 +220,10 @@ export const make = (
     const transformRows = options.transformResultNames ?
       Statement.defaultTransforms(options.transformResultNames).array :
       undefined
-    const spanAttributes = Object.entries({
-      [ATTR_DB_SYSTEM_NAME]: "sqlite",
-      ...options.spanAttributes
-    })
+    const spanAttributes: Array<readonly [string, unknown]> = [
+      ...(options.spanAttributes ? Object.entries(options.spanAttributes) : []),
+      [ATTR_DB_SYSTEM_NAME, "sqlite"]
+    ]
 
     const makeConnection = Effect.gen(function*() {
       const db = options.db

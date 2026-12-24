@@ -1,16 +1,19 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { RuntimeMode } from "@t3tools/contracts/providerPolicy";
-import type { ServerProvider } from "@t3tools/contracts/server";
-import type { UnifiedSettings } from "@t3tools/contracts/settings";
+import type { UnifiedSettings } from "@t3tools/contracts";
 import { createModelSelection, normalizeSelectionOptions } from "@t3tools/shared/model";
 import { useMessages } from "gt-react";
 import type { Dispatch } from "react";
 import type { ComposerThreadTarget, DraftSessionState } from "../../composerDraftStore";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
+import {
+  type EnvironmentId,
+  type ModelSelection,
+  ProviderInstanceId,
+  type ServerProvider,
+  type ThreadId,
+  RuntimeMode,
+} from "@t3tools/contracts";
 import type { deriveThreadStructureRuntime } from "@t3tools/client-runtime/state/thread-execution";
 import { type SetStateAction } from "react";
 import { useNavigate } from "@tanstack/react-router";
@@ -220,16 +223,13 @@ export function useComposerSelection(input: ComposerSelectionInput) {
       entry?.driver,
       entry?.models.find((candidate) => candidate.slug === resolvedModel)?.capabilities,
     );
-    const modelChangeBlockReason = getStartedThreadModelChangeBlockReason(
-      {
-        hasStartedSession: activeRuntime !== null,
-        supportsProviderSwitchingViaHandoff,
-        currentModelSelection: activeThread.modelSelection,
-        currentProviderInstanceId: activeRuntime?.providerInstanceId ?? null,
-        nextModelSelection,
-      },
-      messages,
-    );
+    const modelChangeBlockReason = getStartedThreadModelChangeBlockReason({
+      hasStartedSession: activeRuntime !== null,
+      supportsProviderSwitchingViaHandoff,
+      currentModelSelection: activeThread.modelSelection,
+      currentProviderInstanceId: activeRuntime?.providerInstanceId ?? null,
+      nextModelSelection,
+    });
     if (modelChangeBlockReason) {
       toastManager.add({
         type: "warning",

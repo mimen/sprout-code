@@ -1,6 +1,6 @@
-import { useMessages, msg } from "gt-react";
+import { msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-
+import { m } from "~/i18n/messages";
 import type {
   EnvironmentProject,
   EnvironmentThreadShell,
@@ -11,10 +11,14 @@ import type { selectThreadTerminalUiState } from "../../terminalUiStateStore";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { useThreadTerminalActions } from "../terminal/useThreadTerminalActions";
 import { getTerminalLabel } from "@t3tools/shared/terminalLabelsCopy";
-import { AuthTerminalReadScope, AuthTerminalOperateScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { ProjectScript } from "@t3tools/contracts/project";
+import {
+  AuthTerminalReadScope,
+  AuthTerminalOperateScope,
+  type EnvironmentId,
+  type ProjectScript,
+  type ScopedThreadRef,
+  type ThreadId,
+} from "@t3tools/contracts";
 import { projectScriptTerminalInput } from "@t3tools/shared/projectScripts";
 import { type SetStateAction } from "react";
 import {
@@ -86,7 +90,6 @@ interface ChatTerminalActionsInput {
  * code blocks, which run in a reused or new drawer terminal.
  */
 export function useChatTerminalActions(input: ChatTerminalActionsInput) {
-  const m = useMessages();
   const view = useOwnerWindow();
   const {
     environmentId,
@@ -268,15 +271,15 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
     if (!launched) return;
     const targetTerminalId = launched.terminalId;
     focusTerminal(activeThreadRef, targetTerminalId);
-    const reportFailure = (error?: unknown) =>
-      setThreadError(
-        activeThreadId,
-        thrownErrorMessage(error, m) ?? m(msg`Failed to run script "${{ name: script.name }}".`),
-      );
     const openResult = await launched.result;
     if (openResult._tag === "Failure") {
-      if (!isAtomCommandInterrupted(openResult))
-        reportFailure(squashAtomCommandFailure(openResult));
+      if (!isAtomCommandInterrupted(openResult)) {
+        const error = squashAtomCommandFailure(openResult);
+        setThreadError(
+          activeThreadId,
+          thrownErrorMessage(error, m) ?? m(msg`Failed to run script "${{ name: script.name }}".`),
+        );
+      }
       return;
     }
 
@@ -285,12 +288,16 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
       options?.shellHistory === "preserve"
         ? `${script.command}\r`
         : projectScriptTerminalInput(script.command),
-      reportFailure,
     );
     if (!writeResult) return;
     if (writeResult._tag === "Failure") {
-      if (!isAtomCommandInterrupted(writeResult))
-        reportFailure(squashAtomCommandFailure(writeResult));
+      if (!isAtomCommandInterrupted(writeResult)) {
+        const error = squashAtomCommandFailure(writeResult);
+        setThreadError(
+          activeThreadId,
+          thrownErrorMessage(error, m) ?? m(msg`Failed to run script "${{ name: script.name }}".`),
+        );
+      }
       return;
     }
     if (

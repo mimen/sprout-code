@@ -1,34 +1,12 @@
-import {
-  downloadError,
-  downloadWithRetry,
-  filePreviewResponseSize,
-} from "@t3tools/client-runtime/file-preview";
-import { isPreviewError, PreviewError } from "./previewFailure";
+import { filePreviewResponseSize } from "@t3tools/client-runtime/file-preview";
+import { PreviewError } from "./previewFailure";
 
-interface ReadOptions {
-  cache?: RequestCache;
-  sizeBytes?: number | undefined;
-}
-
-export function readBoundedDocument(
+export async function readBoundedDocument(
   src: string,
   signal: AbortSignal,
   limit: number,
-  options: ReadOptions = {},
+  options: { cache?: RequestCache; sizeBytes?: number | undefined } = {},
 ) {
-  return downloadWithRetry(
-    (_, isRetry) =>
-      readOnce(src, signal, limit, isRetry ? { ...options, cache: "reload" } : options),
-    {
-      signal,
-      canRetry: (cause) =>
-        !src.startsWith("blob:") &&
-        (!isPreviewError(cause) || cause.code === "document-unavailable"),
-    },
-  );
-}
-
-async function readOnce(src: string, signal: AbortSignal, limit: number, options: ReadOptions) {
   if (options.sizeBytes !== undefined && options.sizeBytes > limit)
     throw new PreviewError({ code: "document-too-large", sizeBytes: options.sizeBytes });
   const response = await fetch(src, { signal, cache: options.cache ?? "default" }).catch(() => {
@@ -40,10 +18,7 @@ async function readOnce(src: string, signal: AbortSignal, limit: number, options
     void response.body?.cancel().catch(() => undefined);
     throw new PreviewError({ code: "document-too-large", sizeBytes });
   }
-  if (!response.ok || !response.body) {
-    void response.body?.cancel().catch(() => undefined);
-    throw downloadError(response, new PreviewError({ code: "document-unavailable" }));
-  }
+  if (!response.ok || !response.body) throw new PreviewError({ code: "document-unavailable" });
   if (limit === Infinity) return response.arrayBuffer();
   const reader = response.body.getReader();
   const chunks: Uint8Array<ArrayBuffer>[] = [];

@@ -1,8 +1,7 @@
-import type { ProviderAuthResponse } from "@t3tools/contracts/providerSetup";
+import type { ProviderAuthResponse } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { useEffect, useRef, useState } from "react";
-import { GhosttyTerminalSurface } from "@t3tools/terminal-ghostty/surface";
-import { webGhosttyHost } from "../../terminal/ghostty/host";
+import { GhosttyTerminalSurface } from "../../terminal/ghostty/surface";
 import { ensureLocalApi } from "../../localApi";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { terminalThemeFromApp } from "../ThreadTerminalDrawer";
@@ -35,7 +34,6 @@ export default function ProviderAuthTerminal({
     let disposed = false;
     let created: GhosttyTerminalSurface | null = null;
     void GhosttyTerminalSurface.create(element, {
-      host: webGhosttyHost,
       theme: terminalThemeFromApp(element),
       font: { size: 13 },
       onData: (data) => respond({ type: "terminal", data }),

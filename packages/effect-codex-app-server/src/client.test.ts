@@ -9,8 +9,7 @@ import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as References from "effect/References";
 import * as Scope from "effect/Scope";
-import * as ChildProcess from "effect/process/ChildProcess";
-import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, expect, it } from "@effect/vitest";
@@ -18,7 +17,6 @@ import { assert, expect, it } from "@effect/vitest";
 import * as CodexClient from "./client.ts";
 import { makeInMemoryStdio } from "./_internal/stdio.ts";
 import * as CodexError from "./errors.ts";
-import * as CodexReplay from "./replay.ts";
 
 const mockPeerPath = Effect.map(Effect.service(Path.Path), (path) =>
   path.join(import.meta.dirname, "../test/fixtures/codex-app-server-mock-peer.ts"),
@@ -271,46 +269,6 @@ it.layer(NodeServices.layer)("effect-codex-app-server client", (it) => {
     }),
   );
 });
-
-it.effect.each(["user", "agent", undefined] as const)(
-  "checks a recorded user trigger against an outgoing trigger of %s",
-  (turnTrigger) => {
-    const params = { threadId: "thread", input: [] };
-    return Effect.gen(function* () {
-      const client = yield* CodexClient.CodexAppServerClient;
-      const request = client.request("turn/start", {
-        ...params,
-        ...(turnTrigger === undefined ? {} : { turnTrigger }),
-      });
-      if (turnTrigger === "user") {
-        assert.equal((yield* request).turn.id, "turn");
-        return;
-      }
-      const error = yield* Effect.flip(request);
-      assert.instanceOf(error, CodexError.CodexAppServerTransportError);
-      assert.instanceOf(error.cause, CodexReplay.CodexAppServerReplayFrameMismatchError);
-    }).pipe(
-      Effect.provide(
-        CodexReplay.layerReplay({
-          provider: "codex",
-          protocol: "codex.app-server",
-          version: "test",
-          scenario: "recorded-turn-trigger",
-          entries: [
-            {
-              type: "expect_outbound",
-              frame: { id: 1, method: "turn/start", params: { ...params, turnTrigger: "user" } },
-            },
-            {
-              type: "emit_inbound",
-              frame: { id: 1, result: { turn: { id: "turn", items: [], status: "completed" } } },
-            },
-          ],
-        }),
-      ),
-    );
-  },
-);
 
 it.live("reports the stderr error when the process exits before initialize", () =>
   Effect.gen(function* () {

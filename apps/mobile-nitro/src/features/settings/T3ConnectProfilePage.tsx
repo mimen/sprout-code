@@ -12,17 +12,16 @@ import {
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId } from "@t3tools/contracts";
 import type { RelayClientEnvironmentRecord, RelayHostRequest } from "@t3tools/contracts/relay";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Atom from "effect/reactivity/Atom";
+import { AsyncResult, Atom } from "effect/reactivity";
 import { msg } from "gt-i18n";
 import { type ReactNode, useRef, useState } from "react";
 import { renderRoot, Text, View, ViewController } from "nitro-ui-renderer";
 
 import { m as mNow, type MessageResolver, useMessages } from "../../i18n/messages.ts";
 import { copyText } from "../../platform/native.ts";
-import { formatRelativeTimeSentence, requestedAgo } from "@t3tools/client-runtime/relative-time";
+import { relativeTime } from "../home/threadRowStatus.ts";
 import { useNowMinuteMs } from "../usage/UsageLimits.tsx";
 import {
   decideManagedRelayHostRequestCommand,
@@ -146,7 +145,7 @@ function HostRequestRows() {
         color={theme.clerkForegroundMuted}
         layout={{ paddingLeft: 24, paddingRight: 24, paddingTop: 32, paddingBottom: 16 }}
       >
-        {m(msg("Machines waiting to join")).toUpperCase()}
+        {m(msg("Machines waiting to join")).toLocaleUpperCase()}
       </Text>
       <View layout={{ height: 1 }} style={{ background: theme.clerkBorder }} />
       {requests.error !== null ? (
@@ -159,7 +158,6 @@ function HostRequestRows() {
         const code = verifiedHostRequestCode(request);
         const observed = hostRequestObservedLabel(request);
         const { hostName, platform, arch, version } = request.reported;
-        const requested = formatRelativeTimeSentence(request.createdAt, requestedAgo, m, now);
         return (
           <ClerkCell key={request.requestId}>
             <View layout={{ flex: 1, gap: 4 }}>
@@ -178,7 +176,7 @@ function HostRequestRows() {
                 ),
               )}
               {observed ? muted("observed", m(msg`Seen from ${{ observed }}`)) : null}
-              {requested ? muted("age", requested) : null}
+              {muted("age", m(msg`Requested ${{ time: relativeTime(request.createdAt, now, m) }}`))}
               {code ? (
                 <>
                   <Text
@@ -404,7 +402,7 @@ Trace ID: ${{ traceId }}`)
           color={theme.clerkForegroundMuted}
           layout={{ paddingLeft: 24, paddingRight: 24, paddingTop: 32, paddingBottom: 16 }}
         >
-          {m(msg("Registered servers")).toUpperCase()}
+          {m(msg("Registered servers")).toLocaleUpperCase()}
         </Text>
         <View layout={{ height: 1 }} style={{ background: theme.clerkBorder }} />
       </View>

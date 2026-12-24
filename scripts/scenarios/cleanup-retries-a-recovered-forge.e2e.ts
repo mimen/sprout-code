@@ -1,5 +1,4 @@
-import { CommandId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { CommandId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 import { writeFakeCli } from "@t3tools/provider-testing/fakeCli";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";

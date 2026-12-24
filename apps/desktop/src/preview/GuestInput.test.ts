@@ -7,7 +7,6 @@ import {
   routeMouseToFrame,
   sendPageCommand,
   toKeyboardInputEvents,
-  trackHostComposition,
 } from "./GuestInput.ts";
 
 const makeGuest = ({ focused }: { readonly focused: boolean }) => {
@@ -107,21 +106,19 @@ describe("preview guest input", () => {
       failPress: false,
     },
   ])(
-    "keeps $method presses and releases in order behind host IME composition",
+    "keeps $method releases behind presses waiting for host focus, failed press: $failPress",
     async ({ method, press, release, failPress }) => {
       const captureStarted = Promise.withResolvers<void>();
-      const document = Object.assign(new EventTarget(), { activeElement: {} });
-      const context = NodeVM.createContext({ document, setTimeout, clearTimeout });
+      const finishCapture = Promise.withResolvers<void>();
       const events: Array<unknown> = [];
       const guest = {
         id: 7,
         focusedFrame: null,
         hostWebContents: {
           isDestroyed: () => false,
-          executeJavaScript: async (script: string) => {
-            const result: unknown = NodeVM.runInContext(script, context);
+          executeJavaScript: async () => {
             captureStarted.resolve();
-            return result;
+            await finishCapture.promise;
           },
         },
       };
@@ -139,15 +136,10 @@ describe("preview guest input", () => {
           method,
           { type },
         );
-      await trackHostComposition({
-        executeJavaScript: async (script: string) => NodeVM.runInContext(script, context),
-      } as unknown as Electron.WebContents);
-      document.dispatchEvent(new Event("compositionstart"));
       const pressed = send(press);
       await captureStarted.promise;
       const released = send(release);
-      expect(context).not.toHaveProperty("__t3PreviewFocus");
-      document.dispatchEvent(new Event("compositionend"));
+      finishCapture.resolve();
       const results = await Promise.allSettled([pressed, released]);
       expect(results.map((result) => result.status)).toEqual([
         failPress ? "rejected" : "fulfilled",

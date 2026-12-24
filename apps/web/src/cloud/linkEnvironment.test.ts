@@ -1,7 +1,9 @@
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { DesktopBridge } from "@t3tools/contracts/ipc";
-import type { RelayClientInstallProgressEvent } from "@t3tools/contracts/relayClient";
-import { WS_METHODS } from "@t3tools/contracts/rpc";
+import {
+  type DesktopBridge,
+  EnvironmentId,
+  type RelayClientInstallProgressEvent,
+  WS_METHODS,
+} from "@t3tools/contracts";
 import { RelayWebClientId } from "@t3tools/contracts/relay";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -9,7 +11,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import * as HttpClient from "effect/http/HttpClient";
+import { HttpClient } from "effect/http";
 import { afterEach, beforeEach, vi } from "vite-plus/test";
 import {
   AVAILABLE_CONNECTION_STATE,

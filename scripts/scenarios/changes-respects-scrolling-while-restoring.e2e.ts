@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import type { ReviewDiffPreviewInput } from "@t3tools/contracts/review";
+import type { ReviewDiffPreviewInput } from "@t3tools/contracts";
 import { expect } from "e2e";
 import * as FileSystem from "effect/FileSystem";
 
@@ -56,14 +56,12 @@ test(
       WebSocket.prototype.send = function (data) {
         const request: { _tag: string; tag: string; payload?: ReviewDiffPreviewInput } | null =
           typeof data === "string" ? JSON.parse(data) : null;
-        const { file, files = file ? [file] : [] } = request?.payload ?? {};
         if (
           !released &&
           request?._tag === "Request" &&
           request.tag === "review.getDiffPreview" &&
-          files.some(
-            ({ sourceKind, path }) => sourceKind === "branch-range" && path === "file-20.txt",
-          )
+          request.payload?.file?.sourceKind === "branch-range" &&
+          request.payload.file.path === "file-20.txt"
         ) {
           document.documentElement.setAttribute("data-changes-patch-held", "");
           queued.push(() => send.call(this, data));

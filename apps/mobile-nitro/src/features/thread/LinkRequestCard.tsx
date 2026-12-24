@@ -22,13 +22,16 @@ import {
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { AuthAccessWriteScope, type AuthMcpClientAccess } from "@t3tools/contracts/auth";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
+import {
+  AuthAccessWriteScope,
+  type AuthMcpClientAccess,
+  type EnvironmentId,
+  type OrchestrationV2ProjectedTurnItem,
+} from "@t3tools/contracts";
 import { T3UIKit } from "app-t3uikit";
 import { msg } from "gt-i18n";
 import * as Option from "effect/Option";
-import * as Atom from "effect/reactivity/Atom";
+import { Atom } from "effect/reactivity";
 import * as Result from "effect/Result";
 import { useRef, useState } from "react";
 import { renderRoot, Text, View, ViewController } from "nitro-ui-renderer";
@@ -404,7 +407,6 @@ function LinkRequestSheet(props: {
 
   return (
     <ScrollPage
-      lazy
       gap={20}
       paddingTop={20}
       paddingBottom={20}

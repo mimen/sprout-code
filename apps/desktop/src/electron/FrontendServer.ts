@@ -16,10 +16,8 @@ import {
 } from "@t3tools/shared/devProxy";
 import { isPrivateNetworkHost, isWildcardHost } from "@t3tools/shared/hostClassification";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
-import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as Electron from "electron";
 
@@ -32,15 +30,9 @@ class ElectronProtocolFetchError extends Schema.TaggedError<ElectronProtocolFetc
   { cause: Schema.Defect() },
 ) {}
 
-// Cancelling only a response body can leave Electron's socket open, and Chromium
-// allows six per host. To drop a response, abort `init.signal`.
 const netFetch = (url: string, init: RequestInit) =>
   Effect.tryPromise({
-    try: (signal) =>
-      Electron.net.fetch(url, {
-        ...init,
-        signal: init.signal ? AbortSignal.any([signal, init.signal]) : signal,
-      }),
+    try: (signal) => Electron.net.fetch(url, { ...init, signal }),
     catch: (cause) => new ElectronProtocolFetchError({ cause }),
   });
 
@@ -51,16 +43,20 @@ const fetchWithTransientRetry = (url: string, init: RequestInit) =>
 
 const readLimited = (body: ReadableStream<Uint8Array> | null) =>
   Effect.tryPromise({
-    try: async () => {
+    try: async (signal) => {
       if (!body) return new Uint8Array();
       const reader = body.getReader();
+      signal.addEventListener("abort", () => void reader.cancel().catch(() => {}), { once: true });
       const chunks: Uint8Array[] = [];
       let size = 0;
       for (;;) {
         const { done, value } = await reader.read();
         if (done) return Buffer.concat(chunks);
         size += value.byteLength;
-        if (size > DESKTOP_FRONTEND_MAX_BYTES) return;
+        if (size > DESKTOP_FRONTEND_MAX_BYTES) {
+          await reader.cancel();
+          return;
+        }
         chunks.push(value);
       }
     },
@@ -128,12 +124,8 @@ export const openDevFrontend = Effect.fn("desktop.protocol.openDevFrontend")(fun
   const targetOrigin = frontendOrigin(frontend.server);
   if (!targetOrigin) return;
   const challenge = NodeCrypto.randomBytes(16).toString("hex");
-  const connection = yield* Scope.make();
-  const signal = yield* Effect.abortSignal.pipe(Scope.provide(connection));
-  const cancel = Scope.close(connection, Exit.void);
   const response = yield* netFetch(new URL(DESKTOP_FRONTEND_WATCH_PATH, targetOrigin).href, {
     ...frontendRequest,
-    signal,
     headers: { [DESKTOP_FRONTEND_HEADER]: challenge },
   }).pipe(
     Effect.timeout("3 seconds"),
@@ -141,6 +133,7 @@ export const openDevFrontend = Effect.fn("desktop.protocol.openDevFrontend")(fun
   );
   if (!response?.body) return;
   const body = response.body;
+  const cancel = Effect.promise(() => body.cancel().catch(() => {}));
   const verified = verifyServer(response.headers, challenge);
   if (
     !response.ok ||
@@ -159,7 +152,6 @@ export const openDevFrontend = Effect.fn("desktop.protocol.openDevFrontend")(fun
       Stream.timeout(DESKTOP_FRONTEND_HEARTBEAT_MS * 3),
       Stream.runDrain,
       Effect.ignore,
-      Effect.ensuring(cancel),
     ),
   };
 });
@@ -173,7 +165,6 @@ const proxySigned = Effect.fnUntraced(function* (
   const challenge = NodeCrypto.randomBytes(16).toString("hex");
   const response = yield* fetchWithTransientRetry(targetUrl.href, {
     ...frontendRequest,
-    signal: yield* Effect.abortSignal,
     headers: {
       [DESKTOP_FRONTEND_HEADER]: challenge,
       accept: request.headers.get("accept") ?? "*/*",
@@ -187,6 +178,7 @@ const proxySigned = Effect.fnUntraced(function* (
     response.headers.get(DESKTOP_FRONTEND_HEADER) !== instance ||
     !signature
   ) {
+    yield* Effect.promise(() => response.body?.cancel().catch(() => {}) ?? Promise.resolve());
     return new Response(null, { status: 503 });
   }
   const bytes = yield* readLimited(response.body);
@@ -216,7 +208,7 @@ const proxySigned = Effect.fnUntraced(function* (
       "Cache-Control": "no-store",
     },
   });
-}, Effect.scoped);
+});
 
 export const proxyRequest = Effect.fn("desktop.protocol.proxyRequest")(function* (
   request: Request,

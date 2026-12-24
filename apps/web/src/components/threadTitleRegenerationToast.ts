@@ -1,17 +1,18 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import type { ThreadTitleRegenerationOutcome } from "@t3tools/contracts/threadTitle";
+import type { ThreadTitleRegenerationOutcome } from "@t3tools/contracts";
 import {
   type AtomCommandResult,
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { type M, msg, plural, part } from "gt-react";
+import { msg, plural, part } from "gt-react";
 
+import { m } from "../i18n/messages";
 import { stackedThreadToast } from "./ui/toast";
 
 type TitleRegenerationResult = AtomCommandResult<ThreadTitleRegenerationOutcome | null, unknown>;
 
-function failureMessage(result: TitleRegenerationResult, m: M): string | null {
+function failureMessage(result: TitleRegenerationResult): string | null {
   if (result._tag === "Failure") {
     if (isAtomCommandInterrupted(result)) return null;
     const error = squashAtomCommandFailure(result);
@@ -26,9 +27,9 @@ function isKept(result: TitleRegenerationResult): boolean {
   return result._tag === "Success" && result.value?.status === "unchanged";
 }
 
-export function titleRegenerationToast(results: ReadonlyArray<TitleRegenerationResult>, m: M) {
+export function titleRegenerationToast(results: ReadonlyArray<TitleRegenerationResult>) {
   const failures = results.flatMap((result) => {
-    const message = failureMessage(result, m);
+    const message = failureMessage(result);
     return message === null ? [] : [message];
   });
   if (failures.length > 0) {

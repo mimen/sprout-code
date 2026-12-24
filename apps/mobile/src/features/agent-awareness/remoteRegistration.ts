@@ -10,8 +10,8 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import { AppState, Platform } from "react-native";
-import { getMessages, msg } from "gt-react-native";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { msg } from "gt-react-native";
+import type { EnvironmentId } from "@t3tools/contracts";
 import {
   type RelayDeviceRegistrationRequest,
   type RelayAgentActivitySnapshotResponse,
@@ -25,6 +25,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 
+import { m } from "../../i18n/messages";
 import { runtime } from "../../lib/runtime";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentServerConfigsAtom } from "../../state/server";
@@ -530,16 +531,15 @@ export function armAgentAwarenessLiveActivityForLocalWork(input: {
       if (preferences?.liveActivitiesEnabled === false) {
         return;
       }
-      void armAgentAwarenessLiveActivityForLocalWorkNow(input);
+      armAgentAwarenessLiveActivityForLocalWorkNow(input);
     });
 }
 
-async function armAgentAwarenessLiveActivityForLocalWorkNow(input: {
+function armAgentAwarenessLiveActivityForLocalWorkNow(input: {
   readonly threadTitle: string;
   readonly projectTitle: string;
-}): Promise<void> {
+}): void {
   try {
-    const m = await getMessages();
     if (getAgentLiveActivities().length > 0) {
       return;
     }
@@ -1148,7 +1148,6 @@ export const refreshActiveLiveActivityRemoteRegistration = Effect.fn(
       ),
       Effect.orElseSucceed(() => null),
     );
-    const m = yield* Effect.promise(() => getMessages());
     // A sign-out, account switch, or newer read during the preference read
     // makes this snapshot stale; priming now could bring old rows back.
     if (!isNewestRead()) {

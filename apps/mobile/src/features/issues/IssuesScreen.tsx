@@ -14,16 +14,15 @@ import {
 } from "@t3tools/client-runtime/issue-list";
 import { issueTrackerDetailText } from "@t3tools/client-runtime/state/issue-trackers";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
+  EnvironmentId,
   IssueInvolvement,
   IssueListCursors,
   IssueListInput,
   IssueListSort,
   IssueListState,
-} from "@t3tools/contracts/issue";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Atom from "effect/reactivity/Atom";
+} from "@t3tools/contracts";
+import { AsyncResult, Atom } from "effect/reactivity";
 import { msg, useGT, useMessages, type Msg } from "gt-react-native";
 import { use, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Keyboard, Platform, ScrollView, View } from "react-native";
@@ -38,7 +37,7 @@ import { EmptyState } from "../../components/ui/EmptyState";
 import { usePaneRole } from "../../components/ui/Pane";
 import { RefreshControl } from "../../components/ui/RefreshControl";
 import { useContentTopInset } from "../../components/ui/useBarInset";
-import { type MessageResolver } from "../../i18n/messages";
+import { m, type MessageResolver } from "../../i18n/messages";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
 import { NativePrimaryColumnContext } from "../../native/v5-workspace-context";
@@ -197,7 +196,7 @@ export function IssuesScreen(
     if (!AsyncResult.isFailure(result)) return result.value;
     const failure = squashAtomCommandFailure(result);
     return {
-      failure: failure instanceof Error ? failure.message : messages(msg("The next page failed.")),
+      failure: failure instanceof Error ? failure.message : m(msg("The next page failed.")),
     };
   };
   const [rereadPages] = useState(createIssuePageRereader);
@@ -408,7 +407,7 @@ export function IssuesScreen(
         onEndReachedThreshold={0.5}
         refreshControl={
           <RefreshControl
-            refreshing={list.isPending && (list.answers.length > 0 || !list.awaitingFirstAnswer)}
+            refreshing={list.isPending && list.answers.length > 0}
             onRefresh={list.refresh}
             // The list already accounts for the navigation header in its content inset.
             progressViewOffset={Platform.OS === "ios" ? 60 : undefined}
@@ -602,7 +601,7 @@ export function IssuesScreen(
           ) : undefined
         }
         ListEmptyComponent={
-          list.awaitingFirstAnswer && list.answers.length === 0 ? (
+          list.isPending && list.answers.length === 0 ? (
             <View className="items-center py-12">
               <AppActivityIndicator colorClassName="accent-icon" />
             </View>

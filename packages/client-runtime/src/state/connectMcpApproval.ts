@@ -8,16 +8,16 @@ import type {
   AuthMcpApprovalDecisionRequest,
   AuthMcpApprovalDetails,
   AuthMcpAuthorizationRequest,
-} from "@t3tools/contracts/auth";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+  EnvironmentId,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import type * as HttpClient from "effect/http/HttpClient";
-import type * as Atom from "effect/reactivity/Atom";
+import type { Atom } from "effect/reactivity";
 import * as Schema from "effect/Schema";
 
 import * as RemoteEnvironmentAuthorization from "../authorization/service.ts";
-import { ConnectionTransientError, RelayConnectionTarget } from "../connection/model.ts";
+import { RelayConnectionTarget } from "../connection/model.ts";
 import * as ManagedRelay from "../relay/managedRelay.ts";
 import { executeAuthenticatedEnvironmentHttpRequest } from "./environmentHttpAuth.ts";
 import { createRuntimeCommand } from "./runtime.ts";
@@ -37,8 +37,6 @@ export class ConnectMcpApprovalUnavailableError extends Schema.TaggedError<Conne
     return [msg("Could not reach that environment through T3 Connect with this account.")];
   }
 }
-
-const isConnectionTransientError = Schema.is(ConnectionTransientError);
 
 export type ConnectMcpApprovalAnswer =
   | { readonly kind: "details"; readonly details: AuthMcpApprovalDetails }
@@ -123,13 +121,7 @@ const callConnectMcpApproval = Effect.fn("clientRuntime.state.connectMcpApproval
           });
     return { answer, environmentUrl: authorized.httpBaseUrl, environmentLabel: authorized.label };
   },
-  Effect.mapError((cause) => {
-    // Renewing a rejected token wraps the authorization failure.
-    const source = cause._tag === "RemoteEnvironmentAuthFetchError" ? cause.cause : cause;
-    return isConnectionTransientError(source) && source.reason === "approval-pending"
-      ? source
-      : new ConnectMcpApprovalUnavailableError({ cause });
-  }),
+  Effect.mapError((cause) => new ConnectMcpApprovalUnavailableError({ cause })),
 );
 
 export function createConnectMcpApprovalCommand<R, E>(

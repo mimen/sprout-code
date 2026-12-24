@@ -1,4 +1,4 @@
-import { THREAD_SEARCH_QUERY_MAX_LENGTH } from "@t3tools/contracts/threadSearch";
+import { THREAD_SEARCH_QUERY_MAX_LENGTH } from "@t3tools/contracts";
 
 // Thai/Lao AM vowels (U+0E33, U+0EB3) are Lo letters with SpacingMark grapheme-break class.
 const EXTENDER = /[\p{M}\p{Grapheme_Extend}\p{Emoji_Modifier}\u0e33\u0eb3]/u;
@@ -8,8 +8,6 @@ const PREPEND =
   /[\u0600-\u0605\u06DD\u070F\u0890\u0891\u08E2\u0D4E\u{110BD}\u{110CD}\u{111C2}\u{111C3}\u{113D1}\u{1193F}\u{11941}\u{11A84}-\u{11A89}\u{11D46}\u{11F02}]/u;
 const CONTROL = /^(?:[\p{Cc}\p{Zl}\p{Zp}\p{Cf}]|(?=\p{Cn})\p{Default_Ignorable_Code_Point})$/u;
 const ZWJ = "\u200d";
-const SINHALA_CONSONANT = /^[\u0D9A-\u0DC6]$/;
-const NON_ASCII = /[^\x00-\x7f]/;
 // UAX #29 GB9c: Linker and Consonant come from Unicode 17.0 DerivedCoreProperties.txt.
 const CONJUNCT_LINKER =
   /[\u094D\u09CD\u0ACD\u0B4D\u0C4D\u0D4D\u1039\u17D2\u1A60\u1B44\u1BAB\uA9C0\uAAF6\u{10A3F}\u{11133}\u{113D0}\u{1193E}\u{11A47}\u{11A99}\u{11F42}]/u;
@@ -32,16 +30,13 @@ function hangulSyllableType(character: string): string {
   return HANGUL_T.test(character) ? "T" : "";
 }
 
-const isBreakControl = (c: string) =>
-  CONTROL.test(c) && !PREPEND.test(c) && !EXTENDER.test(c) && c !== ZWJ;
-
 /** Trims a cut prefix, also dropping trailing Prepend characters that would join `next` (UAX #29 GB9b). */
 export function trimCutPrefix(prefix: string, next: string): string {
   const trimmed = prefix.trimEnd();
   const after = trimmed.length < prefix.length ? prefix.slice(trimmed.length) : next;
   const cp = after.codePointAt(0);
   const c = cp === undefined ? "" : String.fromCodePoint(cp);
-  if (!c || isBreakControl(c)) return trimmed;
+  if (!c || (CONTROL.test(c) && !PREPEND.test(c) && !EXTENDER.test(c) && c !== ZWJ)) return trimmed;
   let end = trimmed.length;
   while (end > 0) {
     const ch = Array.from(trimmed.slice(Math.max(0, end - 2), end)).at(-1) ?? "";
@@ -55,13 +50,6 @@ export function trimCutPrefix(prefix: string, next: string): string {
 
 export function truncate(text: string, maxLength = 50): string {
   const trimmed = text.trim();
-  if (
-    Number.isInteger(maxLength) &&
-    maxLength >= 0 &&
-    !NON_ASCII.test(trimmed.slice(0, maxLength + 1))
-  ) {
-    return trimmed.length <= maxLength ? trimmed : trimmed.slice(0, maxLength).trimEnd() + "...";
-  }
   let end = Math.trunc(maxLength);
   const characters: string[] = [];
   for (const character of trimmed) {
@@ -77,17 +65,8 @@ export function truncate(text: string, maxLength = 50): string {
 
 /** Moves a cut before `characters[end]` back so it does not split a grapheme cluster (UAX #29). */
 export function graphemeCutIndex(characters: readonly string[], end: number): number {
-  if (characters[end - 1] === "\r" && characters[end] === "\n") return end - 1;
-  if (isBreakControl(characters[end] ?? "")) return end;
-  // GB9: a joiner always belongs to the character before it (including NFKC Thai ำ / Lao ຳ).
-  while (
-    end > 0 &&
-    (EXTENDER.test(characters[end] ?? "") ||
-      characters[end] === ZWJ ||
-      (characters[end - 1] === "\u0E4D" && characters[end] === "\u0E32") ||
-      (characters[end - 1] === "\u0ECD" && characters[end] === "\u0EB2"))
-  ) {
-    if (isBreakControl(characters[end - 1] ?? "")) break;
+  // GB9: a joiner always belongs to the character before it.
+  while (end > 0 && (EXTENDER.test(characters[end] ?? "") || characters[end] === ZWJ)) {
     end -= 1;
   }
   while (
@@ -111,16 +90,6 @@ export function graphemeCutIndex(characters: readonly string[], end: number): nu
     if (!linked || !CONJUNCT_CONSONANT.test(characters[start] ?? "")) break;
     end = start;
   }
-  // Sinhala conjuncts use al-lakuna + ZWJ (or ZWJ + al-lakuna), outside UAX #29 GB9c.
-  while (
-    end >= 3 &&
-    SINHALA_CONSONANT.test(characters[end] ?? "") &&
-    ((characters[end - 1] === ZWJ && characters[end - 2] === "\u0DCA") ||
-      (characters[end - 1] === "\u0DCA" && characters[end - 2] === ZWJ)) &&
-    SINHALA_CONSONANT.test(characters[end - 3] ?? "")
-  ) {
-    end -= 3;
-  }
   while (end > 0) {
     const joiner = end - 1;
     if (characters[joiner] !== ZWJ || !PICTOGRAPH.test(characters[end] ?? "")) break;
@@ -142,7 +111,6 @@ export function graphemeCutIndex(characters: readonly string[], end: number): nu
     }
     end -= pairedIndicators % 2;
   }
-  while (end > 0 && end < characters.length && PREPEND.test(characters[end - 1] ?? "")) end -= 1;
   return end;
 }
 

@@ -1,7 +1,6 @@
 import { RegistryContext } from "@effect/atom-react";
 import { executeAtomQuery } from "@t3tools/client-runtime/state/runtime";
-import type * as AsyncResult from "effect/reactivity/AsyncResult";
-import type * as Atom from "effect/reactivity/Atom";
+import { type AsyncResult, type Atom } from "effect/reactivity";
 import { use, useEffect, useRef, useState } from "react";
 
 export function usePullToRefresh<A, E>(atom: Atom.Atom<AsyncResult.AsyncResult<A, E>> | null) {

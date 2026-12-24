@@ -1,14 +1,14 @@
 import type {
   EnvironmentCloudLinkStateResult,
   EnvironmentConnectReachability,
-} from "@t3tools/contracts/environmentHttp";
+} from "@t3tools/contracts";
 import type { Discovery } from "@t3tools/client-runtime/relay";
 import type { RelayManagedEndpoint } from "@t3tools/contracts/relay";
 
-import { mSource, msg } from "gt-react";
+import { msg } from "gt-react";
 
 import { isManagedTunnelActive, t3ConnectMcpUrl } from "~/cloud/t3ConnectState";
-import type { MessageResolver } from "~/i18n/messages";
+import { m, type MessageResolver } from "~/i18n/messages";
 
 type Unreachable = Extract<EnvironmentConnectReachability, { readonly status: "unreachable" }>;
 
@@ -54,7 +54,7 @@ export function resolveMcpGate(
     /** A check run for this gate: its answer, "checking" until it has one, or null if it failed. */
     readonly reachability: EnvironmentConnectReachability | "checking" | null;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ): McpGate {
   if (input.signedIn === undefined) return { kind: "checking" };
   if (!input.signedIn) return { kind: "sign-in" };

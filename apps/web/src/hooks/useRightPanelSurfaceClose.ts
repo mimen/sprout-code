@@ -2,21 +2,20 @@ import {
   AuthOrchestrationOperateScope,
   AuthPreviewOperateScope,
   AuthTerminalOperateScope,
-} from "@t3tools/contracts/auth";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+  type ScopedThreadRef,
+} from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { getTerminalLabel } from "@t3tools/shared/terminalLabelsCopy";
 import { agentControlledBrowserCloseConfirmation } from "../components/ChatView.logic";
 import { useClosedViewStore } from "../closedViewStore";
 import { closePreviewSession } from "../components/preview/closePreviewSession";
 import { useThreadTerminalActions } from "../components/terminal/useThreadTerminalActions";
-import { useMessages } from "gt-react";
-
+import { m } from "../i18n/messages";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { confirmTerminalClose } from "../lib/terminalCloseConfirm";
 import { focusPanelTerminalAfterClose } from "../lib/terminalFocus";
 import { readLocalApi } from "../localApi";
-import { readThreadPreviewState, setActivePreviewTab } from "../previewStateStore";
+import { setActivePreviewTab, useThreadPreviewState } from "../previewStateStore";
 import {
   selectActiveRightPanelSurface,
   selectThreadRightPanelState,
@@ -39,7 +38,6 @@ export function useRightPanelSurfaceClose(input: {
   readonly threadRef: ScopedThreadRef | null;
   readonly terminalLabelsById: ReadonlyMap<string, string>;
 }) {
-  const m = useMessages();
   const { threadRef, terminalLabelsById } = input;
   const view = useOwnerWindow();
   const closePreview = useAtomCommand(previewEnvironment.close, "preview close");
@@ -48,6 +46,7 @@ export function useRightPanelSurfaceClose(input: {
     threadRef?.environmentId ?? null,
     AuthPreviewOperateScope,
   );
+  const previewState = useThreadPreviewState(threadRef);
   const terminalActions = useThreadTerminalActions(threadRef);
   const storeCloseTerminal = useTerminalUiStateStore((state) => state.closeTerminal);
   const surfaces = useRightPanelStore(
@@ -59,7 +58,7 @@ export function useRightPanelSurfaceClose(input: {
     if (canOperatePreview && surface.kind === "preview" && surface.resourceId) {
       void closePreviewSession({
         closePreview,
-        snapshot: readThreadPreviewState(ref).sessions[surface.resourceId] ?? null,
+        snapshot: previewState.sessions[surface.resourceId] ?? null,
         tabId: surface.resourceId,
         threadRef: ref,
       });
@@ -97,12 +96,7 @@ export function useRightPanelSurfaceClose(input: {
     toClose: readonly RightPanelSurface[],
     closeSurfaces: () => void,
   ) => {
-    if (!threadRef) return;
-    const message = agentControlledBrowserCloseConfirmation(
-      toClose,
-      readThreadPreviewState(threadRef).desktopByTabId,
-      m,
-    );
+    const message = agentControlledBrowserCloseConfirmation(toClose, previewState.desktopByTabId);
     if (!message) {
       closeSurfaces();
       return;

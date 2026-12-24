@@ -1,17 +1,17 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { msg, useGT, useMessages } from "gt-react-native";
+import { msg, T, useGT, useMessages } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
 import { ConnectionTraceId } from "./ConnectionTraceId";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { hasSavedBearerRoute, hostFreezeNotice } from "@t3tools/client-runtime/connection";
 import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
+import { type EnvironmentId, resolveEnvironmentMachineKind } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import * as Cause from "effect/Cause";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { AsyncResult } from "effect/reactivity";
 import { useState } from "react";
 import { Platform, Pressable, View } from "react-native";
+import { m as resolveMessage } from "../../i18n/messages";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
@@ -80,7 +80,10 @@ export function ConnectionEnvironmentRow(props: {
     environmentPresentations.presentationAtom(props.environment.environmentId),
   );
   const canRetry = presentation !== null && hasSavedBearerRoute(presentation.entry);
-  const { diagnosis } = useConnectionDiagnosis(props.environment.environmentId, presentation);
+  const { diagnosis, state: connectionState } = useConnectionDiagnosis(
+    props.environment.environmentId,
+    presentation,
+  );
   const enabled = props.environment.isEnabled && !unsupported;
   const statusLabel = connectionStatusLabel(props.environment, m);
   const statusTraceId = enabled ? props.environment.connectionErrorTraceId : null;
@@ -107,7 +110,7 @@ export function ConnectionEnvironmentRow(props: {
     Dialog.alert(
       gt`Could not update environment`,
       error instanceof Error
-        ? (errorDisplayMessage(error, m) ?? error.message)
+        ? (errorDisplayMessage(error, resolveMessage) ?? error.message)
         : gt`The environment could not be updated.`,
     );
   };
@@ -153,9 +156,9 @@ export function ConnectionEnvironmentRow(props: {
           {diagnosis ? (
             <>
               <Text className="text-xs text-danger-foreground">{diagnosis.headline}</Text>
-              {diagnosis.retryAttempt !== null ? (
+              {connectionState.attempt > 0 ? (
                 <Text className="text-xs text-foreground-muted">
-                  {gt`Retrying · attempt ${{ attempt: diagnosis.retryAttempt }}`}
+                  {gt`Retrying · attempt ${{ attempt: connectionState.attempt }}`}
                 </Text>
               ) : null}
             </>
@@ -312,8 +315,8 @@ export function ConnectionEnvironmentRow(props: {
                     tintColorClassName="accent-primary-foreground"
                     type="monochrome"
                   />
-                  <Text className="text-xs font-t3-bold tracking-[0.8px] text-primary-foreground">
-                    {gt`Save`.toUpperCase()}
+                  <Text className="text-xs font-t3-bold tracking-[0.8px] uppercase text-primary-foreground">
+                    <T>Save</T>
                   </Text>
                 </Pressable>
               )}

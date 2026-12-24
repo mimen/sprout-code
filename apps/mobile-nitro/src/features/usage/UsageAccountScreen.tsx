@@ -2,13 +2,13 @@ import { useAtomValue } from "@effect/atom-react";
 import { providerClients } from "@t3tools/client-runtime/provider-clients";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { resetCreditFailureText } from "@t3tools/client-runtime/state/usage";
-import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type {
-  ProviderConsumeResetCreditInput,
-  ProviderConsumeResetCreditOutcome,
-  ServerProviderResetCredits,
-} from "@t3tools/contracts/providerUsageLimits";
+import {
+  AuthProvidersManageScope,
+  EnvironmentId,
+  type ProviderConsumeResetCreditInput,
+  type ProviderConsumeResetCreditOutcome,
+  type ServerProviderResetCredits,
+} from "@t3tools/contracts";
 import {
   collectLimitAccounts,
   collectLimitPools,
@@ -66,8 +66,9 @@ function PillButton(props: {
   const theme = useTheme();
   return (
     <Pressable
-      onPress={props.onPress}
-      disabled={props.disabled}
+      onPress={() => {
+        if (props.disabled !== true) props.onPress();
+      }}
       layout={{
         minHeight: 36,
         justifyContent: "center",

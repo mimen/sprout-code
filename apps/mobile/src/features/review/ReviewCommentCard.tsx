@@ -1,4 +1,4 @@
-import { useMessages, useLocale } from "gt-react-native";
+import { useMessages } from "gt-react-native";
 import { memo, useMemo, useState } from "react";
 import { getFiletypeFromFileName } from "@pierre/diffs/utils/getFiletypeFromFileName";
 import { ScrollView, StyleSheet, Text as NativeText, View, type ColorValue } from "react-native";
@@ -65,11 +65,7 @@ export const ReviewCommentCard = memo(function ReviewCommentCard(props: {
     () => buildReviewParsedDiff(patch, `thread-review-comment:${props.comment.id}`, messages),
     [patch, props.comment.id, messages],
   );
-  const locale = useLocale();
-  const nativeReviewDiffData = useMemo(
-    () => buildNativeReviewDiffData({ parsedDiff, locale, resolve: messages }),
-    [parsedDiff, locale, messages],
-  );
+  const nativeReviewDiffData = useMemo(() => buildNativeReviewDiffData(parsedDiff), [parsedDiff]);
   const compactNativeRows = useMemo(() => {
     const rows = nativeReviewDiffData.rows.filter((row) => row.kind !== "file");
     return rows.length > 0 ? rows : buildNativeReviewSnippetRows(props.comment);

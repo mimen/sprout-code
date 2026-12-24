@@ -1,7 +1,6 @@
 /// <reference types="vite-plus/client" />
 
-import type { ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { DesktopBridge } from "@t3tools/contracts/ipc";
+import type { DesktopBridge, ThreadId } from "@t3tools/contracts";
 
 interface ImportMetaEnv {
   readonly VITE_HTTP_URL: string;

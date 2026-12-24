@@ -13,7 +13,6 @@ export {
   getRegisteredHardwareKeyboardCommands,
   nextEnvironmentId,
   subscribeToHardwareKeyboardCommandRegistrations,
-  threadJumpHints,
   threadJumpIndex,
   type CommandHandler,
   type HardwareKeyboardCommand,

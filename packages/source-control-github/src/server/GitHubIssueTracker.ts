@@ -1,9 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import * as GraphQLClient from "effect/graphql/GraphQLClient";
-import * as GraphQLClientError from "effect/graphql/GraphQLClientError";
-import * as GraphQLGroup from "effect/graphql/GraphQLGroup";
+import { GraphQLClient, GraphQLClientError, GraphQLGroup } from "effect/graphql";
 import {
   IssueTrackerKind,
   type IssueCapabilities,
@@ -11,7 +9,7 @@ import {
   type IssueInvolvement,
   type IssueLabel,
   type IssueListSort,
-} from "@t3tools/contracts/issue";
+} from "@t3tools/contracts";
 import {
   IssueTrackerError,
   type IssueInvolvementFilter,

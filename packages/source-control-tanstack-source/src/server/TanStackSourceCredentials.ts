@@ -1,8 +1,8 @@
-import type { ServerSettings } from "@t3tools/contracts/settings";
 import {
   requireSettingsSecretLiteral,
+  type ServerSettings,
   type SettingsSecretUnresolvedError,
-} from "@t3tools/contracts/settingsSecretValue";
+} from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { normalizeHost } from "@t3tools/source-control-core/server/pullRequestUtils";
 import * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
@@ -29,7 +29,6 @@ export type TanStackSourceCredentialSource = typeof TanStackSourceCredentialSour
 
 export interface TanStackSourceCredential {
   readonly host: string;
-  readonly account?: string;
   readonly token: Redacted.Redacted<string>;
   readonly source: TanStackSourceCredentialSource;
 }
@@ -96,7 +95,7 @@ export class TanStackSourceCredentials extends Context.Service<
     readonly get: (
       host: string,
     ) => Effect.Effect<TanStackSourceCredential, TanStackSourceCredentialUnavailableError>;
-    readonly invalidate: (credential: TanStackSourceCredential) => Effect.Effect<void>;
+    readonly invalidate: (host: string) => Effect.Effect<void>;
   }
 >()("@t3tools/source-control-tanstack-source/server/TanStackSourceCredentials") {}
 
@@ -205,7 +204,6 @@ export const make = Effect.gen(function* () {
       ));
     return {
       host,
-      ...(account === undefined ? {} : { account }),
       token: Redacted.make(token),
       source: fromEnv === null ? "src" : "env",
     } satisfies TanStackSourceCredential;
@@ -239,9 +237,11 @@ export const make = Effect.gen(function* () {
       if (saved !== null) return { host, token: Redacted.make(saved), source: "settings" as const };
       return yield* Cache.get(cache, cacheKey(host, choice?.account));
     }),
-    invalidate: Effect.fn("TanStackSourceCredentials.invalidate")(function (credential) {
-      if (credential.source === "settings") return Effect.void;
-      return Cache.invalidate(cache, cacheKey(normalizeHost(credential.host), credential.account));
+    invalidate: Effect.fn("TanStackSourceCredentials.invalidate")(function (rawHost) {
+      const host = normalizeHost(rawHost);
+      return hostChoice(host).pipe(
+        Effect.flatMap((choice) => Cache.invalidate(cache, cacheKey(host, choice?.account))),
+      );
     }),
   });
 });

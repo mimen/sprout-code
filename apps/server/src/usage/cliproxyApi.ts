@@ -1,26 +1,26 @@
-import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import {
+  ProviderDriverKind,
   UsageLimitSourceError,
   type ProviderConsumeResetCreditResult,
   type ServerProviderUsageWindow,
   type UsageLimitSourceAccount,
-} from "@t3tools/contracts/providerUsageLimits";
-import type { UsageLimitSourceConfig } from "@t3tools/contracts/settings";
+  type UsageLimitSourceConfig,
+} from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
-import * as Clock from "effect/Clock";
 import * as Digest from "effect/crypto/Digest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import * as HttpClient from "effect/http/HttpClient";
-import * as HttpClientError from "effect/http/HttpClientError";
-import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import {
+  FetchHttpClient,
+  HttpClient,
+  HttpClientError,
+  HttpClientRequest,
+  HttpClientResponse,
+} from "effect/http";
 
-import { transportErrorCode, UNTRUSTED_CERTIFICATE_CODES } from "../httpClientErrors.ts";
 import { codexPlanLabel } from "../provider/CodexProvider.ts";
 import { codexRateLimitsToLimits } from "../provider/codexUsageLimits.ts";
 import { claudeUsageResponseToLimits } from "../provider/claudeUsageLimits.ts";
@@ -55,11 +55,9 @@ const AuthFileModels = Schema.Struct({
   models: Schema.Array(Schema.Struct({ id: Schema.String })),
 });
 const ApiResponse = Schema.Struct({ status_code: Schema.Number, body: Schema.String });
-const isResetDelay = Schema.is(Schema.Int.check(Schema.isGreaterThan(0)));
 const CodexWindow = Schema.Struct({
   used_percent: Schema.Number,
   reset_at: Schema.optional(Schema.NullOr(Schema.Number)),
-  reset_after_seconds: Schema.optional(Schema.Unknown),
   limit_window_seconds: Schema.optional(Schema.Number),
 });
 const CodexUsage = Schema.Struct({
@@ -193,6 +191,24 @@ function grokUsageResponseToLimits(response: typeof GrokUsageResponse.Type, chec
 const decodeGrokUsage = Schema.decodeUnknownEffect(Schema.fromJsonString(GrokUsageResponse));
 const isUsageLimitSourceError = Schema.is(UsageLimitSourceError);
 
+// Extra CAs can fix untrusted chains; expiry/hostname failures report codes only.
+const UNTRUSTED_CERTIFICATE_CODES = new Set([
+  "DEPTH_ZERO_SELF_SIGNED_CERT",
+  "SELF_SIGNED_CERT_IN_CHAIN",
+  "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+]);
+
+// fetch wraps Node error codes in generic TypeErrors.
+const nodeErrorCode = (cause: unknown) => {
+  for (let error = cause, depth = 0; error instanceof Error && depth < 3; depth += 1) {
+    const code = (error as { readonly code?: unknown }).code;
+    if (typeof code === "string" && /^[A-Z0-9_]{1,64}$/.test(code)) return code;
+    error = error.cause;
+  }
+  return undefined;
+};
+
 // Hub responses can contain credentials; expose only failure kind, HTTP status or Node code.
 const describeManagementFailure = (error: unknown) => {
   if (Cause.isTimeoutError(error)) return "The hub did not answer within 15 seconds.";
@@ -201,7 +217,7 @@ const describeManagementFailure = (error: unknown) => {
     if (reason._tag === "StatusCodeError") {
       return `The hub answered with HTTP ${reason.response.status}.`;
     }
-    const code = transportErrorCode(error);
+    const code = reason._tag === "TransportError" ? nodeErrorCode(reason.cause) : undefined;
     if (code !== undefined && UNTRUSTED_CERTIFICATE_CODES.has(code)) {
       return `The hub's TLS certificate is not trusted (${code}). If it comes from a private CA, add that CA to NODE_EXTRA_CA_CERTS.`;
     }
@@ -290,12 +306,9 @@ const CODEX_HUB: HubProvider = {
       : {}),
   }),
   read: Effect.fnUntraced(function* ({ account, call, checkedAt }) {
-    const [[usage, receivedAtMs], available] = yield* Effect.all(
+    const [usage, available] = yield* Effect.all(
       [
-        call(`${CODEX_BASE}/usage`).pipe(
-          Effect.flatMap(decodeCodexUsage),
-          Effect.zip(Clock.currentTimeMillis),
-        ),
+        call(`${CODEX_BASE}/usage`).pipe(Effect.flatMap(decodeCodexUsage)),
         credits(call).pipe(
           Effect.timeoutOption(OPTIONAL_HUB_CALL_TIMEOUT),
           Effect.map(Option.getOrUndefined),
@@ -308,11 +321,7 @@ const CODEX_HUB: HubProvider = {
       window
         ? {
             usedPercent: window.used_percent,
-            resetsAt:
-              window.reset_at ??
-              (isResetDelay(window.reset_after_seconds)
-                ? receivedAtMs / 1000 + window.reset_after_seconds
-                : null),
+            resetsAt: window.reset_at ?? null,
             ...(window.limit_window_seconds === undefined
               ? {}
               : { windowDurationMins: window.limit_window_seconds / 60 }),
@@ -402,8 +411,7 @@ const HUB_PROVIDERS = new Map<string, HubProvider>([
   [
     "xai",
     {
-      // Grok Build logins report as the cursor driver; the legacy grok driver is retired.
-      driver: ProviderDriverKind.make("cursor"),
+      driver: ProviderDriverKind.make("grok"),
       header: () => ({
         Authorization: "Bearer $TOKEN$",
         "x-xai-token-auth": "xai-grok-cli",
@@ -480,7 +488,6 @@ export const makeCliproxyApi = Effect.gen(function* () {
     account: AuthFile,
     header: Record<string, string>,
     url: string,
-    rateLimitDetail: string,
     data?: unknown,
   ) {
     const raw = yield* management(hub, "api-call", {
@@ -493,10 +500,7 @@ export const makeCliproxyApi = Effect.gen(function* () {
     const response = yield* decodeApiResponse(raw);
     if (response.status_code < 200 || response.status_code >= 300) {
       return yield* new UsageLimitSourceError({
-        detail:
-          response.status_code === 429
-            ? rateLimitDetail
-            : `The provider refused the hub request (HTTP ${response.status_code}).`,
+        detail: `The provider refused the hub request (HTTP ${response.status_code}).`,
       });
     }
     return response.body;
@@ -508,15 +512,7 @@ export const makeCliproxyApi = Effect.gen(function* () {
     provider: HubProvider,
   ) {
     const checkedAt = DateTime.formatIso(yield* DateTime.now);
-    const call: HubCall = (url, data) =>
-      apiCall(
-        hub,
-        account,
-        provider.header(account),
-        url,
-        "The provider is rate-limiting usage checks for this account. T3 Code retries on the next refresh.",
-        data,
-      );
+    const call: HubCall = (url, data) => apiCall(hub, account, provider.header(account), url, data);
     const reading = yield* provider.read({ account, call, checkedAt }).pipe(
       Effect.catch((error) =>
         Effect.succeed({
@@ -609,7 +605,6 @@ export const makeCliproxyApi = Effect.gen(function* () {
         account,
         CODEX_HUB.header(account),
         `${CREDIT_URL}/consume`,
-        "The provider is rate-limiting reset-credit redemptions for this account. Try again later.",
         {
           redeem_request_id: yield* creditRedeemRequestId(
             account.id_token?.chatgpt_account_id ?? account.id,

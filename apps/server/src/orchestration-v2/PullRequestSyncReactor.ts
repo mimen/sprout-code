@@ -1,15 +1,14 @@
-import { CommandId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
+  CommandId,
   isOrchestrationV2WorkActive,
   type OrchestrationV2TurnItem,
-} from "@t3tools/contracts/orchestrationV2";
-import type { PullRequestSummary } from "@t3tools/contracts/pullRequest";
-import type {
-  ThreadPullRequestKey,
-  ThreadPullRequestLink,
-  ThreadPullRequestSnapshot,
-  ThreadPullRequestStack,
-} from "@t3tools/contracts/threadPullRequest";
+  type PullRequestSummary,
+  type ThreadId,
+  type ThreadPullRequestKey,
+  type ThreadPullRequestLink,
+  type ThreadPullRequestSnapshot,
+  type ThreadPullRequestStack,
+} from "@t3tools/contracts";
 import { canonicalizeGitCafePullRequestUrl } from "@t3tools/source-control-definitions/registry";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
@@ -485,19 +484,6 @@ function isUnsettled(thread: ProjectionStore.ProjectionThreadPullRequests): bool
   return thread.settledOverride !== "settled" && thread.settledAt === null;
 }
 
-// A side chat's unwatched copy of its parent's link (same linkedAt) syncs only while the parent does.
-function isActiveEntry(entry: LinkEntry, group: ReadonlyArray<LinkEntry>): boolean {
-  if (!isUnsettled(entry.thread)) return false;
-  const { lineage } = entry.thread;
-  if (lineage.sideChat !== true || entry.link.watch !== undefined) return true;
-  const parent = group.find(
-    (candidate) =>
-      candidate.thread.id === lineage.parentThreadId &&
-      candidate.link.linkedAt === entry.link.linkedAt,
-  );
-  return parent === undefined || isActiveEntry(parent, group);
-}
-
 export class PullRequestSyncReactor extends Context.Service<
   PullRequestSyncReactor,
   {
@@ -534,7 +520,7 @@ export const make = Effect.gen(function* () {
   const isDue = (key: string, entries: ReadonlyArray<LinkEntry>, nowMs: number): boolean => {
     if ((failedReads.get(key)?.retryAtMs ?? 0) > nowMs) return false;
     if (requested.has(key)) return true;
-    const active = entries.filter((entry) => isActiveEntry(entry, entries));
+    const active = entries.filter((entry) => isUnsettled(entry.thread));
     if (active.length === 0) return false;
     const last = lastSyncedAt.get(key);
     const sinceLastMs = last === undefined ? Number.POSITIVE_INFINITY : nowMs - last;
@@ -952,16 +938,15 @@ export const make = Effect.gen(function* () {
     function* (threadId: ThreadId, item: CommandExecution) {
       if (isOrchestrationV2WorkActive(item.status) || !isPushCommand(item.input)) return;
       const threads = yield* projections.getThreadsWithPullRequests(threadId);
-      const watching = threads.some((thread) =>
-        thread.pullRequests?.some((link) => link.watch !== undefined),
+      const answered = threads.some((thread) =>
+        (thread.pullRequests ?? []).some((link) => link.watch?.checksPending !== undefined),
       );
-      if (!watching) return;
+      if (!answered) return;
       yield* engine.dispatch({
         type: "thread.pull-request-watch.checks-reopen",
         // Stable per command, so a repeated settlement clears an answer read since only once.
         commandId: CommandId.make(`server:pr-push-checks:${threadId}:${item.id}`),
         threadId,
-        afterPush: true,
       });
     },
     (effect, threadId) =>
@@ -975,7 +960,7 @@ export const make = Effect.gen(function* () {
   const start: PullRequestSyncReactor["Service"]["start"] = Effect.fn(
     "PullRequestSyncReactor.start",
   )(function* () {
-    const events = engine.streamReactorEvents("withTurnItems");
+    const events = engine.streamDomainEvents;
     // Linking and reopening dispatch under the thread's lock, so a busy thread delays only its
     // own reactions. Refreshes queue with them, so each thread's reactions keep event order.
     const threadReactions = yield* KeyedLock.makeRunner<ThreadId>();
@@ -1003,7 +988,6 @@ export const make = Effect.gen(function* () {
         switch (event.type) {
           case "thread.pull-request-link-updated":
             return requestUnsyncedLinks(event.threadId, [event.payload]);
-          case "thread.created":
           case "thread.pull-request-synced":
             return requestUnsyncedLinks(
               event.threadId,

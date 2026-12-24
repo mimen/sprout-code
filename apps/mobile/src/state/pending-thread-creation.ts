@@ -3,10 +3,9 @@ import type { LocalThreadMessage } from "@t3tools/client-runtime/work-log/thread
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
 import { pendingThreadCreationShell as sharedPendingThreadCreationShell } from "@t3tools/client-runtime/state/thread-outbox";
-import * as Atom from "effect/reactivity/Atom";
+import { Atom } from "effect/reactivity";
 
-import { mSource } from "gt-react-native";
-import type { MessageResolver } from "../i18n/messages";
+import { m, type MessageResolver } from "../i18n/messages";
 import { deriveUnsentThreadTitle } from "../lib/projectThreadStartTurn";
 import { scopedThreadKey } from "../lib/scopedEntities";
 import { appAtomRegistry } from "./atom-registry";
@@ -140,7 +139,7 @@ export function withLaunchingThreads(
     readonly launches: ReadonlyArray<QueuedThreadMessage>;
     readonly hiddenThreadKeys: ReadonlySet<string>;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ): ReadonlyArray<EnvironmentThreadShell> {
   if (input.launches.length === 0) return input.threads;
   const launchByKey = new Map<string, QueuedThreadMessage>();
@@ -165,7 +164,7 @@ export function withLaunchingThreads(
 
 export function pendingThreadCreationShell(
   message: QueuedThreadMessage,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ): EnvironmentThreadShell | null {
   const { creation, modelSelection } = message;
   if (!creation || !modelSelection) {

@@ -9,8 +9,8 @@ import {
   ComposerCodeBlockExtension,
   ComposerCodeExtension,
   ComposerListExtensions,
-} from "@t3tools/client-runtime/composer-editor/rich-text-doc";
-import { composerTextDirections } from "@t3tools/client-runtime/composer-editor/text-direction";
+} from "./composer-rich-text-doc";
+import { composerTextDirections } from "./composer-text-direction";
 
 const schema = getSchemaByResolvedExtensions(
   resolveExtensions([

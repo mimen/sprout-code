@@ -1,4 +1,4 @@
-import { ExecutionEnvironmentDescriptor } from "@t3tools/contracts/environment";
+import { ExecutionEnvironmentDescriptor } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NetService from "@t3tools/shared/Net";
 import { isLocalLoopbackHost, normalizeHostname } from "@t3tools/shared/hostClassification";
@@ -8,11 +8,8 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import * as HttpClient from "effect/http/HttpClient";
-import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import * as HttpClientResponse from "effect/http/HttpClientResponse";
-import * as ChildProcess from "effect/process/ChildProcess";
-import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 export const DEFAULT_TAILSCALE_SERVE_PORT = 443;
 /**
@@ -791,19 +788,11 @@ export const manageTailscaleServe = Effect.fn("tailscale.manageTailscaleServe")(
   };
   const target = { host: route.localHost, port: route.localPort };
 
-  const platform = yield* HostProcess.Platform;
-  // A repair can publish after a failed startup. An interrupted publish may also have taken effect.
-  let mayOwnRoute = false;
-  const readHolder = readTailscaleServeRootHolder(route.servePort, target).pipe(
-    Effect.tap((holder) =>
-      Effect.sync(() => {
-        if (holder !== "other") mayOwnRoute = true;
-      }),
-    ),
-  );
   const configured = yield* Effect.acquireRelease(
     Effect.gen(function* () {
-      const holder = yield* readHolder.pipe(Effect.orElseSucceed(() => "unreadable" as const));
+      const holder = yield* readTailscaleServeRootHolder(route.servePort, target).pipe(
+        Effect.orElseSucceed(() => "unreadable" as const),
+      );
       if (holder === "other" || holder === "unreadable") {
         yield* Effect.logWarning(
           holder === "other"
@@ -845,7 +834,7 @@ export const manageTailscaleServe = Effect.fn("tailscale.manageTailscaleServe")(
       );
     }),
     (active) =>
-      active && mayOwnRoute
+      active
         ? Effect.all([readTailscaleServeRoutesTo(target), readTailscaleStatus], {
             concurrency: 2,
           }).pipe(
@@ -878,10 +867,6 @@ export const manageTailscaleServe = Effect.fn("tailscale.manageTailscaleServe")(
                     },
                   ),
             ),
-            // Bound the entire macOS cleanup, including "off". Windows needs longer to start the CLI.
-            platform === "darwin"
-              ? (cleanup) => cleanup.pipe(Effect.interruptible, Effect.timeout("750 millis"))
-              : (cleanup) => cleanup,
             Effect.catch((cause) =>
               Effect.logWarning("Failed to disable Tailscale Serve", {
                 cause,
@@ -897,7 +882,7 @@ export const manageTailscaleServe = Effect.fn("tailscale.manageTailscaleServe")(
   // Startup can fail to publish and the route can go stale later, so whoever finds the port
   // empty or held by a dead port takes it.
   yield* Effect.sleep(TAILSCALE_SERVE_REPAIR_INTERVAL).pipe(
-    Effect.andThen(readHolder),
+    Effect.andThen(readTailscaleServeRootHolder(configured.route.servePort, target)),
     Effect.flatMap((holder) =>
       holder === "none" || holder === "dead"
         ? ensureTailscaleServe({

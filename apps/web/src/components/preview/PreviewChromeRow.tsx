@@ -231,11 +231,8 @@ export function PreviewChromeRow({
               <Button
                 variant={pickActive ? "secondary" : "ghost"}
                 size="icon-xs"
-                onClick={pickDisabled ? undefined : onPickElement}
-                aria-disabled={pickDisabled || undefined}
-                aria-description={
-                  pickDisabled && pickDisabledReason ? pickDisabledReason : undefined
-                }
+                onClick={onPickElement}
+                disabled={pickDisabled}
                 aria-label={pickActive ? gt`Cancel annotation` : gt`Annotate preview`}
                 aria-pressed={pickActive ? "true" : "false"}
                 type="button"

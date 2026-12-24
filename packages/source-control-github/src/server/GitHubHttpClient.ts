@@ -5,9 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
-import * as HttpBody from "effect/http/HttpBody";
-import * as HttpClient from "effect/http/HttpClient";
-import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import { HttpBody, HttpClient, HttpClientRequest } from "effect/http";
 
 import { GH_PROCESS_CONCURRENCY } from "./GitHubCredentials.ts";
 

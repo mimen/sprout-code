@@ -11,7 +11,6 @@ export function OfficeFilePreview(props: {
   readonly kind: OfficePreviewKind;
   readonly sizeBytes?: number;
   readonly isLocalFile?: boolean;
-  readonly onLoad?: () => void;
 }) {
   const [loadAnyway, setLoadAnyway] = useState(false);
   const allowLargeFile = props.isLocalFile === true || loadAnyway;

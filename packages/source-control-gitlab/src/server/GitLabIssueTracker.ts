@@ -11,7 +11,7 @@ import {
   type IssueCapabilities,
   type IssueEvent,
   type IssueViewerPermissions,
-} from "@t3tools/contracts/issue";
+} from "@t3tools/contracts";
 import {
   IssueTrackerError,
   type IssueInvolvementFilter,
@@ -344,16 +344,8 @@ export const make: Effect.Effect<IssueTrackerApi, never, GitLabCli.GitLabCli> = 
           ["per_page", String(PAGE_SIZE)],
           ["page", String(input.page)],
           ["order_by", "created_at"],
-          // Comments page newest first, so page 1 is the latest and later pages are older.
-          ...(input.onlyActivity === true
-            ? ([
-                ["sort", "asc"],
-                ["activity_filter", "only_activity"],
-              ] as const)
-            : ([
-                ["sort", "desc"],
-                ["activity_filter", "only_comments"],
-              ] as const)),
+          ["sort", "asc"],
+          ...(input.onlyActivity === true ? [["activity_filter", "only_activity"] as const] : []),
         ])}`,
         includeHeaders: true,
         decode: (raw) => {
@@ -365,11 +357,7 @@ export const make: Effect.Effect<IssueTrackerApi, never, GitLabCli.GitLabCli> = 
                   ? null
                   : input.page + 1
                 : nextPage;
-            return {
-              ...notes,
-              comments: notes.comments.toReversed(),
-              nextCursor: next === null ? null : String(next),
-            };
+            return { ...notes, nextCursor: next === null ? null : String(next) };
           });
         },
       });
@@ -396,11 +384,10 @@ export const make: Effect.Effect<IssueTrackerApi, never, GitLabCli.GitLabCli> = 
       return events;
     });
 
-    const pagedEvents = Effect.fn("GitLabIssueTracker.pagedEvents")(function* (input: {
+    const stateActivity = Effect.fn("GitLabIssueTracker.stateActivity")(function* (input: {
       readonly cwd: string;
       readonly host: string;
       readonly path: string;
-      readonly decode: typeof decodeStateEventsJson;
     }) {
       const events: IssueEvent[] = [];
       let page = 1;
@@ -408,11 +395,11 @@ export const make: Effect.Effect<IssueTrackerApi, never, GitLabCli.GitLabCli> = 
         const result = yield* read({
           ...input,
           operation: "getIssue",
-          path: paged(input.path, page),
+          path: paged(`${input.path}/resource_state_events`, page),
           includeHeaders: true,
           decode: (raw) => {
             const { body, nextPage } = splitPagedResponse(raw);
-            return Result.map(input.decode(body), (decoded) => ({
+            return Result.map(decodeStateEventsJson(body), (decoded) => ({
               events: decoded.events,
               nextPage:
                 nextPage === undefined && decoded.rawCount >= PAGE_SIZE ? page + 1 : nextPage,
@@ -600,18 +587,14 @@ export const make: Effect.Effect<IssueTrackerApi, never, GitLabCli.GitLabCli> = 
                   operation: "getIssue",
                 }),
                 activity({ cwd: input.cwd, host: input.host, path }),
-                pagedEvents({
+                read({
                   cwd: input.cwd,
                   host: input.host,
-                  path: `${path}/resource_label_events`,
+                  operation: "getIssue",
+                  path: paged(`${path}/resource_label_events`, 1),
                   decode: decodeLabelEventsJson,
                 }),
-                pagedEvents({
-                  cwd: input.cwd,
-                  host: input.host,
-                  path: `${path}/resource_state_events`,
-                  decode: decodeStateEventsJson,
-                }),
+                stateActivity({ cwd: input.cwd, host: input.host, path }),
                 linked({ cwd: input.cwd, host: input.host, path, endpoint: "closed_by" }),
                 linked({
                   cwd: input.cwd,

@@ -2,14 +2,12 @@ import {
   defaultInstanceIdForDriver,
   ProviderDriverKind,
   ProviderInstanceId,
-  type ProviderInstanceConfig,
-  type ProviderInstanceConfigMap,
-} from "@t3tools/contracts/providerInstance";
-import {
   providerInstanceConfigEnabledFlag,
   resolveProviderInstanceEnabled,
+  type ProviderInstanceConfig,
+  type ProviderInstanceConfigMap,
   ServerSettings,
-} from "@t3tools/contracts/settings";
+} from "@t3tools/contracts";
 import * as NodeUtil from "node:util";
 
 import * as HostProcess from "@t3tools/shared/HostProcess";

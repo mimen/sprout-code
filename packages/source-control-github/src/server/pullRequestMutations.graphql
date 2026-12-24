@@ -1,7 +1,7 @@
 # Writes to a pull request and the remarks on it. Only pull request actions read their answer back,
 # so clients can show the result without another read.
 
-fragment PullRequestActionSummaryBase on PullRequest {
+fragment PullRequestActionSummary on PullRequest {
   number
   title
   url
@@ -23,10 +23,6 @@ fragment PullRequestActionSummaryBase on PullRequest {
   autoMergeRequest {
     mergeMethod
   }
-}
-
-fragment PullRequestActionSummary on PullRequest {
-  ...PullRequestActionSummaryBase
   isInMergeQueue
   mergeQueueEntry {
     state
@@ -144,14 +140,6 @@ mutation MergePullRequest($input: MergePullRequestInput!) {
   }
 }
 
-mutation MergePullRequestLegacy($input: MergePullRequestInput!) {
-  mergePullRequest(input: $input) {
-    pullRequest {
-      ...PullRequestActionSummaryBase
-    }
-  }
-}
-
 mutation EnablePullRequestAutoMerge($input: EnablePullRequestAutoMergeInput!) {
   enablePullRequestAutoMerge(input: $input) {
     pullRequest {
@@ -160,26 +148,10 @@ mutation EnablePullRequestAutoMerge($input: EnablePullRequestAutoMergeInput!) {
   }
 }
 
-mutation EnablePullRequestAutoMergeLegacy($input: EnablePullRequestAutoMergeInput!) {
-  enablePullRequestAutoMerge(input: $input) {
-    pullRequest {
-      ...PullRequestActionSummaryBase
-    }
-  }
-}
-
 mutation DisablePullRequestAutoMerge($pullRequestId: ID!) {
   disablePullRequestAutoMerge(input: { pullRequestId: $pullRequestId }) {
     pullRequest {
       ...PullRequestActionSummary
-    }
-  }
-}
-
-mutation DisablePullRequestAutoMergeLegacy($pullRequestId: ID!) {
-  disablePullRequestAutoMerge(input: { pullRequestId: $pullRequestId }) {
-    pullRequest {
-      ...PullRequestActionSummaryBase
     }
   }
 }
@@ -231,28 +203,10 @@ mutation UpdatePullRequestBranch(
   }
 }
 
-mutation UpdatePullRequestBranchLegacy($pullRequestId: ID!, $expectedHeadOid: GitObjectID!) {
-  updatePullRequestBranch(
-    input: { pullRequestId: $pullRequestId, expectedHeadOid: $expectedHeadOid }
-  ) {
-    pullRequest {
-      ...PullRequestActionSummaryBase
-    }
-  }
-}
-
 mutation MarkPullRequestReadyForReview($pullRequestId: ID!) {
   markPullRequestReadyForReview(input: { pullRequestId: $pullRequestId }) {
     pullRequest {
       ...PullRequestActionSummary
-    }
-  }
-}
-
-mutation MarkPullRequestReadyForReviewLegacy($pullRequestId: ID!) {
-  markPullRequestReadyForReview(input: { pullRequestId: $pullRequestId }) {
-    pullRequest {
-      ...PullRequestActionSummaryBase
     }
   }
 }
@@ -265,14 +219,6 @@ mutation ConvertPullRequestToDraft($pullRequestId: ID!) {
   }
 }
 
-mutation ConvertPullRequestToDraftLegacy($pullRequestId: ID!) {
-  convertPullRequestToDraft(input: { pullRequestId: $pullRequestId }) {
-    pullRequest {
-      ...PullRequestActionSummaryBase
-    }
-  }
-}
-
 mutation ClosePullRequest($pullRequestId: ID!) {
   closePullRequest(input: { pullRequestId: $pullRequestId }) {
     pullRequest {
@@ -281,26 +227,10 @@ mutation ClosePullRequest($pullRequestId: ID!) {
   }
 }
 
-mutation ClosePullRequestLegacy($pullRequestId: ID!) {
-  closePullRequest(input: { pullRequestId: $pullRequestId }) {
-    pullRequest {
-      ...PullRequestActionSummaryBase
-    }
-  }
-}
-
 mutation ReopenPullRequest($pullRequestId: ID!) {
   reopenPullRequest(input: { pullRequestId: $pullRequestId }) {
     pullRequest {
       ...PullRequestActionSummary
-    }
-  }
-}
-
-mutation ReopenPullRequestLegacy($pullRequestId: ID!) {
-  reopenPullRequest(input: { pullRequestId: $pullRequestId }) {
-    pullRequest {
-      ...PullRequestActionSummaryBase
     }
   }
 }

@@ -1,11 +1,12 @@
 import * as Dialog from "../../components/ui/Dialog";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   ComposerContextId,
   COMPOSER_CONTEXT_TERMINAL_TEXT_MAX_CHARS,
-} from "@t3tools/contracts/composerContext";
+  type EnvironmentId,
+  type ThreadId,
+} from "@t3tools/contracts";
 import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
-import { useMessages, msg, T, useGT } from "gt-react-native";
+import { msg, T, useGT } from "gt-react-native";
 import { useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -13,7 +14,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { Sheet } from "../../components/ui/Sheet";
 import { Button } from "../../components/ui/Button";
 import { uuidv4 } from "../../lib/uuid";
-
+import { m } from "../../i18n/messages";
 import { insertComposerDraftContext } from "../../state/use-composer-drafts";
 
 export function TerminalContextSheet(props: {
@@ -25,7 +26,6 @@ export function TerminalContextSheet(props: {
   onClose: () => void;
   onAttach: () => void;
 }) {
-  const m = useMessages();
   const insets = useSafeAreaInsets();
   const gt = useGT();
   const lines = props.text.replace(/\n+$/, "").split("\n");

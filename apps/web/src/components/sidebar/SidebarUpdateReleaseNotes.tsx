@@ -1,4 +1,4 @@
-import type { DesktopBridge, DesktopUpdateState } from "@t3tools/contracts/ipc";
+import type { DesktopBridge, DesktopUpdateState } from "@t3tools/contracts";
 import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
 import { ExternalLinkIcon } from "lucide-react";
 
@@ -9,8 +9,7 @@ import {
   getDesktopUpdateReleaseUrl,
 } from "../desktopUpdate.logic";
 import type { MessageResolver } from "../../i18n/messages";
-import { cn } from "../../lib/utils";
-import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
+import { formatRelativeTimeLabel } from "../../timestampFormat";
 import { openDesktopUpdateReleaseNotes } from "../desktopUpdate.toast";
 
 type DesktopUpdateShell = Pick<DesktopBridge, "openExternal">;
@@ -27,7 +26,7 @@ function keyReleaseNoteItems(items: ReadonlyArray<string>) {
 /** Feed times read "3h ago"; build days from a prerelease version read "today" or "2d ago". */
 function formatReleaseAge(releasedAt: string, resolve: MessageResolver): string {
   const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(releasedAt);
-  if (!day) return formatRelativeTimeLabel(releasedAt, resolve);
+  if (!day) return formatRelativeTimeLabel(releasedAt, undefined, resolve);
   const now = new Date();
   const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
   const days = Math.round(
@@ -61,12 +60,9 @@ function ReleaseLink({
 }
 
 export function SidebarUpdateReleaseNotes({
-  embedded = false,
   shell,
   state,
 }: {
-  /** Inside a dialog that already scrolls and sets the width. */
-  readonly embedded?: boolean;
   readonly shell: DesktopUpdateShell | undefined;
   readonly state: DesktopUpdateState;
 }) {
@@ -78,14 +74,8 @@ export function SidebarUpdateReleaseNotes({
   )?.releasedAt;
 
   return (
-    <div
-      className={cn(
-        "flex min-h-0 flex-col text-left text-pretty",
-        !embedded &&
-          "max-h-[calc(var(--available-height)-0.5rem)] w-fit max-w-[min(24rem,calc(100vw-2rem))]",
-      )}
-    >
-      <div className={cn("shrink-0", !embedded && "px-1")}>
+    <div className="flex max-h-[calc(var(--available-height)-0.5rem)] min-h-0 w-fit max-w-[min(24rem,calc(100vw-2rem))] flex-col text-left text-pretty">
+      <div className="shrink-0 px-1">
         <div className="text-sm leading-5 font-medium">{getDesktopUpdateCardTitle(state, m)}</div>
         {version ? (
           <div className="mt-0.5 text-xs leading-4 text-muted-foreground">
@@ -93,12 +83,7 @@ export function SidebarUpdateReleaseNotes({
           </div>
         ) : null}
       </div>
-      <div
-        className={cn(
-          "pt-3 pb-1",
-          !embedded && "min-h-0 max-h-[min(28rem,calc(100vh-6rem))] overflow-y-auto px-1",
-        )}
-      >
+      <div className="min-h-0 max-h-[min(28rem,calc(100vh-6rem))] overflow-y-auto px-1 pt-3 pb-1">
         {state.releaseNotes.map((releaseNote, index) => {
           const releaseUrl = getDesktopUpdateReleaseUrl(releaseNote.version);
           const omittedItemCount = Math.max(0, releaseNote.totalItems - releaseNote.items.length);

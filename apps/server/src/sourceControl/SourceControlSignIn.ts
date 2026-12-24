@@ -1,12 +1,12 @@
 import {
   type SourceControlAppAccess,
   type SourceControlAppAccessInput,
+  SourceControlSignInError,
   type SourceControlSignInInput,
   type SourceControlSignInPrompt,
   type SourceControlSignInResult,
   type SourceControlStarredInput,
-  SourceControlSignInError,
-} from "@t3tools/contracts/sourceControl";
+} from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

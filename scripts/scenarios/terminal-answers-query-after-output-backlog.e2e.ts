@@ -1,6 +1,5 @@
 /// <reference lib="dom" />
-import { ThreadId } from "@t3tools/contracts/baseSchemas";
-import { DEFAULT_TERMINAL_ID } from "@t3tools/contracts/terminal";
+import { DEFAULT_TERMINAL_ID, ThreadId } from "@t3tools/contracts";
 import { expect } from "e2e";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";

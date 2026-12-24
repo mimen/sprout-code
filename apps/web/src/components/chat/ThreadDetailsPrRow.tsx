@@ -2,15 +2,13 @@ import { resolvePullRequestDetailChecks } from "@t3tools/client-runtime/pull-req
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { changeRequestTermKind } from "../pullRequest/changeRequestTerm";
 import { T, useGT, useMessages, Var, select, plural, part as gtPart } from "gt-react";
-import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { PullRequestChangeBreakdownRows } from "../pullRequest/PullRequestChangeBreakdownStat";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { preloadPullRequestDetailPanel } from "./rightPanelSurfacePreload";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { selectEnvironmentQueryData } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { PullRequestRef } from "@t3tools/contracts/pullRequest";
+import type { EnvironmentId, ProjectId, PullRequestRef } from "@t3tools/contracts";
 import {
   ArrowUpRightIcon,
   EyeIcon,
@@ -19,7 +17,7 @@ import {
   GitBranchIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { AsyncResult } from "effect/reactivity";
 import { useState, type MouseEvent as ReactMouseEvent } from "react";
 
 import type { ComposerThreadTarget } from "~/composerDraftStore";
@@ -42,9 +40,9 @@ import {
   describePullRequestChecks,
   isPullRequestConflicting,
   resolvePullRequestMergeMethod,
+  allowedPullRequestMergeMethods,
   resolveThreadPanelPullRequestAction,
 } from "../pullRequest/pullRequestDetail.logic";
-import { allowedPullRequestMergeMethods } from "@t3tools/client-runtime/pull-request-actions";
 import { PullRequestChecksPopover } from "../pullRequest/PullRequestChecksPopover";
 import {
   pullRequestChecksState,
@@ -116,7 +114,6 @@ export function ThreadDetailsPrRow({
   composerTarget?: ComposerThreadTarget | undefined;
 }) {
   const gt = useGT();
-  const formatCount = new Intl.NumberFormat(useFormattingLocale()).format;
   const m = useMessages();
   const serverConfigs = useServerConfigs();
   const supportsPullRequests = serverConfigs.get(environmentId) !== undefined;
@@ -204,7 +201,7 @@ export function ThreadDetailsPrRow({
   const checksState = detail === null ? "none" : classifyPullRequestChecks(detail.checks);
   const checksRollup = detail === null ? null : pullRequestChecksState(detail.checks);
   const selectedMergeMethod = resolvePullRequestMergeMethod(
-    detail ? allowedPullRequestMergeMethods(detail) : [],
+    allowedPullRequestMergeMethods(detail),
     null,
     resolveProjectDefaultMergeMethod(),
     lastSelectedMergeMethod,
@@ -367,7 +364,7 @@ export function ThreadDetailsPrRow({
                 </div>
                 <div className="flex min-w-0 items-center gap-2">
                   <GitBranchIcon className="size-3 shrink-0 stroke-muted-foreground" />
-                  <div dir="ltr" className="min-w-0 truncate text-foreground/75">
+                  <div className="min-w-0 truncate text-foreground/75">
                     {detail.baseBranch} ← {detail.headBranch}
                   </div>
                 </div>
@@ -406,12 +403,11 @@ export function ThreadDetailsPrRow({
                     {gt`${plural(
                       { count: detail.changedFiles },
                       {
-                        one: gtPart`${{ formatted: formatCount(detail.changedFiles) }} file`,
-                        other: gtPart`${{ formatted: formatCount(detail.changedFiles) }} files`,
+                        one: gtPart`${{ formatted: detail.changedFiles.toLocaleString() }} file`,
+                        other: gtPart`${{ formatted: detail.changedFiles.toLocaleString() }} files`,
                       },
                     )}`}
                     <PullRequestDiffStat
-                      formatCount={formatCount}
                       additions={detail.additions}
                       deletions={detail.deletions}
                     />
@@ -419,7 +415,6 @@ export function ThreadDetailsPrRow({
                 </div>
                 {reference !== null && (detail.additions > 0 || detail.deletions > 0) ? (
                   <PullRequestChangeBreakdownRows
-                    formatCount={formatCount}
                     environmentId={environmentId}
                     reference={reference}
                     className="pl-5 text-foreground/75"
@@ -550,8 +545,8 @@ export function ThreadDetailsPrRow({
       </SharedTooltipTrigger>
     ) : null;
 
-  // The title row wraps to two lines; a conventional-commit prefix eats most of one line.
-  const openRow = (text: string, part: "row" | "primary", wrap = false) => (
+  const showChecks = detail !== null && checksRollup !== null && !conflicting && !detail.isDraft;
+  const openRow = (text: string, part: "row" | "primary" | "heading") => (
     <SharedTooltipTrigger
       {...rowTooltip}
       render={
@@ -559,7 +554,8 @@ export function ThreadDetailsPrRow({
           type="button"
           variant="ghost"
           size="sm"
-          part={wrap ? "title" : part}
+          part={part}
+          className={part === "heading" && !showChecks ? "min-h-8" : undefined}
           aria-label={openAriaLabel}
           onPointerEnter={preloadPullRequestDetailPanel}
           onFocus={preloadPullRequestDetailPanel}
@@ -569,66 +565,56 @@ export function ThreadDetailsPrRow({
       }
     >
       {icon}
-      <span
-        className={cn(
-          "min-w-0 flex-1 text-left",
-          wrap
-            ? "line-clamp-2 wrap-anywhere whitespace-normal leading-4.5"
-            : cn("truncate", THREAD_DETAILS_PANEL_LABEL_CLASS),
-        )}
-        dir={wrap ? textDirection(text) : undefined}
-      >
-        {text}
-      </span>
+      {part === "heading" ? (
+        <span className="flex min-w-0 items-center gap-1">
+          <span className="shrink-0 tabular-nums">#{number}</span>
+          <span className="truncate" dir={textDirection(text)}>
+            {text}
+          </span>
+        </span>
+      ) : (
+        <span className={cn("min-w-0 flex-1 truncate text-left", THREAD_DETAILS_PANEL_LABEL_CLASS)}>
+          {text}
+        </span>
+      )}
     </SharedTooltipTrigger>
   );
-
-  const showChecks = detail !== null && checksRollup !== null && !conflicting && !detail.isDraft;
 
   return (
     <>
       {detail !== null && (showChecks || trailingAction !== null || watching) ? (
-        <div className="pb-1.5">
-          {openRow(detail.title, "row", true)}
-          <div className="flex h-5 min-w-0 items-center gap-0.5 ps-9 pe-2.5 text-xs text-muted-foreground pointer-coarse:h-8">
-            <span aria-hidden className="me-1 shrink-0 tabular-nums">
-              #{number}
-            </span>
+        <div className="flex min-h-9 min-w-0 flex-wrap items-center justify-end gap-x-2 pe-1">
+          <div className="flex min-w-0 grow basis-36 flex-col">
+            {openRow(detail.title, "heading")}
             {showChecks && checksRollup !== null ? (
               <PullRequestChecksPopover
                 checksState={checksRollup}
                 checks={detail.checks}
-                variant="count"
-                render={
-                  <ThreadDetailsControl
-                    part="checks"
-                    tone={checksRollup === "failing" ? "destructive" : "default"}
-                  />
-                }
+                variant="summary"
+                render={<ThreadDetailsControl part="checks" />}
               />
             ) : null}
-            {watchControl("icon")}
-            <span className="flex-1" />
-            {trailingAction ? (
-              <SharedTooltipTrigger
-                render={
-                  <ThreadDetailsControl
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    part="meta"
-                    tone={trailingAction.destructive ? "destructive" : "primary"}
-                    disabled={actionPending || handoff !== null}
-                    onClick={trailingAction.onClick}
-                  />
-                }
-                label={trailingAction.tooltip}
-              >
-                {trailingAction.pending ? trailingAction.pendingLabel : trailingAction.label}
-                {trailingAction.suffix}
-              </SharedTooltipTrigger>
-            ) : null}
           </div>
+          {watchControl("icon")}
+          {trailingAction ? (
+            <SharedTooltipTrigger
+              render={
+                <ThreadDetailsControl
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  part="meta"
+                  tone={trailingAction.destructive ? "destructive" : "primary"}
+                  disabled={actionPending || handoff !== null}
+                  onClick={trailingAction.onClick}
+                />
+              }
+              label={trailingAction.tooltip}
+            >
+              {trailingAction.pending ? trailingAction.pendingLabel : trailingAction.label}
+              {trailingAction.suffix}
+            </SharedTooltipTrigger>
+          ) : null}
         </div>
       ) : watching ? (
         <div className={THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS}>

@@ -5,23 +5,16 @@ import {
   deriveThreadStructureRuntime,
 } from "@t3tools/client-runtime/state/thread-execution";
 import { createQuestionHistoryProjector } from "@t3tools/client-runtime/state/thread-requests";
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type {
-  OrchestrationV2ProjectedTurnItem,
-  OrchestrationV2ThreadProjection,
-} from "@t3tools/contracts/orchestrationV2";
+import {
+  EnvironmentId,
+  type OrchestrationV2ProjectedTurnItem,
+  type OrchestrationV2ThreadProjection,
+} from "@t3tools/contracts";
 import { useRef, useState, type ReactNode } from "react";
 
 import { useIncrementalTimelineEntries } from "~/hooks/useIncrementalTimelineEntries";
 import { SideThreadsOpenContext } from "~/hooks/useSideThreadTrigger";
-import { useStableCallback } from "~/hooks/useStableCallback";
 import { useTheme } from "~/hooks/useTheme";
-import { useOwnerWindow } from "~/lib/ownerWindow";
-import { cn } from "~/lib/utils";
-import {
-  lockSelectionDuringTimelineDrag,
-  TIMELINE_SELECTION_DRAG_LOCK_CLASS,
-} from "~/lib/timelineSelectionDragLock";
 import { deriveActiveWorkStartedAt, derivePhase } from "~/session-logic";
 import type { ChatFileAttachment } from "~/types";
 
@@ -64,8 +57,6 @@ export function ReadOnlyThreadTimeline(props: {
 }) {
   const { threadKey, projection } = props;
   const listRef = useRef<LegendListRef | null>(null);
-  const composerSlotRef = useRef<HTMLDivElement | null>(null);
-  const ownerWindow = useOwnerWindow();
   const { resolvedTheme } = useTheme();
   // The rest is what ChatView derives from the same projection.
   const [projectQuestionHistory] = useState(() => createQuestionHistoryProjector());
@@ -92,9 +83,7 @@ export function ReadOnlyThreadTimeline(props: {
     activeThreadKey: threadKey,
     // Not a server thread: new turns follow the end instead of anchoring near the top.
     isServerThread: false,
-    detailLoaded: false,
-    conversationRows: [],
-    workRows: [],
+    serverProjection: null,
     threadStatus: "live",
     activeActivityRun: activityRun,
     activeRunningTurnId: runningRunId,
@@ -102,16 +91,9 @@ export function ReadOnlyThreadTimeline(props: {
     timelineAnchorMessageId: null,
     setTimelineAnchor: ignore,
   });
-  const scrollToEnd = useStableCallback(() => follow.scrollToEnd(true));
   return (
     <>
-      <div
-        className="relative min-h-0 flex-1"
-        onPointerDownCapture={(event) => {
-          if (!event.isPrimary || event.button !== 0) return;
-          lockSelectionDuringTimelineDrag(composerSlotRef.current, ownerWindow);
-        }}
-      >
+      <div className="relative min-h-0 flex-1">
         <SideThreadsOpenContext value={false}>
           <MessagesTimeline
             listRef={listRef}
@@ -151,12 +133,14 @@ export function ReadOnlyThreadTimeline(props: {
           />
         </SideThreadsOpenContext>
         {follow.showScrollToBottom ? (
-          <ScrollToEndButton summary={null} bottom={4} onScrollToEnd={scrollToEnd} />
+          <ScrollToEndButton
+            summary={null}
+            bottom={4}
+            onScrollToEnd={() => follow.scrollToEnd(true)}
+          />
         ) : null}
       </div>
-      <div ref={composerSlotRef} className={cn("contents", TIMELINE_SELECTION_DRAG_LOCK_CLASS)}>
-        {props.children({ scrollToEnd })}
-      </div>
+      {props.children({ scrollToEnd: () => follow.scrollToEnd(true) })}
     </>
   );
 }

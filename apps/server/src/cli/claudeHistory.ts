@@ -1,6 +1,5 @@
 import * as Effect from "effect/Effect";
-import * as Argument from "effect/cli/Argument";
-import * as Command from "effect/cli/Command";
+import { Argument, Command } from "effect/cli";
 
 /** Single-executable builds lack Node, so they use this subcommand instead of claudeHistoryWorker.mjs. */
 export const claudeHistoryCommand = Command.make("__claude-history", {

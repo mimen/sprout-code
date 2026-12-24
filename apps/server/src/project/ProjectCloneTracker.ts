@@ -1,19 +1,19 @@
-import type { ProjectId } from "@t3tools/contracts/baseSchemas";
-import { OrchestrationDispatchCommandError } from "@t3tools/contracts/orchestrationDispatch";
+import { SourceControlProviderKind } from "@t3tools/contracts";
+import type {
+  ProjectCloneSnapshot,
+  ProjectCloneStage,
+  ProjectCloneStartInput,
+  ProjectCloneStartResult,
+  ProjectId,
+  SourceControlCloneProtocol,
+  SourceControlRepositoryInfo,
+} from "@t3tools/contracts";
 import {
-  type ProjectCloneSnapshot,
-  type ProjectCloneStage,
-  type ProjectCloneStartInput,
-  type ProjectCloneStartResult,
+  OrchestrationDispatchCommandError,
   PROJECT_CLONE_DETAIL_MAX_LENGTH,
   PROJECT_CLONE_ERROR_MAX_LENGTH,
-} from "@t3tools/contracts/projectClone";
-import {
-  SourceControlProviderKind,
   SourceControlRepositoryError,
-  type SourceControlCloneProtocol,
-  type SourceControlRepositoryInfo,
-} from "@t3tools/contracts/sourceControl";
+} from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -32,7 +32,7 @@ import * as Stream from "effect/Stream";
 
 import * as SourceControlRepositoryService from "../sourceControl/SourceControlRepositoryService.ts";
 import type { ProjectConflictError } from "./ProjectService.ts";
-import { graphemePrefix } from "@t3tools/shared/graphemes";
+import { cutGraphemes } from "./WorktreeSetupTracker.ts";
 
 export class ProjectCloneTracker extends Context.Service<
   ProjectCloneTracker,
@@ -77,7 +77,7 @@ const STALL_AFTER = "20 seconds";
 
 function clampText(text: string, maxLength: number): string {
   if (text.length <= maxLength) return text;
-  return `${graphemePrefix(text, maxLength - 1)}…`;
+  return `${cutGraphemes(text, maxLength - 1)}…`;
 }
 
 const nowIso = Effect.map(DateTime.now, DateTime.formatIso);

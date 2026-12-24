@@ -1,5 +1,5 @@
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { resolveMobileMarkdownMediaSource } from "../../lib/markdownMediaSource";
 import { getBrowseDirectoryPath } from "@t3tools/client-runtime/state/projects";
 import { maskMarkdownFrontmatter } from "@t3tools/shared/markdownFrontmatter";
@@ -46,8 +46,6 @@ import {
   resolveWorkspaceFilePath,
 } from "./filePath";
 import { SourceFileSurface } from "./SourceFileSurface";
-import { appAtomRegistry } from "../../state/atom-registry";
-import { serverEnvironment } from "../../state/server";
 
 interface MarkdownPreviewStyles {
   readonly nativeTextStyle: NativeMarkdownTextStyle;
@@ -214,12 +212,7 @@ export function FileMarkdownPreview(props: {
     if (!media || media.kind === "file") {
       const fileLink = resolveMarkdownLinkPresentation(href);
       if (props.captured || fileLink.kind !== "file") return false;
-      const target = resolveMarkdownFileLinkPath(
-        props.cwd,
-        markdownDirectory,
-        fileLink.path,
-        appAtomRegistry.get(serverEnvironment.configValueAtom(props.environmentId))?.homeDirectory,
-      );
+      const target = resolveMarkdownFileLinkPath(props.cwd, markdownDirectory, fileLink.path);
       if (target === null) return false;
       const params = {
         environmentId: String(props.environmentId),

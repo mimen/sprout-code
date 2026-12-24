@@ -265,9 +265,6 @@ export declare namespace Cause {
    * - `annotations` — tracing metadata attached by the runtime
    * - `annotate()` — returns a copy with additional annotations
    *
-   * `Cause.annotate` and the runtime merge annotations into reasons directly
-   * and never call this method, so overriding it is not supported.
-   *
    * @category models
    * @since 4.0.0
    */

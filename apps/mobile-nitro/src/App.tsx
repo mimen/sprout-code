@@ -1,5 +1,5 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
-import * as Atom from "effect/reactivity/Atom";
+import { Atom } from "effect/reactivity";
 import { msg } from "gt-i18n";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { Platform } from "nitro-ui-core";
@@ -10,17 +10,6 @@ import {
 } from "nitro-ui-navigation";
 
 import pullRequestIcon from "./assets/pull-request.png";
-import barChartFillIcon from "./ui/icons/pierre/bar-chart-fill.svg";
-import barChartIcon from "./ui/icons/pierre/bar-chart.svg";
-import commentFillIcon from "./ui/icons/pierre/comment-fill.svg";
-import commentIcon from "./ui/icons/pierre/comment.svg";
-import gearFillIcon from "./ui/icons/pierre/gear-fill.svg";
-import gearIcon from "./ui/icons/pierre/gear.svg";
-import pierrePullRequestFillIcon from "./ui/icons/pierre/pull-request-fill.svg";
-import pierrePullRequestIcon from "./ui/icons/pierre/pull-request.svg";
-import squircleDotFillIcon from "./ui/icons/pierre/squircle-dot-fill.svg";
-import squircleDotIcon from "./ui/icons/pierre/squircle-dot.svg";
-import { installStoreUpdateChecks } from "./features/appStore/storeUpdate.ts";
 import { ConnectDeviceApprovalCoordinator } from "./features/connection/ConnectDeviceApprovalCoordinator.tsx";
 import { WelcomeCoordinator } from "./features/connection/WelcomeCoordinator.tsx";
 import { HomeScreen } from "./features/home/HomeScreen.tsx";
@@ -29,9 +18,7 @@ import { HardwareKeyboardCommandProvider } from "./features/keyboard/HardwareKey
 import { ForgeListScreen } from "./features/forge/forgeList.tsx";
 import { SettingsTab } from "./features/settings/SettingsTab.tsx";
 import { installIncomingShareRuntime } from "./features/sharing/incomingShareRuntime.ts";
-import { installAgentThreadRowLayout } from "./features/home/agentThreadRowLayout.ts";
 import { installAppShortcuts } from "./features/shortcuts/appShortcutsRuntime.ts";
-import { installAppIntents } from "./features/intents/intentsRuntime.ts";
 import { GlobalVoiceInputControl } from "./features/voice/GlobalVoiceInputControl.tsx";
 import { UsageAccountScreen } from "./features/usage/UsageAccountScreen.tsx";
 import { UsageScreen } from "./features/usage/UsageScreen.tsx";
@@ -56,15 +43,14 @@ import {
 import { SplitEmptyDetail } from "./navigation/SplitEmptyDetail.tsx";
 import { subscribeTabSplitLayout } from "./navigation/splitView.ts";
 import type { RootRoutes, TabRoutes, TabStackRoutes, UsageRoutes } from "./routes.ts";
-import { beginNewChat, restoreUnsentNewChats } from "./state/newChat.ts";
+import { beginNewChat } from "./state/newChat.ts";
 import { preferencesAtom, preferencesLoadedAtom } from "./state/preferences.ts";
-import { installIdleThreadPages } from "./state/threads.ts";
+import { resolveAndroidNavigationStyle } from "./state/preferences.logic.ts";
 import { appAtomRegistry } from "./state/registry.ts";
 import { workspaceConnections } from "./state/threadList.ts";
-import { installMovedThreadDrafts } from "./state/threadRun.ts";
-import { onAppStateChange } from "./platform/deviceSignals.ts";
-import { flushComposerDrafts } from "./state/composerDrafts.ts";
-import { useAppearanceTypography } from "./ui/fonts.ts";
+import { startThreadOutbox } from "./state/threadOutbox.ts";
+import { t3Platform } from "./platform/native.ts";
+import { androidSymbolIcons } from "./ui/icons/androidSymbols.ts";
 import { buildAndroidChromeConfigJson, useTheme } from "./ui/theme.ts";
 import { installComposeTab, setAlertButtonTitles, setAndroidNavigationStyle } from "./ui/uikit.ts";
 
@@ -166,28 +152,12 @@ export function App() {
   // Restore unsent threads once navigation mounts.
   useEffect(() => {
     installAppLinks();
-    void restoreUnsentNewChats();
-    // iOS can suspend the app before a debounced draft save runs.
-    const stopDraftFlush = onAppStateChange((state) => {
-      if (state === "active") void restoreUnsentNewChats();
-      else void flushComposerDrafts();
-    });
+    void startThreadOutbox();
     const stopShortcuts = installAppShortcuts();
-    const stopIntents = installAppIntents();
     const stopShares = installIncomingShareRuntime();
     const stopSplitSync = subscribeTabSplitLayout(syncComposeTabVisibility);
-    const stopAgentRowLayout = installAgentThreadRowLayout();
-    const stopMovedThreadDrafts = installMovedThreadDrafts();
-    const stopIdleThreadPages = installIdleThreadPages();
-    const stopStoreUpdateChecks = installStoreUpdateChecks();
     return () => {
-      stopMovedThreadDrafts();
-      stopIdleThreadPages();
-      stopStoreUpdateChecks();
-      stopDraftFlush();
-      stopAgentRowLayout();
       stopShortcuts();
-      stopIntents();
       stopShares();
       stopSplitSync();
     };
@@ -220,25 +190,26 @@ export function App() {
 
 function NativeChromeSync() {
   const theme = useTheme();
-  const { uiFonts } = useAppearanceTypography();
+  const navPreference = useAtomValue(preferencesAtom, (prefs) => prefs.androidNavigationStyle);
   const hasConnections = useAtomValue(
     workspaceConnections.environmentsAtom,
     (envs) => envs.length > 0,
   );
   useEffect(() => {
     try {
+      const manufacturer = t3Platform().deviceManufacturer();
+      const style = resolveAndroidNavigationStyle(navPreference, manufacturer);
       setAndroidNavigationStyle(
         buildAndroidChromeConfigJson({
           theme,
+          style,
           hasConnections,
-          uiFont: uiFonts.regular,
-          uiFontMedium: uiFonts.medium,
         }),
       );
     } catch {
       // Non-fatal on stub runtimes.
     }
-  }, [theme, hasConnections, uiFonts]);
+  }, [theme, navPreference, hasConnections]);
   return null;
 }
 
@@ -284,7 +255,7 @@ function TabsScreen() {
 
   return (
     <>
-      {Platform.OS === "android" ? <NativeChromeSync /> : null}
+      <NativeChromeSync />
       <Tabs.Navigator key={visibleTabsKey} initialRouteName={initialRouteName}>
         {visibleTabs.map((tab) => {
           switch (tab) {
@@ -298,11 +269,7 @@ function TabsScreen() {
                     title: m(NAVIGATION_TAB_LABELS.threads),
                     tabBarIcon: Platform.select({
                       ios: { sfSymbol: "text.bubble" },
-                      android: commentIcon,
-                    }),
-                    tabBarSelectedIcon: Platform.select({
-                      ios: undefined,
-                      android: commentFillIcon,
+                      android: androidSymbolIcons["text.bubble"],
                     }),
                   }}
                 />
@@ -315,14 +282,7 @@ function TabsScreen() {
                   component={PullRequestsTab}
                   options={{
                     title: m(NAVIGATION_TAB_LABELS.pullRequests),
-                    tabBarIcon: Platform.select({
-                      ios: pullRequestIcon,
-                      android: pierrePullRequestIcon,
-                    }),
-                    tabBarSelectedIcon: Platform.select({
-                      ios: undefined,
-                      android: pierrePullRequestFillIcon,
-                    }),
+                    tabBarIcon: pullRequestIcon,
                   }}
                 />
               );
@@ -336,11 +296,7 @@ function TabsScreen() {
                     title: m(NAVIGATION_TAB_LABELS.issues),
                     tabBarIcon: Platform.select({
                       ios: { sfSymbol: "smallcircle.filled.circle" },
-                      android: squircleDotIcon,
-                    }),
-                    tabBarSelectedIcon: Platform.select({
-                      ios: undefined,
-                      android: squircleDotFillIcon,
+                      android: androidSymbolIcons["smallcircle.filled.circle"],
                     }),
                   }}
                 />
@@ -355,11 +311,7 @@ function TabsScreen() {
                     title: m(NAVIGATION_TAB_LABELS.usage),
                     tabBarIcon: Platform.select({
                       ios: { sfSymbol: "chart.bar.xaxis" },
-                      android: barChartIcon,
-                    }),
-                    tabBarSelectedIcon: Platform.select({
-                      ios: undefined,
-                      android: barChartFillIcon,
+                      android: androidSymbolIcons["chart.bar.xaxis"],
                     }),
                   }}
                 />
@@ -374,11 +326,7 @@ function TabsScreen() {
             title: m(msg("Settings")),
             tabBarIcon: Platform.select({
               ios: { sfSymbol: "gearshape" },
-              android: gearIcon,
-            }),
-            tabBarSelectedIcon: Platform.select({
-              ios: undefined,
-              android: gearFillIcon,
+              android: androidSymbolIcons["gearshape"],
             }),
           }}
         />

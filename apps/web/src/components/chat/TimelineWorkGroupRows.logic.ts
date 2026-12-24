@@ -1,13 +1,10 @@
 import { toServerClock } from "@t3tools/client-runtime/clock";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId } from "@t3tools/contracts";
 import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
-import { type M, msg } from "gt-react";
+import { msg } from "gt-react";
+import { m } from "~/i18n/messages";
 
-export function formatWorkingTimerNow(
-  startIso: string,
-  environmentId: EnvironmentId,
-  m: M,
-): string {
+export function formatWorkingTimerNow(startIso: string, environmentId: EnvironmentId): string {
   const startedAtMs = Date.parse(startIso);
   if (!Number.isFinite(startedAtMs)) {
     return m(msg`${{ seconds: 0 }}s`);

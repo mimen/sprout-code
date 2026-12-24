@@ -7,14 +7,18 @@ import {
   type KnownTerminalSession,
   type TerminalSessionState,
 } from "@t3tools/client-runtime/state/terminal";
-import { AuthTerminalReadScope, AuthTerminalOperateScope } from "@t3tools/contracts/auth";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { TerminalAttachInput, type TerminalSummary } from "@t3tools/contracts/terminal";
+import {
+  EnvironmentId,
+  ThreadId,
+  AuthTerminalReadScope,
+  AuthTerminalOperateScope,
+  TerminalAttachInput,
+  type TerminalSummary,
+} from "@t3tools/contracts";
 
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Atom from "effect/reactivity/Atom";
+import { AsyncResult, Atom } from "effect/reactivity";
 
 import { formatEnvironmentQueryError } from "./query";
 import { terminalEnvironment } from "./terminal";
@@ -25,7 +29,8 @@ import {
   useEnvironmentScope,
   useEnvironmentsWithScope,
 } from "./session";
-import { mSource, msg } from "gt-react";
+import { msg } from "gt-react";
+import { m } from "../i18n/messages";
 
 const EMPTY_KNOWN_TERMINAL_SESSIONS = Object.freeze<ReadonlyArray<KnownTerminalSession>>([]);
 
@@ -137,27 +142,17 @@ const decodeAttachKey = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Tuple([EnvironmentId, TerminalAttachInput])),
 );
 
-const SESSION_KEYS = Object.keys(EMPTY_TERMINAL_SESSION_STATE) as Array<keyof TerminalSessionState>;
-const sameTerminalSession = (a: TerminalSessionState, b: TerminalSessionState) =>
-  SESSION_KEYS.every((key) => a[key] === b[key]);
-
 // The family key carries the whole launch so an idle atom leaves nothing behind.
 const attachedTerminalSessionFamily = Atom.family((key: string) => {
   const decoded = decodeAttachKey(key);
   if (Option.isNone(decoded)) {
     return Atom.make<TerminalSessionState>({
       ...EMPTY_TERMINAL_SESSION_STATE,
-      error: msg("Invalid terminal launch input"),
+      error: m(msg("Invalid terminal launch input")),
       status: "error",
     }).pipe(Atom.withLabel(`web-terminal-session:${key}`));
   }
   const [environmentId, terminal] = decoded.value;
-  const metadataAtom = terminalEnvironment.metadata({ environmentId, input: null });
-  const summaryAtom = Atom.map(metadataAtom, (result) => {
-    const metadata = AsyncResult.getOrElse(result, () => null);
-    const group = metadata && terminalMetadataIndex(metadata).byThreadId.get(terminal.threadId);
-    return group?.find((candidate) => candidate.terminalId === terminal.terminalId) ?? null;
-  });
   return Atom.make((get): TerminalSessionState => {
     const session = get(environmentSession.sessionStateAtom(environmentId));
     const canRead = sessionHasScope(session, AuthTerminalReadScope);
@@ -172,16 +167,27 @@ const attachedTerminalSessionFamily = Atom.family((key: string) => {
             }),
           )
         : null;
-    const summary = canRead ? get(summaryAtom) : null;
+    const metadata = canRead
+      ? AsyncResult.getOrElse(
+          get(terminalEnvironment.metadata({ environmentId, input: null })),
+          () => null,
+        )
+      : null;
+    const summary =
+      (metadata === null
+        ? null
+        : terminalMetadataIndex(metadata)
+            .byThreadId.get(terminal.threadId)
+            ?.find((candidate) => candidate.terminalId === terminal.terminalId)) ?? null;
     const buffer =
       attach === null
         ? EMPTY_TERMINAL_BUFFER_STATE
         : AsyncResult.getOrElse(attach, () => EMPTY_TERMINAL_BUFFER_STATE);
     const state = combineTerminalSessionState(summary, buffer);
     return attach?._tag === "Failure"
-      ? { ...state, error: formatEnvironmentQueryError(attach.cause, mSource), status: "error" }
+      ? { ...state, error: formatEnvironmentQueryError(attach.cause), status: "error" }
       : state;
-  }).pipe(Atom.withEquality(sameTerminalSession), Atom.withLabel(`web-terminal-session:${key}`));
+  }).pipe(Atom.withLabel(`web-terminal-session:${key}`));
 });
 
 /**

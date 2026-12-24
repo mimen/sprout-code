@@ -1,11 +1,10 @@
 import type {
   PreviewAnnotationContextRecord,
+  PreviewAnnotationPayload,
   ReviewCommentContextRecord,
-  TerminalContextRecord,
   ThreadContextRecord,
-} from "@t3tools/contracts/composerContext";
-import type { PreviewAnnotationPayload } from "@t3tools/contracts/ipc";
-import type { UserInputQuestion } from "@t3tools/contracts/providerRuntime";
+  UserInputQuestion,
+} from "@t3tools/contracts";
 import {
   projectComposerContextForProvider,
   replaceComposerContextReferences,
@@ -19,30 +18,25 @@ import {
   type PendingUserInputDraftAnswer,
 } from "@t3tools/client-runtime/state/pending-user-input";
 
-import { collectInlineContextIds } from "@t3tools/client-runtime/composer-editor/inline-context-references";
+import { collectInlineContextIds } from "./lib/composerContextReferences";
 import {
   previewAnnotationContextRecord,
   reviewCommentContextRecord,
-  terminalContextRecord,
 } from "./lib/composerContextRecords";
-import type { TerminalContextDraft } from "./lib/terminalContext";
 import type { ReviewCommentContext } from "./reviewCommentContext";
 
 type AnswerContextRecord =
   | ThreadContextRecord
   | ReviewCommentContextRecord
-  | PreviewAnnotationContextRecord
-  | TerminalContextRecord;
+  | PreviewAnnotationContextRecord;
 
-// Diff comments, preview annotations and terminal excerpts land in the thread draft even when
-// their chip is in an answer.
+// Diff comments and preview annotations land in the thread draft even when their chip is in an answer.
 export function answerContextRecords(
   questionDraft: { threadContexts: ReadonlyArray<ThreadContextRecord> } | null | undefined,
   threadDraft:
     | {
         reviewComments: ReadonlyArray<ReviewCommentContext>;
         previewAnnotations: ReadonlyArray<PreviewAnnotationPayload>;
-        terminalContexts: ReadonlyArray<TerminalContextDraft>;
       }
     | null
     | undefined,
@@ -53,7 +47,6 @@ export function answerContextRecords(
     ...(threadDraft?.previewAnnotations ?? []).map((annotation) =>
       previewAnnotationContextRecord(annotation),
     ),
-    ...(threadDraft?.terminalContexts ?? []).map(terminalContextRecord),
   ];
 }
 

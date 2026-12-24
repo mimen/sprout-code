@@ -51,7 +51,6 @@ export interface TanStackSourceApiRequest {
   readonly path: string;
   readonly body?: unknown;
   readonly accept?: string;
-  readonly credential?: Credentials.TanStackSourceCredential;
 }
 
 export interface TanStackSourceApiResponse {
@@ -100,7 +99,7 @@ const boundedProblemText = (text: string | undefined) => {
   return line.length > MAX_PROBLEM_TEXT ? `${line.slice(0, MAX_PROBLEM_TEXT)}…` : line;
 };
 
-export const credentialFailure = (
+const credentialFailure = (
   error: Credentials.TanStackSourceCredentialUnavailableError,
 ): typeof TanStackSourceApiFailure.Type =>
   error._tag === "TanStackSourceCliMissingError"
@@ -175,19 +174,13 @@ export const make = Effect.gen(function* () {
       "tanstack_source.operation": input.operation,
       "http.request.method": method,
     });
-    const credential =
-      input.credential !== undefined && Hosts.tanStackSourceHost(input.credential.host) === host
-        ? input.credential
-        : yield* credentials.get(host).pipe(
-            Effect.mapError((cause) =>
-              fail({
-                status: null,
-                reason: credentialFailure(cause),
-                detail: cause.message,
-                cause,
-              }),
-            ),
-          );
+    const credential = yield* credentials
+      .get(host)
+      .pipe(
+        Effect.mapError((cause) =>
+          fail({ status: null, reason: credentialFailure(cause), detail: cause.message, cause }),
+        ),
+      );
     const origin = `https://${host}`;
     const send = (url: string) => {
       const base = HttpClientRequest.make(method)(url).pipe(
@@ -237,7 +230,7 @@ export const make = Effect.gen(function* () {
     yield* Effect.annotateCurrentSpan({ "http.response.status_code": reply.status });
     if (reply.status >= 200 && reply.status < 300) return reply;
     // The source may hold a newer token than the one that was refused.
-    if (reply.status === 401) yield* credentials.invalidate(credential);
+    if (reply.status === 401) yield* credentials.invalidate(host);
     const problem = Option.getOrUndefined(decodeProblem(reply.text));
     return yield* fail({
       status: reply.status,

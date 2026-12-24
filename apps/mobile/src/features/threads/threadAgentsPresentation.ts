@@ -11,15 +11,11 @@ import {
   type SubagentWorkflowGroup,
 } from "@t3tools/client-runtime/state/subagentRuntime";
 import { REASONING_EFFORT_OPTION_IDS } from "@t3tools/client-runtime/state/thread-execution";
-import {
-  orchestrationV2SubagentDisplayStatus,
-  type OrchestrationV2Subagent,
-} from "@t3tools/contracts/orchestrationV2";
-import type { ServerProvider } from "@t3tools/contracts/server";
+import type { OrchestrationV2Subagent, ServerProvider } from "@t3tools/contracts";
 import { resolveSelectableModel } from "@t3tools/shared/model";
-import { mSource, msg } from "gt-react-native";
+import { msg } from "gt-react-native";
 
-import type { MessageResolver } from "../../i18n/messages";
+import { m, type MessageResolver } from "../../i18n/messages";
 
 export type SubagentRowTone = "working" | "completed" | "failed" | "stopped";
 
@@ -78,23 +74,16 @@ function rowStatusLabel(
 export function resolveSubagentRowPresentation(
   subagent: Pick<
     OrchestrationV2Subagent,
-    | "title"
-    | "prompt"
-    | "status"
-    | "parked"
-    | "progress"
-    | "result"
-    | "childThreadId"
-    | "remoteChild"
+    "title" | "prompt" | "status" | "progress" | "result" | "childThreadId" | "remoteChild"
   >,
   canOpenRemote = false,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ): SubagentRowPresentation {
   const live = isActiveSubagentStatus(subagent.status);
   return {
     title: rowTitle(subagent, resolve),
     detail: subagentCardPreview(subagent),
-    statusLabel: rowStatusLabel(orchestrationV2SubagentDisplayStatus(subagent), resolve),
+    statusLabel: rowStatusLabel(subagent.status, resolve),
     tone: rowTone(subagent.status),
     live,
     canOpenThread:
@@ -124,7 +113,7 @@ function railTone(members: ReadonlyArray<RuntimeSubagent>): WorkflowRailTone {
 
 export function workflowRail(
   group: SubagentWorkflowGroup,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ): ReadonlyArray<WorkflowRailItem> {
   const items = group.phases.map((phase) => ({
     key: String(phase.index),
@@ -173,7 +162,7 @@ function capitalize(value: string): string {
 export function workflowMemberMetadata(
   member: Pick<RuntimeSubagent, "model" | "effort" | "speed">,
   provider: Pick<ServerProvider, "driver" | "models"> | undefined,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ) {
   const model = member.model?.trim()
     ? resolveSubagentMetadata({ model: member.model, provider }, resolve).modelLabel

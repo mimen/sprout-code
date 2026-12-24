@@ -27,12 +27,6 @@ export interface ListedTool {
   readonly inputSchema?: unknown;
 }
 
-export interface ToolSearchResult {
-  readonly tools: ReadonlyArray<ListedTool>;
-  /** Present when more tools matched than the caps let through. */
-  readonly notice?: string;
-}
-
 export interface SearchableTool {
   readonly name: string;
   readonly description: string;
@@ -48,7 +42,7 @@ export class McpToolExposure extends Context.Service<
       providerSessionId: string,
       query: string,
       options?: { readonly mode?: McpToolExposureMode | undefined },
-    ) => Effect.Effect<ToolSearchResult>;
+    ) => Effect.Effect<ReadonlyArray<ListedTool>>;
     readonly isListed: (
       providerSessionId: string,
       tool: string,
@@ -70,18 +64,6 @@ const score = (
     else if (description.includes(term)) total += 1;
   }
   return total;
-};
-
-const startsWithTerm = (tool: Pick<SearchableTool, "name">, terms: ReadonlyArray<string>) =>
-  terms.some((term) => tool.name.toLowerCase().startsWith(term));
-
-const searchResult = (tools: ReadonlyArray<ListedTool>, matched: number): ToolSearchResult => {
-  const omitted = matched - tools.length;
-  if (omitted === 0) return { tools };
-  return {
-    tools,
-    notice: `More tools matched than shown (${omitted} omitted). Search a more specific name.`,
-  };
 };
 
 const utf8Bytes = (value: unknown): number => {
@@ -119,21 +101,18 @@ export const make = (
       ) {
         terms.push("schedule_task");
       }
-      const matches = tools()
+      const found = tools()
         .filter(
           (tool) =>
             tool.name !== TOOL_SEARCH &&
             tool.name !== TOOL_CALL &&
             (tool.isEnabled === undefined || tool.isEnabled()),
         )
-        .map((tool) => ({
-          tool,
-          score: score(tool, terms),
-          prefixed: startsWithTerm(tool, terms),
-        }))
+        .map((tool) => ({ tool, score: score(tool, terms) }))
         .filter((match) => match.score > 0)
-        .sort((a, b) => b.score - a.score || Number(b.prefixed) - Number(a.prefixed));
-      const found = matches.slice(0, MAX_RESULTS).map((match) => match.tool);
+        .sort((a, b) => b.score - a.score)
+        .slice(0, MAX_RESULTS)
+        .map((match) => match.tool);
       if (options?.mode === "deferred-proxy") {
         const results: Array<ListedTool> = [];
         for (const tool of found) {
@@ -159,7 +138,7 @@ export const make = (
           }
           break;
         }
-        return searchResult(results, matches.length);
+        return results;
       }
       if (found.length > 0) {
         load(
@@ -168,10 +147,7 @@ export const make = (
         );
         yield* announceListChanged();
       }
-      return searchResult(
-        found.map(({ name, description }) => ({ name, description })),
-        matches.length,
-      );
+      return found.map(({ name, description }) => ({ name, description }));
     }),
     isListed: (providerSessionId, tool, mode = "deferred") =>
       mode === "deferred-proxy"

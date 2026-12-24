@@ -5,9 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import * as HttpClient from "effect/http/HttpClient";
-import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import type * as HttpClientResponse from "effect/http/HttpClientResponse";
+import { HttpClient, HttpClientRequest, type HttpClientResponse } from "effect/http";
 
 import { collectUint8StreamText } from "@t3tools/provider-core/server/collectStreamText";
 import * as GitHubAppSignIn from "./GitHubAppSignIn.ts";
@@ -55,7 +53,6 @@ export class GitHubRest extends Context.Service<
     readonly rest: (input: GitHubRestInput) => Effect.Effect<GitHubRestResponse, GitHubApiError>;
     readonly credential: GitHubRequestPolicy.GitHubRequestPolicy["Service"]["credential"];
     readonly appCredential: GitHubRequestPolicy.GitHubRequestPolicy["Service"]["appCredential"];
-    readonly withRepositoryAccount: GitHubRequestPolicy.GitHubRequestPolicy["Service"]["withRepositoryAccount"];
   }
 >()("@t3tools/source-control-github/server/GitHubRest") {}
 
@@ -105,8 +102,9 @@ function classify(input: {
 }): GitHubRequestPolicy.GitHubAnswer<GitHubRestResponse> {
   const { status, headers, body } = input.answer;
   const meta = { status, headers };
-  const limit = GitHubRequestPolicy.rateLimitTag({ status, headers, body });
-  if (limit) return { _tag: limit, ...meta };
+  if (GitHubRequestPolicy.isRateLimited({ status, headers, body })) {
+    return { _tag: "RateLimited", ...meta };
+  }
   if (status === 401) return { _tag: "Unauthorized", ...meta };
   if (status === 404) return { _tag: "NotFound", ...meta };
   if ((status >= 200 && status < 300) || (status === 304 && input.acceptNotModified)) {
@@ -225,7 +223,6 @@ export const make = Effect.gen(function* () {
     rest,
     credential: policy.credential,
     appCredential: policy.appCredential,
-    withRepositoryAccount: policy.withRepositoryAccount,
   });
 });
 

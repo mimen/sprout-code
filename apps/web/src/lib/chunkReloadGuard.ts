@@ -26,7 +26,6 @@ const CHUNK_LOAD_ERROR_PREFIXES = [
   "Failed to fetch dynamically imported module", // Chromium
   "error loading dynamically imported module", // Firefox
   "Importing a module script failed", // Safari
-  "Unable to preload CSS for ", // Vite
 ];
 
 export function isChunkLoadError(error: unknown): boolean {
@@ -38,25 +37,31 @@ export function isChunkLoadError(error: unknown): boolean {
 
 export const chunkLoadState = { reloadScheduled: false };
 
-let pendingOptionalLoads = 0;
-const optionalChunkErrors = new WeakSet<object>();
+let pendingSpeculativePreloads = 0;
+const speculativePreloadErrors = new WeakSet<object>();
 const requiredChunkLoadErrors = new WeakSet<object>();
 
-/** Lets callers with a fallback handle a missing chunk without reloading the app. */
-export async function loadOptionalChunk<T>(load: () => Promise<T>): Promise<T> {
-  pendingOptionalLoads += 1;
-  try {
-    return await load();
-  } catch (error) {
-    if (typeof error === "object" && error !== null) optionalChunkErrors.add(error);
-    throw error;
-  } finally {
-    pendingOptionalLoads -= 1;
-  }
-}
-
+/**
+ * Warms a lazy chunk on hover/focus without triggering a full-page reload if
+ * the speculative fetch fails (for example offline or across a deploy).
+ */
 export function preloadChunk(load: () => Promise<unknown>): void {
-  void loadOptionalChunk(load).catch(() => {});
+  pendingSpeculativePreloads += 1;
+  let promise: Promise<unknown>;
+  try {
+    promise = load();
+  } catch (error) {
+    if (typeof error === "object" && error !== null) speculativePreloadErrors.add(error);
+    pendingSpeculativePreloads -= 1;
+    return;
+  }
+  void promise
+    .catch((error: unknown) => {
+      if (typeof error === "object" && error !== null) speculativePreloadErrors.add(error);
+    })
+    .finally(() => {
+      pendingSpeculativePreloads -= 1;
+    });
 }
 
 /**
@@ -87,11 +92,11 @@ function scheduleChunkReload(): boolean {
 export function handleChunkLoadErrors() {
   window.addEventListener("vite:preloadError", (event) => {
     const payload = (event as Event & { payload?: unknown }).payload;
-    if (pendingOptionalLoads > 0 && typeof payload === "object" && payload !== null) {
+    if (pendingSpeculativePreloads > 0 && typeof payload === "object" && payload !== null) {
       // Wait for the microtask checkpoint so the rejecting import's catch handler
-      // can tag `payload` before deciding whether the failed chunk was optional.
+      // can tag `payload` before deciding whether this error came from a hover preload.
       setTimeout(() => {
-        if (optionalChunkErrors.has(payload) && !requiredChunkLoadErrors.has(payload)) return;
+        if (speculativePreloadErrors.has(payload) && !requiredChunkLoadErrors.has(payload)) return;
         scheduleChunkReload();
       }, 0);
       return;

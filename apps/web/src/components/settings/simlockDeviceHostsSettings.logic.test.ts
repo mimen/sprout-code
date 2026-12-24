@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { SecretProviderId } from "@t3tools/contracts/secretReference";
+import { SecretProviderId, type EnvironmentId } from "@t3tools/contracts";
 
 import {
   newSimlockDeviceHost,

@@ -1,9 +1,8 @@
-import { leadingBoundary } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import {
   COMPOSER_CONTEXT_TERMINAL_TEXT_MAX_CHARS,
   ComposerContextId,
   type ComposerContextRecord,
-} from "@t3tools/contracts/composerContext";
+} from "@t3tools/contracts";
 import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
 import { msg } from "gt-i18n";
 import { useState } from "react";
@@ -17,7 +16,6 @@ import { addComposerDraftRecord, readComposerDraft } from "../../state/composerD
 import { Button } from "../../ui/Button.tsx";
 import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
-import { useFloatingBottom } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
@@ -32,8 +30,7 @@ import { queueComposerDraft } from "../thread/Composer.tsx";
 export function TerminalOutputScreen() {
   const theme = useTheme();
   const m = useMessages();
-  const insets = useSafeArea("left", "right");
-  const footerBottom = useFloatingBottom(0, 16);
+  const insets = useSafeArea("bottom", "left", "right");
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
   const params = useRoute().params as DetailRoutes["ThreadTerminalOutput"];
   const [lines] = useState(() => params.text.replace(/\n+$/, "").split("\n"));
@@ -67,12 +64,8 @@ export function TerminalOutputScreen() {
       return;
     }
     const draft = readComposerDraft(draftKey).text;
-    const separator = leadingBoundary(draft, draft.length);
-    queueComposerDraft(
-      threadRef,
-      `${draft}${separator}${formatComposerContextReference(record)} `,
-      "append",
-    );
+    const separator = draft === "" || /\s$/.test(draft) ? "" : " ";
+    queueComposerDraft(threadRef, `${draft}${separator}${formatComposerContextReference(record)} `);
     // Back past the terminal to the thread, whose composer now holds the chip.
     navigation.pop(2);
   };
@@ -131,7 +124,7 @@ export function TerminalOutputScreen() {
           paddingLeft: insets.left + 20,
           paddingRight: insets.right + 20,
           paddingTop: 16,
-          paddingBottom: footerBottom,
+          paddingBottom: Math.max(16, insets.bottom),
         }}
       >
         {tooLarge ? (

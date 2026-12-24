@@ -1,5 +1,5 @@
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
-import * as Atom from "effect/reactivity/Atom";
+import { Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../connection/catalog";
 import { environmentServerConfigsAtom, serverEnvironment } from "./server";

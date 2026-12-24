@@ -1,9 +1,9 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { isZipError } from "@t3tools/client-runtime/zip/error";
 import { ZIP_ERROR_MESSAGES } from "@t3tools/client-runtime/zip/error-messages";
-import { type M, mSource, msg } from "gt-react";
+import { msg } from "gt-react";
 
-import type { MessageResolver } from "~/i18n/messages";
+import { m, type MessageResolver } from "~/i18n/messages";
 
 import { isPreviewError, type PreviewFailure } from "./previewFailure";
 
@@ -143,14 +143,11 @@ const PREVIEW_FAILURE_MESSAGES = {
 
 export type PreviewFailureCode = keyof typeof PREVIEW_FAILURE_MESSAGES;
 
-export function previewFailureText(
-  failure: PreviewFailure,
-  resolve: MessageResolver = mSource,
-): string {
+export function previewFailureText(failure: PreviewFailure, resolve: MessageResolver = m): string {
   return failure.code ? resolve(PREVIEW_FAILURE_MESSAGES[failure.code]) : failure.message;
 }
 
-export function previewErrorText(cause: unknown, fallback: string, m: M): string {
+export function previewErrorText(cause: unknown, fallback: string): string {
   if (isPreviewError(cause) || isZipError(cause)) return m(PREVIEW_FAILURE_MESSAGES[cause.code]);
   return errorDisplayMessage(cause, m) ?? fallback;
 }

@@ -1,5 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ToolActivityIcon } from "@t3tools/contracts/providerRuntime";
+import type { EnvironmentId, ToolActivityIcon } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { createContext, type ReactNode, use } from "react";
 
@@ -19,13 +18,11 @@ export function McpServerIconsProvider({
   readonly environmentId: EnvironmentId;
   readonly children: ReactNode;
 }) {
-  // Most environments have no servers, so they never ask.
-  const hasServers = useAtomValue(
-    serverEnvironment.settingsValueAtom(environmentId),
-    (settings) => Object.keys(settings?.mcpServers ?? {}).length > 0,
-  );
+  // A Labs feature: without the gateway, no client asks for icons at all.
+  const gatewayOn =
+    useAtomValue(serverEnvironment.settingsValueAtom(environmentId))?.mcpGatewayEnabled === true;
   const icons = useEnvironmentQuery(
-    hasServers ? serverEnvironment.mcpServerIcons({ environmentId, input: {} }) : null,
+    gatewayOn ? serverEnvironment.mcpServerIcons({ environmentId, input: {} }) : null,
   ).data?.icons;
   const byName = new Map(
     Object.entries(icons ?? {}).map(([name, logoUrl]) => [

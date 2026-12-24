@@ -1,12 +1,12 @@
-import type { DesktopBridge, DesktopCliCommandState } from "@t3tools/contracts/ipc";
+import type { DesktopBridge, DesktopCliCommandState } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as Atom from "effect/reactivity/Atom";
+import { Atom } from "effect/reactivity";
 
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { msg } from "gt-react";
 
-import { markedTextEnglish, type MarkedText } from "@t3tools/client-runtime/errors";
+import { m } from "../i18n/messages";
 
 type DesktopCliCommandBridge = DesktopBridge["cliCommand"];
 
@@ -15,11 +15,7 @@ class DesktopCliCommandUnavailableError extends Schema.TaggedError<DesktopCliCom
   {},
 ) {
   override get message(): string {
-    return markedTextEnglish(this.i18nMessage);
-  }
-
-  get i18nMessage(): MarkedText {
-    return [msg("The t3 command is unavailable.")];
+    return m(msg("The t3 command is unavailable."));
   }
 }
 
@@ -28,11 +24,7 @@ class DesktopCliCommandLoadError extends Schema.TaggedError<DesktopCliCommandLoa
   { cause: Schema.Defect() },
 ) {
   override get message(): string {
-    return markedTextEnglish(this.i18nMessage);
-  }
-
-  get i18nMessage(): MarkedText {
-    return [msg("Failed to load the t3 command state.")];
+    return m(msg("Failed to load the t3 command state."));
   }
 }
 

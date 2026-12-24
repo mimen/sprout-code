@@ -1,6 +1,10 @@
-import { AuthFilesystemReadScope, AuthTerminalOperateScope } from "@t3tools/contracts/auth";
-import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { WorktreeLayoutCommand } from "@t3tools/contracts/workspaceFolders";
+import {
+  AuthFilesystemReadScope,
+  AuthTerminalOperateScope,
+  EnvironmentId,
+  ProjectId,
+  type WorktreeLayoutCommand,
+} from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { commands, page, userEvent } from "vite-plus/test/browser";
 

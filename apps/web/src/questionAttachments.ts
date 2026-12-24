@@ -10,17 +10,19 @@ import {
   resolvedQuestionDraftKeys,
   userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
-import type { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts/chatAttachment";
-import type { ThreadContextRecord } from "@t3tools/contracts/composerContext";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import {
+  type EnvironmentId,
+  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+  type RuntimeRequestId,
+  type ScopedThreadRef,
+  type ThreadContextRecord,
+  type ThreadId,
+} from "@t3tools/contracts";
 import { create } from "zustand";
-import { movePendingKeys, pendingKeyOwners } from "./components/chat/pendingKeys";
 import {
   type ComposerThreadTarget,
   composerTargetKey,
   DraftId,
-  questionAttachmentDraftEnvironmentPrefix,
   useComposerDraftStore,
 } from "./composerDraftStore";
 import {
@@ -169,7 +171,7 @@ export function createPendingUserInputVoicePersistentDraft(input: {
 }
 
 function questionAttachmentDraftPrefix(environmentId: EnvironmentId, threadId: ThreadId): string {
-  return `${questionAttachmentDraftEnvironmentPrefix(environmentId)}${encodeURIComponent(JSON.stringify(threadId))}-`;
+  return `${encodeURIComponent(JSON.stringify(environmentId))}:question-${encodeURIComponent(JSON.stringify(threadId))}-`;
 }
 
 export function questionAttachmentDraftId(
@@ -369,7 +371,6 @@ function pruneResolvedQuestionAttachmentDrafts(
   const keys = new Set([
     ...Object.keys(useComposerDraftStore.getState().draftsByThreadKey),
     ...Object.keys(useQuestionAttachmentPreparation.getState().counts),
-    ...pendingKeyOwners(),
   ]);
   const prefix = questionAttachmentDraftPrefix(environmentId, threadId);
   for (const key of resolvedQuestionDraftKeys(keys, prefix, pendingRequestIds)) {
@@ -378,7 +379,7 @@ function pruneResolvedQuestionAttachmentDrafts(
 }
 
 /**
- * A question closed by Stop, a provider timeout or a dismissal never sent
+ * Stop cancels an open question and a provider timeout expires it; neither sent
  * the typed answers, so they move to the thread's own draft (not a queued-message
  * edit the composer may be showing) with the thread chips they reference and
  * every file or image attached to them.
@@ -418,16 +419,14 @@ function returnUnsentAnswersToThreadDraft(
 
   const threadPrefix = questionAttachmentDraftPrefix(environmentId, threadId);
   const preparingKeys = Object.keys(useQuestionAttachmentPreparation.getState().counts);
-  const keyOwners = [...pendingKeyOwners()];
   const otherRequestKeys = new Set(
     resolvedQuestionDraftKeys(
-      [...preparingKeys, ...keyOwners, ...Object.keys(store.draftsByThreadKey)],
+      [...preparingKeys, ...Object.keys(store.draftsByThreadKey)],
       threadPrefix,
       unansweredRequestIds,
     ),
   );
   const wasUnanswered = (key: string) => key.startsWith(threadPrefix) && !otherRequestKeys.has(key);
-  for (const key of keyOwners.filter(wasUnanswered)) movePendingKeys(key, scopedThreadKey(target));
   for (const key of preparingKeys.filter(wasUnanswered)) {
     movePreparingComposerImagesToThread(key, target);
   }

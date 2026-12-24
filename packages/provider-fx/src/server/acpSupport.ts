@@ -1,7 +1,13 @@
 import type * as EffectAcpSchema from "effect-acp/compat";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import {
+  type ModelSelection,
+  type ProviderOptionDescriptor,
+  ProviderDriverKind,
+  type RuntimeMode,
+} from "@t3tools/contracts";
 import type { FxSettings } from "../settings.ts";
 import { getModelSelectionStringOptionValue } from "@t3tools/shared/model";
+import type * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -18,27 +24,42 @@ import {
 } from "@t3tools/provider-acp/server/clientPolicy";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 
-import {
-  FX_DEFAULT_EFFORT,
-  FX_DEFAULT_MODEL_SLUG,
-  FX_DRIVER_KIND,
-  FX_EFFORT_CONFIG_ID,
-  FX_FULL_ACCESS_MODE_ID,
-  FX_MODE_CONFIG_ID,
-  FX_SUPPORTED_RUNTIME_MODES,
-  type FxModelChoice,
-} from "./constants.ts";
-
-export {
-  FX_DRIVER_KIND,
-  FX_FULL_ACCESS_MODE_ID,
-  FX_MODE_CONFIG_ID,
-  FX_SUPPORTED_RUNTIME_MODES,
-  type FxModelChoice,
-};
-
+export const FX_DRIVER_KIND = ProviderDriverKind.make("fx");
+/** T3's slug for "Default": the model `fx status` reports, never an fx model id. */
+export const FX_DEFAULT_MODEL_SLUG = "default";
 const FX_PROVIDER_CONFIG_ID = "provider";
 const FX_MODEL_CONFIG_ID = "model";
+export const FX_MODE_CONFIG_ID = "mode";
+const FX_EFFORT_CONFIG_ID = "effort";
+const FX_DEFAULT_EFFORT = "medium";
+
+const FX_EFFORT_LABELS = {
+  auto: "Auto",
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  xhigh: "Extra High",
+  max: "Max",
+} as const;
+
+export const FX_EFFORT_OPTION_DESCRIPTOR: ProviderOptionDescriptor = {
+  id: FX_EFFORT_CONFIG_ID,
+  label: "Effort",
+  type: "select",
+  options: Object.entries(FX_EFFORT_LABELS).map(([id, label]) => ({
+    id,
+    label,
+    ...(id === FX_DEFAULT_EFFORT ? { isDefault: true } : {}),
+  })),
+};
+
+/** Every fx offers these; the provider snapshot adds Full access where `fx status` lists `full-access`. */
+export const FX_SUPPORTED_RUNTIME_MODES = [
+  "approval-required",
+  "auto",
+] as const satisfies ReadonlyArray<RuntimeMode>;
+/** fx 0.0.14+; fx 0.0.13 has no such mode. */
+export const FX_FULL_ACCESS_MODE_ID = "full-access";
 /** fx 0.0.13 answers a cancelled prompt with `stopReason: cancelled`. */
 export const FX_ACP_CANCEL_BEHAVIOR = "wait-for-prompt" as const;
 /** fx inherits the user's `~/.fx/mcp.json` servers only when session setup asks for them. */
@@ -102,7 +123,7 @@ export function fxToolCallWasCancelled(payload: unknown): boolean {
  * never launches a mode that performs writes the policy meant to confine.
  */
 export function fxSessionModeForPolicy(
-  policy: ProviderAdapter.ProviderAdapterRuntimePolicy,
+  policy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
 ): "ask" | "auto" | typeof FX_FULL_ACCESS_MODE_ID {
   if (policy.approvalPolicy !== undefined || policy.sandboxPolicy !== undefined) return "ask";
   switch (policy.runtimeMode) {
@@ -120,7 +141,7 @@ export function fxSessionModeForPolicy(
  * prompt reaches the user. Full access answers by the shared ACP policy.
  */
 export function fxPermissionDisposition(
-  policy: ProviderAdapter.ProviderAdapterRuntimePolicy,
+  policy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
   request: EffectAcpSchema.RequestPermissionRequest,
 ): AcpPermissionDisposition {
   switch (fxSessionModeForPolicy(policy)) {
@@ -209,6 +230,15 @@ export function withFxSessionMode(
   };
 }
 
+/** A model on one fx backend (`gateway`, `google`, `codex`, `grok`, or a configured endpoint's id). */
+export interface FxModelChoice {
+  readonly backend: string | undefined;
+  readonly model: string;
+}
+
+/** fx backend ids never contain `:`, so the first one ends the backend. */
+export const fxModelSlug = (backend: string, model: string) => `${backend}:${model}`;
+
 /** A slug without a known backend is a model id for the session's current backend. */
 function parseFxModelSlug(slug: string, backends: ReadonlyArray<string>): FxModelChoice {
   const separator = slug.indexOf(":");
@@ -294,27 +324,20 @@ export const applyFxModelSelection = Effect.fn("applyFxModelSelection")(function
   );
 });
 
-/** The shared option loop writes a stored effort; a thread without one starts at medium, or auto if medium is not advertised. */
+/** The shared option loop writes a stored effort; a thread without one starts at medium. */
 export const applyFxEffortDefault = Effect.fn("applyFxEffortDefault")(function* (
-  runtime: Pick<
-    AcpSessionRuntime.AcpSessionRuntime["Service"],
-    "getConfigOptions" | "setConfigOption"
-  >,
+  runtime: AcpSessionRuntime.AcpSessionRuntime["Service"],
   modelSelection: ModelSelection,
 ): Effect.fn.Return<void, EffectAcpErrors.AcpError> {
   if (getModelSelectionStringOptionValue(modelSelection, FX_EFFORT_CONFIG_ID)) return;
   const option = (yield* runtime.getConfigOptions).find(
     (entry) => entry.id === FX_EFFORT_CONFIG_ID && entry.type === "select",
   );
-  if (option === undefined) return;
-  const values = collectSessionConfigOptionValues(option);
-  const target = values.includes(FX_DEFAULT_EFFORT)
-    ? FX_DEFAULT_EFFORT
-    : values.includes("auto")
-      ? "auto"
-      : undefined;
-  if (target !== undefined) {
-    yield* runtime.setConfigOption(FX_EFFORT_CONFIG_ID, target);
+  if (
+    option !== undefined &&
+    collectSessionConfigOptionValues(option).includes(FX_DEFAULT_EFFORT)
+  ) {
+    yield* runtime.setConfigOption(FX_EFFORT_CONFIG_ID, FX_DEFAULT_EFFORT);
   }
 });
 
@@ -331,7 +354,7 @@ export const makeFxAcpRuntime = Effect.fn("makeFxAcpRuntime")(function* (
 ): Effect.fn.Return<
   AcpSessionRuntime.AcpSessionRuntime["Service"],
   EffectAcpErrors.AcpError,
-  ChildProcessSpawner.ChildProcessSpawner | Scope.Scope
+  ChildProcessSpawner.ChildProcessSpawner | SecureRandom.SecureRandom | Scope.Scope
 > {
   const { fxSettings, environment, ...runtimeOptions } = input;
   const context = yield* Layer.build(

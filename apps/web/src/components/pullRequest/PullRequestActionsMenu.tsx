@@ -6,14 +6,14 @@ import {
 } from "@t3tools/client-runtime/pull-request-editing";
 import type { ChangeRequestTerminology } from "@t3tools/client-runtime/source-control-clients";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type {
+  EnvironmentId,
   PullRequestAction,
   PullRequestDetail,
   PullRequestMergeMethod,
   PullRequestRef,
-} from "@t3tools/contracts/pullRequest";
+  ScopedThreadRef,
+} from "@t3tools/contracts";
 import {
   ArrowUpRightIcon,
   BookOpenIcon,
@@ -30,6 +30,7 @@ import { Select, msg, T, useGT, useMessages, select } from "gt-react";
 import { useId, useState } from "react";
 
 import { useOpenLink } from "~/browser/useOpenLink";
+import { m } from "~/i18n/messages";
 
 import { shortcutLabelForCommand } from "~/keybindings";
 import { pullRequestEnvironment } from "~/state/pullRequests";
@@ -204,8 +205,8 @@ export function PullRequestActionsMenu({
       setMaintainerEditsChoice(previousChoice);
       toastManager.add({
         type: "error",
-        title: resolve(msg("Could not save maintainer access")),
-        description: readableFailure(squashAtomCommandFailure(result), resolve(msg("Try again."))),
+        title: m(msg("Could not save maintainer access")),
+        description: readableFailure(squashAtomCommandFailure(result), m(msg("Try again."))),
       });
       return;
     }
@@ -520,7 +521,7 @@ export function PullRequestActionsMenu({
             {shortcutLabelForCommand(keybindings, "pullRequest.copyNumber")}
           </MenuShortcut>
         </MenuItem>
-        {can("close") ? (
+        {detail.state === "open" && can("close") ? (
           <>
             <MenuSeparator />
             <MenuItem
@@ -554,7 +555,7 @@ export function PullRequestActionsMenu({
                   )}`}
             </MenuItem>
           </>
-        ) : can("reopen") ? (
+        ) : detail.state === "closed" && can("reopen") ? (
           <>
             <MenuSeparator />
             <MenuItem disabled={actionPending} onClick={() => void perform("reopen")}>
@@ -571,7 +572,7 @@ export function PullRequestActionsMenu({
               </T>
             </MenuItem>
           </>
-        ) : can("revert") ? (
+        ) : detail.state === "merged" && can("revert") ? (
           <>
             <MenuSeparator />
             <MenuItem
@@ -601,7 +602,7 @@ export function PullRequestActionsMenu({
                 <span>
                   {pendingAction === "delete-branch" ? gt`Deleting branch...` : gt`Delete branch`}
                 </span>
-                <span dir="ltr" className="truncate text-xs text-muted-foreground">
+                <span className="truncate text-xs text-muted-foreground">
                   {environmentConnected ? detail.headBranch : gt`Reconnect to delete this branch`}
                 </span>
               </span>

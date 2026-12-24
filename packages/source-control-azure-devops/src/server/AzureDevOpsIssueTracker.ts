@@ -17,7 +17,7 @@ import {
   type IssueInvolvement,
   type IssueLinkedPullRequest,
   type IssueViewerPermissions,
-} from "@t3tools/contracts/issue";
+} from "@t3tools/contracts";
 import {
   IssueTrackerError,
   type IssueTrackerApi,

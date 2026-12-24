@@ -2,7 +2,8 @@ import { assert, describe, expect, it } from "@effect/vitest"
 import { Effect, FileSystem, Layer, Option, Path, PlatformError, Ref, Result, Stdio } from "effect"
 import { Argument, CliOutput, Command, Flag } from "effect/cli"
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
-import { TestConsole, TestTerminal } from "effect/testing"
+import { TestConsole } from "effect/testing"
+import * as MockTerminal from "./services/MockTerminal.ts"
 
 const ConsoleLayer = TestConsole.layer
 const FileSystemLayer = FileSystem.layerNoop({
@@ -25,7 +26,7 @@ const FileSystemLayer = FileSystem.layerNoop({
       : Effect.void
 })
 const PathLayer = Path.layer
-const TerminalLayer = TestTerminal.layer()
+const TerminalLayer = MockTerminal.layer
 const CliOutputLayer = CliOutput.layer(
   CliOutput.defaultFormatter({
     colors: false

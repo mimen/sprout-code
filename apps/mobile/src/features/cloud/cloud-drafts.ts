@@ -6,7 +6,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import { msg, plural, part } from "gt-react-native";
 
 import { connectionAtomRuntime } from "../../connection/runtime";
-import { markedTextEnglish, type MarkedText } from "@t3tools/client-runtime/errors";
+import { m } from "../../i18n/messages";
 import { archiveCloudComposerDrafts } from "../../state/use-composer-drafts";
 
 export class CloudDraftArchiveError extends Schema.TaggedError<CloudDraftArchiveError>()(
@@ -18,18 +18,14 @@ export class CloudDraftArchiveError extends Schema.TaggedError<CloudDraftArchive
   },
 ) {
   override get message(): string {
-    return markedTextEnglish(this.i18nMessage);
-  }
-
-  get i18nMessage(): MarkedText {
-    return [
+    return m(
       msg`${plural(
         { count: this.environmentCount },
         {
           other: part`Could not preserve local drafts for ${{ count: this.environmentCount }} cloud environments before sign-out.`,
         },
       )}`,
-    ];
+    );
   }
 }
 

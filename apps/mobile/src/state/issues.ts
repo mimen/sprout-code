@@ -6,8 +6,7 @@ import {
   type IssueListTarget,
 } from "@t3tools/client-runtime/state/issues";
 import { useAtomValue } from "@effect/atom-react";
-import { useMessages } from "gt-react-native";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId } from "@t3tools/contracts";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 import { appAtomRegistry } from "./atom-registry";
@@ -15,16 +14,14 @@ import { formatEnvironmentQueryError } from "./query";
 
 export const issueEnvironment = createIssueEnvironmentAtoms(connectionAtomRuntime);
 
-const mergedIssueLists = createMergedIssueListAtoms(issueEnvironment);
+const mergedIssueLists = createMergedIssueListAtoms(issueEnvironment, formatEnvironmentQueryError);
 
 /** One listing read across every environment asked. */
 export function useIssueList(targets: ReadonlyArray<IssueListTarget>) {
   const list = mergedIssueLists.atom(targets);
-  const { failure, ...view } = useAtomValue(list);
-  const m = useMessages();
+  const view = useAtomValue(list);
   return {
     ...view,
-    error: failure === null ? null : formatEnvironmentQueryError(failure, m),
     readAnswers: () => appAtomRegistry.get(list).answers,
     refresh: () => mergedIssueLists.refresh(appAtomRegistry, targets, "manual"),
   };
@@ -35,13 +32,14 @@ export function refreshIssueLists(environmentId: EnvironmentId) {
   mergedIssueLists.refreshEnvironment(appAtomRegistry, environmentId);
 }
 
-const mergedIssueCandidates = createMergedIssueCandidatesAtoms(issueEnvironment.candidates);
+const mergedIssueCandidates = createMergedIssueCandidatesAtoms(
+  issueEnvironment.candidates,
+  formatEnvironmentQueryError,
+);
 
 /** The labels and people of every scope a list filter covers; no targets reads nothing. */
 export function useIssueFilterCandidates(targets: ReadonlyArray<IssueCandidatesTarget>) {
-  const { failure, ...view } = useAtomValue(mergedIssueCandidates.atom(targets));
-  const m = useMessages();
-  return { ...view, error: failure === null ? null : formatEnvironmentQueryError(failure, m) };
+  return useAtomValue(mergedIssueCandidates.atom(targets));
 }
 
 /** Asks again only the scopes that failed; the ones that answered keep their answer. */

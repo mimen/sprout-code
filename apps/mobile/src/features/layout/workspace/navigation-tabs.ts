@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { msg } from "gt-react-native";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { AsyncResult } from "effect/reactivity";
 import { Platform } from "react-native";
 import {
   NAVIGATION_TAB_LABELS,

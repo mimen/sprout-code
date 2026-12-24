@@ -1,20 +1,17 @@
 import type { PullRequestAgentTask } from "@t3tools/client-runtime/pull-request-agent-tasks";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import type { MenuAction } from "@react-native-menu/menu";
-import type {
-  PullRequestDetail,
-  PullRequestLinkedThreadsResult,
-} from "@t3tools/contracts/pullRequest";
-import { mSource, msg, select } from "gt-react-native";
+import type { PullRequestDetail, PullRequestLinkedThreadsResult } from "@t3tools/contracts";
+import { msg, select } from "gt-react-native";
 
-import type { MessageResolver } from "../../i18n/messages";
+import { m, type MessageResolver } from "../../i18n/messages";
 import { changeRequestTermKind } from "../../lib/changeRequestTerm";
 
 export function pullRequestAgentThreadActions(
   threads: PullRequestLinkedThreadsResult["threads"],
   task: PullRequestAgentTask,
   canAsk: boolean,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ): MenuAction[] {
   const active: MenuAction[] = [];
   const settled: MenuAction[] = [];
@@ -46,7 +43,7 @@ export function pullRequestAgentThreadActions(
 export function pullRequestAgentActions(
   pr: PullRequestDetail,
   canWatch: boolean,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ) {
   const term = changeRequestTermKind(sourceControlClients.get(pr.provider).changeRequest);
   return [

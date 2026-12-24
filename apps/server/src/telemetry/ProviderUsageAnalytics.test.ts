@@ -1,8 +1,13 @@
-import { NodeId, ProviderThreadId, ProviderTurnId, RunId } from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationV2ProviderTurn } from "@t3tools/contracts/orchestrationV2";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { TurnTokenUsage } from "@t3tools/contracts/providerRuntime";
-import type { ServerProvider } from "@t3tools/contracts/server";
+import {
+  NodeId,
+  ProviderInstanceId,
+  ProviderThreadId,
+  ProviderTurnId,
+  RunId,
+  type OrchestrationV2ProviderTurn,
+  type ServerProvider,
+  type TurnTokenUsage,
+} from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -10,8 +15,6 @@ import * as Layer from "effect/Layer";
 
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as AnalyticsService from "./AnalyticsService.ts";
-import { makeTestAnalytics } from "../../testkit/AnalyticsFixtures.ts";
-import { projectEvent } from "./eventProjection.ts";
 import { modelLabel } from "./ProviderDimensions.ts";
 import {
   ProviderTurnAnalytics,
@@ -21,63 +24,66 @@ import {
   type ProviderTurnSegment,
 } from "./ProviderUsageAnalytics.ts";
 
-const makeServerProvider = (driver: string, models: ReadonlyArray<string>): ServerProvider => ({
-  instanceId: ProviderInstanceId.make(driver),
-  driver: ProviderDriverKind.make(driver),
-  enabled: true,
-  installed: true,
-  version: null,
-  status: "ready",
-  auth: { status: "authenticated" },
-  checkedAt: "2026-06-01T12:00:00.000Z",
-  models: models.map((slug) => ({
-    slug,
-    name: slug,
-    isCustom: false,
-    capabilities: null,
-  })),
-  slashCommands: [],
-  skills: [],
-});
-
-const providers: ReadonlyArray<ServerProvider> = [
-  makeServerProvider("codex", ["gpt-6-sol"]),
-  makeServerProvider("claudeAgent", ["claude-opus-5-5"]),
-];
+const providers = [
+  { driver: "codex", models: [{ slug: "gpt-6-sol" }] },
+  { driver: "pi", models: [{ slug: "/Users/jane/models/llama.gguf", aliases: ["pi-local"] }] },
+  { driver: "claudeAgent", models: [{ slug: "claude-opus-5-5" }, { slug: "claude-haiku-4-5" }] },
+  // Antigravity ships models before the bundled manifest lists them.
+  {
+    driver: "antigravity",
+    models: [
+      { slug: "gemini-4-neon", aliases: ["antigravity-default"] },
+      { slug: "gemini-4-hydrogen" },
+    ],
+  },
+].map(
+  ({ driver, models }) =>
+    ({
+      instanceId: ProviderInstanceId.make(driver),
+      driver,
+      auth: { status: "authenticated" },
+      models: models.map((model) => ({ ...model, isCustom: false })),
+    }) as unknown as ServerProvider,
+);
 const label = (driver: string, model: string) => modelLabel(providers, driver, model);
 
 const at = (ms: number) => DateTime.makeUnsafe(ms);
-const complete = (
-  input: number,
-  output: number,
-  extra: Partial<Extract<TurnTokenUsage, { readonly usageStatus: "complete" }>> = {},
-): TurnTokenUsage => ({
-  usageStatus: "complete",
-  usageScope: "main_agent",
-  hasSubagents: false,
-  inputTokens: input,
-  outputTokens: output,
-  ...extra,
-});
+const complete = (input: number, output: number, extra: Partial<TurnTokenUsage> = {}) =>
+  ({
+    usageStatus: "complete",
+    usageScope: "main_agent",
+    hasSubagents: false,
+    inputTokens: input,
+    outputTokens: output,
+    ...extra,
+  }) as TurnTokenUsage;
 
-const turn = (id: string, usage: TurnTokenUsage): OrchestrationV2ProviderTurn => ({
+const turn = (
+  id: string,
+  usage: TurnTokenUsage | undefined,
+  status: OrchestrationV2ProviderTurn["status"] = "completed",
+): OrchestrationV2ProviderTurn => ({
   id: ProviderTurnId.make(id),
   providerThreadId: ProviderThreadId.make("provider-thread"),
   nodeId: NodeId.make(`node:${id}`),
   runAttemptId: null,
   nativeTurnRef: null,
   ordinal: 1,
-  status: "completed",
+  status,
   startedAt: at(1_000),
   completedAt: at(4_000),
-  turnTokenUsage: usage,
+  ...(usage === undefined ? {} : { turnTokenUsage: usage }),
 });
 
-const context = (runId: string, segment: ProviderTurnSegment): ProviderTurnAnalyticsContext => ({
+const context = (
+  runId: string,
+  segment: ProviderTurnSegment,
+  model = "gpt-6-sol",
+): ProviderTurnAnalyticsContext => ({
   runId: RunId.make(runId),
   modelSelection: {
     instanceId: ProviderInstanceId.make("codex"),
-    model: "gpt-6-sol",
+    model,
     options: [
       { id: "reasoningEffort", value: "xhigh" },
       { id: "serviceTier", value: "priority" },
@@ -89,39 +95,31 @@ const context = (runId: string, segment: ProviderTurnSegment): ProviderTurnAnaly
   segment,
 });
 
-const settled = (runId: string) => ({
+const settled = (runId: string, childrenRunning = false) => ({
   runId: RunId.make(runId),
   status: "completed" as const,
   completedAt: at(9_000),
-  childrenRunning: false,
+  childrenRunning,
 });
 
 describe("provider usage reporting", () => {
   it.effect(
     "records one request across a continuation, a child, a replay, and a late child",
     () => {
-      const recorded: Array<readonly [string, Readonly<Record<string, unknown>> | undefined]> = [];
+      const recorded: Array<readonly [string, unknown]> = [];
       const layerTest = layer.pipe(
         Layer.provide(
           Layer.mergeAll(
-            Layer.succeed(
-              AnalyticsService.AnalyticsService,
-              makeTestAnalytics((event, properties) =>
+            Layer.mock(AnalyticsService.AnalyticsService)({
+              record: (event, properties) =>
                 Effect.sync(() => {
                   recorded.push([event, properties]);
                   return true;
                 }),
-              ),
-            ),
-            Layer.effect(
-              ProviderRegistry.ProviderRegistry,
-              Effect.map(ProviderRegistry.ProviderRegistry, (base) =>
-                ProviderRegistry.ProviderRegistry.of({
-                  ...base,
-                  getProviders: Effect.succeed(providers),
-                }),
-              ),
-            ).pipe(Layer.provide(ProviderRegistry.layerEmpty)),
+            }),
+            Layer.mock(ProviderRegistry.ProviderRegistry)({
+              getProviders: Effect.succeed(providers),
+            }),
           ),
         ),
       );
@@ -160,12 +158,8 @@ describe("provider usage reporting", () => {
         const requests = recorded.filter(([event]) => event === "provider.request.completed");
         expect(recorded.filter(([event]) => event === "provider.turn.completed")).toHaveLength(5);
         expect(requests).toHaveLength(2);
-        const sentAt = (tier: "minimal" | "full") =>
-          projectEvent(tier, "provider.request.completed", requests[0]?.[1])?.properties;
-        // Raw model names leave at Full only.
-        expect(sentAt("full")).toMatchObject({ rawModel: "gpt-6-sol" });
-        // The whole Minimal payload: no run, turn, or thread ids, prompts, or raw model names.
-        expect(sentAt("minimal")).toEqual({
+        // The whole payload: no run, turn, or thread ids, prompts, or raw model names.
+        expect(requests[0]?.[1]).toEqual({
           reportVersion: 2,
           provider: "codex",
           requestKind: "user",

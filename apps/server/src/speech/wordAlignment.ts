@@ -1,13 +1,11 @@
-import type { SpeechSynthesisWord } from "@t3tools/contracts/readAloud";
+import type { SpeechSynthesisWord } from "@t3tools/contracts";
 
 /** The whitespace-separated words of `text`, as UTF-16 offsets. */
 export function textWords(text: string) {
-  const words: Array<{ start: number; end: number }> = [];
-  const pattern = /\S+/g;
-  for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
-    words.push({ start: match.index, end: pattern.lastIndex });
-  }
-  return words;
+  return [...text.matchAll(/\S+/g)].map((match) => ({
+    start: match.index,
+    end: match.index + match[0].length,
+  }));
 }
 
 /**

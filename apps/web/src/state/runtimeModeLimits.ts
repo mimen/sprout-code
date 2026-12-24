@@ -1,6 +1,8 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ProviderRuntimeModeLimit } from "@t3tools/contracts/server";
+import type {
+  EnvironmentId,
+  ProviderInstanceId,
+  ProviderRuntimeModeLimit,
+} from "@t3tools/contracts";
 import { createContext } from "react";
 
 import { useEnvironmentQuery } from "./query";

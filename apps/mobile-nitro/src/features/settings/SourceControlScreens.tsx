@@ -22,13 +22,16 @@ import {
   type SourceControlHostCredentials,
   type SourceControlHostSettings,
 } from "@t3tools/client-runtime/source-control-clients";
-import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { IssueTrackerConnection, IssueTrackerConnectionList } from "@t3tools/contracts/issue";
-import type { SourceControlSignInPrompt } from "@t3tools/contracts/sourceControl";
+import {
+  AuthSettingsWriteScope,
+  type EnvironmentId,
+  type IssueTrackerConnection,
+  type IssueTrackerConnectionList,
+  type ProjectId,
+  type SourceControlSignInPrompt,
+} from "@t3tools/contracts";
 import * as Option from "effect/Option";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import type * as Atom from "effect/reactivity/Atom";
+import { AsyncResult, type Atom } from "effect/reactivity";
 import { msg } from "gt-i18n";
 import { type ReactNode, useRef, useState } from "react";
 import { useNavigation, useRoute } from "nitro-ui-navigation";
@@ -428,13 +431,13 @@ export function SourceControlProviderScreen() {
   const disabled = !canWrite || !canUpdate;
   if (!environment || !definition) {
     return (
-      <SettingsPage lazy>
+      <SettingsPage>
         <Unavailable />
       </SettingsPage>
     );
   }
   return (
-    <SettingsPage lazy>
+    <SettingsPage>
       {item ? (
         <Note>
           {[Option.getOrNull(item.version), sourceControlProviderSummary(item, m)]
@@ -840,7 +843,7 @@ export function IssueTrackerScreen() {
   const disabled = !canWrite || !canEdit;
   if (!environment || !tracker) {
     return (
-      <SettingsPage lazy>
+      <SettingsPage>
         <Unavailable />
       </SettingsPage>
     );
@@ -853,7 +856,7 @@ export function IssueTrackerScreen() {
       (query.data?.accounts ?? []).some((account) => account.tracker === tracker.tracker)) &&
     environment.serverConfig.environment.capabilities.issueTrackerAccounts === true;
   return (
-    <SettingsPage lazy>
+    <SettingsPage>
       <Note>{issueTrackerSummary(tracker, bindings, m)}</Note>
       <IssueTrackerCredentialForm
         title={tracker.credential.label}

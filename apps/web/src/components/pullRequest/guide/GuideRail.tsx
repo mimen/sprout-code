@@ -1,4 +1,4 @@
-import type { PullRequestReviewGuideStop } from "@t3tools/contracts/pullRequestReviewGuide";
+import type { PullRequestReviewGuideStop } from "@t3tools/contracts";
 import { T, useGT, useMessages, plural, part } from "gt-react";
 import { CheckIcon } from "lucide-react";
 

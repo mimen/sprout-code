@@ -1,5 +1,6 @@
 import { downloadAttachmentForPreview } from "./attachmentDownload";
-import { getMessages, msg } from "gt-react-native";
+import { msg } from "gt-react-native";
+import { m } from "../i18n/messages";
 
 export function isPdfPreviewUri(uri: string): boolean {
   try {
@@ -42,9 +43,7 @@ export async function preparePdfPreview(uri: string, signal: AbortSignal) {
       const header = await handle.readBytes(5);
       if (String.fromCharCode(...header) !== "%PDF-") {
         throw new Error(
-          (await getMessages())(
-            msg("The server did not return a PDF. Check the connection and try again."),
-          ),
+          m(msg("The server did not return a PDF. Check the connection and try again.")),
         );
       }
     } finally {

@@ -1,24 +1,15 @@
-import { mSource, msg, type M } from "gt-i18n";
-import { errorDisplayMessage, translatableMessage } from "../errors/translatable.ts";
+import { msg } from "gt-i18n";
+import { translatableMessage } from "../errors/translatable.ts";
 import type { QueryPersistence } from "./queryPersistence.ts";
 import { createCommandPermissions } from "./commandPermissions.ts";
 import { followStreamInEnvironment } from "./environmentStreams.ts";
-import * as EnvironmentSessions from "./environmentSessions.ts";
-import {
-  connectionChanges,
-  type EnvironmentConnection,
-  INITIAL_SESSION_GENERATION,
-  nextSessionGeneration,
-  type SessionGeneration,
-} from "./environmentSessions.ts";
 import { reuseUnchanged } from "./serverConfigProjection.ts";
 export { runStreamInEnvironment, followStreamInEnvironment } from "./environmentStreams.ts";
 import {
+  type ClientGuardedRpcTag,
   EnvironmentId,
   type EnvironmentId as EnvironmentIdType,
-} from "@t3tools/contracts/baseSchemas";
-import type { ClientGuardedRpcTag } from "@t3tools/contracts/clientRpcPermissions";
-import { OrchestrationV2DispatchCommandError } from "@t3tools/contracts/orchestrationV2";
+} from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -29,11 +20,9 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Atom from "effect/reactivity/Atom";
-import * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 
-import type { ConnectionAttemptError } from "../connection/model.ts";
+import type { ConnectionAttemptError, SupervisorConnectionState } from "../connection/model.ts";
 import * as EnvironmentRegistry from "../connection/registry.ts";
 import {
   type EnvironmentRpcInput,
@@ -54,7 +43,6 @@ import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import type * as RpcSession from "../rpc/session.ts";
 
 const isEnvironmentRpcUnavailable = Schema.is(EnvironmentRpcUnavailableError);
-const isDispatchError = Schema.is(OrchestrationV2DispatchCommandError);
 
 /**
  * Holds back the unavailable failure of a query whose session went away. The
@@ -414,16 +402,9 @@ export function isAtomCommandInterrupted(result: AtomCommandResult<unknown, unkn
   return result._tag === "Failure" && Cause.hasInterruptsOnly(result.cause);
 }
 
-/** A transport failure or a failure after commit leaves the command unanswered. */
+/** The command may have been applied even though its reply was lost with the socket. */
 export function isAtomCommandOutcomeUnknown(result: AtomCommandResult<unknown, unknown>): boolean {
-  if (result._tag !== "Failure") return false;
-  if (isLostTransportCause(result.cause) || Cause.hasDies(result.cause)) return true;
-  const error = Cause.squash(result.cause);
-  if (isDispatchError(error) && error.commandType === "message.dispatch") {
-    // The RPC carries the server's cause as a defect. Its name survives the wire, its tag does not.
-    return !(error.cause instanceof Error) || error.cause.name === "OrchestratorDispatchError";
-  }
-  return isEnvironmentRpcUnavailable(error) && error.outcomeUnknown === true;
+  return result._tag === "Failure" && isLostTransportCause(result.cause);
 }
 
 export function squashAtomCommandFailure(result: {
@@ -432,14 +413,6 @@ export function squashAtomCommandFailure(result: {
   const squashed = Cause.squash(result.cause);
   // A server `Effect.die("text")` decodes over RPC as a bare string; callers read `Error`s.
   return typeof squashed === "string" ? new Error(squashed) : squashed;
-}
-
-export function atomCommandFailureMessage(
-  result: { readonly cause: Cause.Cause<unknown> },
-  resolve: M = mSource,
-): string {
-  const error = squashAtomCommandFailure(result);
-  return errorDisplayMessage(error, resolve) ?? String(error);
 }
 
 export async function settleAsyncResult<A, E>(
@@ -615,20 +588,15 @@ const refreshOnSignalWhileRead =
       (get) => {
         const current = get(signal);
         const cacheAtom = self.initialValueTarget ?? self;
-        // The held value, without building: an idle query can be stale already, and building it
-        // here to refresh it right after would start two reads.
-        const held = get.registry.getNodes().get(cacheAtom)?.valueOption() as
-          | Option.Option<A>
-          | undefined;
+        const wasLive = get.registry.getNodes().has(cacheAtom);
+        get.subscribe(self, (value) => get.setSelf(value));
         const changed =
-          held !== undefined &&
+          wasLive &&
           readUnder.has(get.registry) &&
           !signal.equals(readUnder.get(get.registry), current);
         readUnder.set(get.registry, current);
-        if (changed && !Option.exists(held, isFinal)) get.refresh(self);
-        // A dependency, not a subscription: that would keep `self` observed, and polling, for as
-        // long as an idle reader above holds this node.
-        return get(self);
+        if (changed && !isFinal(get.once(self))) get.refresh(self);
+        return get.once(self);
       },
       { initialValueTarget: self },
     );
@@ -698,9 +666,10 @@ export const revalidateOnMount =
 export const selectEnvironmentQueryData = <A, E>(result: AsyncResult.AsyncResult<A, E>): A | null =>
   AsyncResult.getOrElse(result, () => null);
 
-/** Reading with no failure to show. A retry after a failure is `waiting` too, but keeps its error. */
-export const isAwaitingAnswer = <A, E>(result: AsyncResult.AsyncResult<A, E>): boolean =>
-  result.waiting && !AsyncResult.isFailure(result);
+type EnvironmentConnection = readonly [
+  SupervisorConnectionState,
+  Option.Option<RpcSession.RpcSession>,
+];
 
 const connectionAtomsByRuntime = new WeakMap<
   object,
@@ -719,45 +688,25 @@ function environmentConnectionAtoms<R, ER>(
   const existing = connectionAtomsByRuntime.get(runtime);
   if (existing !== undefined) return existing;
   const family = Atom.family((environmentId: EnvironmentIdType) =>
-    runtime.atom(connectionChanges(environmentId), { initialValue: null }),
+    runtime.atom(
+      followStreamInEnvironment(
+        environmentId,
+        Stream.unwrap(
+          EnvironmentSupervisor.EnvironmentSupervisor.pipe(
+            Effect.map((supervisor) =>
+              SubscriptionRef.changes(supervisor.state).pipe(
+                Stream.zipLatest(SubscriptionRef.changes(supervisor.session)),
+              ),
+            ),
+          ),
+        ),
+      ),
+      { initialValue: null },
+    ),
   ) as (
     environmentId: EnvironmentIdType,
   ) => Atom.Atom<AsyncResult.AsyncResult<EnvironmentConnection | null>>;
   connectionAtomsByRuntime.set(runtime, family);
-  return family;
-}
-
-const queryConnectionAtomsByRuntime = new WeakMap<
-  object,
-  (environmentId: EnvironmentIdType) => Atom.Atom<EnvironmentConnection | null>
->();
-
-/**
- * The connection as a query's read sees it. `confirmedResumes` is for thread lists; a socket
- * that answered a resume probe delivered everything, so queries must not refetch for it.
- */
-function queryConnectionAtoms<R, ER>(
-  runtime: Atom.AtomRuntime<EnvironmentRegistry.EnvironmentRegistry | R, ER>,
-) {
-  const existing = queryConnectionAtomsByRuntime.get(runtime);
-  if (existing !== undefined) return existing;
-  const connectionAtom = environmentConnectionAtoms(runtime);
-  const family = Atom.family((environmentId: EnvironmentIdType) =>
-    Atom.make((get): EnvironmentConnection | null => {
-      const next = AsyncResult.getOrElse(get(connectionAtom(environmentId)), () => null);
-      const previous = Option.getOrNull(get.self<EnvironmentConnection | null>());
-      if (previous === null || next === null) return next;
-      const [{ confirmedResumes: _previous, ...previousState }, previousSession] = previous;
-      const [{ confirmedResumes: _next, ...nextState }, nextSession] = next;
-      const same =
-        Option.getOrUndefined(previousSession) === Option.getOrUndefined(nextSession) &&
-        (Object.keys(nextState) as Array<keyof typeof nextState>).every((key) =>
-          Object.is(previousState[key], nextState[key]),
-        );
-      return same ? previous : next;
-    }),
-  );
-  queryConnectionAtomsByRuntime.set(runtime, family);
   return family;
 }
 
@@ -774,8 +723,9 @@ const sessionGenerationAtomsByRuntime = new WeakMap<
 >();
 
 /**
- * Counts established sessions (`nextSessionGeneration`), so failed one-shot reads can watch it to
- * run again. `EnvironmentSessions.sessionGeneration` is the same count for services.
+ * Counts established sessions; it changes only when a new one comes up, so failed one-shot reads
+ * can watch it to run again. Keyed on the session object because the supervisor's `generation`
+ * restarts when the registry installs a new supervisor (re-pairing, route edits).
  */
 export function environmentSessionGenerationAtom<R, ER>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry.EnvironmentRegistry | R, ER>,
@@ -785,11 +735,19 @@ export function environmentSessionGenerationAtom<R, ER>(
   if (family === undefined) {
     const connectionAtom = environmentConnectionAtoms(runtime);
     const sessionsSeen = Atom.family((id: EnvironmentIdType) =>
-      Atom.make((get): SessionGeneration =>
-        nextSessionGeneration(
-          Option.getOrElse(get.self<SessionGeneration>(), () => INITIAL_SESSION_GENERATION),
-          AsyncResult.getOrElse(get(connectionAtom(id)), () => null),
-        ),
+      Atom.make(
+        (get): { readonly session: RpcSession.RpcSession | null; readonly count: number } => {
+          const previous = Option.getOrElse(
+            get.self<{ readonly session: RpcSession.RpcSession | null; readonly count: number }>(),
+            () => ({ session: null, count: 0 }),
+          );
+          const connection = AsyncResult.getOrElse(get(connectionAtom(id)), () => null);
+          if (connection === null || connection[0].phase !== "connected") return previous;
+          const session = Option.getOrNull(connection[1]);
+          return session === null || session === previous.session
+            ? previous
+            : { session, count: previous.count + 1 };
+        },
       ),
     );
     family = Atom.family((id: EnvironmentIdType) =>
@@ -817,7 +775,7 @@ export function createEnvironmentQueryAtomFamily<R, ER, Input, A, E>(
   target: { readonly environmentId: EnvironmentIdType; readonly input: Input },
   mountScope?: string,
 ) => Atom.Atom<AsyncResult.AsyncResult<A, E | ER | Error>> {
-  const connectionAtom = queryConnectionAtoms(runtime);
+  const connectionAtom = environmentConnectionAtoms(runtime);
   // `Atom.family` holds members weakly and the mounted layer has no TTL, so each member lives
   // as long as its cache: keyed weakly, this lets both go once the cache's TTL ends.
   const cacheFamily = Atom.family((key: string) => {
@@ -831,7 +789,10 @@ export function createEnvironmentQueryAtomFamily<R, ER, Input, A, E>(
         | EnvironmentRegistry.EnvironmentNotRegisteredError
         | EnvironmentRpcUnavailableError
       >((get) => {
-        const connection = get(connectionAtom(target.environmentId));
+        const connection = AsyncResult.getOrElse(
+          get(connectionAtom(target.environmentId)),
+          () => null,
+        );
         // A refetch that returns equal content keeps the previous value's
         // references, so readers of the data skip re-rendering on idle polls.
         const share = (value: A): A =>
@@ -1061,33 +1022,6 @@ export function createEnvironmentCommand<R, ER, Input, A, E>(
       ),
   });
 }
-
-/**
- * A command for services, as `createEnvironmentCommand` is for atoms: `permission` gets the same
- * scope check first, and guarded requests inside `effect` check their destination again.
- */
-export const runEnvironmentCommand = Effect.fn("EnvironmentCommand.run")(function* <A, E>(
-  environmentId: EnvironmentIdType,
-  effect: Effect.Effect<A, E, EnvironmentSupervisor.EnvironmentSupervisor>,
-  permission?: { readonly method: string; readonly input?: unknown },
-) {
-  const sessions = yield* EnvironmentSessions.EnvironmentSessions;
-  const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
-  if (permission !== undefined) {
-    yield* sessions.authorize(environmentId, permission.method, permission.input);
-  }
-  return yield* registry.run(
-    environmentId,
-    effect.pipe(Effect.provideService(RpcPermissionGuard, { authorize: sessions.authorize })),
-  );
-});
-
-/** `createEnvironmentRpcCommand` for services: one guarded request with its scope check. */
-export const runEnvironmentRpcCommand = <TTag extends EnvironmentUnaryRpcTag>(
-  environmentId: EnvironmentIdType,
-  tag: TTag,
-  input: EnvironmentRpcInput<TTag>,
-) => runEnvironmentCommand(environmentId, requestGuarded(tag, input), { method: tag, input });
 
 export function createEnvironmentRpcQueryAtomFamily<
   R,

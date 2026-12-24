@@ -1,18 +1,15 @@
 import { create } from "zustand";
 
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-
-import type { ComposerThreadTarget } from "./composerDraftStore";
+import type { ScopedThreadRef } from "@t3tools/contracts";
 
 /** Compare both ids; scopedThreadKey can collide when ids contain colons. */
-export function isSameFileDropTarget(a: ComposerThreadTarget, b: ComposerThreadTarget): boolean {
-  if (typeof a === "string" || typeof b === "string") return a === b;
+export function isSameSidebarThreadRef(a: ScopedThreadRef, b: ScopedThreadRef): boolean {
   return a.environmentId === b.environmentId && a.threadId === b.threadId;
 }
 
 export interface SidebarPendingFileDrop {
   id: string;
-  target: ComposerThreadTarget;
+  threadRef: ScopedThreadRef;
   files: File[];
 }
 
@@ -21,7 +18,7 @@ interface SidebarPendingFileDropStoreState {
   queuePendingFileDrop: (entry: Omit<SidebarPendingFileDrop, "id">) => string;
   clearPendingFileDrop: (id: string) => void;
   clearPendingFileDropsForThread: (threadRef: ScopedThreadRef) => void;
-  consumePendingFileDrop: (target: ComposerThreadTarget) => File[] | null;
+  consumePendingFileDrop: (threadRef: ScopedThreadRef) => File[] | null;
 }
 
 let nextPendingFileDropId = 0;
@@ -39,11 +36,13 @@ export const useSidebarPendingFileDropStore = create<SidebarPendingFileDropStore
     },
     clearPendingFileDropsForThread: (threadRef) => {
       set((state) => ({
-        pending: state.pending.filter((drop) => !isSameFileDropTarget(drop.target, threadRef)),
+        pending: state.pending.filter((drop) => !isSameSidebarThreadRef(drop.threadRef, threadRef)),
       }));
     },
-    consumePendingFileDrop: (target) => {
-      const matches = get().pending.filter((drop) => isSameFileDropTarget(drop.target, target));
+    consumePendingFileDrop: (threadRef) => {
+      const matches = get().pending.filter((drop) =>
+        isSameSidebarThreadRef(drop.threadRef, threadRef),
+      );
       if (matches.length === 0) {
         return null;
       }

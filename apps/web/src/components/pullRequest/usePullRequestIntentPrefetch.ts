@@ -1,13 +1,10 @@
-import { useAtomMount } from "@effect/atom-react";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import * as Atom from "effect/reactivity/Atom";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 
 import { useIntentTarget } from "~/hooks/useIntentTarget";
 import { pullRequestEnvironment } from "~/state/pullRequests";
+import { useEnvironmentQuery } from "~/state/query";
 
 import { pullRequestPanelReference } from "./usePullRequestDetail";
-
-const EMPTY_PREFETCH_ATOM = Atom.make(undefined);
 
 interface PullRequestIntentTarget {
   readonly environmentId: EnvironmentId;
@@ -29,9 +26,9 @@ export function usePullRequestIntentPrefetch(
     target === null
       ? null
       : pullRequestPanelReference({ ...target, host: target.host.toLowerCase() });
-  useAtomMount(
+  useEnvironmentQuery(
     target === null || reference === null
-      ? EMPTY_PREFETCH_ATOM
+      ? null
       : pullRequestEnvironment.detail({
           environmentId: target.environmentId,
           input: { ...reference, allowStale: false },

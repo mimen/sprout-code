@@ -1,5 +1,5 @@
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId } from "@t3tools/contracts";
 import { isProjectFaviconFallbackUrl } from "@t3tools/shared/projectFavicon";
 import {
   type FaviconColorScheme,
@@ -9,8 +9,7 @@ import { projectMonogram } from "@t3tools/shared/projectMonogram";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Atom from "effect/reactivity/Atom";
+import { AsyncResult, Atom } from "effect/reactivity";
 import { memo, useSyncExternalStore } from "react";
 import { Image, Text, View } from "nitro-ui-renderer";
 import { ImageLoader } from "nitro-ui-renderer/hybrids";
@@ -169,6 +168,16 @@ function leafOpacityStyle(opacity?: number) {
   return style;
 }
 
+function scaleHexAlpha(color: string, opacity?: number): string {
+  if (opacity === undefined || opacity === 1 || color.length !== 9 || !color.startsWith("#")) {
+    return color;
+  }
+  const baseAlpha = Number.parseInt(color.slice(7, 9), 16);
+  if (Number.isNaN(baseAlpha)) return color;
+  const scaled = Math.max(0, Math.min(255, Math.round(baseAlpha * opacity)));
+  return `${color.slice(0, 7)}${scaled.toString(16).padStart(2, "0")}`;
+}
+
 export type ProjectFaviconSource = Pick<
   EnvironmentProject,
   "environmentId" | "workspaceRoot" | "faviconPath" | "projectIcon"
@@ -256,24 +265,15 @@ const monogramStyleCache = new Map<
   { readonly background: string; readonly cornerRadius: number }
 >();
 
-function monogramStyle(background: string, size: number) {
-  const key = `${background}:${size}`;
+function monogramStyle(background: string, size: number, opacity?: number) {
+  const effectiveBackground = scaleHexAlpha(background, opacity);
+  const key = `${effectiveBackground}:${size}`;
   let style = monogramStyleCache.get(key);
   if (style === undefined) {
-    style = { background, cornerRadius: size * 0.25 };
+    style = { background: effectiveBackground, cornerRadius: size * 0.25 };
     monogramStyleCache.set(key, style);
   }
   return style;
-}
-
-export function ThreadGroupGlyph({
-  icon,
-  size,
-}: {
-  icon: Exclude<ProjectIcon, { kind: "lucide" }>;
-  size: number;
-}) {
-  return <ProjectGlyph title="" icon={icon} size={size} layout={sizeMetrics(size).glyphLayout} />;
 }
 
 function ProjectGlyph(props: {
@@ -293,7 +293,6 @@ function ProjectGlyph(props: {
   const colors = projectChipColors(
     props.title,
     icon !== null && "color" in icon ? icon.color : undefined,
-    opacity,
   );
   const symbol = icon?.kind === "lucide" ? SYMBOL_BY_LUCIDE_NAME.get(icon.name) : undefined;
   if (symbol !== undefined) {
@@ -320,7 +319,7 @@ function ProjectGlyph(props: {
   }
   const text = icon?.kind === "monogram" ? icon.text : projectMonogram(props.title);
   return (
-    <View layout={layout} style={monogramStyle(colors.background, size)}>
+    <View layout={layout} style={monogramStyle(colors.background, size, opacity)}>
       <Text
         fontSize={size * ([...text].length === 1 ? 0.6 : 0.515625)}
         fontWeight="bold"

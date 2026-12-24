@@ -5,33 +5,29 @@ import {
   canHideHostPressureUntilClear,
   type HostPressureHide,
   hideHostPressure,
-  hostPressureExplanation,
-  hostPressureSummary,
-  hostPressureTitle,
   macOSMemoryMessage,
   shownHostPressureKinds,
 } from "@t3tools/client-runtime/host-pressure-dismissals";
-import { hostReportsMoveBlockers, threadCanMoveNow } from "@t3tools/client-runtime/state/peerLinks";
 import { isAtomCommandInterrupted, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, RunId } from "@t3tools/contracts/baseSchemas";
 import {
+  type EnvironmentId,
   HOST_PRESSURE_KINDS,
-  hostPressureRanking,
   type HostPressure,
   type HostPressureAgent,
   type HostPressureKind,
-} from "@t3tools/contracts/resourceTelemetry";
+  type RunId,
+  hostPressureRanking,
+} from "@t3tools/contracts";
 import { formatBytes } from "@t3tools/shared/formatBytes";
-import * as Atom from "effect/reactivity/Atom";
+import { Atom } from "effect/reactivity";
 import { msg } from "gt-i18n";
-import { createContext, use, useEffect, useState, useSyncExternalStore } from "react";
-import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { Platform } from "nitro-ui-core";
 import { ScrollView, ScrollViewContent, Text, View } from "nitro-ui-renderer";
 
-import { m as mNow, useMessages } from "../../i18n/messages.ts";
+import { m as mNow, type MessageResolver, useMessages } from "../../i18n/messages.ts";
 import { environmentPresentations } from "../../state/environments.ts";
 import { orchestrationEnvironment } from "../../state/orchestration.ts";
-import { useCanMoveThreads } from "../../state/peerLinks.ts";
 import {
   preferencesAtom,
   preferencesLoadedAtom,
@@ -40,20 +36,17 @@ import {
 } from "../../state/preferences.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { environmentServerConfigsAtom } from "../../state/threadList.ts";
-import type { DetailRoutes } from "../../routes.ts";
 import { environmentThreadShells } from "../../state/threads.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
-import { useFloatingBottom } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { useTheme } from "../../ui/theme.ts";
 import { alert, confirm } from "../../ui/uikit.ts";
-import { StoreUpdatePill, useOfferedStoreUpdate } from "../appStore/StoreUpdatePill.tsx";
 import { hostPressureAgentUsage } from "./hostPressureAgentUsage.ts";
 
 export type OpenThread = (target: {
   readonly environmentId: EnvironmentId;
-  readonly threadId: import("@t3tools/contracts/baseSchemas").ThreadId;
+  readonly threadId: import("@t3tools/contracts").ThreadId;
   readonly title?: string;
 }) => void;
 
@@ -63,7 +56,6 @@ type Strained = {
   readonly pressure: HostPressure;
   readonly kinds: ReadonlyArray<HostPressureKind>;
   readonly canForceStop: boolean;
-  readonly canMove: boolean;
 };
 
 const NO_THREAD = Atom.make(null);
@@ -77,11 +69,8 @@ function useNowMinuteMs(): number {
   return Date.parse(`${minute}:00Z`);
 }
 
-/** The collapsed pill's height and the room above it. */
-const HOST_PRESSURE_COLLAPSED_HEIGHT = 42 + 2 + 8;
-
-// Leaving the warning for another screen collapses it, as opening a thread does.
-const CollapseWarning = createContext<() => void>(() => {});
+/** Collapsed pill height (42pt minHeight + 2pt border) + 12pt bottom offset + 8pt breathing room. */
+const HOST_PRESSURE_COLLAPSED_CLEARANCE = 64;
 
 /**
  * apps/mobile's HostPressurePill: one warning pill however many machines are strained.
@@ -93,8 +82,7 @@ export function HostPressurePill(props: {
 }) {
   const theme = useTheme();
   const m = useMessages();
-  const insets = useSafeArea("left", "right");
-  const bottomOffset = useFloatingBottom(12);
+  const insets = useSafeArea("left", "right", "bottom");
   const configs = useAtomValue(environmentServerConfigsAtom);
   const presentations = useAtomValue(environmentPresentations.presentationsAtom);
   const loaded = useAtomValue(preferencesLoadedAtom);
@@ -116,27 +104,26 @@ export function HostPressurePill(props: {
           pressure,
           kinds,
           canForceStop: config.environment.capabilities.threadForceStop === true,
-          canMove: hostReportsMoveBlockers(config),
         });
       }
     }
   }
   const visible = loaded && strained.length > 0;
-  // With no machine to warn about, the slot offers a store update.
-  const storeUpdate = useOfferedStoreUpdate();
-  const clearance =
-    visible || storeUpdate !== null ? bottomOffset + HOST_PRESSURE_COLLAPSED_HEIGHT : 0;
+  const clearance = visible
+    ? Platform.OS === "android"
+      ? insets.bottom + HOST_PRESSURE_COLLAPSED_CLEARANCE
+      : HOST_PRESSURE_COLLAPSED_CLEARANCE
+    : 0;
   const { onClearanceChange } = props;
   useEffect(() => {
     onClearanceChange?.(clearance);
   }, [clearance, onClearanceChange]);
 
-  if (!visible) return storeUpdate === null ? null : <StoreUpdatePill update={storeUpdate} />;
+  if (!visible) return null;
 
   const only = strained.length === 1 ? strained[0]! : null;
-  const title = m(
-    only === null ? hostPressureSummary(strained) : hostPressureTitle(only.kinds[0]!, only.label),
-  );
+  const title =
+    only === null ? machinesTitle(m, strained) : kindTitle(m, only.kinds[0]!, only.label);
   const canHideUntilClear = canHideHostPressureUntilClear(strained);
 
   const hide = (choice: HostPressureHide) => {
@@ -157,7 +144,7 @@ export function HostPressurePill(props: {
         position: "absolute",
         left: insets.left + 16,
         right: insets.right + 16,
-        bottom: bottomOffset,
+        bottom: insets.bottom + 12,
       }}
     >
       <View
@@ -210,33 +197,30 @@ export function HostPressurePill(props: {
                 paddingTop: 4,
               }}
             >
-              {/* Nitro defaults to flex: 1, which collapses inside this auto-height warning. */}
               <ScrollView
                 contentInsetAdjustmentBehavior="never"
                 isNestedScrollingEnabled
-                layout={{ flex: 0, maxHeight: 280 }}
+                layout={{ maxHeight: 280 }}
               >
                 <ScrollViewContent layout={{ gap: 12, paddingTop: 8 }}>
-                  <CollapseWarning value={() => setExpanded(false)}>
-                    {only === null ? (
-                      <MachinesDetails
-                        strained={strained}
-                        onOpenThread={(target) => {
-                          setExpanded(false);
-                          props.onOpenThread(target);
-                        }}
-                      />
-                    ) : (
-                      <SingleMachineDetails
-                        entry={only}
-                        machineName={only.label}
-                        onOpenThread={(target) => {
-                          setExpanded(false);
-                          props.onOpenThread(target);
-                        }}
-                      />
-                    )}
-                  </CollapseWarning>
+                  {only === null ? (
+                    <MachinesDetails
+                      strained={strained}
+                      onOpenThread={(target) => {
+                        setExpanded(false);
+                        props.onOpenThread(target);
+                      }}
+                    />
+                  ) : (
+                    <SingleMachineDetails
+                      entry={only}
+                      machineName={only.label}
+                      onOpenThread={(target) => {
+                        setExpanded(false);
+                        props.onOpenThread(target);
+                      }}
+                    />
+                  )}
                 </ScrollViewContent>
               </ScrollView>
               <View layout={{ gap: 6 }}>
@@ -273,6 +257,71 @@ function HideOption(props: { readonly label: string; readonly onPress: () => voi
   );
 }
 
+const titleGroup = (kind: HostPressureKind) => (kind === "io" ? "cpu" : kind);
+const startsTitleGroup = (kinds: ReadonlyArray<HostPressureKind>, index: number) =>
+  index === 0 || titleGroup(kinds[index]!) !== titleGroup(kinds[index - 1]!);
+
+function machinesTitle(resolve: MessageResolver, strained: ReadonlyArray<Strained>): string {
+  const count = strained.length;
+  const groups = new Set(strained.map((entry) => titleGroup(entry.kinds[0]!)));
+  if (groups.size > 1) return resolve(msg`${{ count }} machines need attention`);
+  switch ([...groups][0]!) {
+    case "memory":
+      return resolve(msg`${{ count }} machines are low on memory`);
+    case "disk":
+      return resolve(msg`${{ count }} machines are almost out of disk space`);
+    default:
+      return resolve(msg`${{ count }} machines are overloaded`);
+  }
+}
+
+function kindTitle(resolve: MessageResolver, kind: HostPressureKind, name: string | null): string {
+  switch (kind) {
+    case "memory":
+      return name === null
+        ? resolve(msg("Low on memory"))
+        : resolve(msg`${{ name }} is low on memory`);
+    case "disk":
+      return name === null
+        ? resolve(msg("Almost out of disk space"))
+        : resolve(msg`${{ name }} is almost out of disk space`);
+    case "cpu":
+    case "io":
+      return name === null
+        ? resolve(msg("Machine overloaded"))
+        : resolve(msg`${{ name }} is overloaded`);
+  }
+}
+
+function kindExplanation(
+  resolve: MessageResolver,
+  kind: HostPressureKind,
+  pressure: HostPressure | null,
+): string {
+  switch (kind) {
+    case "memory":
+      return resolve(
+        msg(
+          "Agents keep waiting while the system frees up memory, so they may stop responding. Stopping the largest agent helps the rest.",
+        ),
+      );
+    case "disk":
+      return pressure === null || pressure.diskFreeBytes === null
+        ? resolve(msg("Agents fail once the disk is full. Remove worktrees you no longer need."))
+        : resolve(
+            msg`${{ free: formatBytes(pressure.diskFreeBytes) }} left where T3 Code keeps its data and worktrees. Agents fail once it is full. Remove worktrees you no longer need.`,
+          );
+    case "cpu":
+      return resolve(
+        msg("Work waits for a free CPU most of the time, so agents and builds run slowly."),
+      );
+    case "io":
+      return resolve(
+        msg("Work waits on disk reads and writes most of the time, so agents run slowly."),
+      );
+  }
+}
+
 function SingleMachineDetails(props: {
   readonly entry: Strained;
   readonly machineName: string | null;
@@ -283,15 +332,17 @@ function SingleMachineDetails(props: {
   const { pressure } = props.entry;
   return (
     <>
-      {props.entry.kinds.map((kind) => (
+      {props.entry.kinds.map((kind, index) => (
         <View key={kind} layout={{ gap: 4 }}>
-          {props.entry.kinds.length > 1 ? (
+          {props.entry.kinds.length > 1 && startsTitleGroup(props.entry.kinds, index) ? (
             <Text fontSize={13} fontWeight="medium" color={theme.foreground}>
-              {m(hostPressureTitle(kind, props.machineName))}
+              {kindTitle(m, kind, props.machineName)}
             </Text>
           ) : null}
           <Text fontSize={13} lineHeight={18} color={theme.muted}>
-            {m(hostPressureExplanation(kind, pressure, formatBytes))}
+            {kind === "memory" && pressure?.macOSMemory
+              ? m(macOSMemoryMessage(pressure.macOSMemory, formatBytes))
+              : kindExplanation(m, kind, pressure)}
           </Text>
         </View>
       ))}
@@ -311,15 +362,15 @@ function MachinesDetails(props: {
   );
   return (
     <>
-      {kinds.map((kind) => (
+      {kinds.map((kind, index) => (
         <View key={kind} layout={{ gap: 4 }}>
-          {kinds.length > 1 ? (
+          {kinds.length > 1 && startsTitleGroup(kinds, index) ? (
             <Text fontSize={13} color={theme.foreground}>
-              {m(hostPressureTitle(kind, null))}
+              {kindTitle(m, kind, null)}
             </Text>
           ) : null}
           <Text fontSize={13} lineHeight={18} color={theme.muted}>
-            {m(hostPressureExplanation(kind, null, formatBytes))}
+            {kindExplanation(m, kind, null)}
           </Text>
         </View>
       ))}
@@ -332,7 +383,7 @@ function MachinesDetails(props: {
             </Text>
             {kinds.length > 1 ? (
               <Text fontSize={12} color={theme.muted}>
-                {entry.kinds.map((kind) => m(hostPressureTitle(kind, null))).join(" · ")}
+                {[...new Set(entry.kinds.map((kind) => kindTitle(m, kind, null)))].join(" · ")}
               </Text>
             ) : null}
           </View>
@@ -359,7 +410,6 @@ function AgentRows(props: { readonly entry: Strained; readonly onOpenThread: Ope
           agent={agent}
           rankedBy={rankedBy}
           canForceStop={props.entry.canForceStop}
-          canMove={props.entry.canMove}
           onOpenThread={props.onOpenThread}
         />
       ))}
@@ -372,7 +422,6 @@ function HostPressureAgentRow(props: {
   readonly agent: HostPressureAgent;
   readonly rankedBy: "memory" | "cpu";
   readonly canForceStop: boolean;
-  readonly canMove: boolean;
   readonly onOpenThread: OpenThread;
 }) {
   const theme = useTheme();
@@ -387,13 +436,6 @@ function HostPressureAgentRow(props: {
     orchestrationEnvironment.forceStopThread.permissionAtom(props.environmentId),
   );
   const [stopping, setStopping] = useState(false);
-  const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
-  const collapseWarning = use(CollapseWarning);
-  const canMove =
-    useCanMoveThreads(props.environmentId) &&
-    props.canMove &&
-    thread !== null &&
-    threadCanMoveNow(thread);
   const name =
     thread?.title ??
     (threadId === null ? m(msg`${{ agent: props.agent.agent }} (shared)`) : props.agent.agent);
@@ -428,7 +470,7 @@ function HostPressureAgentRow(props: {
             });
           }
         }}
-        layout={{ flex: 1, minWidth: 0, minHeight: 48, justifyContent: "center" }}
+        layout={{ flex: 1, minWidth: 0 }}
       >
         <Text fontSize={13} color={theme.foreground} numberOfLines={1} iosRenderer="label">
           {name}
@@ -437,19 +479,6 @@ function HostPressureAgentRow(props: {
       <Text fontSize={13} color={theme.muted}>
         {usage}
       </Text>
-      {threadId !== null && canMove ? (
-        <Pressable
-          layout={{ minWidth: 48, minHeight: 48, alignItems: "center", justifyContent: "center" }}
-          onPress={() => {
-            collapseWarning();
-            navigation.push("ThreadHandoff", { environmentId: props.environmentId, threadId });
-          }}
-        >
-          <Text fontSize={13} fontWeight="medium" color={theme.foreground}>
-            {m(msg("Move"))}
-          </Text>
-        </Pressable>
-      ) : null}
       {threadId !== null && props.canForceStop && permitted ? (
         <Pressable
           onPress={() => {
@@ -466,7 +495,6 @@ function HostPressureAgentRow(props: {
               if (confirmed) void forceStop(threadId, runId);
             });
           }}
-          layout={{ minHeight: 48, justifyContent: "center" }}
           style={{ opacity: stopping ? 0.5 : 1 }}
         >
           <Text fontSize={13} fontWeight="medium" color={theme.danger}>

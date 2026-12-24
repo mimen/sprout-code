@@ -255,13 +255,6 @@ private struct AgentActivityMediumBanner: View {
   let monochrome: Bool
   let isLuminanceReduced: Bool
 
-  private var backgroundTint: Color? {
-    if #available(iOS 26.0, iOSApplicationExtension 26.0, *) {
-      return .clear
-    }
-    return nil
-  }
-
   var body: some View {
     let headerColor = model.headerTint(
       for: colorScheme,
@@ -302,7 +295,6 @@ private struct AgentActivityMediumBanner: View {
       }
     }
     .padding(14)
-    .activityBackgroundTint(backgroundTint)
     .widgetURL(model.deepLinkURL)
   }
 }

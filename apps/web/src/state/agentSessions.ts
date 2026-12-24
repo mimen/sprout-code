@@ -1,4 +1,4 @@
-import { WS_METHODS } from "@t3tools/contracts/rpc";
+import { WS_METHODS } from "@t3tools/contracts";
 import {
   createEnvironmentRpcCommand,
   createEnvironmentRpcQueryAtomFamily,

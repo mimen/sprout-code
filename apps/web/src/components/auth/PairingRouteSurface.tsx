@@ -1,8 +1,7 @@
 import { Alert, AlertDescription } from "../ui/alert";
-import type { AuthSessionState } from "@t3tools/contracts/auth";
+import type { AuthSessionState } from "@t3tools/contracts";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { type M, msg, T, useGT, useMessages, Var } from "gt-react";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
 import React, { startTransition, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { connectPairing } from "../../connection/onboarding";
@@ -17,7 +16,7 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { StandalonePage, StandalonePageHeader } from "../ui/standalone-page";
 import { useAtomCommand } from "../../state/use-atom-command";
-import type { MessageResolver } from "../../i18n/messages";
+import { m, type MessageResolver } from "../../i18n/messages";
 
 export function PairingPendingSurface() {
   const gt = useGT();
@@ -54,7 +53,7 @@ export function PairingRouteSurface({
 
     const submitError = await submitServerAuthCredential(nextCredential).then(
       () => null,
-      (error) => errorMessageFromUnknown(error, messages),
+      (error) => errorMessageFromUnknown(error),
     );
 
     setIsSubmitting(false);
@@ -111,7 +110,6 @@ export function PairingRouteSurface({
             onChange={(event) => setCredential(event.currentTarget.value)}
             placeholder={gt`Paste a one-time token or pairing secret`}
             spellCheck={false}
-            data-broadcast-field
             value={credential}
           />
         </div>
@@ -145,7 +143,6 @@ export function PairingRouteSurface({
 }
 
 export function HostedPairingRouteSurface() {
-  const m = useMessages();
   const connectPairingEnvironment = useAtomCommand(connectPairing, {
     reportFailure: false,
   });
@@ -218,7 +215,7 @@ export function HostedPairingRouteSurface() {
     setStatus("error");
     setCanRetry(true);
     setMessage(
-      gt`${{ error: errorMessageFromUnknown(squashAtomCommandFailure(result), m) }} If the backend accepted this one-time token, request a new pairing link before retrying.`,
+      gt`${{ error: errorMessageFromUnknown(squashAtomCommandFailure(result)) }} If the backend accepted this one-time token, request a new pairing link before retrying.`,
     );
   };
 
@@ -295,9 +292,10 @@ export function HostedPairingRouteSurface() {
   );
 }
 
-function errorMessageFromUnknown(error: unknown, m: M): string {
-  const detail = errorDisplayMessage(error, m);
-  if (detail !== null) return detail;
+function errorMessageFromUnknown(error: unknown): string {
+  if (error instanceof Error && error.message.trim().length > 0) {
+    return error.message;
+  }
 
   if (typeof error === "string" && error.trim().length > 0) {
     return error;

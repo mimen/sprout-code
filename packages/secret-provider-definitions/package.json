@@ -3,7 +3,10 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./registry": "./src/registry.ts"
+    "./registry": {
+      "types": "./src/registry.ts",
+      "import": "./src/registry.ts"
+    }
   },
   "dependencies": {
     "@t3tools/secret-provider-core": "workspace:*",

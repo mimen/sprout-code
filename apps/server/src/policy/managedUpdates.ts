@@ -2,7 +2,7 @@ import {
   managedNightlyDeniedMessage,
   managedUpdatesMessage,
   type ManagedPolicyDocument,
-} from "@t3tools/contracts/managedPolicy";
+} from "@t3tools/contracts";
 import type { CliReleaseChannel } from "@t3tools/shared/cliRelease";
 
 /**
@@ -18,7 +18,7 @@ export function managedUpdateMirror(document: ManagedPolicyDocument | undefined)
 
 /**
  * Why the managed policy refuses an update a user or maintainer asked for, or `undefined` when it
- * allows it. Background downloads follow the same limits as explicit requests.
+ * allows it. The server never updates on its own, so `auto` allows every explicit request.
  * Pass `targetChannel` when the caller picks the release; the desktop app gates its own channel.
  */
 export function managedUpdateRefusal(

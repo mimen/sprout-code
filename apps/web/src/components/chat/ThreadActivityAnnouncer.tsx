@@ -1,9 +1,8 @@
-import type { ScreenReaderAnnouncements } from "@t3tools/contracts/settings";
+import type { ScreenReaderAnnouncements } from "@t3tools/contracts";
 import { memo, useEffect, useRef } from "react";
 
 import { useLiveRegion } from "../../hooks/useLiveRegion";
-import { useMessages } from "gt-react";
-
+import { m } from "../../i18n/messages";
 import type { TimelineEntry } from "../../session-logic";
 
 import {
@@ -65,7 +64,6 @@ export const ThreadActivityAnnouncer = memo(function ThreadActivityAnnouncer({
   readonly workspaceRoot: string | undefined;
   readonly windowsHost?: boolean;
 }) {
-  const m = useMessages();
   const { regionRef, announce, clear } = useLiveRegion();
   const {
     regionRef: detailRegionRef,
@@ -122,17 +120,13 @@ export const ThreadActivityAnnouncer = memo(function ThreadActivityAnnouncer({
     );
     // A new level starts from what the turn already holds, so raising it mid-turn replays nothing.
     const previousDetail = previous?.level === level ? previous.detail : null;
-    const detail = nextTurnDetailAnnouncement(
-      previousDetail,
-      {
-        ...(level === "status"
-          ? NO_TURN_DETAIL
-          : turnDetail(entries, workspaceRoot, previousDetail?.tailId ?? null, windowsHost, m)),
-        level,
-        status,
-      },
-      m,
-    );
+    const detail = nextTurnDetailAnnouncement(previousDetail, {
+      ...(level === "status"
+        ? NO_TURN_DETAIL
+        : turnDetail(entries, workspaceRoot, previousDetail?.tailId ?? null, windowsHost)),
+      level,
+      status,
+    });
     memoryRef.current = { threadKey, level, memory: turn.memory, detail: detail.memory };
     if (previous === null) {
       step.quietUntil = 0;

@@ -1,10 +1,15 @@
+import { createMemoryHistory } from "@tanstack/react-router";
+import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import type * as Context from "effect/Context";
 import { expect, it, vi } from "vite-plus/test";
 import { cdp, page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 
+import { AppRoot } from "~/AppRoot";
+import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import * as primaryAuth from "~/environments/primary/auth";
+import { getRouter } from "~/router";
 import { useSearchQueryHistoryStore } from "~/searchQueryHistoryStore";
 import {
   ENVIRONMENT_ID,
@@ -12,7 +17,7 @@ import {
   threadWithHistory,
   type FakeDriver,
 } from "../../test/fakeEnvironment";
-import { openApp } from "../../test/openApp";
+import { render } from "../../test/render";
 
 vi.mock("~/environments/primary/auth", { spy: true });
 vi.mock("~/components/ThreadRouteView", () => ({ ThreadRouteView: () => null }));
@@ -38,26 +43,36 @@ async function openSearchApp(history: ReadonlyArray<string> = []) {
   searchHistory.clear();
   for (const query of history) searchHistory.remember(query);
   stack.use(installFakeEnvironment([first, second]));
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
   stack.use(
     vi
       .spyOn(primaryAuth, "resolveInitialServerAuthGateState")
       .mockResolvedValue({ status: "authenticated" }),
   );
   await page.viewport(1400, 900);
-  const screen = stack.use(await openApp(`/${ENVIRONMENT_ID}/${second.id}`));
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${second.id}`] }),
+  );
+  await router.load();
+  // AppRoot owns the application router.
+  const screen = stack.use(await render(<AppRoot router={router} />, { router: false }));
   await vi.waitFor(() => {
-    expect(screen.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${second.id}`);
+    expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${second.id}`);
   });
   return {
     app: stack.move(),
-    router: screen.router,
+    router,
     search: screen.getByRole("combobox", { name: "Search threads" }),
     results: screen.getByRole("listbox", { name: "Thread search results" }),
-    recent: screen.getByRole("listbox", { name: "Recent searches" }),
-    clearHistory: screen.getByRole("button", { name: "Clear search history" }),
+    recent: screen.getByRole("button", { name: "Recent searches" }),
     clearSearch: screen.getByRole("button", { name: "Clear thread search" }),
   };
 }
+
+const menuItem = (name: string) => page.getByRole("menuitem", { name, exact: true });
 
 it("keeps the search query and results after opening a result", async () => {
   const { app, router, search, results } = await openSearchApp();
@@ -71,49 +86,35 @@ it("keeps the search query and results after opening a result", async () => {
   });
   await expect.element(search).toHaveValue("search-");
   await expect.element(results.getByRole("option")).toHaveLength(2);
-
-  // The mounted second row moves up, and a click on it must use its new place and query.
-  await userEvent.fill(search, "search-second");
-  await expect.element(results.getByRole("option")).toHaveLength(1);
-  await results.getByRole("option", { name: new RegExp(second.title) }).click();
-  await vi.waitFor(() => {
-    expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${second.id}`);
-  });
-  expect(useSearchQueryHistoryStore.getState().queries[0]).toBe("search-second");
 });
 
 it("reopens and clears recent searches", async () => {
-  const { app, search, results, recent, clearSearch, clearHistory } = await openSearchApp([
-    "search-",
-  ]);
+  const { app, search, results, recent, clearSearch } = await openSearchApp(["search-"]);
   await using _app = app;
-  await expect.element(recent).not.toBeInTheDocument();
-  await search.click();
-  const saved = recent.getByRole("option", { name: "search-", exact: true });
-  await expect.element(saved).toBeVisible();
   await userEvent.fill(search, "no matching thread");
+  await search.click();
   await userEvent.keyboard("{Escape}");
   await expect.element(search).toHaveValue("");
-  await expect.element(recent.getByRole("option", { name: "no matching thread" })).toBeVisible();
-  await saved.click();
+  await recent.click();
+  await expect.element(menuItem("no matching thread")).toBeVisible();
+  await menuItem("search-").click();
   await expect.element(search).toHaveValue("search-");
   await expect.element(search).toHaveFocus();
   await expect.element(results.getByRole("option")).toHaveLength(2);
   await clearSearch.click();
-  await expect.element(saved).toHaveLength(1);
-  await userEvent.keyboard("{ArrowDown}{Enter}");
-  await expect.element(search).toHaveValue("search-");
-  await userEvent.keyboard("{Escape}{Escape}");
-  await expect.element(recent).not.toBeInTheDocument();
-  await search.click();
-  await clearHistory.click();
-  await expect.element(search).toHaveFocus();
+  await recent.click();
+  await expect.element(menuItem("search-")).toHaveLength(1);
+  await menuItem("search-").click();
+  await recent.click();
+  await page.getByRole("menuitem", { name: "Clear search history" }).click();
   await expect.element(search).toHaveValue("");
+  await search.click();
+  await userEvent.keyboard("{Escape}");
   await expect.element(recent).not.toBeInTheDocument();
 });
 
 it("shares recent searches across tabs and keeps them for the session when storage is full", async () => {
-  const { app, router, search, results, recent, clearHistory } = await openSearchApp();
+  const { app, router, search, results, recent } = await openSearchApp();
   await using _app = app;
   localStorage.setItem(
     storageKey,
@@ -121,7 +122,9 @@ it("shares recent searches across tabs and keeps them for the session when stora
   );
   await userEvent.fill(search, "current tab");
   await userEvent.keyboard("{Escape}");
-  await expect.element(recent.getByRole("option", { name: "other tab" })).toBeVisible();
+  await recent.click();
+  await expect.element(menuItem("other tab")).toBeVisible();
+  await menuItem("current tab").click();
   localStorage.removeItem(storageKey);
   window.dispatchEvent(new StorageEvent("storage", { key: storageKey, storageArea: localStorage }));
   await expect.element(recent).not.toBeInTheDocument();
@@ -143,9 +146,10 @@ it("shares recent searches across tabs and keeps them for the session when stora
   await userEvent.fill(search, "session only");
   await userEvent.keyboard("{Escape}");
   await expect.element(search).toHaveValue("");
-  await expect.element(recent.getByRole("option", { name: "search-" })).toBeVisible();
-  await expect.element(recent.getByRole("option", { name: "session only" })).toBeVisible();
-  await clearHistory.click();
+  await recent.click();
+  await expect.element(menuItem("search-")).toBeVisible();
+  await expect.element(menuItem("session only")).toBeVisible();
+  await page.getByRole("menuitem", { name: "Clear search history" }).click();
   await expect.element(recent).not.toBeInTheDocument();
 });
 

@@ -1,4 +1,3 @@
-import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   type DeviceError,
   type DeviceHostId,
@@ -9,7 +8,8 @@ import {
   type DeviceSummary,
   DeviceToolUnavailableError,
   LOCAL_DEVICE_HOST_ID,
-} from "@t3tools/contracts/device";
+  type ThreadId,
+} from "@t3tools/contracts";
 import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -36,7 +36,7 @@ const shellWord = (value: string) =>
 // PowerShell reads a quoted first word as a string, not a command, unless it follows `&`.
 const commandWord = (value: string, platform: NodeJS.Platform) =>
   platform === "win32" && !plainWord.test(value)
-    ? "& '" + value.replace(/['\u2018-\u201b]/g, "$&$&") + "'"
+    ? "& '" + value.replaceAll("'", "''") + "'"
     : shellWord(value);
 
 /** `targetArgs` are the flags the command still needs; a bound launcher needs none. */
@@ -57,8 +57,8 @@ function agentDeviceQuickStart(
     host?.kind === "simlock"
       ? [
           device.physical
-            ? "This is a real device leased from a Simlock pool. It is not wiped when the lease ends: Simlock removes apps that were not on it when it was enrolled (on an iPhone, not App Store or TestFlight apps) and leaves all other data, including keychain items, so call device_close with shutdown: true when you are done."
-            : "This device is leased from a Simlock pool. The lease returns it to the pool, wiped, when it ends, so call device_close with shutdown: true when you are done. It starts with no apps installed.",
+            ? "This is a real device leased from a Simlock pool (alpha in T3 Code). It is not wiped when the lease ends: Simlock removes apps that were not on it when it was enrolled (on an iPhone, not App Store or TestFlight apps) and leaves all other data, including keychain items, so call device_close with shutdown: true when you are done."
+            : "This device is leased from a Simlock pool (alpha in T3 Code). The lease returns it to the pool, wiped, when it ends, so call device_close with shutdown: true when you are done. It starts with no apps installed.",
           host.installDirectory
             ? `agent-device accepts install for this lease only when run from ${host.installDirectory}.`
             : "",

@@ -24,14 +24,13 @@ import { SettingsScreen } from "./components/SettingsScreen";
 import { getMobileThirdPartyLicenses } from "./mobileThirdPartyLicenses";
 
 function useMobileThirdPartyLicenses() {
-  const m = useMessages();
   return useMemo(() => {
     try {
-      return getMobileThirdPartyLicenses(m);
+      return getMobileThirdPartyLicenses();
     } catch {
       return null;
     }
-  }, [m]);
+  }, []);
 }
 
 function LicenseRow(props: {

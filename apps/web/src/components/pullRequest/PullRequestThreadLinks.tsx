@@ -4,13 +4,12 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { visibleLinkedThreads } from "@t3tools/client-runtime/state/threads";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { PullRequestRef } from "@t3tools/contracts/pullRequest";
+import type { EnvironmentId, PullRequestRef, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import { MessageSquareIcon } from "lucide-react";
-import { useMessages, Select, msg, T, useGT, select, plural, part } from "gt-react";
+import { Select, msg, T, useGT, select, plural, part } from "gt-react";
 import { useState } from "react";
 
+import { m } from "~/i18n/messages";
 import { threadPullRequestLinkMode } from "@t3tools/client-runtime/thread-pull-request-compatibility";
 import { usePullRequestLinking } from "~/hooks/usePullRequestLinking";
 
@@ -19,9 +18,9 @@ import { normalizeThreadPullRequestKey } from "@t3tools/client-runtime/thread-pu
 import {
   useAnyEnvironmentHiding,
   useEnvironmentThreadRefs,
-  useQuietThreadShellSelector,
+  useServerConfigs,
+  useQuietThreadShell,
 } from "~/state/entities";
-import { environmentPresentations } from "~/state/presentation";
 import { pullRequestEnvironment } from "~/state/pullRequests";
 import { environmentThreadShells } from "~/state/threads";
 import { useEnvironmentQuery } from "~/state/query";
@@ -46,13 +45,11 @@ interface PullRequestThreadLinksProps {
 }
 
 export function PullRequestThreadLinks(props: PullRequestThreadLinksProps) {
-  const supported = useAtomValue(
-    environmentPresentations.serverConfigsAtom,
-    (configs) =>
-      threadPullRequestLinkMode(configs.get(props.environmentId)?.environment.capabilities) !==
-      "unsupported",
-  );
-  if (!supported) {
+  const configs = useServerConfigs();
+  if (
+    threadPullRequestLinkMode(configs.get(props.environmentId)?.environment.capabilities) ===
+    "unsupported"
+  ) {
     return null;
   }
   return <EnabledPullRequestThreadLinks key={`${props.environmentId}:${props.url}`} {...props} />;
@@ -66,20 +63,15 @@ function EnabledPullRequestThreadLinks({
   display,
   onPickerOpenChange,
 }: PullRequestThreadLinksProps) {
-  const m = useMessages();
   const parsedUrl = sourceControlClients.parseChangeRequestUrl(url);
   const parsed = parsedUrl?.link ?? null;
   const term = changeRequestTermKind(
     (parsedUrl?.definition ?? sourceControlClients.get(undefined)).changeRequest,
   );
+  const thread = useQuietThreadShell(threadRef?.environmentId === environmentId ? threadRef : null);
+  const currentThreadRef = thread === null ? null : threadRef;
   const linking = usePullRequestLinking(environmentId);
-  const sameEnvThreadRef = threadRef?.environmentId === environmentId ? threadRef : null;
-  const linkState = useQuietThreadShellSelector(sameEnvThreadRef, (shell) => {
-    if (shell === null) return "missing" as const;
-    return linking.isLinked(shell, url) ? ("linked" as const) : ("unlinked" as const);
-  });
-  const currentThreadRef = linkState === "missing" ? null : sameEnvThreadRef;
-  const linkedHere = linkState === "linked";
+  const linkedHere = linking.isLinked(thread, url);
   const hiddenKeys = useAtomValue(environmentThreadShells.hiddenThreadKeysAtom);
   const hidingAnywhere = useAnyEnvironmentHiding();
   const loadedThreadRefs = useEnvironmentThreadRefs(environmentId);

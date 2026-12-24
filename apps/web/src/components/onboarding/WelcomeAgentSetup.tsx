@@ -1,8 +1,11 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ProviderAuthState, ProviderInstallState } from "@t3tools/contracts/providerSetup";
-import type { ServerProvider } from "@t3tools/contracts/server";
-import type { ServerSettings } from "@t3tools/contracts/settings";
+import type {
+  EnvironmentId,
+  ProviderAuthState,
+  ProviderInstallState,
+  ProviderInstanceId,
+  ServerProvider,
+  ServerSettings,
+} from "@t3tools/contracts";
 import { resolveProviderInstanceDisplayName as agentName } from "@t3tools/client-runtime/state/provider-instance-display";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
@@ -11,12 +14,13 @@ import {
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
 import { vendorCliInstallCommand } from "@t3tools/shared/vendorCliInstall";
-import type * as Atom from "effect/reactivity/Atom";
-import { type M, msg, T, useGT, useMessages } from "gt-react";
+import type { Atom } from "effect/reactivity";
+import { msg, T, useGT, useMessages } from "gt-react";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { isWebUrl } from "@t3tools/shared/url";
+import { m } from "~/i18n/messages";
+import { isWebUrl } from "../../browser/webUrl";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { ensureLocalApi } from "../../localApi";
 import { cn } from "../../lib/utils";
@@ -127,7 +131,7 @@ export function ReadyMark() {
   );
 }
 
-function commandFailureMessage(result: AtomCommandResult<unknown, unknown>, m: M) {
+function commandFailureMessage(result: AtomCommandResult<unknown, unknown>) {
   if (result._tag === "Success" || isAtomCommandInterrupted(result)) return null;
   const cause = squashAtomCommandFailure(result);
   return cause instanceof Error ? (thrownErrorMessage(cause, m) ?? cause.message) : null;
@@ -153,7 +157,6 @@ export function useWelcomeSetup({
   readonly finished: (instanceId: ProviderInstanceId) => boolean;
   readonly onCancel: (instanceId: ProviderInstanceId) => void;
 }) {
-  const m = useMessages();
   const gt = useGT();
   const startInstall = useAtomCommand(serverEnvironment.startProviderInstall, QUIET);
   const cancelInstall = useAtomCommand(serverEnvironment.cancelProviderInstall, QUIET);
@@ -285,7 +288,7 @@ export function useWelcomeSetup({
     if (signal.aborted) return false;
     if (result._tag !== "Success") {
       if (!isAtomCommandInterrupted(result)) {
-        const message = commandFailureMessage(result, m) ?? gt`Could not install.`;
+        const message = commandFailureMessage(result) ?? gt`Could not install.`;
         setInstallErrors((current) => withEntry(current, instanceId, message));
       }
       return false;
@@ -400,7 +403,7 @@ export function useWelcomeSetup({
     }
     if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
     const message =
-      commandFailureMessage(result, m) ??
+      commandFailureMessage(result) ??
       gt`Could not start sign-in to ${{ agent: agentName(provider) }}.`;
     setSignInErrors((current) => withEntry(current, instanceId, message));
   };
@@ -421,7 +424,7 @@ export function useWelcomeSetup({
     const result = await cancelAuth({ environmentId, input: { instanceId, flowId: state.flowId } });
     return result._tag === "Success" || isAtomCommandInterrupted(result)
       ? null
-      : (commandFailureMessage(result, m) ?? gt`Could not sign in. Try again.`);
+      : (commandFailureMessage(result) ?? gt`Could not sign in. Try again.`);
   };
 
   // Resolves true once nothing runs in the app and the agent is still open; a failure shows on the row.
@@ -577,7 +580,10 @@ export function SetupAgentRow({
         : gt({ context: "agent setup status" })`Up next`;
     const detail =
       state === "ready" ? (
-        provider.auth.label
+        <span className="inline-flex items-center gap-1.5">
+          <ReadyMark />
+          {provider.auth.label ? <span>· {provider.auth.label}</span> : null}
+        </span>
       ) : installing ? (
         <InstallProgressText install={install} />
       ) : phase === "done" ? (
@@ -593,9 +599,7 @@ export function SetupAgentRow({
         gt`Not set up`
       );
     const trailing =
-      state === "ready" ? (
-        <ReadyMark />
-      ) : waiting ? null : phase === "done" ? (
+      state === "ready" || waiting ? null : phase === "done" ? (
         settingsLink(
           provider.installed && provider.compatibilityAdvisory?.status === "broken"
             ? gt({ context: "verb, updates an agent CLI" })`Update`
@@ -829,7 +833,6 @@ function StepBody({
   readonly setup: WelcomeSetup;
   readonly onOpenTerminal: () => void;
 }) {
-  const m = useMessages();
   const gt = useGT();
   const instanceId = provider.instanceId;
   const name = agentName(provider);
@@ -854,7 +857,7 @@ function StepBody({
     setPending(false);
     if (result._tag === "Success") return true;
     if (!isAtomCommandInterrupted(result)) {
-      setError(commandFailureMessage(result, m) ?? gt`Could not sign in. Try again.`);
+      setError(commandFailureMessage(result) ?? gt`Could not sign in. Try again.`);
     }
     return false;
   };
@@ -1049,12 +1052,11 @@ function StepBody({
             </p>
           ) : (
             <StepText>
-              {step.message ??
-                (step.status === "verifying"
-                  ? gt`Checking your sign-in…`
-                  : step.status === "stopped" && !starting
-                    ? gt`Sign-in stopped.`
-                    : gt`Getting the sign-in page ready…`)}
+              {step.status === "verifying"
+                ? gt`Checking your sign-in…`
+                : step.status === "stopped" && !starting
+                  ? gt`Sign-in stopped.`
+                  : gt`Getting the sign-in page ready…`}
             </StepText>
           )}
           <StepActions>

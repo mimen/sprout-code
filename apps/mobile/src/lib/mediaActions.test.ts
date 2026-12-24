@@ -1,6 +1,10 @@
-import { AuthFilesystemReadScope, type AuthSessionState } from "@t3tools/contracts/auth";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
+import {
+  AuthFilesystemReadScope,
+  EnvironmentId,
+  ThreadId,
+  type AuthSessionState,
+} from "@t3tools/contracts";
+import { AsyncResult } from "effect/reactivity";
 import { beforeEach, expect, it, vi } from "vite-plus/test";
 
 const state = vi.hoisted(() => ({
@@ -30,7 +34,7 @@ vi.mock("gt-react-native", async (importOriginal) => {
   const gt = await importOriginal<typeof import("gt-react-native")>();
   // The testing entry renders the English source with no provider and no React.
   const sourceGT = await gt.getGT();
-  return { ...gt, useGT: () => sourceGT, useMessages: () => gt.mSource };
+  return { ...gt, useGT: () => sourceGT, useMessages: () => gt.mFallback };
 });
 vi.mock("@react-navigation/native", () => ({
   useNavigation: () => ({ navigate: state.navigate }),

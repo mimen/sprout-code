@@ -1,8 +1,5 @@
-import {
-  type ChatGptHandoffInput,
-  type ChatGptHandoffState,
-  ProviderSetupError,
-} from "@t3tools/contracts/providerSetup";
+import type { ChatGptHandoffInput, ChatGptHandoffState } from "@t3tools/contracts";
+import { ProviderSetupError } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";

@@ -1,14 +1,11 @@
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type {
-  OrchestrationV2ThreadHistoryPage,
-  OrchestrationV2ThreadStreamItem,
-} from "@t3tools/contracts/orchestrationV2";
 import {
+  EnvironmentId,
   PeerLinkThreadReadError,
-  type PeerLinkSubscribeThreadInput,
+  WS_METHODS,
+  type OrchestrationV2ThreadHistoryPage,
+  type OrchestrationV2ThreadStreamItem,
   type PeerLinkSummary,
-} from "@t3tools/contracts/peerLink";
-import { WS_METHODS } from "@t3tools/contracts/rpc";
+} from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -18,10 +15,8 @@ import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Atom from "effect/reactivity/Atom";
-import * as AtomRegistry from "effect/reactivity/AtomRegistry";
-import * as TestClock from "effect/testing/TestClock";
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import { TestClock } from "effect/testing";
 import { EnvironmentRegistry } from "../connection/registry.ts";
 import { EnvironmentSupervisor } from "../connection/supervisor.ts";
 import type { LinkedThreadView } from "../linkedThread.ts";
@@ -39,21 +34,17 @@ it.effect(
       const snapshot = (historyCursor: string): OrchestrationV2ThreadStreamItem => ({
         kind: "snapshot",
         snapshotSequence: 7,
-        snapshotHash: "a".repeat(64),
         projection: { ...v2Projection, turnItems: [recent.item], visibleTurnItems: [recent] },
         historyCursor,
         hasMoreHistory: true,
       });
       const subscriptions = yield* Queue.unbounded<{
-        ifSnapshotMatches: string | null | undefined;
         items: Queue.Queue<OrchestrationV2ThreadStreamItem, PeerLinkThreadReadError>;
         stopped: Deferred.Deferred<void>;
       }>();
       const requested: string[] = [];
       const client = {
-        [WS_METHODS.peerLinksSubscribeThread]: ({
-          ifSnapshotMatches,
-        }: PeerLinkSubscribeThreadInput) =>
+        [WS_METHODS.peerLinksSubscribeThread]: () =>
           Stream.unwrap(
             Effect.gen(function* () {
               const items = yield* Queue.unbounded<
@@ -62,7 +53,7 @@ it.effect(
               >();
               const stopped = yield* Deferred.make<void>();
               yield* Effect.addFinalizer(() => Deferred.succeed(stopped, undefined));
-              yield* Queue.offer(subscriptions, { ifSnapshotMatches, items, stopped });
+              yield* Queue.offer(subscriptions, { items, stopped });
               return Stream.fromQueue(items);
             }),
           ),
@@ -108,7 +99,6 @@ it.effect(
 
       const unmount = open();
       const first = yield* Queue.take(subscriptions);
-      expect(first.ifSnapshotMatches).toBeNull();
       yield* Queue.offer(first.items, snapshot("before-recent"));
       (yield* Queue.take(views)).loadEarlier();
       yield* Queue.take(views); // Loading.
@@ -139,10 +129,8 @@ it.effect(
 
       open();
       const reopened = yield* Queue.take(subscriptions);
-      expect(reopened.ifSnapshotMatches).toBe("a".repeat(64));
-      yield* Queue.offer(reopened.items, { kind: "synchronized" });
+      yield* Queue.offer(reopened.items, snapshot("before-recent"));
       const resumed = yield* Queue.take(views);
-      expect(resumed.thread).toEqual(recovered.thread);
       expect(visibleMessages(resumed)).toEqual([older.sourceItemId, recent.sourceItemId]);
       // Paging goes on from where the closed view stopped, without reading the same page again.
       expect(resumed.thread.historyCursor).toBe("before-earlier");

@@ -2,7 +2,6 @@ import { Resource } from "alchemy";
 import * as Provider from "alchemy/Provider";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
-import type * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -151,9 +150,7 @@ export const sweepPreviewStage = Effect.fn("PreviewTunnelSweep.sweep")(function*
   }
 });
 
-export const PreviewTunnelSweepProvider = (
-  httpClientLayer: Layer.Layer<HttpClient.HttpClient> = FetchHttpClient.layer,
-) =>
+export const PreviewTunnelSweepProvider = () =>
   Provider.succeed(
     PreviewTunnelSweep,
     PreviewTunnelSweep.Provider.of({
@@ -180,7 +177,7 @@ export const PreviewTunnelSweepProvider = (
           tunnelZoneName: output.tunnelZoneName,
           accountId,
           token,
-        }).pipe(Effect.provide(httpClientLayer));
+        }).pipe(Effect.provide(FetchHttpClient.layer));
       }),
     }),
   );

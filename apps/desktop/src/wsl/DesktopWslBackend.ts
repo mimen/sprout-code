@@ -154,15 +154,12 @@ export const layer = Layer.effect(
     const reconcileBody = Effect.gen(function* () {
       const settings = yield* appSettings.get;
       if (!settings.localEnvironmentEnabled) return;
+      const available = yield* wslEnvironment.isAvailable;
       const existing = yield* findExistingWslInstance;
       const existingId = Option.map(existing, (instance) => instance.id);
 
       // In wsl-only mode WSL is already primary; do not start a second backend on the same distro.
-      // Rechecked, not the startup value: WSL installed since launch must start, removed must not.
-      const shouldRun =
-        settings.wslBackendEnabled &&
-        !settings.wslOnly &&
-        (yield* wslEnvironment.recheckAvailability);
+      const shouldRun = settings.wslBackendEnabled && available && !settings.wslOnly;
       const targetId = shouldRun
         ? Option.some(resolveTargetInstanceId(settings.wslDistro))
         : Option.none<DesktopBackendPool.BackendInstanceId>();

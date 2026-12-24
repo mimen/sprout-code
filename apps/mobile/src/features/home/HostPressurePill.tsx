@@ -1,30 +1,26 @@
 import { useAtomValue } from "@effect/atom-react";
-import { useNavigation } from "@react-navigation/native";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   canHideHostPressureUntilClear,
   type HostPressureHide,
   hideHostPressure,
-  hostPressureExplanation,
-  hostPressureSummary,
-  hostPressureTitle,
   macOSMemoryMessage,
   shownHostPressureKinds,
 } from "@t3tools/client-runtime/host-pressure-dismissals";
-import { hostReportsMoveBlockers, threadCanMoveNow } from "@t3tools/client-runtime/state/peerLinks";
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, RunId } from "@t3tools/contracts/baseSchemas";
 import {
+  type EnvironmentId,
   HOST_PRESSURE_KINDS,
-  hostPressureRanking,
   type HostPressure,
   type HostPressureAgent,
   type HostPressureKind,
-} from "@t3tools/contracts/resourceTelemetry";
+  type RunId,
+  hostPressureRanking,
+} from "@t3tools/contracts";
 import { formatBytes } from "@t3tools/shared/formatBytes";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { AsyncResult } from "effect/reactivity";
 import { useGT, useMessages } from "gt-react-native";
-import { createContext, type ReactNode, use, useState } from "react";
+import { useState } from "react";
 import { Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 
 import { AppText } from "../../components/ui/AppText";
@@ -35,10 +31,10 @@ import { useQuietThreadShell, useServerConfigs } from "../../state/entities";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { environmentPresentations } from "../../state/presentation";
-import { useCanMoveThreads } from "../../state/threadHandoff";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { hostPressureAgentUsage } from "./hostPressureAgentUsage";
 
+type GT = ReturnType<typeof useGT>;
 export type OpenThread = (target: {
   readonly environmentId: string;
   readonly threadId: string;
@@ -50,11 +46,7 @@ type Strained = {
   /** Severe kinds this device has not hidden, most actionable first. */
   readonly kinds: ReadonlyArray<HostPressureKind>;
   readonly canForceStop: boolean;
-  readonly canMove: boolean;
 };
-
-// Leaving the warning for another screen collapses it, as opening a thread does.
-const CollapseWarning = createContext<() => void>(() => {});
 
 /**
  * One pill however many machines are strained. It expands in place to explain and offer hide
@@ -63,10 +55,8 @@ const CollapseWarning = createContext<() => void>(() => {});
 export function HostPressurePill(props: {
   readonly onOpenThread: OpenThread;
   readonly onCollapsedHeightChange: (height: number) => void;
-  /** Shown while no machine is strained. */
-  readonly fallback: ReactNode;
 }) {
-  const m = useMessages();
+  const gt = useGT();
   const configs = useServerConfigs();
   const presentations = useAtomValue(environmentPresentations.presentationsAtom);
   const preferences = useAtomValue(mobilePreferencesAtom);
@@ -94,16 +84,14 @@ export function HostPressurePill(props: {
                   pressure,
                   kinds,
                   canForceStop: config.environment.capabilities.threadForceStop === true,
-                  canMove: hostReportsMoveBlockers(config),
                 },
               ]
             : [];
         });
-  if (strained.length === 0) return props.fallback;
+  if (strained.length === 0) return null;
   const only = strained.length === 1 ? strained[0]! : null;
-  const title = m(
-    only === null ? hostPressureSummary(strained) : hostPressureTitle(only.kinds[0]!, only.label),
-  );
+  const title =
+    only === null ? machinesTitle(gt, strained) : kindTitle(gt, only.kinds[0]!, only.label);
   const canHideUntilClear = canHideHostPressureUntilClear(strained);
   const hide = (choice: HostPressureHide) => {
     setExpanded(false);
@@ -131,18 +119,16 @@ export function HostPressurePill(props: {
       onExpandedChange={setExpanded}
       onCollapsedHeightChange={props.onCollapsedHeightChange}
     >
-      <CollapseWarning value={() => setExpanded(false)}>
-        <Details
-          strained={strained}
-          machineName={only?.label ?? null}
-          canHideUntilClear={canHideUntilClear}
-          onHide={hide}
-          onOpenThread={(target) => {
-            setExpanded(false);
-            props.onOpenThread(target);
-          }}
-        />
-      </CollapseWarning>
+      <Details
+        strained={strained}
+        machineName={only?.label ?? null}
+        canHideUntilClear={canHideUntilClear}
+        onHide={hide}
+        onOpenThread={(target) => {
+          setExpanded(false);
+          props.onOpenThread(target);
+        }}
+      />
     </Toast>
   );
 }
@@ -201,24 +187,76 @@ function HideOption(props: { readonly label: string; readonly onPress: () => voi
   );
 }
 
+/** Overload covers both CPU and storage stalls, which share one title. */
+const titleGroup = (kind: HostPressureKind) => (kind === "io" ? "cpu" : kind);
+const startsTitleGroup = (kinds: ReadonlyArray<HostPressureKind>, index: number) =>
+  index === 0 || titleGroup(kinds[index]!) !== titleGroup(kinds[index - 1]!);
+
+function machinesTitle(gt: GT, strained: ReadonlyArray<Strained>): string {
+  const count = strained.length;
+  const groups = new Set(strained.map((entry) => titleGroup(entry.kinds[0]!)));
+  if (groups.size > 1) return gt`${{ count }} machines need attention`;
+  switch ([...groups][0]!) {
+    case "memory":
+      return gt`${{ count }} machines are low on memory`;
+    case "disk":
+      return gt`${{ count }} machines are almost out of disk space`;
+    default:
+      return gt`${{ count }} machines are overloaded`;
+  }
+}
+
+function kindTitle(gt: GT, kind: HostPressureKind, name: string | null): string {
+  switch (kind) {
+    case "memory":
+      return name === null ? gt`Low on memory` : gt`${{ name }} is low on memory`;
+    case "disk":
+      return name === null
+        ? gt`Almost out of disk space`
+        : gt`${{ name }} is almost out of disk space`;
+    case "cpu":
+    case "io":
+      return name === null ? gt`Machine overloaded` : gt`${{ name }} is overloaded`;
+  }
+}
+
+/** Without a single machine's reading, the disk explanation leaves out the free space. */
+function kindExplanation(gt: GT, kind: HostPressureKind, pressure: HostPressure | null): string {
+  switch (kind) {
+    case "memory":
+      return gt`Agents keep waiting while the system frees up memory, so they may stop responding. Stopping the largest agent helps the rest.`;
+    case "disk":
+      return pressure === null || pressure.diskFreeBytes === null
+        ? gt`Agents fail once the disk is full. Remove worktrees you no longer need.`
+        : gt`${{ free: formatBytes(pressure.diskFreeBytes) }} left where T3 Code keeps its data and worktrees. Agents fail once it is full. Remove worktrees you no longer need.`;
+    case "cpu":
+      return gt`Work waits for a free CPU most of the time, so agents and builds run slowly.`;
+    case "io":
+      return gt`Work waits on disk reads and writes most of the time, so agents run slowly.`;
+  }
+}
+
 function SingleMachineDetails(props: {
   readonly entry: Strained;
   readonly machineName: string | null;
   readonly onOpenThread: OpenThread;
 }) {
+  const gt = useGT();
   const m = useMessages();
   const { pressure } = props.entry;
   return (
     <>
-      {props.entry.kinds.map((kind) => (
+      {props.entry.kinds.map((kind, index) => (
         <View key={kind} className="gap-1">
-          {props.entry.kinds.length > 1 ? (
+          {props.entry.kinds.length > 1 && startsTitleGroup(props.entry.kinds, index) ? (
             <AppText textRole="footnote" className="font-t3-medium text-foreground">
-              {m(hostPressureTitle(kind, props.machineName))}
+              {kindTitle(gt, kind, props.machineName)}
             </AppText>
           ) : null}
           <AppText textRole="footnote" className="text-foreground-muted">
-            {m(hostPressureExplanation(kind, pressure, formatBytes))}
+            {kind === "memory" && pressure?.macOSMemory
+              ? m(macOSMemoryMessage(pressure.macOSMemory, formatBytes))
+              : kindExplanation(gt, kind, pressure)}
           </AppText>
         </View>
       ))}
@@ -232,21 +270,22 @@ function MachinesDetails(props: {
   readonly strained: ReadonlyArray<Strained>;
   readonly onOpenThread: OpenThread;
 }) {
+  const gt = useGT();
   const m = useMessages();
   const kinds = HOST_PRESSURE_KINDS.filter((kind) =>
     props.strained.some((entry) => entry.kinds.includes(kind)),
   );
   return (
     <>
-      {kinds.map((kind) => (
+      {kinds.map((kind, index) => (
         <View key={kind} className="gap-1">
-          {kinds.length > 1 ? (
+          {kinds.length > 1 && startsTitleGroup(kinds, index) ? (
             <AppText textRole="footnote" className="text-foreground">
-              {m(hostPressureTitle(kind, null))}
+              {kindTitle(gt, kind, null)}
             </AppText>
           ) : null}
           <AppText textRole="footnote" className="text-foreground-muted">
-            {m(hostPressureExplanation(kind, null, formatBytes))}
+            {kindExplanation(gt, kind, null)}
           </AppText>
         </View>
       ))}
@@ -258,7 +297,7 @@ function MachinesDetails(props: {
             </AppText>
             {kinds.length > 1 ? (
               <AppText textRole="caption" className="text-foreground-muted">
-                {entry.kinds.map((kind) => m(hostPressureTitle(kind, null))).join(" · ")}
+                {[...new Set(entry.kinds.map((kind) => kindTitle(gt, kind, null)))].join(" · ")}
               </AppText>
             ) : null}
           </View>
@@ -283,7 +322,6 @@ function AgentRows(props: { readonly entry: Strained; readonly onOpenThread: Ope
       agent={agent}
       rankedBy={rankedBy}
       canForceStop={props.entry.canForceStop}
-      canMove={props.entry.canMove}
       onOpenThread={props.onOpenThread}
     />
   ));
@@ -294,12 +332,9 @@ function HostPressureAgentRow(props: {
   readonly agent: HostPressureAgent;
   readonly rankedBy: "memory" | "cpu";
   readonly canForceStop: boolean;
-  readonly canMove: boolean;
   readonly onOpenThread: OpenThread;
 }) {
   const gt = useGT();
-  const navigation = useNavigation();
-  const collapseWarning = use(CollapseWarning);
   const threadId = props.agent.threadId;
   const thread = useQuietThreadShell(
     threadId === null ? null : scopeThreadRef(props.environmentId, threadId),
@@ -311,11 +346,6 @@ function HostPressureAgentRow(props: {
     reportFailure: false,
   });
   const [stopping, setStopping] = useState(false);
-  const canMove =
-    useCanMoveThreads(props.environmentId) &&
-    props.canMove &&
-    thread !== null &&
-    threadCanMoveNow(thread);
   const name =
     thread?.title ??
     (threadId === null ? gt`${{ agent: props.agent.agent }} (shared)` : props.agent.agent);
@@ -341,7 +371,7 @@ function HostPressureAgentRow(props: {
             ? undefined
             : props.onOpenThread({ environmentId: props.environmentId, threadId })
         }
-        className="min-h-[44px] min-w-0 flex-1 justify-center active:opacity-70"
+        className="min-w-0 flex-1 active:opacity-70"
       >
         <AppText textRole="footnote" numberOfLines={1} className="text-foreground">
           {name}
@@ -350,26 +380,12 @@ function HostPressureAgentRow(props: {
       <AppText textRole="footnote" className="text-foreground-muted tabular-nums">
         {usage}
       </AppText>
-      {threadId !== null && canMove ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={gt`Move ${{ name }} to another machine`}
-          onPress={() => {
-            collapseWarning();
-            navigation.navigate("ThreadHandoff", { environmentId: props.environmentId, threadId });
-          }}
-          className="min-h-[44px] min-w-[44px] items-center justify-center active:opacity-70"
-        >
-          <AppText textRole="footnote" className="font-t3-medium text-foreground">
-            {gt`Move`}
-          </AppText>
-        </Pressable>
-      ) : null}
       {threadId !== null && props.canForceStop && permitted ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={gt`Force stop ${{ name }}`}
           disabled={stopping}
+          hitSlop={8}
           onPress={() => {
             // The server targets the active run, else the latest that started, and refuses a
             // stale id as superseded. Binding it means a run started while the dialog was open
@@ -385,7 +401,7 @@ function HostPressureAgentRow(props: {
               onConfirm: () => void forceStop(threadId, runId),
             });
           }}
-          className={`min-h-[44px] justify-center active:opacity-70 ${stopping ? "opacity-50" : ""}`}
+          className={`active:opacity-70 ${stopping ? "opacity-50" : ""}`}
         >
           <AppText textRole="footnote" className="font-t3-medium text-danger-foreground">
             {stopping ? gt`Stopping...` : gt`Force stop`}

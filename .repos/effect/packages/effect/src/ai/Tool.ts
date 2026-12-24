@@ -1222,9 +1222,7 @@ export interface HandlerResult<Tool extends Any> {
    */
   readonly encodedResult: unknown
   /**
-   * The model-facing output parts for a successful result, set by the handler
-   * via `HandlerContext.modelOutput` or produced by the tool's `toModelOutput`
-   * mapping.
+   * The output of the tool's `toModelOutput` mapping for a successful result.
    */
   readonly modelOutput?: ReadonlyArray<Prompt.ToolModelOutputPart> | undefined
   /**

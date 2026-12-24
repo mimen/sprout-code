@@ -5,7 +5,6 @@ import type * as Schema from "effect/Schema";
 import {
   SAVED_VIEW_NAME_MAX_LENGTH,
   savedViewNameError,
-  savedViewSelection,
 } from "@t3tools/client-runtime/saved-views";
 
 import { getLocalStorageItem, useLocalStorage } from "../hooks/useLocalStorage";
@@ -68,10 +67,11 @@ export function SavedViewsMenu<Preferences extends Stored, Stored, Encoded>({
   const [editor, setEditor] = useState<{ id?: string; name: string } | null>(null);
   const inputId = useId();
   const errorId = useId();
-  const { view: selectedView, modified } = savedViewSelection(views, selectedId, (view) =>
-    kind.matches(view, preferences),
-  );
-  if ((selectedView?.id ?? null) !== selectedId) setSelectedId(selectedView?.id ?? null);
+  const selectedView =
+    views.find((view) => view.id === selectedId) ??
+    views.find((view) => kind.matches(view, preferences));
+  if (selectedView && selectedId !== selectedView.id) setSelectedId(selectedView.id);
+  const modified = selectedView !== undefined && !kind.matches(selectedView, preferences);
   const nameError = editor ? savedViewNameError(editor.name, views, editor.id, messages) : null;
   const savedViewsLabel = gt`${select(
     { list: kind.list },
@@ -273,6 +273,7 @@ export function SavedViewsMenu<Preferences extends Stored, Stored, Encoded>({
                 </Label>
                 <Input
                   id={inputId}
+                  dir="auto"
                   autoFocus
                   value={editor?.name ?? ""}
                   maxLength={SAVED_VIEW_NAME_MAX_LENGTH}

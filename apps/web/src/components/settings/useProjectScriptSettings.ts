@@ -1,9 +1,5 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { AuthSettingsWriteScope, EnvironmentAuthorizationError } from "@t3tools/contracts/auth";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
-import type { ProjectScript } from "@t3tools/contracts/project";
-import type { ServerSettings } from "@t3tools/contracts/settings";
+import { AuthSettingsWriteScope, EnvironmentAuthorizationError } from "@t3tools/contracts";
 import { readEnvironmentScope } from "../../state/session";
 import {
   isAtomCommandInterrupted,
@@ -11,11 +7,18 @@ import {
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
+import {
+  type EnvironmentId,
+  type ProjectId,
+  type ProjectScript,
+  type ResolvedKeybindingsConfig,
+  type ServerSettings,
+} from "@t3tools/contracts";
 import { resolveProjectScripts } from "@t3tools/shared/projectScripts";
 import { clearProjectSettingsOverrides } from "@t3tools/shared/projectSettings";
 import * as Cause from "effect/Cause";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { type M, useMessages, msg } from "gt-react";
+import { AsyncResult } from "effect/reactivity";
+import { msg } from "gt-react";
 import { useRef, useState } from "react";
 
 import {
@@ -32,9 +35,10 @@ import { useProjects } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import type { NewProjectScriptInput } from "../projectScriptEditor";
+import { m } from "../../i18n/messages";
 import { toastManager } from "../ui/toast";
 
-function reportScriptFailure(result: AtomCommandResult<unknown, unknown>, m: M) {
+function reportScriptFailure(result: AtomCommandResult<unknown, unknown>) {
   if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
     const error = squashAtomCommandFailure(result);
     toastManager.add({
@@ -57,7 +61,6 @@ export function useProjectScriptSettings(
     project?: { id: ProjectId; scripts: readonly ProjectScript[] };
   }[],
 ) {
-  const m = useMessages();
   const projects = useProjects();
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
@@ -100,7 +103,6 @@ export function useProjectScriptSettings(
             }),
           ),
         ),
-        m,
       );
     }
     savingRef.current = true;
@@ -145,7 +147,7 @@ export function useProjectScriptSettings(
             : { defaultProjectScripts: nextScripts ?? [] },
         },
       });
-      if (result._tag === "Failure") return reportScriptFailure(result, m);
+      if (result._tag === "Failure") return reportScriptFailure(result);
       settings = result.value;
       savedSettings.set(environmentId, settings);
       onSettingsSaved?.();
@@ -176,7 +178,9 @@ export function useProjectScriptSettings(
               (other) =>
                 other.environmentId === environmentId &&
                 other.id !== project?.id &&
-                resolveProjectScripts(settings, other).some((script) => script.id === id),
+                (project ? resolveProjectScripts(settings, other) : other.scripts).some(
+                  (script) => script.id === id,
+                ),
             ));
         const bindingResult = next
           ? await upsertKeybinding({
@@ -186,7 +190,7 @@ export function useProjectScriptSettings(
           : previous && !retainedElsewhere
             ? await removeKeybinding({ environmentId, input: previous })
             : null;
-        if (bindingResult?._tag === "Failure") return reportScriptFailure(bindingResult, m);
+        if (bindingResult?._tag === "Failure") return reportScriptFailure(bindingResult);
       }
     }
     return AsyncResult.success(undefined);
@@ -226,7 +230,6 @@ export function useProjectScriptSettings(
       return Promise.resolve(
         reportScriptFailure(
           AsyncResult.failure(Cause.fail(new Error(m(msg("Script not found."))))),
-          m,
         ),
       );
     }

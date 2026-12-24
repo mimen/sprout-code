@@ -2,8 +2,14 @@
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { IsoDateTime, PositiveInt, TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
-import { IssueTrackerKind, type IssueComment, type IssueState } from "@t3tools/contracts/issue";
+import {
+  IsoDateTime,
+  IssueTrackerKind,
+  PositiveInt,
+  TrimmedNonEmptyString,
+  type IssueComment,
+  type IssueState,
+} from "@t3tools/contracts";
 import {
   IssueTrackerError,
   type IssueScopeTarget,

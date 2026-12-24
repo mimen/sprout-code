@@ -1,10 +1,9 @@
-import type { ServerSettings } from "@t3tools/contracts/settings";
 import {
   SourceControlProviderKind,
   SourceControlSignInError,
   type SourceControlSignInFailure,
   type SourceControlSignInPrompt,
-} from "@t3tools/contracts/sourceControl";
+} from "@t3tools/contracts";
 import * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
 import { readSourceControlHostSettings } from "@t3tools/source-control-core/shared/definition";
 import * as Clock from "effect/Clock";
@@ -19,9 +18,7 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Schedule from "effect/Schedule";
 import * as Semaphore from "effect/Semaphore";
-import * as HttpClient from "effect/http/HttpClient";
-import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
 
 import * as GitHubClient from "../shared/definition.ts";
@@ -94,8 +91,7 @@ export class GitHubAppSignIn extends Context.Service<
 
 interface PendingSignIn {
   readonly deferred: Deferred.Deferred<void, SourceControlSignInError>;
-  readonly fiber: Fiber.Fiber<void>;
-  readonly cancelled: Ref.Ref<boolean>;
+  readonly fiber: Fiber.Fiber<boolean>;
 }
 
 const signInError = (host: string, reason: SourceControlSignInFailure, detail: string) =>
@@ -116,39 +112,45 @@ export const make = Effect.gen(function* () {
   const isAppHost = (host: string) =>
     enabled && GitHubClient.APP_SIGN_IN.hosts.includes(host.trim().toLowerCase());
 
-  const signInsFor = (settings: ServerSettings) =>
-    readSourceControlHostSettings(
-      GitHubClient.settings,
-      settings.sourceControlHosts[GitHubClient.definition.kind],
-    ).signIns;
+  const readSignIns = sourceControlHost.settings.get.pipe(
+    Effect.map(
+      (settings) =>
+        readSourceControlHostSettings(
+          GitHubClient.settings,
+          settings.sourceControlHosts[GitHubClient.definition.kind],
+        ).signIns,
+    ),
+    Effect.orElseSucceed((): Readonly<Record<string, string>> => ({})),
+  );
 
   const readSession = (host: string) =>
-    sourceControlHost.settings.get.pipe(
-      Effect.map((settings) => decodeSession(signInsFor(settings)[host] ?? "")),
-      Effect.orElseSucceed(() => Option.none<GitHubAppSession>()),
-    );
+    readSignIns.pipe(Effect.map((signIns) => decodeSession(signIns[host] ?? "")));
 
   const writeSession = Effect.fn("GitHubAppSignIn.writeSession")(function* (
     host: string,
     session: GitHubAppSession | null,
-    from?: GitHubAppSession,
   ) {
-    const signIns = { ...signInsFor(yield* sourceControlHost.settings.get) };
+    const signIns = { ...(yield* readSignIns) };
     if (session === null) delete signIns[host];
     else signIns[host] = encodeSession(session);
-    const saved = yield* sourceControlHost.settings.update(
-      { sourceControlHosts: { [GitHubClient.definition.kind]: { signIns } } },
-      from === undefined
-        ? undefined
-        : (settings) => {
-            const current = decodeSession(signInsFor(settings)[host] ?? "");
-            return Option.isSome(current) && current.value.accessToken === from.accessToken;
-          },
-    );
-    return Option.map(
-      decodeSession(signInsFor(saved)[host] ?? ""),
-      (current) => current.accessToken,
-    );
+    yield* sourceControlHost.settings.update({
+      sourceControlHosts: { [GitHubClient.definition.kind]: { signIns } },
+    });
+  });
+
+  /**
+   * Writes `next` only while the stored session is still the one a refresh started from, so a
+   * sign-out or a newer sign-in during the request is not undone.
+   */
+  const replaceSession = Effect.fn("GitHubAppSignIn.replaceSession")(function* (
+    host: string,
+    from: GitHubAppSession,
+    next: GitHubAppSession | null,
+  ) {
+    const current = yield* readSession(host);
+    if (Option.isNone(current) || current.value.accessToken !== from.accessToken) return false;
+    yield* writeSession(host, next);
+    return true;
   });
 
   const postForm = <S extends Schema.Top>(
@@ -193,7 +195,7 @@ export const make = Effect.gen(function* () {
       session.refreshToken === null ||
       (session.refreshTokenExpiresAt !== null && session.refreshTokenExpiresAt <= now)
     ) {
-      yield* writeSession(host, null, session).pipe(Effect.ignore);
+      yield* replaceSession(host, session, null).pipe(Effect.ignore);
       return Option.none<string>();
     }
     const response = yield* postForm(
@@ -215,7 +217,7 @@ export const make = Effect.gen(function* () {
         host,
         error: response.error,
       });
-      yield* writeSession(host, null, session).pipe(Effect.ignore);
+      yield* replaceSession(host, session, null).pipe(Effect.ignore);
       return Option.none<string>();
     }
     if (response.access_token === undefined) {
@@ -229,15 +231,18 @@ export const make = Effect.gen(function* () {
       access_token: response.access_token,
     });
     // GitHub has retired the old pair, so an unsaved new one is still the only usable token.
-    return yield* writeSession(host, next, session).pipe(
+    const saved = yield* replaceSession(host, session, next).pipe(
       Effect.retry({ times: 2, schedule: Schedule.spaced(Duration.millis(250)) }),
       Effect.catch((cause) =>
         Effect.logError("Could not save the refreshed app sign-in; using it unsaved.", {
           host,
           cause,
-        }).pipe(Effect.as(Option.some(next.accessToken))),
+        }).pipe(Effect.as(true)),
       ),
     );
+    if (saved) return Option.some(next.accessToken);
+    // Signed out or signed in again meanwhile: serve whatever is stored now.
+    return Option.map(yield* readSession(host), (current) => current.accessToken);
   });
 
   const isFresh = (session: GitHubAppSession, now: number) =>
@@ -300,8 +305,6 @@ export const make = Effect.gen(function* () {
     deviceCode: string,
     expiresAt: number,
     initialInterval: number,
-    deferred: Deferred.Deferred<void, SourceControlSignInError>,
-    cancelled: Ref.Ref<boolean>,
   ) {
     let interval = initialInterval;
     while (true) {
@@ -325,20 +328,9 @@ export const make = Effect.gen(function* () {
       const response = answer.value;
       if (response.access_token !== undefined) {
         const accessToken = response.access_token;
-        // Commit session write, refused reset, and deferred success together so cancel cannot report failure after saving.
-        return yield* Effect.uninterruptible(
-          Effect.gen(function* () {
-            if (yield* Ref.get(cancelled)) return;
-            yield* writeSession(
-              host,
-              sessionFrom(yield* Clock.currentTimeMillis, {
-                ...response,
-                access_token: accessToken,
-              }),
-            );
-            yield* Ref.set(refused, new Set());
-            yield* Deferred.succeed(deferred, undefined);
-          }),
+        return yield* writeSession(
+          host,
+          sessionFrom(yield* Clock.currentTimeMillis, { ...response, access_token: accessToken }),
         ).pipe(
           Effect.mapError(
             (cause) =>
@@ -422,34 +414,21 @@ export const make = Effect.gen(function* () {
       }
       const expiresAt = (yield* Clock.currentTimeMillis) + code.expires_in * 1_000;
       const deferred = yield* Deferred.make<void, SourceControlSignInError>();
-      const cancelled = yield* Ref.make(false);
-      const fiber = yield* poll(
-        host,
-        code.device_code,
-        expiresAt,
-        code.interval ?? 5,
-        deferred,
-        cancelled,
-      ).pipe(
-        Effect.tapError((error) => Deferred.fail(deferred, error)),
-        Effect.ignore,
+      const fiber = yield* poll(host, code.device_code, expiresAt, code.interval ?? 5).pipe(
+        Effect.tap(() => Ref.set(refused, new Set())),
+        Deferred.into(deferred),
         Effect.forkIn(scope),
       );
       const previous = yield* Ref.modify(pending, (current) => [
         current.get(host),
-        new Map(current).set(host, { deferred, fiber, cancelled }),
+        new Map(current).set(host, { deferred, fiber }),
       ]);
       if (previous !== undefined) {
-        yield* Effect.uninterruptible(
-          Effect.gen(function* () {
-            yield* Ref.set(previous.cancelled, true);
-            yield* Fiber.interrupt(previous.fiber);
-            yield* Deferred.fail(
-              previous.deferred,
-              signInError(host, "failed", "A newer sign-in replaced this one."),
-            );
-          }),
+        yield* Deferred.fail(
+          previous.deferred,
+          signInError(host, "failed", "A newer sign-in replaced this one."),
         );
+        yield* Fiber.interrupt(previous.fiber);
       }
       return {
         userCode: code.user_code,
@@ -475,16 +454,11 @@ export const make = Effect.gen(function* () {
       const host = rawHost.trim().toLowerCase();
       const current = (yield* Ref.get(pending)).get(host);
       if (current === undefined) return;
-      yield* Effect.uninterruptible(
-        Effect.gen(function* () {
-          yield* Ref.set(current.cancelled, true);
-          yield* Fiber.interrupt(current.fiber);
-          yield* Deferred.fail(
-            current.deferred,
-            signInError(host, "cancelled", "The sign-in was cancelled."),
-          );
-        }),
+      yield* Deferred.fail(
+        current.deferred,
+        signInError(host, "cancelled", "The sign-in was cancelled."),
       );
+      yield* Fiber.interrupt(current.fiber);
     },
   );
 

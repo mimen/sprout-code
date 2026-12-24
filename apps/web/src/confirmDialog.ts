@@ -1,4 +1,4 @@
-import type { ConfirmDialogOptions, ConfirmDialogVariant } from "@t3tools/contracts/ipc";
+import type { ConfirmDialogOptions, ConfirmDialogVariant } from "@t3tools/contracts";
 
 import { useThreadPopoutStore } from "./threadPopoutStore";
 

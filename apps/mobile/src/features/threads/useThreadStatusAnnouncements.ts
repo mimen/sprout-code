@@ -6,8 +6,7 @@ import {
 import { useEffect, useRef } from "react";
 import { AccessibilityInfo } from "react-native";
 
-import { useMessages } from "gt-react-native";
-
+import { m } from "../../i18n/messages";
 import { useAppActive } from "../../lib/appState";
 import {
   nextThreadActivitySnapshot,
@@ -34,7 +33,6 @@ export function useThreadStatusAnnouncements({
   /** See isDetailBehindShell. */
   readonly detailBehind: boolean;
 }) {
-  const m = useMessages();
   // A retained route stays mounted under the screen above it; it speaks only while shown,
   // and starts from a silent baseline when it is shown again.
   const focused = useIsFocused();
@@ -74,7 +72,6 @@ export function useThreadStatusAnnouncements({
       );
     }
   }, [
-    m,
     activeKey,
     subject,
     detailBehind,

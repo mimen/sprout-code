@@ -1,10 +1,5 @@
-import type {
-  IssueAssigneeCandidate,
-  IssueDetail,
-  IssueLabelCandidate,
-} from "@t3tools/contracts/issue";
+import type { IssueAssigneeCandidate, IssueDetail, IssueLabelCandidate } from "@t3tools/contracts";
 import { foldSearchText } from "@t3tools/shared/path";
-import { foldPullRequestCompletionSearch } from "@t3tools/shared/pullRequestComposerTrigger";
 
 import { selectionChanges, type SelectionDraft } from "./pullRequestSelection.ts";
 
@@ -64,10 +59,10 @@ export function matchingIssueLabels<T extends Pick<IssueLabelCandidate, "name" |
   labels: ReadonlyArray<T>,
   query: string,
 ): ReadonlyArray<T> {
-  const needle = foldPullRequestCompletionSearch(query.trim());
+  const needle = foldSearchText(query.trim());
   if (needle.length === 0) return labels;
   return labels.filter((label) =>
-    foldPullRequestCompletionSearch(`${label.name} ${label.description ?? ""}`).includes(needle),
+    foldSearchText(`${label.name} ${label.description ?? ""}`).includes(needle),
   );
 }
 

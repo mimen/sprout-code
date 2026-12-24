@@ -1,5 +1,5 @@
+import type { AssetResource } from "@t3tools/contracts";
 import {
-  type AssetResource,
   AssetAttachmentNotFoundError,
   AssetSourceControlMediaUrlValidationError,
   AssetPreviewTypeValidationError,
@@ -14,10 +14,11 @@ import {
   AssetWorkspaceResolutionError,
   AssetWorkspaceRootNormalizationError,
   SOURCE_CONTROL_MEDIA_ASSET,
+  ThreadId,
   NativeAppIconReference,
-} from "@t3tools/contracts/assets";
-import { ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
-import { EnvironmentThemeId } from "@t3tools/contracts/server";
+  TurnItemId,
+  EnvironmentThemeId,
+} from "@t3tools/contracts";
 import {
   hostPreviewMimeTypeFromExtension,
   isWorkspaceAudioPreviewPath,
@@ -25,7 +26,11 @@ import {
   isWorkspaceVideoPreviewPath,
   WORKSPACE_BROWSER_PREVIEW_EXTENSIONS,
 } from "@t3tools/shared/filePreview";
-import { readImageDimensions, type ImageDimensions } from "@t3tools/shared/imageDimensions";
+import {
+  IMAGE_DIMENSIONS_HEADER_BYTES,
+  readImageDimensions,
+  type ImageDimensions,
+} from "@t3tools/shared/imageDimensions";
 import { MCP_APP_MAX_HTML_BYTES } from "@t3tools/shared/mcpApp";
 import {
   isProjectFaviconPath,
@@ -60,11 +65,9 @@ import * as NativeAppIconResolver from "./NativeAppIconResolver.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import { extractIcnsPng } from "./icns.ts";
 import {
-  HEADER_IMAGE_EXTENSIONS,
   mediaFileRevision,
   openMediaFile,
-  readImageDimensionsFromHeader,
-  readImageDimensionsFromOpenFile,
+  readMediaFileHeader,
   realPathWithoutNativeResolver,
   type OpenMediaFile,
 } from "./MediaFile.ts";
@@ -407,6 +410,24 @@ const resolveCanonicalWorkspaceFileForRequest = (input: {
       }),
     ),
     Effect.orElseSucceed(() => null),
+  );
+
+const HEADER_IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp"]);
+
+const readImageDimensionsFromOpenFile = (filePath: string, file: OpenMediaFile) =>
+  readMediaFileHeader(filePath, file, IMAGE_DIMENSIONS_HEADER_BYTES).pipe(
+    Effect.map(readImageDimensions),
+    Effect.orElseSucceed((): ImageDimensions | null => null),
+  );
+
+// Non-blocking open prevents swapped-in FIFOs from hanging the request.
+const readImageDimensionsFromHeader = (filePath: string) =>
+  openMediaFile(filePath).pipe(
+    Effect.flatMap((file) =>
+      file === null ? Effect.succeed(null) : readImageDimensionsFromOpenFile(filePath, file),
+    ),
+    Effect.scoped,
+    Effect.orElseSucceed((): ImageDimensions | null => null),
   );
 
 const finalizeAbsoluteMediaFileAsset = Effect.fn("AssetAccess.finalizeAbsoluteMediaFileAsset")(
@@ -1173,18 +1194,15 @@ export const resolveAsset = Effect.fn("AssetAccess.resolveAsset")(function* (
       : null;
   }
   if (!isPreviewDependencyPath(decodedPath, path)) return null;
-  // Revisions are tracked under the `/` paths WorkspacePaths returns; path.join uses `\` on Windows.
-  const toTrackedPath = (relativePath: string) => relativePath.replaceAll(path.sep, "/");
-  const joinedRelativePath = toTrackedPath(
-    claims.baseRelativePath === "." ? decodedPath : path.join(claims.baseRelativePath, decodedPath),
-  );
+  const joinedRelativePath =
+    claims.baseRelativePath === "." ? decodedPath : path.join(claims.baseRelativePath, decodedPath);
   if (claims.entryFileName !== undefined) {
     // Before the file is resolved and read, so the recorded state is never newer than the response.
     const revisions = yield* WorkspacePreviewRevisions.WorkspacePreviewRevisions;
     yield* revisions.observe(
       {
         workspaceRoot: claims.workspaceRoot,
-        entryRelativePath: toTrackedPath(path.join(claims.baseRelativePath, claims.entryFileName)),
+        entryRelativePath: path.join(claims.baseRelativePath, claims.entryFileName),
       },
       joinedRelativePath,
     );

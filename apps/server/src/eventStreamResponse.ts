@@ -2,7 +2,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import { HttpServerResponse } from "effect/http";
 
 // Cloudflare closes idle streams after about 100 seconds.
 const HEARTBEAT_INTERVAL = Duration.seconds(20);

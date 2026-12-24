@@ -26,8 +26,4 @@ describe("imageMimeType", () => {
       "image/jpeg",
     );
   });
-
-  it("reads the legacy image/jpg label as JPEG", () => {
-    expect(imageMimeType({ name: "photo", mimeType: "image/jpg" })).toBe("image/jpeg");
-  });
 });

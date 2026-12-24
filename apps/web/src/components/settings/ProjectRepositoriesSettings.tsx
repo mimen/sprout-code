@@ -8,10 +8,13 @@ import {
   getBrowseParentPath,
   suggestedTrackedFolders,
 } from "@t3tools/client-runtime/state/projects";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { PROJECT_TRACKED_FOLDERS_MAX, type ProjectTrackedFolder } from "@t3tools/contracts/project";
-import type { WorkspaceFolderState } from "@t3tools/contracts/workspaceFolders";
+import {
+  AuthOrchestrationOperateScope,
+  PROJECT_TRACKED_FOLDERS_MAX,
+  type EnvironmentId,
+  type ProjectTrackedFolder,
+  type WorkspaceFolderState,
+} from "@t3tools/contracts";
 import { FolderIcon, PlusIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react";
 import { useId, useState } from "react";
@@ -113,7 +116,7 @@ function CheckoutRepositories({ member }: { member: SidebarProjectGroupMember })
     change: { readonly track: ProjectTrackedFolder } | { readonly untrack: string },
     failureTitle: string,
   ) => {
-    if (checkProjectAccess([member], failureTitle, m)) return false;
+    if (checkProjectAccess([member], failureTitle)) return false;
     setIsSaving(true);
     const result = await updateProject({
       environmentId,
@@ -126,7 +129,7 @@ function CheckoutRepositories({ member }: { member: SidebarProjectGroupMember })
     });
     setIsSaving(false);
     if (result._tag === "Failure") {
-      reportProjectFailure(failureTitle, result, m);
+      reportProjectFailure(failureTitle, result);
       return false;
     }
     listQuery.refresh();

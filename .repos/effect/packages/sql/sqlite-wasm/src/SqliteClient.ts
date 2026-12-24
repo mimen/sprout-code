@@ -283,10 +283,10 @@ export const makeMemory = (
         onCommitFailure,
         isTransaction,
         releaseSavepoint: (name) => `RELEASE SAVEPOINT ${name}`,
-        spanAttributes: Object.entries({
-          [ATTR_DB_SYSTEM_NAME]: "sqlite",
-          ...options.spanAttributes
-        }),
+        spanAttributes: [
+          ...(options.spanAttributes ? Object.entries(options.spanAttributes) : []),
+          [ATTR_DB_SYSTEM_NAME, "sqlite"]
+        ],
         transformRows
       })) as SqliteClient & Client.SqlClient,
       {
@@ -456,10 +456,10 @@ export const make = (
         transactionAcquirer,
         onCommitFailure,
         releaseSavepoint: (name) => `RELEASE SAVEPOINT ${name}`,
-        spanAttributes: Object.entries({
-          [ATTR_DB_SYSTEM_NAME]: "sqlite",
-          ...options.spanAttributes
-        }),
+        spanAttributes: [
+          ...(options.spanAttributes ? Object.entries(options.spanAttributes) : []),
+          [ATTR_DB_SYSTEM_NAME, "sqlite"]
+        ],
         transformRows
       })) as SqliteClient & Client.SqlClient,
       {

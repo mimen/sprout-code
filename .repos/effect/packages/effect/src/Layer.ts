@@ -421,11 +421,9 @@ class MemoMapImpl implements MemoMap {
   }
 
   readonly parent: MemoMap | undefined
-  readonly fresh: ReadonlySet<Layer<any, any, any>> | undefined
 
-  constructor(parent?: MemoMap, fresh?: ReadonlySet<Layer<any, any, any>>) {
+  constructor(parent?: MemoMap) {
     this.parent = parent
-    this.fresh = fresh
   }
 
   readonly map = new Map<Layer<any, any, any>, MemoMapEntry>()
@@ -439,7 +437,6 @@ class MemoMapImpl implements MemoMap {
       memoMapObserve(local, scope)
       return local.deferred.effect ?? Deferred.await(local.deferred)
     }
-    if (this.fresh?.has(layer)) return undefined
     return this.parent?.get(layer, scope)
   }
 
@@ -517,12 +514,6 @@ export const makeMemoMapUnsafe = (): MemoMap => new MemoMapImpl()
  * builds should see parent memoized layers without writing newly built layers
  * back to the parent.
  *
- * **Details**
- *
- * Layers listed in the `fresh` option (since 4.2.0) are never looked up in the
- * parent. Each is built again the first time the child uses it, then memoized
- * in the child.
- *
  * @see {@link forkMemoMap} for allocating the child memo map inside `Effect`
  * @see {@link makeMemoMapUnsafe} for creating a root memo map without a parent
  *
@@ -530,10 +521,7 @@ export const makeMemoMapUnsafe = (): MemoMap => new MemoMapImpl()
  * @category constructors
  * @since 4.0.0
  */
-export const forkMemoMapUnsafe = (
-  parent: MemoMap,
-  options?: { readonly fresh?: Iterable<Layer<any, any, any>> | undefined }
-): MemoMap => new MemoMapImpl(parent, options?.fresh ? new Set(options.fresh) : undefined)
+export const forkMemoMapUnsafe = (parent: MemoMap): MemoMap => new MemoMapImpl(parent)
 
 /**
  * Constructs a `MemoMap` effectfully so it can be used to build additional layers.
@@ -580,12 +568,6 @@ export const makeMemoMap: Effect<MemoMap> = internalEffect.sync(makeMemoMapUnsaf
  * Use when a layer build should inherit already memoized layers from an
  * existing `MemoMap` while keeping newly memoized layers out of the parent map.
  *
- * **Details**
- *
- * Layers listed in the `fresh` option (since 4.2.0) are never looked up in the
- * parent. Each is built again the first time the child uses it, then memoized
- * in the child.
- *
  * @see {@link makeMemoMap} for creating a root memo map in an `Effect`
  * @see {@link forkMemoMapUnsafe} for the synchronous constructor variant
  * @see {@link buildWithMemoMap} for building layers with an explicit memo map
@@ -594,10 +576,7 @@ export const makeMemoMap: Effect<MemoMap> = internalEffect.sync(makeMemoMapUnsaf
  * @category constructors
  * @since 4.0.0
  */
-export const forkMemoMap = (
-  parent: MemoMap,
-  options?: { readonly fresh?: Iterable<Layer<any, any, any>> | undefined }
-): Effect<MemoMap> => internalEffect.sync(() => forkMemoMapUnsafe(parent, options))
+export const forkMemoMap = (parent: MemoMap): Effect<MemoMap> => internalEffect.sync(() => forkMemoMapUnsafe(parent))
 
 /**
  * Context service for the current `MemoMap` used in layer construction.
@@ -619,12 +598,9 @@ export const forkMemoMap = (
  * @since 3.13.0
  */
 export class CurrentMemoMap extends Context.Service<CurrentMemoMap, MemoMap>()("effect/Layer/CurrentMemoMap") {
-  static forkOrCreate<Services>(
-    self: Context.Context<Services>,
-    options?: { readonly fresh?: Iterable<Layer<any, any, any>> | undefined }
-  ): MemoMap {
+  static forkOrCreate<Services>(self: Context.Context<Services>): MemoMap {
     const current = Context.getOrUndefined(self, CurrentMemoMap)
-    return current ? forkMemoMapUnsafe(current, options) : makeMemoMapUnsafe()
+    return current ? forkMemoMapUnsafe(current) : makeMemoMapUnsafe()
   }
 }
 

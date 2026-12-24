@@ -33,16 +33,12 @@ function ThreadFindProvider({
   );
 }
 
-export function ThreadFind({
-  onClose,
-  stepRef,
-}: Pick<ComponentProps<typeof ThreadFindBar>, "onClose" | "stepRef">) {
+export function ThreadFind({ onClose }: { onClose: () => void }) {
   const bar = use(ThreadFindBarContext);
   if (!bar) return null;
   return (
     <ThreadFindBar
       {...bar}
-      stepRef={stepRef}
       onClose={() => {
         bar.onClose();
         onClose();

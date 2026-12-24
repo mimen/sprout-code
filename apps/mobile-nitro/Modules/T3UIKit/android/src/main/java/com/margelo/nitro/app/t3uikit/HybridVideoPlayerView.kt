@@ -25,7 +25,6 @@ private constructor(
   private val mainHandler = Handler(Looper.getMainLooper())
   private var mediaPlayer: MediaPlayer? = null
   private var loadedUrl = ""
-  private var controllerAttached: Boolean? = null
   private var onReadyListener: Callback<(width: Double, height: Double, durationSec: Double) -> Unit>? = null
   private var onErrorListener: Callback<(message: String) -> Unit>? = null
 
@@ -80,8 +79,6 @@ private constructor(
   }
 
   private fun updateController() {
-    if (controllerAttached == showsControls) return
-    controllerAttached = showsControls
     if (showsControls) {
       val controller = MediaController(videoView.context)
       controller.setAnchorView(videoView)

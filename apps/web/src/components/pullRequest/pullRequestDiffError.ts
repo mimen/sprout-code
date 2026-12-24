@@ -1,6 +1,6 @@
-import { mSource, msg, select } from "gt-react";
+import { msg, select } from "gt-react";
 
-import type { MessageResolver } from "~/i18n/messages";
+import { m, type MessageResolver } from "~/i18n/messages";
 
 import type { ChangeRequestTermKind } from "./changeRequestTerm";
 
@@ -9,7 +9,7 @@ export function describePullRequestDiffError(
   error: string,
   providerName: string,
   term: ChangeRequestTermKind,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ) {
   if (/\brate limit\b|\brate[-_]limited\b|\btoo many requests\b/i.test(error)) {
     return {

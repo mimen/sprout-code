@@ -1,11 +1,13 @@
 import { ArrowDownIcon, ArrowUpIcon, PencilIcon, PlusIcon, StarIcon, XIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, plural, part } from "gt-react";
-import { memo, useEffect, useId, useRef, useState } from "react";
-import { ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ServerProviderModel } from "@t3tools/contracts/server";
+import { memo, useEffect, useRef, useState } from "react";
+import {
+  ProviderDriverKind,
+  type ProviderInstanceId,
+  type ServerProviderModel,
+} from "@t3tools/contracts";
 import { isReasoningControl } from "@t3tools/client-runtime/model-traits";
 import { type CustomModelDefinition, normalizeCustomModelSlug } from "@t3tools/shared/model";
-import { foldSearchText } from "@t3tools/shared/path";
 
 import { useStableCallback } from "../../hooks/useStableCallback";
 import type { MessageResolver } from "../../i18n/messages";
@@ -144,7 +146,6 @@ export function ProviderModelsSection({
   const addAttemptRef = useRef(0);
   const [filter, setFilter] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const errorId = useId();
   const [editingSlug, setEditingSlug] = useState<string | null>(null);
   const editAttemptRef = useRef(0);
   const listRef = useRef<HTMLDivElement>(null);
@@ -178,13 +179,13 @@ export function ProviderModelsSection({
   ).length;
   const flagMissingReasoning = models.some(hasReasoningControl);
   const showFilter = models.length > FILTER_THRESHOLD;
-  const normalizedFilter = foldSearchText(filter.trim());
+  const normalizedFilter = filter.trim().normalize("NFC").toLowerCase();
   const isFiltering = showFilter && normalizedFilter.length > 0;
   const visibleModels = isFiltering
     ? displayModels.filter(
         (model) =>
-          foldSearchText(model.name).includes(normalizedFilter) ||
-          foldSearchText(model.slug).includes(normalizedFilter),
+          model.name.normalize("NFC").toLowerCase().includes(normalizedFilter) ||
+          model.slug.normalize("NFC").toLowerCase().includes(normalizedFilter),
       )
     : displayModels;
 
@@ -350,6 +351,7 @@ export function ProviderModelsSection({
       <div className="flex flex-wrap items-center justify-between gap-2">
         {showFilter ? (
           <Input
+            dir="auto"
             value={filter}
             onChange={(event) => setFilter(event.target.value)}
             onKeyDown={(event) => {
@@ -413,10 +415,10 @@ export function ProviderModelsSection({
         {driverKind !== "antigravity" && !isAdding ? (
           <Button
             type="button"
-            size="xs-multiline"
+            size="xs"
             variant="ghost-muted"
             // The ghost padding would inset the label from the column edge the toggles align to.
-            className="-me-2 ml-auto max-w-full"
+            className="-me-2 ml-auto"
             onClick={() => setIsAdding(true)}
           >
             <PlusIcon className="size-3" />
@@ -479,9 +481,6 @@ export function ProviderModelsSection({
         <div className="mt-3 flex flex-col gap-2 sm:flex-row">
           <Input
             id={`provider-instance-${instanceId}-custom-model`}
-            aria-label={gt`Model ID`}
-            aria-invalid={error !== null}
-            aria-describedby={error ? errorId : undefined}
             size="sm"
             autoFocus
             readOnly={isSaving}
@@ -517,9 +516,7 @@ export function ProviderModelsSection({
       ) : null}
 
       {driverKind !== "antigravity" && error ? (
-        <p id={errorId} role="alert" className="mt-2 text-xs text-destructive">
-          {error}
-        </p>
+        <p className="mt-2 text-xs text-destructive">{error}</p>
       ) : null}
     </div>
   );

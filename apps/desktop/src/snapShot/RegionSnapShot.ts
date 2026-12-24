@@ -138,15 +138,11 @@ export function makeRegionSnapShotPool(
   let standby: RegionSnapShotProcess | undefined;
   let inFlight: RegionSnapShotProcess | undefined;
   let closed = false;
-  let keepWarm = true;
   const warm = () => {
-    if (closed) return;
-    keepWarm = true;
-    if (standby?.alive) return;
+    if (closed || standby?.alive) return;
     standby = start(workerPath);
   };
   const cool = () => {
-    keepWarm = false;
     standby?.close();
     standby = undefined;
   };
@@ -165,7 +161,7 @@ export function makeRegionSnapShotPool(
         return await current.capture(region);
       } finally {
         if (inFlight === current) inFlight = undefined;
-        if (keepWarm) warm();
+        warm();
       }
     },
     close: () => {

@@ -1,8 +1,8 @@
 import { ReadAloudSection } from "./ReadAloudSection";
-import { type M, msg, useGT, useMessages, type Msg } from "gt-react-native";
+import { msg, useGT, useMessages, type Msg } from "gt-react-native";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { AsyncResult } from "effect/reactivity";
 import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync } from "expo-audio";
 import { useNavigation } from "@react-navigation/native";
 import { useState } from "react";
@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { type AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
+import { m } from "../../i18n/messages";
 import { makePermissionStatusAtom } from "../../lib/permissionStatusAtom";
 import {
   isMicrophoneDevice,
@@ -34,15 +35,10 @@ import {
   voiceGrantAtom,
   hasEnvironmentVoiceCapture,
 } from "../voice-input/voiceDestination";
-import {
-  EnvironmentVoiceStatus,
-  LocalModelChoice,
-  ModelMemorySection,
-  VoiceStatusRow,
-} from "./VoiceModelSection";
+import { EnvironmentVoiceStatus, LocalModelChoice, VoiceStatusRow } from "./VoiceModelSection";
 import { CloudVoiceChoice, CloudVoiceSheet, CloudVoiceStatus } from "./CloudVoiceSection";
 import type { VoiceGrant } from "../voice-input/voiceGrantStorage";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId } from "@t3tools/contracts";
 import { ThreadSwipeable } from "../home/thread-swipe-actions";
 import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActionRow";
 import { SettingsDragHandle } from "./components/SettingsDragHandle";
@@ -129,7 +125,7 @@ const UNAVAILABLE_EXPLANATION =
         "Dictation on this device needs iOS 26 or later, a supported device, and a supported language. Your keyboard’s dictation is separate.",
       );
 
-function saveDestination(id: EnvironmentId | null, m: M) {
+function saveDestination(id: EnvironmentId | null) {
   try {
     chooseVoiceDestination(id);
   } catch {
@@ -154,7 +150,6 @@ function EnvironmentChoice({
   /** Called instead of a local grant when the environment only offers cloud transcription. */
   onCloudOnly: () => void;
 }) {
-  const m = useMessages();
   const gt = useGT();
   const local = useAtomValue(voiceConnectionAtom(environment.environmentId)) !== null;
   const cloud = useAtomValue(cloudVoiceConnectionAtom(environment.environmentId)) !== null;
@@ -179,7 +174,7 @@ function EnvironmentChoice({
           title: gt`Send microphone audio to ${{ environment: environment.label }}?`,
           message: gt`Finished recordings will be sent to ${{ destination: environment.displayUrl ?? environment.label }} for transcription. You can switch back to This device at any time.`,
           confirmText: gt`Use environment`,
-          onConfirm: () => saveDestination(environment.environmentId, m),
+          onConfirm: () => saveDestination(environment.environmentId),
         });
       }}
     />
@@ -194,7 +189,6 @@ function EnvironmentMethodSections({
   environment: EnvironmentPresentation;
   grant: VoiceGrant | null;
 }) {
-  const m = useMessages();
   const gt = useGT();
   const [cloudOpen, setCloudOpen] = useState(false);
   const id = environment.environmentId;
@@ -210,10 +204,9 @@ function EnvironmentMethodSections({
           label={environment.label}
           selected={destination?.kind === "environment"}
           // The user already agreed to send audio to this environment.
-          onSelect={() => saveDestination(id, m)}
+          onSelect={() => saveDestination(id)}
         />
       </SettingsSection>
-      <ModelMemorySection environmentId={id} label={environment.label} />
       {cloudCapable ? (
         <SettingsSection title={gt`Cloud provider`}>
           <CloudVoiceChoice
@@ -305,7 +298,7 @@ export function SettingsVoiceRouteScreen() {
             selected={!grant && !sheetEnvironment}
             onPress={() => {
               setCloudSheet(null);
-              saveDestination(null, m);
+              saveDestination(null);
             }}
           />
           {hasEnvironmentVoiceCapture &&
@@ -447,7 +440,6 @@ export function SettingsVoiceAdvancedRouteScreen() {
     <SettingsScreen title={gt`Advanced`}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
-        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         className="flex-1"
         contentContainerClassName="gap-3 px-5 pt-4"

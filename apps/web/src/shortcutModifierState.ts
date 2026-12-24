@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { isEditableFocused } from "./lib/editableFocus";
 
-interface ShortcutModifierState {
+export interface ShortcutModifierState {
   metaKey: boolean;
   ctrlKey: boolean;
   altKey: boolean;
@@ -35,14 +35,6 @@ function createShortcutModifierStore(ignoreEditable: boolean) {
 
   const updateState = (next: ShortcutModifierState) => {
     if (areShortcutModifierStatesEqual(state, next)) return;
-    if (ignoreEditable && next.shiftKey !== state.shiftKey) {
-      if (next.shiftKey) {
-        window.addEventListener("pointermove", onPointer, true);
-        window.addEventListener("pointerdown", onPointer, true);
-      } else {
-        stopTrackingPointer();
-      }
-    }
     state = next;
     for (const listener of listeners) listener();
   };
@@ -51,38 +43,20 @@ function createShortcutModifierStore(ignoreEditable: boolean) {
     heldModifierCodes.clear();
     updateState(EMPTY_SHORTCUT_MODIFIER_STATE);
   };
-  // A missed Shift release can leave immediate PR actions visible until the next key.
-  const onPointer = (event: PointerEvent) => {
-    if (!event.shiftKey) syncModifiers(event, null);
-  };
-  const stopTrackingPointer = () => {
-    window.removeEventListener("pointermove", onPointer, true);
-    window.removeEventListener("pointerdown", onPointer, true);
-  };
   const onKeyboardEvent = (event: KeyboardEvent) => {
-    const modifier = normalizeModifierKey(event.key);
-    if (!modifier && heldModifierCodes.size === 0) return;
     if (ignoreEditable && isEditableFocused(event.target)) return onResetEvent();
-
-    if (modifier) {
-      const code = event.code || modifier;
-      if (event.type === "keydown") heldModifierCodes.set(code, modifier);
-      else heldModifierCodes.delete(code);
-    }
-    syncModifiers(event, modifier);
-  };
-  const syncModifiers = (
-    event: KeyboardEvent | PointerEvent,
-    modifier: keyof ShortcutModifierState | null,
-  ) => {
-    // Releasing one Shift can report both up. Trust the physical keys for the
-    // modifier that changed, and use other flags only to clear missed releases.
-    const next = { ...EMPTY_SHORTCUT_MODIFIER_STATE };
+    const modifier = normalizeModifierKey(event.key);
+    if (modifier && event.type === "keydown") heldModifierCodes.set(event.code, modifier);
+    if (modifier && event.type === "keyup") heldModifierCodes.delete(event.code);
+    const next = shortcutModifierStateAfterKeyboardEvent(state, event);
+    // Chromium reports the flag as released while the other side is still down, so trust tracked keys.
+    // A lost keyup is pruned below by the next event whose flags drop the modifier.
+    const otherSideHeld = modifier !== null && [...heldModifierCodes.values()].includes(modifier);
+    const nextState = otherSideHeld ? { ...next, [modifier]: true } : next;
     for (const [code, held] of heldModifierCodes) {
-      if (held === modifier || event[held]) next[held] = true;
-      else heldModifierCodes.delete(code);
+      if (!nextState[held]) heldModifierCodes.delete(code);
     }
-    updateState(next);
+    updateState(nextState);
   };
   const onFocus = (event: FocusEvent) => {
     if (ignoreEditable && isEditableFocused(event.target)) onResetEvent();
@@ -99,7 +73,6 @@ function createShortcutModifierStore(ignoreEditable: boolean) {
       window.removeEventListener("keyup", onKeyboardEvent, true);
       window.removeEventListener("paste", onResetEvent, true);
       window.removeEventListener("blur", onResetEvent);
-      stopTrackingPointer();
       heldModifierCodes.clear();
       state = EMPTY_SHORTCUT_MODIFIER_STATE;
     };
@@ -145,4 +118,28 @@ function normalizeModifierKey(key: string): keyof ShortcutModifierState | null {
     default:
       return null;
   }
+}
+
+export function shortcutModifierStateAfterKeyboardEvent(
+  currentState: ShortcutModifierState,
+  event: KeyboardEvent,
+): ShortcutModifierState {
+  const normalizedModifierKey = normalizeModifierKey(event.key);
+  let nextState: ShortcutModifierState;
+  if (normalizedModifierKey) {
+    nextState = {
+      ...currentState,
+      [normalizedModifierKey]: event.type === "keydown",
+    };
+  } else {
+    // Dictation paste can poison real events with metaKey=true until a physical Meta press.
+    nextState = {
+      metaKey: currentState.metaKey && event.metaKey,
+      ctrlKey: currentState.ctrlKey && event.ctrlKey,
+      altKey: currentState.altKey && event.altKey,
+      shiftKey: currentState.shiftKey && event.shiftKey,
+    };
+  }
+
+  return areShortcutModifierStatesEqual(currentState, nextState) ? currentState : nextState;
 }

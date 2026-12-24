@@ -1,17 +1,19 @@
-import { graphemePrefix } from "@t3tools/shared/graphemes";
-import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type {
+  ThreadId,
+  WorktreeSetupSnapshot,
+  WorktreeSetupStage,
+  WorktreeSetupStageId,
+  WorktreeSetupStageStatus,
+  WorktreeSetupSubscribeInput,
+} from "@t3tools/contracts";
 import {
-  type WorktreeSetupSnapshot,
-  type WorktreeSetupStage,
-  type WorktreeSetupStageId,
-  type WorktreeSetupStageStatus,
-  type WorktreeSetupSubscribeInput,
   pendingWorktreeSetupStage,
   WORKTREE_SETUP_DETAIL_MAX_LENGTH,
   WORKTREE_SETUP_ERROR_MAX_LENGTH,
   WORKTREE_SETUP_STAGE_ORDER,
   WORKTREE_SETUP_TAIL_LINE_MAX_LENGTH,
-} from "@t3tools/contracts/worktreeSetup";
+} from "@t3tools/contracts";
+import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
@@ -73,9 +75,8 @@ export class WorktreeSetupTracker extends Context.Service<
     readonly holdWorkspace: (threadId: ThreadId) => Effect.Effect<Effect.Effect<void>>;
     readonly workspaceIsHeld: (threadId: ThreadId) => Effect.Effect<boolean>;
     readonly awaitWorkspaceRelease: (threadId: ThreadId) => Effect.Effect<void>;
-    /** A new hold or committed move clears the failure from a launch with no run. */
+    /** Why a launch with no run could not make its worktree; a new hold clears it. */
     readonly failWorkspace: (threadId: ThreadId, detail: string) => Effect.Effect<void>;
-    readonly clearWorkspaceFailure: (threadId: ThreadId) => Effect.Effect<void>;
     readonly workspaceFailure: (threadId: ThreadId) => Effect.Effect<string | null>;
     readonly trackWorkspaceRetry: (
       threadId: ThreadId,
@@ -94,9 +95,31 @@ export class WorktreeSetupTracker extends Context.Service<
 
 const TAIL_LINE_LIMIT = 4;
 
+const textGraphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+const MARK = /^\p{M}/u;
+const MAX_GRAPHEME_UNITS = 32;
+
+// Cuts at a grapheme boundary, segmenting only near the cut since output lines can be huge.
+// Segmenter splits some dependent vowel signs (Myanmar ါ) off their letter, so a cut never
+// lands before a mark. A cluster longer than MAX_GRAPHEME_UNITS falls back to a surrogate-safe cut.
+export function cutGraphemes(value: string, maxLength: number): string {
+  if (value.length <= maxLength) return value;
+  const probe = value.slice(0, maxLength + MAX_GRAPHEME_UNITS);
+  let cut = 0;
+  for (const { index, segment } of textGraphemes.segment(probe)) {
+    const end = index + segment.length;
+    if (end > maxLength) break;
+    if (!MARK.test(probe.slice(end, end + 2))) cut = end;
+  }
+  if (maxLength - cut > MAX_GRAPHEME_UNITS) {
+    return value.slice(0, splitsSurrogatePair(value, maxLength) ? maxLength - 1 : maxLength);
+  }
+  return value.slice(0, cut);
+}
+
 function clampText(text: string, maxLength: number): string {
   if (text.length <= maxLength) return text;
-  return `${graphemePrefix(text, maxLength - 1)}…`;
+  return `${cutGraphemes(text, maxLength - 1)}…`;
 }
 
 const clampDetail = (detail: string | null): string | null =>
@@ -362,11 +385,6 @@ export const make = Effect.gen(function* () {
       workspaceFailures.set(threadId, detail);
     });
 
-  const clearWorkspaceFailure = (threadId: ThreadId) =>
-    Effect.sync(() => {
-      workspaceFailures.delete(threadId);
-    });
-
   const workspaceFailure = (threadId: ThreadId) =>
     Effect.sync(() => workspaceFailures.get(threadId) ?? null);
 
@@ -448,7 +466,6 @@ export const make = Effect.gen(function* () {
     workspaceIsHeld,
     awaitWorkspaceRelease,
     failWorkspace,
-    clearWorkspaceFailure,
     workspaceFailure,
     trackWorkspaceRetry,
     stopWorkspaceRetries,

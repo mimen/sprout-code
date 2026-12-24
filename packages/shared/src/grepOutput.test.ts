@@ -113,13 +113,6 @@ describe("parseGrepOutput", () => {
       { fileName: log, line: 2, preview: "12:34:56 failed" },
       { fileName: log, line: 3, preview: "12:35:00 failed again" },
     ]);
-    const prefixed = "File: notes.md";
-    expect(parseGrepOutput(`${prefixed}:4:needle`, prefixed, searchedFile)).toEqual([
-      { fileName: prefixed, line: 4, preview: "needle" },
-    ]);
-    expect(parseGrepOutput(`${prefixed}\n4:needle`, prefixed, searchedFile)).toEqual([
-      { fileName: prefixed, line: 4, preview: "needle" },
-    ]);
   });
 
   it("reads Gemini's File and L-numbered form", () => {
@@ -136,18 +129,6 @@ describe("parseGrepOutput", () => {
     expect(parseGrepOutput(output, "src")).toEqual([
       { fileName: "one.ts", line: 2, preview: "const needle = 1;" },
       { fileName: "two.ts", line: 7, preview: "needle();" },
-    ]);
-  });
-
-  it("keeps files named like a summary and skips punctuated summaries", () => {
-    expect(parseGrepOutput("Found 2 files.txt:3:needle", ".")).toEqual([
-      { fileName: "Found 2 files.txt", line: 3, preview: "needle" },
-    ]);
-    expect(parseGrepOutput("Found 2 files.txt\n3:needle", ".")).toEqual([
-      { fileName: "Found 2 files.txt", line: 3, preview: "needle" },
-    ]);
-    expect(parseGrepOutput("Found 2 matches.\n123:4:hello", ".")).toEqual([
-      { fileName: "123", line: 4, preview: "hello" },
     ]);
   });
 

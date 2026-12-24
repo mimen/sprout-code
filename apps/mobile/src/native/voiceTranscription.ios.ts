@@ -1,7 +1,8 @@
 import * as Schema from "effect/Schema";
 import { requireOptionalNativeModule } from "expo";
-import { getNativeLocales, msg } from "gt-react-native";
-import { translatableMessage } from "@t3tools/client-runtime/errors";
+import { msg } from "gt-react-native";
+import { Settings } from "react-native";
+import { m } from "../i18n/messages";
 
 import {
   VoiceTranscriptionError,
@@ -20,6 +21,17 @@ interface AppleSpeechModule {
 const native = requireOptionalNativeModule<AppleSpeechModule>("T3VoiceTranscription");
 const isVoiceTranscriptionError = Schema.is(VoiceTranscriptionError);
 
+/** The user's ordered Language & Region list, then the app locale; the app ships in English only. */
+function getPreferredLocales(): string[] {
+  const languages: unknown = Settings.get("AppleLanguages");
+  const preferred = Array.isArray(languages)
+    ? languages.filter(
+        (language): language is string => typeof language === "string" && language.length > 0,
+      )
+    : [];
+  return [...new Set([...preferred, Intl.DateTimeFormat().resolvedOptions().locale])];
+}
+
 function wrapError(
   code: "preparation-failed" | "transcription-failed",
   message: string,
@@ -29,15 +41,13 @@ function wrapError(
     return cause;
   }
 
-  return new VoiceTranscriptionError({ code, ...translatableMessage(message), cause });
+  return new VoiceTranscriptionError({ code, message, cause });
 }
 
 export async function getLocalVoiceTranscriber(): Promise<VoiceTranscriber | null> {
+  const locales = getPreferredLocales();
   // Availability is a device and OS check; which languages have a model only `prepare` knows.
   if (!native?.isAppleSpeechAvailable?.()) return null;
-  const locales = [
-    ...new Set([...getNativeLocales(), Intl.DateTimeFormat().resolvedOptions().locale]),
-  ];
   return { prepare: (options) => prepareVoiceTranscription(native, locales, options) };
 }
 
@@ -50,7 +60,7 @@ async function prepareVoiceTranscription(
   if (!native?.isAppleSpeechAvailable?.()) {
     throw new VoiceTranscriptionError({
       code: "unavailable",
-      ...translatableMessage(
+      message: m(
         msg`Voice transcription requires a supported device with ${{ platform: "iOS 26" }} or later.`,
       ),
     });
@@ -119,7 +129,7 @@ async function prepareLocale(
     throwIfVoiceTranscriptionAborted(signal);
     throw wrapError(
       "preparation-failed",
-      msg("Voice transcription could not prepare this language."),
+      m(msg("Voice transcription could not prepare this language.")),
       error,
     );
   }
@@ -127,7 +137,7 @@ async function prepareLocale(
   if (supportedLocale === null) {
     throw new VoiceTranscriptionError({
       code: "unsupported-locale",
-      ...translatableMessage(msg("Voice transcription does not support any of your languages.")),
+      message: m(msg("Voice transcription does not support any of your languages.")),
     });
   }
   return supportedLocale;
@@ -146,6 +156,6 @@ async function transcribeVoiceRecording(
     return text;
   } catch (error) {
     throwIfVoiceTranscriptionAborted(signal);
-    throw wrapError("transcription-failed", msg("Voice transcription failed."), error);
+    throw wrapError("transcription-failed", m(msg("Voice transcription failed.")), error);
   }
 }

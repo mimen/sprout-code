@@ -1,12 +1,8 @@
 import { RegistryContext } from "@effect/atom-react";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
-import {
-  PullRequestOperationError,
-  type PullRequestDiffResult,
-} from "@t3tools/contracts/pullRequest";
+import { PullRequestOperationError, type PullRequestDiffResult } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
-import * as Atom from "effect/reactivity/Atom";
-import * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import { Atom, AtomRegistry } from "effect/reactivity";
 import { act, useLayoutEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";

@@ -1,14 +1,14 @@
 import type { MenuAction } from "@react-native-menu/menu";
-import { mSource, msg } from "gt-react-native";
+import { msg } from "gt-react-native";
 
-import type { MessageResolver } from "../../i18n/messages";
+import { m, type MessageResolver } from "../../i18n/messages";
 
 export function buildThreadTitleRegenerationMenuItems(
   input: {
     readonly supported: boolean;
     readonly isRegenerating: boolean;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ): MenuAction[] {
   if (!input.supported) return [];
 

@@ -61,9 +61,11 @@ export class DesktopLifecycle extends Context.Service<
         readonly reportFailure: Effect.Effect<void>;
       },
     ) => Effect.Effect<void, never, DesktopLifecycleRuntimeServices>;
-    readonly register: (
-      isInstallActive: Effect.Effect<boolean>,
-    ) => Effect.Effect<void, never, Scope.Scope | DesktopLifecycleRegistrationServices>;
+    readonly register: Effect.Effect<
+      void,
+      never,
+      Scope.Scope | DesktopLifecycleRegistrationServices
+    >;
   }
 >()("@t3tools/desktop/app/DesktopLifecycle") {}
 
@@ -149,7 +151,6 @@ function handleBeforeQuit(
     effect: Effect.Effect<A, E, DesktopLifecycleRegistrationServices>,
   ) => Promise<A>,
   quit: QuitState,
-  isInstallActive: () => boolean,
 ): void {
   if (quit.phase === "allowed") {
     void runEffect(
@@ -167,21 +168,12 @@ function handleBeforeQuit(
     void runEffect(exitIfShutdownStalled(quit, "before-quit"));
     return;
   }
-  if (isInstallActive()) {
-    void runEffect(
-      logLifecycleInfo("ignoring before-quit while update install is active").pipe(
-        Effect.withSpan("desktop.lifecycle.beforeQuit"),
-      ),
-    );
-    return;
-  }
   void runEffect(
     Effect.gen(function* () {
       const state = yield* DesktopState.DesktopState;
       const electronWindow = yield* ElectronWindow.ElectronWindow;
       yield* startWaitingForShutdown(quit);
-      const wasQuitting = yield* Ref.getAndSet(state.quitting, true);
-      if (!wasQuitting) yield* Ref.set(state.quitClosedWindows, true);
+      yield* Ref.set(state.quitting, true);
       yield* logLifecycleInfo("before-quit received");
       yield* requestDesktopShutdownAndWait(
         electronWindow.destroyAll.pipe(
@@ -229,7 +221,8 @@ function quitFromSignal(
   );
 }
 
-const make = (quit: QuitState): DesktopLifecycle["Service"] => ({
+/** @public */
+export const make = DesktopLifecycle.of({
   relaunch: Effect.fn("desktop.lifecycle.relaunch")(function* (reason, channelSwitch) {
     const electronApp = yield* ElectronApp.ElectronApp;
     const environment = yield* DesktopEnvironment.DesktopEnvironment;
@@ -237,7 +230,6 @@ const make = (quit: QuitState): DesktopLifecycle["Service"] => ({
     yield* logLifecycleInfo("desktop relaunch requested", { reason });
     yield* Effect.gen(function* () {
       yield* Effect.yieldNow;
-      if (!channelSwitch && quit.phase === "running") yield* startWaitingForShutdown(quit);
       yield* Ref.set(state.quitting, true);
       const shutdown = requestDesktopShutdownAndWait();
       yield* channelSwitch ? shutdown.pipe(Effect.timeout(SHUTDOWN_STALL_THRESHOLD)) : shutdown;
@@ -270,7 +262,7 @@ const make = (quit: QuitState): DesktopLifecycle["Service"] => ({
       Effect.asVoid,
     );
   }),
-  register: Effect.fn("desktop.lifecycle.register")(function* (isInstallActive) {
+  register: Effect.gen(function* () {
     const desktopWindow = yield* DesktopWindow.DesktopWindow;
     const electronWindow = yield* ElectronWindow.ElectronWindow;
     const electronApp = yield* ElectronApp.ElectronApp;
@@ -278,6 +270,7 @@ const make = (quit: QuitState): DesktopLifecycle["Service"] => ({
     const environment = yield* DesktopEnvironment.DesktopEnvironment;
     const context = yield* Effect.context<DesktopLifecycleRegistrationServices>();
     const runEffect = Effect.runPromiseWith(context);
+    const quit: QuitState = { phase: "running", waitingSinceNanos: 0n };
     yield* electronTheme.onUpdated(() => {
       void runEffect(
         desktopWindow.syncAppearance.pipe(Effect.withSpan("desktop.lifecycle.themeUpdated")),
@@ -303,13 +296,7 @@ const make = (quit: QuitState): DesktopLifecycle["Service"] => ({
       );
     });
     yield* electronApp.on("before-quit", (event: Electron.Event) => {
-      // Linux runs dpkg asynchronously. On macOS and Windows, hold-to-quit has already hidden the windows.
-      handleBeforeQuit(
-        event,
-        runEffect,
-        quit,
-        () => environment.platform === "linux" && Effect.runSyncWith(context)(isInstallActive),
-      );
+      handleBeforeQuit(event, runEffect, quit);
     });
     yield* electronApp.on("activate", () => {
       void runEffect(
@@ -375,9 +362,7 @@ const make = (quit: QuitState): DesktopLifecycle["Service"] => ({
         process.once("exit", () => stopZygotesBeforeExit(process.pid));
       });
     }
-  }),
+  }).pipe(Effect.withSpan("desktop.lifecycle.register")),
 });
 
-export const layer = Layer.sync(DesktopLifecycle, () =>
-  make({ phase: "running", waitingSinceNanos: 0n }),
-);
+export const layer = Layer.succeed(DesktopLifecycle, make);

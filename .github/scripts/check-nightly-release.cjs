@@ -158,8 +158,7 @@ async function readNightlyPointer({
 }) {
   const base = `https://github.com/${context.repo.owner}/${context.repo.repo}`;
   // Uploading deletes the old asset first. A download error must never trigger a rewrite.
-  // On read-back, GitHub can serve the replaced asset for more than 20s, so allow ~3 minutes.
-  const attempts = expectedTag ? 18 : 3;
+  // On read-back, allow time for the new asset to propagate.
   for (let attempt = 1; ; attempt++) {
     try {
       const pointer = await fetch(`${base}/releases/download/update-feed/nightly.json`, {
@@ -180,7 +179,7 @@ async function readNightlyPointer({
       }
       return tag;
     } catch (error) {
-      if (attempt === attempts) throw error;
+      if (attempt === 3) throw error;
       await sleep(10_000);
     }
   }

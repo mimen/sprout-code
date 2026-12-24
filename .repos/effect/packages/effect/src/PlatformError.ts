@@ -80,7 +80,6 @@ export type SystemErrorTag =
   | "AlreadyExists"
   | "BadResource"
   | "Busy"
-  | "DirectoryNotEmpty"
   | "InvalidData"
   | "NotFound"
   | "PermissionDenied"

@@ -4,8 +4,11 @@
  *
  * @module managedLimits
  */
-import type { ServerAuthPolicy } from "@t3tools/contracts/auth";
-import type { ManagedPolicyClient, ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
+import type {
+  ManagedPolicyClient,
+  ManagedPolicyDocument,
+  ServerAuthPolicy,
+} from "@t3tools/contracts";
 import {
   disableTailscaleServe,
   disableTailscaleServeTcp,

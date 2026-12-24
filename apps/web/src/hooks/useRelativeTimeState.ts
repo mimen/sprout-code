@@ -5,13 +5,8 @@ import {
   formatRelativeElapsed,
   msUntilRelativeTimeChange,
   relativeTimeElapsedMs,
-  type RelativeTimeParts,
-} from "@t3tools/client-runtime/relative-time";
-
-export type RelativeTimeState =
-  | { status: "missing" }
-  | { status: "invalid" }
-  | ({ status: "relative" } & RelativeTimeParts);
+  type RelativeTimeState,
+} from "../timestampFormat";
 
 export function useRelativeTimeState(isoDate: string | null): RelativeTimeState {
   const resolve = useMessages();

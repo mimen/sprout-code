@@ -1,16 +1,17 @@
-import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
 import type {
   OrchestrationV2ThreadShell,
   OrchestrationV2TurnItemStatus,
+  OrchestrationProjectShell,
+  ServerProvider,
+  ProviderDriverKind,
+  ProviderInstanceId,
   OrchestrationV2Subagent,
-} from "@t3tools/contracts/orchestrationV2";
-import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ServerProvider } from "@t3tools/contracts/server";
+} from "@t3tools/contracts";
 import {
   resolveSubagentMetadata,
-  subagentCardPreview,
+  subagentDetailPreview,
 } from "@t3tools/client-runtime/state/subagent-display";
-import { formatSelectedEffort } from "@t3tools/client-runtime/state/thread-execution";
+import { readSelectedEffortValue } from "@t3tools/client-runtime/state/thread-execution";
 import { resolveSelectableModel } from "@t3tools/shared/model";
 import { getTraitsSpeedDisplay, TraitsSpeedIcon } from "./TraitsSpeed";
 import { useGT, useMessages } from "gt-react";
@@ -59,18 +60,12 @@ export function SubagentTooltipContent(props: {
     modelLabel,
     modelSlug,
     workspace: metadata,
-  } = resolveSubagentMetadata(
-    {
-      ...props,
-      modelSelection: props.model?.trim() ? props.modelSelection : childSelection,
-    },
-    messages,
-  );
+  } = resolveSubagentMetadata({ ...props, modelSelection: childSelection }, messages);
   const hasProjectRow =
     props.parentThread !== undefined &&
     props.childProject !== undefined &&
     props.childProject.id !== props.parentThread.projectId;
-  const preview = subagentCardPreview(props);
+  const preview = subagentDetailPreview(props);
   const providerModel = props.provider?.models.find((candidate) => candidate.slug === modelSlug);
   const childModel = props.provider
     ? (resolveSelectableModel(
@@ -84,7 +79,7 @@ export function SubagentTooltipContent(props: {
     childModel === modelSlug && childSelection?.instanceId === props.providerInstanceId
       ? childSelection
       : undefined;
-  const effort = formatSelectedEffort(
+  const effort = readSelectedEffortValue(
     matchingSelection,
     providerModel?.capabilities?.optionDescriptors,
   );

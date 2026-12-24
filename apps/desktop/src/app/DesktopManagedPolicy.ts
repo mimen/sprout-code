@@ -4,18 +4,19 @@
  *
  * @module DesktopManagedPolicy
  */
-import type { ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
+import type { ManagedPolicyDocument } from "@t3tools/contracts";
 import {
   layerWindowsRegistry,
   ManagedPolicyFileError,
   readManagedPolicy,
+  WindowsRegistry,
 } from "@t3tools/shared/managedPolicyFile";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import * as Electron from "electron";
+import { ChildProcessSpawner } from "effect/process";
 
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 
@@ -30,31 +31,23 @@ export class DesktopManagedPolicy extends Context.Service<
   }
 >()("@t3tools/desktop/app/DesktopManagedPolicy") {}
 
-// Chromium trusts the certificates the OS does, which a corporate proxy may rely on; Node does not.
-// It works only once Electron is ready, and layers read the policy before that.
-const layerSystemHttpClient = FetchHttpClient.layer.pipe(
-  Layer.provide(
-    Layer.succeed(FetchHttpClient.Fetch, async (url, init) => {
-      await Electron.app.whenReady();
-      return Electron.net.fetch(String(url), { ...init, cache: "no-store", credentials: "omit" });
-    }),
-  ),
-);
-
 export const layer = Layer.effect(
   DesktopManagedPolicy,
   Effect.gen(function* () {
     const { platform } = yield* DesktopEnvironment.DesktopEnvironment;
     const read = yield* Effect.cached(
       readManagedPolicy(platform).pipe(
-        Effect.provideContext(
-          yield* Effect.context<Effect.Services<ReturnType<typeof readManagedPolicy>>>(),
+        Effect.provideService(FileSystem.FileSystem, yield* FileSystem.FileSystem),
+        Effect.provideService(
+          ChildProcessSpawner.ChildProcessSpawner,
+          yield* ChildProcessSpawner.ChildProcessSpawner,
         ),
+        Effect.provideService(WindowsRegistry, yield* WindowsRegistry),
       ),
     );
     return DesktopManagedPolicy.of({ read });
   }),
-).pipe(Layer.provide([layerWindowsRegistry(() => import("ffi-rs")), layerSystemHttpClient]));
+).pipe(Layer.provide(layerWindowsRegistry(() => import("ffi-rs"))));
 
 /** A machine with `policy` deployed, one whose policy cannot be used, or none. */
 export const layerTest = (policy?: ManagedPolicyDocument | ManagedPolicyFileError) =>

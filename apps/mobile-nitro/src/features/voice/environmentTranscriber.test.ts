@@ -1,12 +1,12 @@
 import { describe, expect, it } from "@effect/vitest";
-import type { SpeechUpload } from "@t3tools/shared/speech";
+import type { SpeechPcm } from "@t3tools/shared/speech";
 
 import { createEnvironmentTranscriber } from "./environmentTranscriber.ts";
 
 describe("createEnvironmentTranscriber", () => {
   it("uploads the decoded 16-bit signed PCM as recorded", async () => {
     const s16le = new Uint8Array(new Int16Array([0, 16384, -32768]).buffer);
-    let uploaded: SpeechUpload | null = null;
+    let uploaded: SpeechPcm | null = null;
 
     const transcriber = createEnvironmentTranscriber({
       canSend: () => true,

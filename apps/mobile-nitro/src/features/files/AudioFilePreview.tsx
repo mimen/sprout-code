@@ -1,10 +1,9 @@
 import { msg } from "gt-i18n";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Text, View } from "nitro-ui-renderer";
 
 import { useMessages } from "../../i18n/messages.ts";
 import { useAppForeground } from "../../lib/screenState.ts";
-import { useUnloadedAssetUrl } from "../../state/assets.ts";
 import { createAudioPlayer, type AudioPlayerStatus } from "../../ui/AudioPlayer.ts";
 import { Button } from "../../ui/Button.tsx";
 import { useTheme } from "../../ui/theme.ts";
@@ -29,12 +28,10 @@ export function AudioFilePreview(props: {
   readonly onRetry?: () => void;
 }) {
   const [attempt, setAttempt] = useState(0);
-  const file = useUnloadedAssetUrl(props.url);
   return (
     <AudioFilePreviewSession
-      key={`${file.url ?? ""}:${attempt}`}
-      url={file.url}
-      onLoaded={file.setLoaded}
+      key={`${props.url ?? ""}:${attempt}`}
+      url={props.url}
       onRetry={() => {
         setAttempt((value) => value + 1);
         props.onRetry?.();
@@ -45,7 +42,6 @@ export function AudioFilePreview(props: {
 
 function AudioFilePreviewSession(props: {
   readonly url: string | null;
-  readonly onLoaded: (loaded: boolean) => void;
   readonly onRetry: () => void;
 }) {
   const theme = useTheme();
@@ -53,16 +49,12 @@ function AudioFilePreviewSession(props: {
   const foreground = useAppForeground();
   const playerRef = useRef<ReturnType<typeof createAudioPlayer> | null>(null);
   const [status, setStatus] = useState<AudioPlayerStatus>(INITIAL_STATUS);
-  const handleStatus = useEffectEvent((next: AudioPlayerStatus) => {
-    setStatus(next);
-    props.onLoaded(next.isLoaded && !next.error);
-  });
 
   useEffect(() => {
     if (!props.url) return;
     const player = createAudioPlayer();
     playerRef.current = player;
-    player.setOnStatus((next) => handleStatus(next));
+    player.setOnStatus((next) => setStatus(next));
     player.load(props.url);
     return () => {
       player.setOnStatus(undefined);
@@ -148,7 +140,7 @@ function AudioFilePreviewSession(props: {
       {status.error ? (
         <View layout={{ alignItems: "center", gap: 12 }}>
           <Text fontSize={14} color={theme.foreground} textAlign="center" numberOfLines={0}>
-            {m(msg("This audio could not be played. Try again or save it to open in another app."))}
+            {m(msg("Open it in Safari or share it to another app."))}
           </Text>
           <Button label={m(msg("Try again"))} tone="secondary" onPress={props.onRetry} />
         </View>

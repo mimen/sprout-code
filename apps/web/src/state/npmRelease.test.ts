@@ -1,11 +1,8 @@
 import * as NodeAssert from "node:assert/strict";
 
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { ServerConfig } from "@t3tools/contracts/server";
+import { EnvironmentId, ServerConfig } from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Atom from "effect/reactivity/Atom";
-import * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { vi } from "vite-plus/test";

@@ -1,8 +1,12 @@
 import { RegistryContext } from "@effect/atom-react";
-import { EnvironmentId, ProjectId, ScheduledTaskId } from "@t3tools/contracts/baseSchemas";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
-import * as Atom from "effect/reactivity/Atom";
+import {
+  EnvironmentId,
+  ProjectId,
+  ProviderInstanceId,
+  ScheduledTaskId,
+  type ScheduledTask,
+} from "@t3tools/contracts";
+import { Atom } from "effect/reactivity";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -109,7 +113,7 @@ vi.mock("../../state/entities", () => ({
   ],
   useServerConfigs: () => new Map(),
   useEnvironmentServerConfig: () => null,
-  useQuietThreadShell: () => null,
+  useThreadShell: () => null,
 }));
 vi.mock("./settings-environment-filter", () => ({
   useSettingsEnvironmentFilter: () => ({
@@ -171,7 +175,6 @@ beforeEach(() => {
     schedule: { type: "fixed_time", timeOfDay: "05:00" },
     projectId: ProjectId.make("project"),
     threadId: null,
-    sendMode: "queue",
     workspaceStrategy: { type: "root" },
     modelSelection: {
       instanceId: ProviderInstanceId.make("codex"),

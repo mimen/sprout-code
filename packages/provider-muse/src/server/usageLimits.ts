@@ -6,8 +6,9 @@ import { LATEST_DATE_MS, type MuseSubscriptionUsage } from "./protocol.ts";
 
 const isoMillis = (ms: number) => DateTime.formatIso(DateTime.makeUnsafe(ms));
 
-/** Muse's account-wide report as Limits windows; tier is an opaque ID, not a plan name. */
+/** Muse's account-wide report as Limits windows, with its tier as the plan. */
 export function museUsageToLimits(usage: MuseSubscriptionUsage): ProviderUsageLimitsReport {
+  const tier = usage.tier.trim();
   return {
     checkedAt: isoMillis(usage.observedAtMs),
     windows: [
@@ -28,6 +29,7 @@ export function museUsageToLimits(usage: MuseSubscriptionUsage): ProviderUsageLi
         windowDurationMins: 7 * 24 * 60,
       },
     ],
+    ...(tier ? { authLabel: tier } : {}),
   };
 }
 

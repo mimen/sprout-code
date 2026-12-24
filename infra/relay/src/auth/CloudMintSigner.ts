@@ -2,12 +2,10 @@ import {
   importRelayPrivateKey,
   importRelayPublicKey,
   RelayJwtError,
-  relayKeyId,
   signRelayJwt,
   verifyRelayJwt,
 } from "@t3tools/shared/relayJwt";
 import * as Context from "effect/Context";
-import * as Digest from "effect/crypto/Digest";
 import * as Signature from "effect/crypto/Signature";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -35,8 +33,6 @@ export class CloudMintSigner extends Context.Service<
         readonly maxTokenAge?: Duration.Input;
       },
     ) => Effect.Effect<A, RelayJwtError>;
-    /** Signed key manifests for the cloud mint keys endpoint; none until the relay rotates. */
-    readonly manifests: Effect.Effect<ReadonlyArray<string>>;
   }
 >()("t3code-relay/auth/CloudMintSigner") {}
 
@@ -54,58 +50,43 @@ const cacheSuccess = <A, E>(load: Effect.Effect<A, E>) => {
   );
 };
 
-/** Builds the signer from the key pair; also used by the hook inbox, which has no relay config. */
-export const make = Effect.fn("CloudMintSigner.make")(function* (
-  config: Pick<
-    RelayConfiguration.RelayConfiguration["Service"],
-    "cloudMintPrivateKey" | "cloudMintPublicKey"
-  >,
-) {
-  const signature = yield* Signature.Signature;
-  const digest = yield* Digest.Digest;
-  const privateKey = cacheSuccess(
-    importRelayPrivateKey(Redacted.value(config.cloudMintPrivateKey)),
-  );
-  const publicKey = cacheSuccess(importRelayPublicKey(config.cloudMintPublicKey));
-  const kid = cacheSuccess(
-    relayKeyId(config.cloudMintPublicKey).pipe(Effect.provideService(Digest.Digest, digest)),
-  );
-
-  return CloudMintSigner.of({
-    sign: Effect.fn("CloudMintSigner.sign")(function* (input) {
-      const key = yield* privateKey.pipe(
-        Effect.mapError((cause) => new RelayJwtError({ operation: "sign", typ: input.typ, cause })),
-      );
-      const keyId = yield* kid.pipe(
-        Effect.mapError((cause) => new RelayJwtError({ operation: "sign", typ: input.typ, cause })),
-      );
-      return yield* signRelayJwt({ ...input, kid: keyId, privateKey: key }).pipe(
-        Effect.provideService(Signature.Signature, signature),
-      );
-    }),
-    verify: Effect.fn("CloudMintSigner.verify")(function* (schema, input) {
-      return yield* publicKey.pipe(
-        Effect.mapError(
-          (cause) =>
-            new RelayJwtError({
-              operation: "verify",
-              typ: input.typ,
-              issuer: input.issuer,
-              audience: input.audience,
-              cause,
-            }),
-        ),
-        Effect.flatMap((key) => verifyRelayJwt(schema, { ...input, publicKey: key })),
-        Effect.provideService(Signature.Signature, signature),
-      );
-    }),
-    manifests: Effect.succeed([]),
-  });
-});
-
 export const layer = Layer.effect(
   CloudMintSigner,
   Effect.gen(function* () {
-    return yield* make(yield* RelayConfiguration.RelayConfiguration);
+    const config = yield* RelayConfiguration.RelayConfiguration;
+    const signature = yield* Signature.Signature;
+    const privateKey = cacheSuccess(
+      importRelayPrivateKey(Redacted.value(config.cloudMintPrivateKey)),
+    );
+    const publicKey = cacheSuccess(importRelayPublicKey(config.cloudMintPublicKey));
+
+    return CloudMintSigner.of({
+      sign: Effect.fn("CloudMintSigner.sign")(function* (input) {
+        const key = yield* privateKey.pipe(
+          Effect.mapError(
+            (cause) => new RelayJwtError({ operation: "sign", typ: input.typ, cause }),
+          ),
+        );
+        return yield* signRelayJwt({ ...input, privateKey: key }).pipe(
+          Effect.provideService(Signature.Signature, signature),
+        );
+      }),
+      verify: Effect.fn("CloudMintSigner.verify")(function* (schema, input) {
+        return yield* publicKey.pipe(
+          Effect.mapError(
+            (cause) =>
+              new RelayJwtError({
+                operation: "verify",
+                typ: input.typ,
+                issuer: input.issuer,
+                audience: input.audience,
+                cause,
+              }),
+          ),
+          Effect.flatMap((key) => verifyRelayJwt(schema, { ...input, publicKey: key })),
+          Effect.provideService(Signature.Signature, signature),
+        );
+      }),
+    });
   }),
 );

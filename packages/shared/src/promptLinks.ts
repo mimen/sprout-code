@@ -47,9 +47,9 @@ export type NewThreadLink =
       readonly prompt: LinkedPrompt | null;
     };
 
-export type PromptLinkResult<T, E extends string = string> =
+export type PromptLinkResult<T> =
   | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly error: E };
+  | { readonly ok: false; readonly error: string };
 
 // Hidden characters let models read instructions invisible to the person reviewing the prompt.
 const HIDDEN_CHARACTERS =
@@ -84,7 +84,7 @@ export function sanitizeLinkedPrompt(raw: string): LinkedPrompt {
 
 // `owner/name` and `owner/name/123` (or `#123`) are short for GitHub.
 const SHORT_FORM_HOST = "github.com";
-const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,37}[A-Za-z0-9-])?$/;
+const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const NAME = /^[A-Za-z0-9._-]{1,100}$/;
 
 function shortFormRepositoryUrl(owner: string, name: string): string | null {
@@ -146,17 +146,18 @@ function englishPromptLinkError(error: PromptLinkError): string {
   }
 }
 
-export function readPrompt(
+function readPrompt(
   params: URLSearchParams,
-): PromptLinkResult<LinkedPrompt | null, PromptLinkError> {
+  describe: (error: PromptLinkError) => string,
+): PromptLinkResult<LinkedPrompt | null> {
   const raw = params.get("prompt");
   if (raw === null) return { ok: true, value: null };
   if (raw.length > PROMPT_LINK_MAX_PROMPT_LENGTH) {
-    return { ok: false, error: "prompt-too-long" };
+    return { ok: false, error: describe("prompt-too-long") };
   }
   const prompt = sanitizeLinkedPrompt(raw);
   if (prompt.text.length === 0 && prompt.hiddenCharacters > 0) {
-    return { ok: false, error: "prompt-only-hidden" };
+    return { ok: false, error: describe("prompt-only-hidden") };
   }
   return { ok: true, value: prompt.text.length > 0 ? prompt : null };
 }
@@ -169,8 +170,8 @@ export function parseNewThreadLink(
   describe: (error: PromptLinkError) => string = englishPromptLinkError,
 ): PromptLinkResult<NewThreadLink> {
   const params = new URLSearchParams(search);
-  const prompt = readPrompt(params);
-  if (!prompt.ok) return { ok: false, error: describe(prompt.error) };
+  const prompt = readPrompt(params, describe);
+  if (!prompt.ok) return prompt;
   const pr = params.get("pr");
   if (pr !== null) {
     const pullRequest = readPullRequest(pr, sourceControl);
@@ -201,8 +202,7 @@ export function parseThreadLinkPrompt(
   search: string,
   describe: (error: PromptLinkError) => string = englishPromptLinkError,
 ): PromptLinkResult<LinkedPrompt | null> {
-  const prompt = readPrompt(new URLSearchParams(search));
-  return prompt.ok ? prompt : { ok: false, error: describe(prompt.error) };
+  return readPrompt(new URLSearchParams(search), describe);
 }
 
 export function withoutPromptLinkParams(search: string): string {

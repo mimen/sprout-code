@@ -1,5 +1,4 @@
-import { useGT, useMessages } from "gt-react-native";
-import { resolveMarkedText } from "@t3tools/client-runtime/errors";
+import { useGT } from "gt-react-native";
 import { FilePreviewGallery, useFilePreviewGallery } from "./ui/FilePreviewGallery";
 import { composerImageGallery } from "../lib/composerImageGallery";
 import { SymbolView } from "./ui/AppSymbol";
@@ -9,8 +8,7 @@ import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { ThreadInlineFilePreview } from "../features/threads/ThreadInlineFilePreview";
 import { videoMimeType } from "@t3tools/shared/video";
 import { useAtomValue } from "@effect/atom-react";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Atom from "effect/reactivity/Atom";
+import { AsyncResult, Atom } from "effect/reactivity";
 import { Paths } from "expo-file-system";
 import { Image, Pressable, ScrollView, View } from "react-native";
 
@@ -31,7 +29,7 @@ import { type MediaActionsSource } from "../lib/mediaActionsSource";
 import { PresentationSource } from "./ui/NativePresentation";
 import type { FilePreviewSource } from "./ui/FilePreviewModal";
 import { isPdfFile } from "../lib/filePreview";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId } from "@t3tools/contracts";
 import {
   retryComposerAttachmentUpload,
   useComposerAttachmentUploadState,
@@ -70,7 +68,6 @@ type ComposerAttachmentThumbnailProps = {
 
 export function ComposerAttachmentThumbnail(props: ComposerAttachmentThumbnailProps) {
   const gt = useGT();
-  const m = useMessages();
   const upload = useComposerAttachmentUploadState(props.environmentId, props.attachment.id);
   const { attachment } = props;
   const duration = attachment.type === "file" ? voiceMessageDuration(attachment) : null;
@@ -102,13 +99,7 @@ export function ComposerAttachmentThumbnail(props: ComposerAttachmentThumbnailPr
               ? gt`Retry uploading ${{ name }}`
               : gt`Uploading ${{ name }}, ${{ percent: wholeUploadPercent(upload.progress) }}%`
           }
-          accessibilityHint={
-            upload.status === "failed"
-              ? upload.i18nMessage
-                ? resolveMarkedText(upload.i18nMessage, m)
-                : upload.reason
-              : undefined
-          }
+          accessibilityHint={upload.status === "failed" ? upload.reason : undefined}
           disabled={upload.status !== "failed"}
           onPress={() =>
             props.environmentId &&

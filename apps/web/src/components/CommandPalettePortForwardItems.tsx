@@ -1,8 +1,11 @@
-import { AuthTerminalOperateScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { DesktopPortForward } from "@t3tools/contracts/ipc";
+import {
+  AuthTerminalOperateScope,
+  type DesktopPortForward,
+  type EnvironmentId,
+  type ThreadId,
+} from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
-import { useMessages, useGT } from "gt-react";
+import { useGT } from "gt-react";
 import { CableIcon, ClipboardCopyIcon, ExternalLinkIcon, SquareIcon } from "lucide-react";
 
 import { writeTextToClipboard } from "../hooks/useCopyToClipboard";
@@ -47,7 +50,6 @@ export function useCommandPalettePortForwardItem(input: {
   } | null;
   readonly query: string;
 }): CommandPaletteSubmenuItem | null {
-  const m = useMessages();
   const gt = useGT();
   const forwards = usePortForwards();
   const { environments } = useEnvironments();
@@ -77,7 +79,7 @@ export function useCommandPalettePortForwardItem(input: {
     environmentId;
 
   const start = async (environmentId: EnvironmentId, remotePort: number) => {
-    const forward = await forwardPort(environmentId, remotePort, m);
+    const forward = await forwardPort(environmentId, remotePort);
     toastManager.add({
       type: "success",
       title: gt`Forwarded port ${{ port: remotePort }}`,

@@ -2,12 +2,9 @@ import { useAtomValue } from "@effect/atom-react";
 import { createLegacyTextEncodingDetector } from "@t3tools/shared/filePreview";
 import { splitMarkdown, type SplitMarkdown } from "@t3tools/shared/markdownChunks";
 import * as Effect from "effect/Effect";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import * as HttpClient from "effect/http/HttpClient";
-import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http";
 import * as Stream from "effect/Stream";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Atom from "effect/reactivity/Atom";
+import { AsyncResult, Atom } from "effect/reactivity";
 
 import { connectionAtomRuntime } from "~/connection/runtime";
 import { useClientSettings } from "~/hooks/useSettings";
@@ -27,13 +24,11 @@ interface Downloaded {
 
 export function countLineBreaks(text: string, prevCr = false): number {
   let lines = 0;
-  if (!text.includes("\r")) {
-    for (let i = prevCr ? 1 : 0; (i = text.indexOf("\n", i)) !== -1; i++) lines++;
-    return lines;
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code === 13 || (code === 10 && !prevCr)) lines += 1;
+    prevCr = code === 13;
   }
-  const breaks = /\r\n?|\n/g;
-  if (prevCr && text.startsWith("\n")) breaks.lastIndex = 1;
-  while (breaks.test(text)) lines++;
   return lines;
 }
 

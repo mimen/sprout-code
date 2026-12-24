@@ -4,18 +4,19 @@ import { findErrorTraceId } from "@t3tools/client-runtime/errors";
 import { ManagedRelay, relayRequestFailureDetail } from "@t3tools/client-runtime/relay";
 import { executeConnectedEnvironmentHttpRequest } from "@t3tools/client-runtime/state/environmentHttpAuth";
 import { createEnvironmentCommand } from "@t3tools/client-runtime/state/runtime";
-import { AuthRelayConfigureScope, AuthRelayWriteScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
+  AuthRelayConfigureScope,
+  AuthRelayWriteScope,
+  EnvironmentCloudEndpointUnavailableError,
   EnvironmentHttpBadRequestError,
   EnvironmentHttpConflictError,
   EnvironmentHttpForbiddenError,
   EnvironmentHttpInternalServerError,
   EnvironmentHttpUnauthorizedError,
-} from "@t3tools/contracts/environmentConnectHttp";
-import { EnvironmentCloudEndpointUnavailableError } from "@t3tools/contracts/environmentHttp";
+  type EnvironmentId,
+} from "@t3tools/contracts";
 import { RelayOkResponse, type RelayManagedEndpointProviderKind } from "@t3tools/contracts/relay";
-import type * as HttpClientResponse from "effect/http/HttpClientResponse";
+import type { HttpClientResponse } from "effect/http";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";

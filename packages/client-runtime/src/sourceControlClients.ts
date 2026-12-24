@@ -5,17 +5,15 @@ import {
   type SourceControlAppSignIn,
   type SourceControlDefinition,
 } from "@t3tools/source-control-core/shared/definition";
-import { PullRequestUnavailableError } from "@t3tools/contracts/pullRequest";
-import type { ServerSettings } from "@t3tools/contracts/settings";
 import type {
+  ServerSettings,
   SourceControlAppAccessInput,
   SourceControlProviderDiscoveryItem,
-  SourceControlProviderKind,
-} from "@t3tools/contracts/sourceControl";
+} from "@t3tools/contracts";
 import { parseGitRemoteRepository } from "@t3tools/shared/git";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { mSource, msg, type M } from "gt-i18n";
+import { mFallback, msg, type M } from "gt-i18n";
 
 import { sourceControlInstallHintText } from "./contractLabels.ts";
 
@@ -24,7 +22,6 @@ export {
   UNKNOWN_SOURCE_CONTROL_CLIENT,
   type ChangeRequestLink,
   type ChangeRequestTerminology,
-  hostAccountsFor,
   type HostAccountChoice,
   type HostCredentialSettings,
   type ParsedChangeRequestUrl,
@@ -36,21 +33,6 @@ export {
 } from "@t3tools/source-control-core/shared/definition";
 
 export const sourceControlClients = builtInSourceControlDefinitions;
-
-const isPullRequestUnavailable = Schema.is(PullRequestUnavailableError);
-
-export function pullRequestAuthenticationSettingsProvider(
-  failure: unknown,
-): SourceControlProviderKind | undefined {
-  if (
-    !isPullRequestUnavailable(failure) ||
-    failure.reason !== "cli-unauthenticated" ||
-    failure.provider !== "bitbucket"
-  ) {
-    return undefined;
-  }
-  return failure.provider;
-}
 
 /** The saved per-hostname accounts and tokens of a host whose definition has `credentials`. */
 export function readHostCredentialSettings(
@@ -98,7 +80,7 @@ export const sourceControlProviderReady = (item: SourceControlProviderDiscoveryI
 /** The line under a provider's name: whether it works on this server, and what to do if not. */
 export function sourceControlProviderSummary(
   item: SourceControlProviderDiscoveryItem,
-  resolve: M = mSource,
+  resolve: M = mFallback,
 ): string {
   const installHint = sourceControlInstallHintText(item.installHint, resolve);
   if (item.status !== "available")

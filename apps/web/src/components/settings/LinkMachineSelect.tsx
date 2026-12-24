@@ -12,7 +12,6 @@ import { useId } from "react";
 import { environmentCatalog } from "~/connection/catalog";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
-import { retryClerkLoad } from "../clerk/clerkLoadFailure";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "../ui/alert";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -62,7 +61,6 @@ export function LinkPairingWait({
   const setEnabled = useAtomCommand(environmentCatalog.setEnabled);
   const notice = linkPairingNotice(pairing, machine, messages);
   const disabledTarget = pairing.kind === "unavailable" && pairing.reason === "disabled";
-  const signInMissing = !disabledTarget && machine.saved?.connection.signInMissing === true;
   const reconnect = () =>
     // A retry does nothing while the environment is switched off.
     machine.saved?.enabled === false
@@ -81,9 +79,9 @@ export function LinkPairingWait({
               size="xs"
               variant="outline"
               disabled={disabled}
-              onClick={signInMissing ? retryClerkLoad : () => void reconnect()}
+              onClick={() => void reconnect()}
             >
-              {disabledTarget ? <T>Turn on</T> : signInMissing ? <T>Reload</T> : <T>Reconnect</T>}
+              {disabledTarget ? <T>Turn on</T> : <T>Reconnect</T>}
             </Button>
           </AlertAction>
         ) : null}
@@ -125,9 +123,7 @@ function MachineName({ machine }: { readonly machine: LinkableMachine }) {
   return (
     <span className="flex min-w-0 items-center gap-2">
       <EnvironmentMachineIcon kind={machine.machine} className="size-4 shrink-0 opacity-80" />
-      <span dir="auto" className="min-w-0 truncate">
-        {machine.label}
-      </span>
+      <span className="min-w-0 truncate">{machine.label}</span>
     </span>
   );
 }

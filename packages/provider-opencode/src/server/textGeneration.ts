@@ -2,10 +2,12 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 
-import { NonNegativeInt } from "@t3tools/contracts/baseSchemas";
-import { TextGenerationError } from "@t3tools/contracts/git";
-import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
-import { settingsSecretLiteral } from "@t3tools/contracts/settingsSecretValue";
+import {
+  NonNegativeInt,
+  ProviderDriverKind,
+  settingsSecretLiteral,
+  TextGenerationError,
+} from "@t3tools/contracts";
 import { brokenVersionDetail } from "@t3tools/provider-core/server/compatibility";
 import type { OpenCodeSettings } from "../settings.ts";
 import { getModelSelectionStringOptionValue } from "@t3tools/shared/model";
@@ -219,7 +221,7 @@ export const makeOpenCodeTextGeneration = Effect.fn("makeOpenCodeTextGeneration"
         if (broken !== undefined) {
           return yield* new TextGenerationError({ operation: input.operation, detail: broken });
         }
-        const client = yield* openCodeRuntime.createOpenCodeSdkClient({
+        const client = openCodeRuntime.createOpenCodeSdkClient({
           baseUrl: server.url,
           directory: input.cwd,
           ...(server.serverPassword !== undefined ? { serverPassword: server.serverPassword } : {}),

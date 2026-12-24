@@ -1,14 +1,14 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   SimlockDeviceHostConfig,
+  type EnvironmentId,
+  type SettingsSecretValue,
   type SimlockDeviceHostConfig as SimlockDeviceHostConfigType,
-} from "@t3tools/contracts/device";
-import type { SettingsSecretValue } from "@t3tools/contracts/settingsSecretValue";
+} from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { mSource, msg, plural, part } from "gt-react";
+import { msg, plural, part } from "gt-react";
 
-import type { MessageResolver } from "../../i18n/messages";
+import { m, type MessageResolver } from "../../i18n/messages";
 
 const parseSimlockDeviceHostDraft = Schema.decodeUnknownOption(SimlockDeviceHostConfig);
 
@@ -37,7 +37,7 @@ export function updateSimlockDeviceHosts(
 /** Why the shared fields keep a draft from saving, or null; tokens are checked per environment. */
 export function simlockDeviceHostProblem(
   host: SimlockDeviceHostConfigType,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ): string | null {
   const withToken = { ...host, agentToken: "token" };
   if (Option.isSome(parseSimlockDeviceHostDraft(withToken))) return null;
@@ -52,7 +52,7 @@ export function simlockDeviceHostProblem(
 
 export function simlockLeaseLimits(
   host: SimlockDeviceHostConfigType,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ) {
   return resolve(
     msg`${plural(
@@ -85,7 +85,7 @@ export function planSimlockDeviceHostSave(
   environments: ReadonlyArray<SimlockHostEnvironment>,
   draft: SimlockDeviceHostConfigType,
   tokens: ReadonlyMap<EnvironmentId, SimlockTokenEntry>,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ):
   | { readonly problem: string }
   | {

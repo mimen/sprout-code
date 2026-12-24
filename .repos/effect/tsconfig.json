@@ -3,7 +3,6 @@
   "include": [],
   "references": [
     { "path": "tsconfig.packages.json" },
-    { "path": "tsconfig.tests.json" },
-    { "path": "tsconfig.tests-ui.json" }
+    { "path": "tsconfig.tests.json" }
   ]
 }

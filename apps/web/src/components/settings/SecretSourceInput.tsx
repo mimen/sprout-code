@@ -1,11 +1,13 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { SecretReference, type SecretProviderId } from "@t3tools/contracts/secretReference";
-import type { SecretProviderConfig, SecretProviderKind } from "@t3tools/contracts/settings";
-import { builtInSecretProviderDefinitions } from "@t3tools/secret-provider-definitions/registry";
 import {
-  invalidSecretReferenceText,
-  supportsSecretReferences,
-} from "@t3tools/client-runtime/secret-request";
+  SecretReference,
+  type EnvironmentId,
+  type SecretProviderConfig,
+  type SecretProviderId,
+  type SecretProviderKind,
+} from "@t3tools/contracts";
+import { builtInSecretProviderDefinitions } from "@t3tools/secret-provider-definitions/registry";
+import { invalidSecretReferenceText } from "@t3tools/client-runtime/secret-request";
+import { hasFeatureFlag } from "@t3tools/client-runtime/state/server";
 import { useAtomValue } from "@effect/atom-react";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -40,7 +42,7 @@ export function useSecretSources(environmentId: EnvironmentId): ReadonlyArray<Se
   const providers = useEnvironmentSettings(environmentId, (settings) => settings.secretProviders);
   const supported = useAtomValue(
     serverEnvironment.configValueAtom(environmentId),
-    supportsSecretReferences,
+    (config) => hasFeatureFlag(config, "secretProviders") && config?.secretReferences === true,
   );
   if (!supported) return NO_SECRET_SOURCES;
   return (Object.entries(providers) as Array<[SecretProviderId, SecretProviderConfig]>)

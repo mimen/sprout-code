@@ -1,14 +1,13 @@
 import type { MarkedText } from "../errors/translatable.ts";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
 import {
   resolveEnvironmentMachineKind,
+  type EnvironmentMachineKind,
+  type EnvironmentId,
   type ServerConfig,
   type ServerProvider,
-} from "@t3tools/contracts/server";
+} from "@t3tools/contracts";
 import * as Option from "effect/Option";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Atom from "effect/reactivity/Atom";
+import { AsyncResult, Atom } from "effect/reactivity";
 
 import type { ConnectionCatalogEntry } from "../connection/catalog.ts";
 import { AVAILABLE_CONNECTION_STATE, type SupervisorConnectionState } from "../connection/model.ts";
@@ -78,12 +77,7 @@ function sameConnection(
   left: EnvironmentConnectionPresentation,
   right: EnvironmentConnectionPresentation,
 ): boolean {
-  return (
-    left.phase === right.phase &&
-    left.error === right.error &&
-    left.traceId === right.traceId &&
-    left.signInMissing === right.signInMissing
-  );
+  return left.phase === right.phase && left.error === right.error && left.traceId === right.traceId;
 }
 
 function sameRouteIds(left: ReadonlyArray<string>, right: ReadonlyArray<string>): boolean {
@@ -169,10 +163,6 @@ export function createEnvironmentPresentationAtoms<E>(input: {
     Atom.make((get) => get(presentationAtom(environmentId))?.connection.phase),
   );
 
-  const connectionAtom = Atom.family((environmentId: EnvironmentId) =>
-    Atom.make((get) => get(presentationAtom(environmentId))?.connection ?? null),
-  );
-
   let previous: ReadonlyMap<EnvironmentId, EnvironmentPresentation> = new Map();
   const presentationsAtom = Atom.make((get) => {
     const next = new Map<EnvironmentId, EnvironmentPresentation>();
@@ -248,7 +238,6 @@ export function createEnvironmentPresentationAtoms<E>(input: {
 
   return {
     presentationAtom,
-    connectionAtom,
     connectionPhaseAtom,
     presentationsAtom,
     serverConfigsAtom,
@@ -274,7 +263,6 @@ export interface EnvironmentConnectionSummary {
    * state, so a workspace does not wait for it or report it.
    */
   readonly isExpectedOffline?: boolean;
-  readonly awaitingApproval?: true;
 }
 
 export function projectEnvironmentConnectionSummary(
@@ -295,7 +283,6 @@ export function projectEnvironmentConnectionSummary(
       : { i18nConnectionError: environment.connection.i18nError }),
     connectionErrorTraceId: environment.connection.traceId,
     isExpectedOffline: isExpectedOffline(environment),
-    ...(environment.connection.awaitingApproval ? { awaitingApproval: true } : {}),
   };
 }
 
@@ -362,7 +349,6 @@ export function createEnvironmentSummaryAtoms(input: {
         previous.connectionState === next.connectionState &&
         previous.connectionError === next.connectionError &&
         previous.connectionErrorTraceId === next.connectionErrorTraceId &&
-        previous.awaitingApproval === next.awaitingApproval &&
         previous.isExpectedOffline === next.isExpectedOffline
       )
         return previous;

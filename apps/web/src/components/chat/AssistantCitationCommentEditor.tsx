@@ -1,7 +1,4 @@
-import {
-  ASSISTANT_CITATION_MAX_COMMENT_LENGTH,
-  type AssistantCitation,
-} from "@t3tools/contracts/assistantCitations";
+import { ASSISTANT_CITATION_MAX_COMMENT_LENGTH, type AssistantCitation } from "@t3tools/contracts";
 import { T, useGT, Var } from "gt-react";
 import {
   use,
@@ -268,7 +265,6 @@ export function AssistantCitationCommentEditor({
                   size="xs"
                   disabled={submitDisabled}
                   onPointerDown={(event) => event.preventDefault()}
-                  data-citation-save=""
                   onClick={submit}
                 />
               }

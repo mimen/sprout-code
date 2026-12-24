@@ -1,4 +1,4 @@
-import { DesktopWslStateSchema, type DesktopWslState } from "@t3tools/contracts/ipc";
+import { DesktopWslStateSchema, type DesktopWslState } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -20,9 +20,9 @@ const readWslState: Effect.Effect<
   const appSettings = yield* DesktopAppSettings.DesktopAppSettings;
   const wslEnvironment = yield* DesktopWslEnvironment.DesktopWslEnvironment;
   const wslBackend = yield* DesktopWslBackend.DesktopWslBackend;
-  const settings = yield* appSettings.getPreferences;
-  const available = settings.localEnvironmentEnabled && (yield* wslEnvironment.recheckAvailability);
-  // Listing distros without WSL runs the wsl.exe install stub, which prompts to install WSL.
+  const settings = yield* appSettings.get;
+  const available = settings.localEnvironmentEnabled && (yield* wslEnvironment.isAvailable);
+  // Listing distros on non-WSL hosts spawns wsl.exe only to time out.
   const distros = available ? yield* wslEnvironment.listDistros : [];
   const preflightError = yield* wslBackend.lastPreflightError;
   return {
@@ -52,13 +52,14 @@ export const setWslBackendEnabled = makeIpcMethod({
     const appSettings = yield* DesktopAppSettings.DesktopAppSettings;
     const wslBackend = yield* DesktopWslBackend.DesktopWslBackend;
     const lifecycle = yield* DesktopLifecycle.DesktopLifecycle;
-    const previousSettings = yield* appSettings.getPreferences;
+    const previousSettings = yield* appSettings.get;
     const updateSettings = enabled
       ? appSettings.setWslBackendEnabled(true)
       : appSettings.applyWslWindowsFallback;
     const change = yield* updateSettings;
+    const settings = yield* appSettings.get;
     const changedWslOnlyPrimary = enabled
-      ? change.settings.wslOnly
+      ? settings.wslOnly
       : previousSettings.wslBackendEnabled && previousSettings.wslOnly;
     if (changedWslOnlyPrimary && change.changed) {
       const state = yield* readWslState;
@@ -80,7 +81,7 @@ export const setWslDistro = makeIpcMethod({
     const wslBackend = yield* DesktopWslBackend.DesktopWslBackend;
     const lifecycle = yield* DesktopLifecycle.DesktopLifecycle;
     const change = yield* appSettings.setWslDistro(distro);
-    const { settings } = change;
+    const settings = yield* appSettings.get;
     // WSL-only primary backends capture their distro at startup; relaunch to change it.
     if (settings.wslBackendEnabled && settings.wslOnly && change.changed) {
       const state = yield* readWslState;

@@ -1,9 +1,7 @@
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { WS_METHODS } from "@t3tools/contracts/rpc";
 import {
   chunkTerminalWrite,
   DEFAULT_MAX_TERMINAL_BUFFER_BYTES,
-  terminalWritePhase,
+  type EnvironmentId,
   type TerminalAttachInput,
   type TerminalAttachStreamEvent,
   type TerminalCloseInput,
@@ -11,14 +9,14 @@ import {
   type TerminalResizeInput,
   type TerminalSummary,
   type TerminalWriteInput,
-} from "@t3tools/contracts/terminal";
-import * as Deferred from "effect/Deferred";
+  terminalWritePhase,
+  type ThreadId,
+  WS_METHODS,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Atom from "effect/reactivity/Atom";
-import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
 import {
   type AtomCommand,
@@ -121,40 +119,6 @@ export function createTerminalEnvironmentAtoms<R, E>(
           afterSequence: buffer.lastSequence,
         }
       : {};
-  // An attach that reaches the server before a pending open is answered from the session that
-  // open replaces. An ended one reads as a shell that just exited, and the viewer closes the launch.
-  const pendingOpens = new Map<string, Set<Deferred.Deferred<void>>>();
-  const awaitPendingOpens = (key: string) =>
-    Effect.suspend(() =>
-      Effect.forEach(pendingOpens.get(key) ?? [], (opened) => Deferred.await(opened), {
-        discard: true,
-      }),
-    );
-  const openCommand = createEnvironmentRpcCommand(runtime, {
-    label: "environment-data:terminal:open",
-    tag: WS_METHODS.terminalOpen,
-    scheduler: lifecycleScheduler,
-    concurrency: lifecycleConcurrency,
-  });
-  const open: typeof openCommand = {
-    ...openCommand,
-    run: (registry, target) =>
-      Effect.suspend(() => {
-        const key = terminalSessionKey(target);
-        const opened = Deferred.makeUnsafe<void>();
-        const pending = pendingOpens.get(key) ?? new Set();
-        pendingOpens.set(key, pending.add(opened));
-        return openCommand.run(registry, target).pipe(
-          Effect.ensuring(
-            Effect.sync(() => {
-              pending.delete(opened);
-              if (pending.size === 0) pendingOpens.delete(key);
-              Deferred.doneUnsafe(opened, Effect.void);
-            }),
-          ),
-        );
-      }),
-  };
   const subscribeTerminalBuffer = <Input, StreamError>(
     cacheKey: string,
     resumable: TerminalBufferState | undefined,
@@ -277,10 +241,7 @@ export function createTerminalEnvironmentAtoms<R, E>(
             maxHistoryBytes: DEFAULT_MAX_TERMINAL_BUFFER_BYTES,
             supportsSnapshotSequenceState: true,
           }),
-          (makeInput) =>
-            subscribeDynamicWithInput(WS_METHODS.terminalAttach, () =>
-              Effect.andThen(awaitPendingOpens(cacheKey), makeInput()),
-            ),
+          (makeInput) => subscribeDynamicWithInput(WS_METHODS.terminalAttach, makeInput),
           {
             attachSignature: launchSignature,
             onReply: () => {
@@ -293,7 +254,12 @@ export function createTerminalEnvironmentAtoms<R, E>(
     metadataFeed,
     metadata: (target: { readonly environmentId: EnvironmentId; readonly input: null }) =>
       terminalMetadataSummaries(metadataFeed(target)),
-    open,
+    open: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:terminal:open",
+      tag: WS_METHODS.terminalOpen,
+      scheduler: lifecycleScheduler,
+      concurrency: lifecycleConcurrency,
+    }),
     write: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:terminal:write",
       tag: WS_METHODS.terminalWrite,

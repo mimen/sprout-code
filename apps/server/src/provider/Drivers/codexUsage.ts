@@ -1,7 +1,4 @@
-import { ServerConfig } from "../../config.ts";
-import * as CodexSampleUsage from "../../usage/CodexSampleUsage.ts";
-import type { CodexSettings } from "@t3tools/contracts/settings";
-import type { UsageTokenTotals } from "@t3tools/contracts/usage";
+import type { CodexSettings } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
@@ -13,6 +10,7 @@ import {
   type UsageRecord,
   type UsageSpeed,
 } from "@t3tools/provider-core/server/usage";
+import type { UsageTokenTotals } from "@t3tools/contracts";
 
 import * as CodexUsageHistory from "../../usage/CodexUsageHistory.ts";
 import { resolveCodexHomeLayout } from "./CodexHomeLayout.ts";
@@ -527,7 +525,7 @@ export const codexUsageFormat: TranscriptUsageFormat<CodexScanState> = {
 
 export const codexUsageReader: ProviderUsageReader<
   CodexSettings,
-  Path.Path | CodexUsageHistory.CodexUsageHistory | ServerConfig
+  Path.Path | CodexUsageHistory.CodexUsageHistory
 > = {
   kind: "transcripts",
   provider: "codex",
@@ -559,11 +557,7 @@ export const codexUsageReader: ProviderUsageReader<
     }
     return speeds;
   }),
-  directories: Effect.fn("codexUsageReader.directories")(function* ({
-    instanceId,
-    config,
-    environment,
-  }) {
+  directories: Effect.fn("codexUsageReader.directories")(function* ({ config, environment }) {
     if (config === undefined) return [];
     const path = yield* Path.Path;
     const environmentHome = environment.CODEX_HOME?.trim();
@@ -572,16 +566,6 @@ export const codexUsageReader: ProviderUsageReader<
         ? { ...config, homePath: environmentHome }
         : config,
     );
-    const sessionsDir = path.resolve(layout.sharedHomePath, "sessions");
-    return [
-      {
-        dir: sessionsDir,
-        transcriptDirs: [
-          sessionsDir,
-          path.resolve(layout.sharedHomePath, "archived_sessions"),
-          CodexSampleUsage.instanceDirectory(path, (yield* ServerConfig).stateDir, instanceId),
-        ],
-      },
-    ];
+    return [{ dir: path.resolve(layout.sharedHomePath, "sessions") }];
   }),
 };

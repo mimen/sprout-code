@@ -1,10 +1,12 @@
-import type { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationV2LinkOrigin } from "@t3tools/contracts/orchestrationV2";
 import {
+  type EnvironmentId,
+  type OrchestrationV2LinkOrigin,
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
-} from "@t3tools/contracts/orchestratorMcp";
-import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
+  type ProviderInteractionMode,
+  type RuntimeMode,
+  type ThreadId,
+} from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -14,15 +16,13 @@ import * as Semaphore from "effect/Semaphore";
 import * as Struct from "effect/Struct";
 import type * as Layer from "effect/Layer";
 import type * as Scope from "effect/Scope";
-import * as McpSchema from "effect/ai/McpSchema";
-import type * as Tool from "effect/ai/Tool";
-import type * as Toolkit from "effect/ai/Toolkit";
+import { McpSchema } from "effect/ai";
+import type { Tool, Toolkit } from "effect/ai";
 
 import {
   DispatchModeLimit,
   type DispatchModeRefusal,
 } from "../orchestration-v2/DispatchModeLimit.ts";
-import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as ToolFailures from "./ToolFailures.ts";
 import {
@@ -135,35 +135,15 @@ const refuseReadOnlyClient = McpInvocationContext.McpInvocationContext.pipe(
   ),
 );
 
-/**
- * An agent can start a turn on its own and call a tool before the run that shows the turn is
- * active, so wait for that run. It needs the thread's lock to start: never wait under one.
- */
-const liveCaller = Effect.fn("McpToolAccess.liveCaller")(function* <E, R>(
-  load: Effect.Effect<Caller, E, R>,
-) {
-  const wakes = yield* ProviderContinuationRequests.ProviderContinuationRequests;
-  const { thread } = yield* McpInvocationContext.McpInvocationContext;
-  const loadActive = Effect.gen(function* () {
-    while (true) {
-      // Taken before the read, so a run that starts during it is not missed.
-      const nextRun = thread === undefined ? undefined : wakes.settled?.(thread.threadId);
-      const current = yield* load;
-      if (nextRun === undefined || current.caller?.activeRunId !== null) return current;
-      yield* nextRun;
-    }
-  });
-  const current = yield* loadActive.pipe(
-    Effect.timeoutOption("60 seconds"),
-    Effect.flatMap(Option.match({ onNone: () => load, onSome: Effect.succeed })),
-  );
-  yield* assertLiveCaller(current);
-  return current;
-});
+const writingCaller = refuseReadOnlyClient.pipe(
+  Effect.andThen(loadCaller()),
+  Effect.tap(assertLiveCaller),
+);
 
-const writingCaller = refuseReadOnlyClient.pipe(Effect.andThen(liveCaller(loadCaller())));
-
-const orchestratingCaller = refuseReadOnlyClient.pipe(Effect.andThen(liveCaller(readCaller())));
+const orchestratingCaller = refuseReadOnlyClient.pipe(
+  Effect.andThen(readCaller()),
+  Effect.tap(assertLiveCaller),
+);
 
 const requireThreadCaller = McpInvocationContext.McpInvocationContext.pipe(
   Effect.flatMap((scope) => McpInvocationContext.requireThreadScope(scope, "This tool")),
@@ -186,14 +166,12 @@ export const readsHistory = <P, A, E, R>(handle: (params: P) => Effect.Effect<A,
 export const readsAsCaller = <P, A, E, R>(handle: (params: P) => Effect.Effect<A, E, R>) =>
   declare((params: P) => requireThreadCaller.pipe(Effect.flatMap(() => handle(params))), undefined);
 
-export const actsAsCaller = <P, A, E, R>(
-  handle: (params: P, activeRunId: RunId | null) => Effect.Effect<A, E, R>,
-) =>
+export const actsAsCaller = <P, A, E, R>(handle: (params: P) => Effect.Effect<A, E, R>) =>
   declare(
     (params: P) =>
       requireThreadCaller.pipe(
         Effect.andThen(writingCaller),
-        Effect.flatMap(({ caller }) => handle(params, caller?.activeRunId ?? null)),
+        Effect.flatMap(() => handle(params)),
       ),
     undefined,
   );
@@ -207,7 +185,7 @@ export const writes = <P, A, E, R>(
   handle: (params: P) => Effect.Effect<A, E, R>,
   options?: {
     /** Whether a linked caller may make it, as for uploads its own sends need. */
-    readonly linkedCallers?: "allowed" | { readonly refused: string };
+    readonly linkedCallers?: "allowed";
   },
 ) =>
   declare(
@@ -216,10 +194,7 @@ export const writes = <P, A, E, R>(
         Effect.tap((caller) =>
           options?.linkedCallers === "allowed"
             ? Effect.void
-            : assertNotLinked(
-                caller,
-                options?.linkedCallers?.refused ?? "change this environment's scheduled tasks",
-              ),
+            : assertNotLinked(caller, "change this environment's scheduled tasks"),
         ),
         Effect.flatMap(() => handle(params)),
       ),
@@ -395,21 +370,18 @@ export const writesEnvironment = <P, A, E, R>(
     readonly linkedCallers?: "allowed";
   },
 ) => {
-  const allow = (caller: Caller) =>
-    (options?.linkedCallers === "allowed"
-      ? Effect.void
-      : assertNotLinked(caller, changesEnvironment)
-    ).pipe(
-      Effect.andThen(assertFullAccessNamingLink(caller, fullAccessRequired, changesEnvironment)),
-    );
-  // Handlers check again under a thread lock, where nothing may wait for a wake's run.
-  const recheck = readCaller().pipe(Effect.tap(assertLiveCaller), Effect.tap(allow));
+  const check = orchestratingCaller.pipe(
+    Effect.tap((caller) =>
+      options?.linkedCallers === "allowed"
+        ? Effect.void
+        : assertNotLinked(caller, changesEnvironment),
+    ),
+    Effect.tap((caller) =>
+      assertFullAccessNamingLink(caller, fullAccessRequired, changesEnvironment),
+    ),
+  );
   return declare(
-    (params: P) =>
-      orchestratingCaller.pipe(
-        Effect.tap(allow),
-        Effect.flatMap(() => handle(params, recheck)),
-      ),
+    (params: P) => check.pipe(Effect.flatMap(() => handle(params, check))),
     // Linked work never reaches a link at all; that is checked as the call goes.
     () =>
       orchestratingCaller.pipe(

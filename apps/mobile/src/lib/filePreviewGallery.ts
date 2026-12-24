@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId } from "@t3tools/contracts";
 import { safeDecodeURIComponent } from "@t3tools/shared/markdownLinks";
 import type { FilePreviewItem, FilePreviewSource } from "../components/ui/FilePreviewModal.types";
 
@@ -58,9 +58,7 @@ export function filePreviewGallery(source: FilePreviewSource, group: readonly Fi
 export function filePreviewName(source: FilePreviewItem): string {
   const uriName =
     "uri" in source
-      ? safeDecodeURIComponent(source.uri.split(/[?#]/)[0]?.split("/").at(-1) ?? "")
-          .split("/")
-          .at(-1) || undefined
+      ? safeDecodeURIComponent(source.uri.split(/[?#]/)[0]?.split("/").pop() ?? "")
       : undefined;
   const name =
     source.name ?? ("attachment" in source ? source.attachment.name : uriName) ?? "Preview";

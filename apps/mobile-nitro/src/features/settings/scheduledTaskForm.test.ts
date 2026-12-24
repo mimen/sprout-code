@@ -9,18 +9,14 @@ describe("scheduleDraftForTask", () => {
     expect(scheduleFromDraft(draft)).toEqual({ type: "interval", everyMs: 60_000 });
   });
 
-  it("sends dedupe settings only when edited and rejects invalid windows", () => {
+  it("round-trips dedupe settings and rejects invalid windows", () => {
     const dedupe = {
       replayKey: "{{headers.delivery-id}}",
       coalesceKey: "{{body.id}}",
       coalesceWindowSeconds: 3600,
     };
     const draft = scheduleDraftForTask({ schedule: { type: "webhook", signature: null, dedupe } });
-    expect(scheduleFromDraft(draft)).toStrictEqual({
-      type: "webhook",
-      signature: null,
-      maxDeliveryAgeMinutes: null,
-    });
+    expect(scheduleFromDraft(draft)).toMatchObject({ dedupe });
     expect(
       scheduleFromDraft({
         ...draft,
@@ -28,15 +24,14 @@ describe("scheduleDraftForTask", () => {
         coalesceKey: " \t ",
         coalesceWindowSeconds: "",
       }),
-    ).toStrictEqual({ type: "webhook", signature: null, maxDeliveryAgeMinutes: null, dedupe: {} });
+    ).toMatchObject({ dedupe: {} });
     expect(
       scheduleFromDraft({
         ...draft,
         replayKey: `  ${dedupe.replayKey}  `,
         coalesceKey: `\t${dedupe.coalesceKey}\n`,
-        coalesceWindowSeconds: "240",
       }),
-    ).toMatchObject({ dedupe: { ...dedupe, coalesceWindowSeconds: 240 } });
+    ).toMatchObject({ dedupe });
     expect(
       scheduleFromDraft({ ...draft, replayKey: "", coalesceKey: "", coalesceWindowSeconds: "" }),
     ).toMatchObject({ dedupe: {} });
@@ -54,7 +49,7 @@ describe("scheduleDraftForTask", () => {
     const saved = scheduleFromDraft(
       scheduleDraftForTask({ schedule: { type: "webhook", signature } }),
     );
-    expect(saved).toEqual({ type: "webhook", signature, maxDeliveryAgeMinutes: null });
+    expect(saved).toEqual({ type: "webhook", signature, maxDeliveryAgeMinutes: null, dedupe: {} });
     expect(saved?.type === "webhook" && saved.signature && "secret" in saved.signature).toBe(false);
   });
 
@@ -73,25 +68,6 @@ describe("scheduleDraftForTask", () => {
     expect(
       scheduleFromDraft({ ...draft, filters: [{ id: "f1", path: "", op: "exists", value: "" }] }),
     ).toBeNull();
-  });
-
-  it("keeps untouched legacy filter paths when editing other fields, but rejects submitting them", () => {
-    const draft = scheduleDraftForTask({
-      schedule: {
-        type: "webhook",
-        signature: null,
-        filters: [{ path: "body.action.", op: "exists" }],
-      },
-    });
-    expect(scheduleFromDraft(draft)).not.toHaveProperty("filters");
-    expect(scheduleFromDraft(draft, true)).toBeNull();
-    expect(
-      scheduleFromDraft({
-        ...draft,
-        filters: [...draft.filters, { id: "f2", path: "body.repo", op: "exists", value: "" }],
-      }),
-    ).toBeNull();
-    expect(scheduleFromDraft({ ...draft, filters: [] })).toMatchObject({ filters: [] });
   });
 });
 

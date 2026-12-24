@@ -1,9 +1,8 @@
 import { msg } from "gt-react";
 import type { AnyRouter } from "@tanstack/react-router";
-import type { PullRequestReviewGuideResult } from "@t3tools/contracts/pullRequestReviewGuide";
+import type { PullRequestReviewGuideResult } from "@t3tools/contracts";
 import { CircleAlertIcon, CircleCheckIcon } from "lucide-react";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import { AsyncResult, type AtomRegistry } from "effect/reactivity";
 
 import { getClientSettings } from "~/hooks/useSettings";
 import { observedPullRequestTitle, pullRequestEnvironment } from "~/state/pullRequests";
@@ -16,7 +15,7 @@ import {
 import { toastManager } from "../../ui/toast";
 import { readPullRequestListPreferences } from "../pullRequestListPreferences";
 import { useGuideRunStore, type GuideRunWatch } from "./guideRunStore";
-import type { MessageResolver } from "~/i18n/messages";
+import { m } from "~/i18n/messages";
 
 const RUN_POLL_MS = 5_000;
 const UNSEEN_RUN_MS = 60_000;
@@ -30,7 +29,6 @@ function isGuideShown(runKey: string): boolean {
 export function startGuideRunNotifications(
   registry: AtomRegistry.AtomRegistry,
   router: AnyRouter,
-  m: MessageResolver,
 ): () => void {
   const running = new Map<string, () => void>();
   const sync = (watches: Readonly<Record<string, GuideRunWatch>>) => {
@@ -41,7 +39,7 @@ export function startGuideRunNotifications(
     }
     for (const [key, watch] of Object.entries(watches)) {
       if (running.has(key)) continue;
-      const stop = watchGuideRun(registry, router, key, watch, m);
+      const stop = watchGuideRun(registry, router, key, watch);
       // The first read can settle the run before it is recorded as running.
       if (useGuideRunStore.getState().watches[key] === watch) running.set(key, stop);
       else stop();
@@ -63,7 +61,6 @@ function watchGuideRun(
   router: AnyRouter,
   runKey: string,
   watch: GuideRunWatch,
-  m: MessageResolver,
 ): () => void {
   const atom = pullRequestEnvironment.reviewGuide({
     environmentId: watch.environmentId,
@@ -172,11 +169,7 @@ function watchGuideRun(
     { immediate: true },
   );
   subscribing = false;
-  const timer = setInterval(() => {
-    // Refreshing interrupts an in-flight read, so a read slower than the interval would never land.
-    if (registry.get(atom).waiting) return;
-    registry.refresh(atom);
-  }, RUN_POLL_MS);
+  const timer = setInterval(() => registry.refresh(atom), RUN_POLL_MS);
   return () => {
     clearInterval(timer);
     unsubscribe();

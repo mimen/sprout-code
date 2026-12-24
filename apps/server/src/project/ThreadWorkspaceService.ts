@@ -1,6 +1,10 @@
-import { CommandId, ProjectId, type ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
-import type { ThreadWorkspaceDestination } from "@t3tools/contracts/rpc";
+import {
+  CommandId,
+  type OrchestrationV2ThreadShell,
+  ProjectId,
+  type ThreadId,
+  type ThreadWorkspaceDestination,
+} from "@t3tools/contracts";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
@@ -16,7 +20,6 @@ import * as Schema from "effect/Schema";
 import {
   OrchestratorDispatchError,
   threadHasUnfinishedWork,
-  UNFINISHED_WORK_RECORD_FILTER,
 } from "../orchestration-v2/Orchestrator.ts";
 import { userFacingDispatchErrorMessage } from "../orchestration-v2/UserFacingErrors.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
@@ -61,8 +64,8 @@ export class ThreadWorkspaceService extends Context.Service<
       ThreadWorkspaceError
     >;
     /**
-     * Turns a No project thread's folder into a project, in place, and moves the other
-     * threads in that folder with it, except side chats. Running it again finishes a partial move.
+     * Turns a No project thread's folder into a project, in place, and moves every
+     * thread working in that folder into it. Running it again finishes a partial move.
      */
     readonly promote: (input: {
       readonly threadId: ThreadId;
@@ -93,9 +96,6 @@ const make = Effect.gen(function* () {
         () => new ThreadWorkspaceError({ reason: "Thread not found." }),
       ),
     );
-    if (thread.lineage.sideChat) {
-      return yield* new ThreadWorkspaceError({ reason: "Side chats cannot change projects." });
-    }
     const project = yield* projects
       .getById(thread.projectId)
       .pipe(Effect.mapError(fail("Could not read the thread's project.")));
@@ -122,7 +122,6 @@ const make = Effect.gen(function* () {
     const moveSet = new Map<ThreadId, OrchestrationV2ThreadShell>();
     if (isScratch) moveSet.set(thread.id, thread);
     for (const candidate of [...snapshot.threads, ...snapshot.archivedThreads]) {
-      if (candidate.lineage.sideChat) continue;
       if (yield* managedFolders.isScratchProject(candidate.projectId)) {
         moveSet.set(candidate.id, candidate);
       }
@@ -130,7 +129,7 @@ const make = Effect.gen(function* () {
 
     for (const candidate of moveSet.values()) {
       const records = yield* threads
-        .getThreadRecords(candidate.id, ["runs", "runtimeRequests"], UNFINISHED_WORK_RECORD_FILTER)
+        .getThreadRecords(candidate.id, ["runs", "runtimeRequests"], { turnItemTypes: [] })
         .pipe(Effect.mapError(fail(`Could not read "${candidate.title}".`)));
       if (threadHasUnfinishedWork(records)) {
         return yield* new ThreadWorkspaceError({
@@ -207,11 +206,10 @@ const make = Effect.gen(function* () {
           reason: "This thread cannot change workspace.",
         });
       }
-      if (thread.lineage.sideChat && (target.type === "project" || target.type === "scratch")) {
-        return yield* new ThreadWorkspaceError({ reason: "Side chats cannot change projects." });
-      }
       const blocker = yield* threads
-        .getThreadRecords(threadId, ["runs", "runtimeRequests"], UNFINISHED_WORK_RECORD_FILTER)
+        .getThreadRecords(threadId, ["runs", "runtimeRequests"], {
+          turnItemTypes: [],
+        })
         .pipe(
           Effect.flatMap(threads.getWorkspaceMoveBlocker),
           Effect.mapError(fail("Could not read the thread's activity.")),
@@ -277,11 +275,9 @@ const make = Effect.gen(function* () {
           const candidateBlocker = yield* (
             candidate.archivedAt === null
               ? threads
-                  .getThreadRecords(
-                    candidate.id,
-                    ["runs", "runtimeRequests"],
-                    UNFINISHED_WORK_RECORD_FILTER,
-                  )
+                  .getThreadRecords(candidate.id, ["runs", "runtimeRequests"], {
+                    turnItemTypes: [],
+                  })
                   .pipe(Effect.flatMap(threads.getWorkspaceMoveBlocker))
               : threads
                   .hasUnsettledCheckpointCapture(candidate.id)

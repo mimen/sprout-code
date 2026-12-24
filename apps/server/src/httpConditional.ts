@@ -5,11 +5,10 @@ export function matchesIfNoneMatch(
   if (ifNoneMatch === undefined || etag === undefined) return false;
   const target = etag.trim().replace(/^W\//i, "");
   if (target.length === 0) return false;
-  if (ifNoneMatch.trim() === "*") return true;
-  for (const [, tag] of ifNoneMatch.matchAll(/(?:^|,)[ \t]*(?:W\/)?("[^"]*")[ \t]*(?=,|$)/gi)) {
-    if (tag === target) return true;
-  }
-  return false;
+  return ifNoneMatch.split(",").some((value) => {
+    const candidate = value.trim();
+    return candidate === "*" || candidate.replace(/^W\//i, "") === target;
+  });
 }
 
 export function matchesConditionalHeaders(input: {

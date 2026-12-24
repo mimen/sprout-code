@@ -1,15 +1,17 @@
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { repositoryGroupingKeyOf, type RepositoryIdentity } from "@t3tools/contracts/environment";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { PullRequestLinkedThreadsResult } from "@t3tools/contracts/pullRequest";
-import type { ServerProvider } from "@t3tools/contracts/server";
-import type {
-  ThreadLinkedPullRequest,
-  ThreadPullRequestLink,
-} from "@t3tools/contracts/threadPullRequest";
+import {
+  repositoryGroupingKeyOf,
+  type EnvironmentId,
+  type ModelSelection,
+  type PullRequestLinkedThreadsResult,
+  type RepositoryIdentity,
+  type ServerProvider,
+  type ThreadLinkedPullRequest,
+  type ThreadId,
+  type ThreadPullRequestLink,
+} from "@t3tools/contracts";
 import { canonicalRepositoryPath } from "@t3tools/shared/git";
 import { resolveSelectableModel, type SelectableModelOption } from "@t3tools/shared/model";
-import type * as AsyncResult from "effect/reactivity/AsyncResult";
+import type { AsyncResult } from "effect/reactivity";
 import type {
   NewThreadLink,
   PromptLinkPullRequest,
@@ -21,7 +23,7 @@ import {
   type PromptLinkFormatOptions,
   parseNewThreadLink as parseNewThreadLinkWith,
 } from "@t3tools/shared/promptLinksCopy";
-import { mSource, type M } from "gt-i18n";
+import { mFallback, type M } from "gt-i18n";
 import { sourceControlClients } from "./sourceControlClients.ts";
 import {
   threadPullRequestKeyOf,
@@ -119,7 +121,7 @@ export const promptLinkSourceControl: PromptLinkSourceControl = {
 
 export function parseNewThreadLink(
   search: string,
-  resolve: M = mSource,
+  resolve: M = mFallback,
   options?: PromptLinkFormatOptions,
 ): PromptLinkResult<NewThreadLink> {
   return parseNewThreadLinkWith(search, promptLinkSourceControl, resolve, options);

@@ -6,10 +6,11 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as Redacted from "effect/Redacted";
 import { describe, expect, it } from "vite-plus/test";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 
-import { PublishClientConfig, reconcileEnvFile } from "./clientConfig.ts";
+import { PublishClientConfig, reconcileEnvFile, tokenDigest } from "./clientConfig.ts";
 
 describe("reconcileEnvFile", () => {
   it("replaces stale values and keeps unrelated lines", () => {
@@ -29,10 +30,11 @@ const clientConfig = (token: string) => ({
   url: "https://relay.example.com",
   mobileTracingUrl: "https://axiom.example.com/v1/traces",
   mobileTracingDataset: "relay-traces",
-  mobileTracingToken: `mobile-${token}`,
+  mobileTracingToken: Redacted.make(`mobile-${token}`),
   clientTracingUrl: "https://axiom.example.com/v1/traces",
   clientTracingDataset: "relay-traces",
-  clientTracingToken: `client-${token}`,
+  clientTracingToken: Redacted.make(`client-${token}`),
+  tokenDigest: tokenDigest([Redacted.make(`mobile-${token}`), Redacted.make(`client-${token}`)]),
 });
 
 describe("PublishClientConfig", () => {

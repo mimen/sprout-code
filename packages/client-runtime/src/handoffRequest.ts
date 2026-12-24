@@ -1,8 +1,10 @@
-import { mSource, msg } from "gt-i18n";
+import { mFallback, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
-import type { AuthMcpClientAccess } from "@t3tools/contracts/auth";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
+import type {
+  AuthMcpClientAccess,
+  EnvironmentId,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts";
 
 import type { LinkableMachine } from "./linkRequest.ts";
 
@@ -20,7 +22,7 @@ export type HandoffRequestDisplay =
 export function handoffRequestDisplay(
   item: Pick<HandoffRequestItem, "handoffStatus" | "acceptedLabel">,
   visibility: "local" | "inherited" | "synthetic",
-  resolve: M = mSource,
+  resolve: M = mFallback,
 ): HandoffRequestDisplay {
   switch (item.handoffStatus) {
     case "pending":

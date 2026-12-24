@@ -1,4 +1,4 @@
-import type { VcsRef } from "@t3tools/contracts/git";
+import type { VcsRef } from "@t3tools/contracts";
 import { refSearchMatches } from "@t3tools/shared/git";
 
 export interface BaseRefChoice {
@@ -19,22 +19,14 @@ export function buildBaseRefChoices(
   localRefs: ReadonlyArray<VcsRef>,
   remoteRefs: ReadonlyArray<VcsRef>,
 ): ReadonlyArray<BaseRefChoice> {
-  const remotesByBranchName = new Map<string, Array<VcsRef>>();
-  for (const remote of remoteRefs) {
-    const branchName = remoteBranchName(remote);
-    const remotes = remotesByBranchName.get(branchName);
-    if (remotes) remotes.push(remote);
-    else remotesByBranchName.set(branchName, [remote]);
-  }
-
-  const pairedRemoteRefs = new Set<VcsRef>();
+  const unusedRemoteRefs = new Set(remoteRefs);
   const pairedChoices = localRefs.map((local) => {
-    const matches = (remotesByBranchName.get(local.name) ?? []).filter(
-      (remote) => !pairedRemoteRefs.has(remote),
+    const matches = remoteRefs.filter(
+      (remote) => unusedRemoteRefs.has(remote) && remoteBranchName(remote) === local.name,
     );
     const remote =
       matches.find((candidate) => candidate.remoteName === "origin") ?? matches[0] ?? null;
-    if (remote) pairedRemoteRefs.add(remote);
+    if (remote) unusedRemoteRefs.delete(remote);
     return {
       id: `local:${local.name}`,
       label: local.name,
@@ -44,7 +36,7 @@ export function buildBaseRefChoices(
   });
 
   const remoteOnlyChoices = remoteRefs
-    .filter((remote) => !pairedRemoteRefs.has(remote))
+    .filter((remote) => unusedRemoteRefs.has(remote))
     .map((remote) => ({
       id: `remote:${remote.name}`,
       label: remote.name,

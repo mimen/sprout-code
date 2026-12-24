@@ -1,10 +1,6 @@
-import {
-  pullRequestConversationThreads,
-  type PullRequestActivity,
-  type PullRequestDetail,
-} from "@t3tools/contracts/pullRequest";
+import type { PullRequestActivity, PullRequestDetail } from "@t3tools/contracts";
 import type { ReviewGuideGenerationInput } from "@t3tools/provider-core/server/textGeneration";
-import { graphemePrefix } from "@t3tools/shared/graphemes";
+import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 
 const SETTLED_REMARK_CHARS = 200;
 
@@ -13,21 +9,22 @@ function oneLine(text: string): string {
     .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/\s+/g, " ")
     .trim();
-  return flat.length <= SETTLED_REMARK_CHARS
-    ? flat
-    : `${graphemePrefix(flat, SETTLED_REMARK_CHARS)}…`;
+  if (flat.length <= SETTLED_REMARK_CHARS) return flat;
+  const end = splitsSurrogatePair(flat, SETTLED_REMARK_CHARS)
+    ? SETTLED_REMARK_CHARS - 1
+    : SETTLED_REMARK_CHARS;
+  return `${flat.slice(0, end)}…`;
 }
 
 function settledReviewSummary(activity: PullRequestActivity): string {
-  return pullRequestConversationThreads(activity)
+  return activity.reviewThreads
     .filter((thread) => thread.isResolved || thread.isOutdated)
     .flatMap((thread) => {
       const opener = thread.comments[0];
       if (opener === undefined) return [];
       const who = opener.author?.login ?? "ghost";
       const state = thread.isResolved ? "resolved" : "outdated";
-      const location = thread.path ?? "overview";
-      return [`- ${location} (${state}, ${who}): ${oneLine(opener.body)}`];
+      return [`- ${thread.path} (${state}, ${who}): ${oneLine(opener.body)}`];
     })
     .join("\n");
 }

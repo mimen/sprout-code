@@ -1,22 +1,21 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-
+import { m as resolveMessage } from "~/i18n/messages";
 import { useAtomValue } from "@effect/atom-react";
 import * as Option from "effect/Option";
-import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type {
-  ChatGptHandoffInput,
-  ChatGptTransferredProfile,
-} from "@t3tools/contracts/providerSetup";
-import type { ServerProvider } from "@t3tools/contracts/server";
+import { AuthProvidersManageScope } from "@t3tools/contracts";
 import { useEnvironmentScope, usePreparedConnection } from "../../state/session";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
-import { isProviderInstallActive } from "@t3tools/client-runtime/provider-install";
+import type {
+  ChatGptHandoffInput,
+  ChatGptTransferredProfile,
+  EnvironmentId,
+  ProviderInstanceId,
+  ServerProvider,
+} from "@t3tools/contracts";
 import { codexAuthHandoffUrl } from "@t3tools/shared/codexAuthHandoff";
 import { providerAuthReturnUrl } from "@t3tools/shared/providerAuthReturnUrl";
 import { ChevronRightIcon, ExternalLinkIcon } from "lucide-react";
@@ -47,7 +46,6 @@ import {
   settleHandoffAuthorizationPage,
   settleProviderInstall,
 } from "./CodexSetupSection.logic";
-import { useFormattingLocale } from "~/i18n/I18nProvider";
 
 const noop = () => undefined;
 
@@ -133,12 +131,7 @@ function ManagedCodexSetup({
   readonly onAutoStartConsumed: () => void;
   readonly allowExistingCli?: boolean;
 }) {
-  const resolveMessage = useMessages();
   const gt = useGT();
-  const megabytes = new Intl.NumberFormat(useFormattingLocale(), {
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  });
   const target = { environmentId, input: { instanceId } };
   const authQuery = useEnvironmentQuery(serverEnvironment.providerAuthState(target), useMessages());
   const installQuery = useEnvironmentQuery(
@@ -243,7 +236,10 @@ function ManagedCodexSetup({
     auth?.phase === "starting" ||
     auth?.phase === "waiting" ||
     auth?.phase === "verifying";
-  const installActive = isProviderInstallActive(installation);
+  const installActive =
+    installation?.phase === "downloading" ||
+    installation?.phase === "extracting" ||
+    installation?.phase === "verifying";
   const authActive = startingAutomatically || authInProgress || (pending && !installActive);
   const unavailable =
     readOnly || !enabled || pending || authQuery.error !== null || installQuery.error !== null;
@@ -481,8 +477,8 @@ function ManagedCodexSetup({
   const runtimeDescription =
     installation?.phase === "downloading"
       ? installation.totalBytes === null
-        ? gt`Downloading ${{ downloaded: megabytes.format(installation.downloadedBytes / 1_000_000) }} MB.`
-        : gt`Downloading ${{ downloaded: megabytes.format(installation.downloadedBytes / 1_000_000) }} of ${{ total: megabytes.format(installation.totalBytes / 1_000_000) }} MB.`
+        ? gt`Downloading ${{ downloaded: (installation.downloadedBytes / 1_000_000).toFixed(1) }} MB.`
+        : gt`Downloading ${{ downloaded: (installation.downloadedBytes / 1_000_000).toFixed(1) }} of ${{ total: (installation.totalBytes / 1_000_000).toFixed(1) }} MB.`
       : installation?.phase === "extracting"
         ? gt`Installing Codex.`
         : installation?.phase === "verifying"
@@ -853,7 +849,6 @@ export function CodexManagedRuntimeFields({
           <div className="w-full sm:w-80">
             <Input
               aria-label={gt`Codex binary path`}
-              dir="ltr"
               value={executablePath}
               title={executablePath}
               placeholder={installation.error ? gt`Could not read runtime path` : gt`Not installed`}
@@ -869,7 +864,6 @@ export function CodexManagedRuntimeFields({
           <div className="w-full sm:w-80">
             <Input
               aria-label={gt`Codex home path`}
-              dir="ltr"
               value={provider?.runtimePaths?.homePath ?? ""}
               title={provider?.runtimePaths?.homePath}
               placeholder={gt({ context: "path cannot be read" })`Unavailable`}
@@ -889,7 +883,6 @@ export function CodexManagedRuntimeFields({
           <div className="w-full sm:w-80">
             <Input
               aria-label={gt`Codex shadow home path`}
-              dir="ltr"
               value={provider?.runtimePaths?.shadowHomePath ?? ""}
               title={provider?.runtimePaths?.shadowHomePath ?? undefined}
               placeholder={

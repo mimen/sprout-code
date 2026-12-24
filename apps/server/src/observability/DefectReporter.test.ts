@@ -8,10 +8,7 @@ import * as Logger from "effect/Logger";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import * as Rpc from "effect/rpc/Rpc";
-import * as RpcClient from "effect/rpc/RpcClient";
-import * as RpcGroup from "effect/rpc/RpcGroup";
-import * as RpcServer from "effect/rpc/RpcServer";
+import { Rpc, RpcClient, RpcGroup, RpcServer } from "effect/rpc";
 
 import { WS_RPC_SERVER_OPTIONS } from "../ws.ts";
 import * as DefectReporter from "./DefectReporter.ts";

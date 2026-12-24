@@ -2,11 +2,7 @@
 const PACKAGED_DEFAULT_LANGUAGE = "en-US";
 
 const normalizeLanguageTag = (tag: string): string =>
-  tag
-    .split(/[.@]/)[0]!
-    .replace(/_/g, "-")
-    .replace(/-[a-z0-9]-.*/i, "")
-    .toLowerCase();
+  tag.split(/[.@]/)[0]!.replace(/_/g, "-").toLowerCase();
 
 const baseLanguage = (tag: string): string => tag.toLowerCase().split("-")[0]!;
 

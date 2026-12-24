@@ -1,12 +1,12 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   PullRequestInvolvement,
   PullRequestListFilters,
   PullRequestListState,
   resolvePullRequestAuthorFilter,
+  type EnvironmentId,
   type PullRequestListEntry,
   type PullRequestListResult,
-} from "@t3tools/contracts/pullRequest";
+} from "@t3tools/contracts";
 import { foldPullRequestCompletionSearch } from "@t3tools/shared/pullRequestComposerTrigger";
 import * as Schema from "effect/Schema";
 
@@ -14,16 +14,6 @@ import { pullRequestFilterProjects } from "./pullRequestProjectFilter.ts";
 import { combinePullRequestFilters, parsePullRequestQuery } from "./pullRequestQuery.ts";
 import { SavedViewIdentity } from "./savedViews.ts";
 import { sourceControlClients } from "./sourceControlClients.ts";
-
-/** Newest update first, parsing each row's time once; an unreadable time sorts as 0. */
-export function sortByUpdatedAtDesc<T extends Pick<PullRequestListEntry, "updatedAt">>(
-  entries: ReadonlyArray<T>,
-): Array<T> {
-  return entries
-    .map((entry) => ({ entry, updatedAtMs: Date.parse(entry.updatedAt) || 0 }))
-    .sort((left, right) => right.updatedAtMs - left.updatedAtMs)
-    .map(({ entry }) => entry);
-}
 
 /** A pull request list's saved filters, per environment scope. */
 export const PullRequestListControls = Schema.Struct({
@@ -51,7 +41,8 @@ export const DEFAULT_PR_LIST_CONTROLS: PullRequestListControls = {
   sort: "updated",
 };
 
-const parseTimestamp = (value: string) => Date.parse(value) || 0;
+const compareTimestamps = (left: string, right: string) =>
+  (Date.parse(left) || 0) - (Date.parse(right) || 0);
 
 export function withoutScratchProjectScope(
   controls: PullRequestListControls,
@@ -292,19 +283,13 @@ export function filterPullRequestList<
   const parsed = parsePullRequestQuery(query);
   const words = foldPullRequestCompletionSearch(parsed.text).split(/\s+/).filter(Boolean);
   const filters = combinePullRequestFilters(controls.filters, parsed.filters);
-  const hasLabelFilter =
-    (filters.labels !== undefined && filters.labels.length > 0) ||
-    (filters.excludedLabels !== undefined && filters.excludedLabels.length > 0);
-  const included = filters.labels?.map((group) => group.map(normalize));
-  const excluded = filters.excludedLabels?.map(normalize);
   const filtered = entries.filter((entry) => {
     if (controls.state !== "all" && entry.state !== controls.state) return false;
     if (controls.projectId && entry.projectId !== controls.projectId) return false;
     if (controls.projectEnvironmentId && entry.environmentId !== controls.projectEnvironmentId)
       return false;
     const viewerKey = entry.environmentId ? `${entry.environmentId} ${entry.host}` : entry.host;
-    // A row read as another account on its host names that account.
-    const viewer = entry.viewer ?? viewers[viewerKey];
+    const viewer = viewers[viewerKey];
     if (controls.involvement === "reviewing" && !entry.viewerReviewRequested) return false;
     if (
       controls.involvement === "authored" &&
@@ -321,11 +306,10 @@ export function filterPullRequestList<
       return false;
     if (filters.review === "none" && entry.reviewDecision) return false;
     if (filters.checks && entry.checksState && entry.checksState !== filters.checks) return false;
-    if (hasLabelFilter) {
-      const labels = new Set(entry.labels.map((label) => normalize(label.name)));
-      if (included?.some((group) => !group.some((label) => labels.has(label)))) return false;
-      if (excluded?.some((label) => labels.has(label))) return false;
-    }
+    const labels = new Set(entry.labels.map((label) => normalize(label.name)));
+    if (filters.labels?.some((group) => !group.some((label) => labels.has(normalize(label)))))
+      return false;
+    if (filters.excludedLabels?.some((label) => labels.has(normalize(label)))) return false;
     if (words.length && localSearchHosts.has(viewerKey)) {
       const text = foldPullRequestCompletionSearch(
         `${entry.repository} #${entry.number} ${entry.title} ${entry.author?.login ?? ""} ${entry.headBranch} ${entry.baseBranch} ${entry.labels.map((label) => label.name).join(" ")}`,
@@ -348,7 +332,7 @@ export function filterPullRequestList<
       if (coveredViewers !== undefined) {
         if (!viewerScoped) continue;
         const viewerKey = entry.environmentId ? `${entry.environmentId} ${entry.host}` : entry.host;
-        const entryViewer = (entry.viewer ?? viewers[viewerKey])?.trim().toLowerCase();
+        const entryViewer = viewers[viewerKey]?.trim().toLowerCase();
         if (entryViewer && coveredViewers.has(entryViewer)) continue;
       }
     }
@@ -356,15 +340,13 @@ export function filterPullRequestList<
     const held = unique.get(key);
     if (!held || (!reachable(held) && reachable(entry))) unique.set(key, entry);
   }
-  if (unique.size < 2) return [...unique.values()];
-  const sortByCreated = controls.sort === "created";
-  const direction = controls.sort === "oldest" ? 1 : -1;
-  return Array.from(unique.values(), (entry) => ({
-    entry,
-    timestamp: parseTimestamp(sortByCreated ? entry.createdAt : entry.updatedAt),
-  }))
-    .sort((a, b) => direction * (a.timestamp - b.timestamp))
-    .map(({ entry }) => entry);
+  return [...unique.values()].sort((a, b) =>
+    controls.sort === "created"
+      ? compareTimestamps(b.createdAt, a.createdAt)
+      : controls.sort === "oldest"
+        ? compareTimestamps(a.updatedAt, b.updatedAt)
+        : compareTimestamps(b.updatedAt, a.updatedAt),
+  );
 }
 
 export type PullRequestSavedViewScope = Pick<

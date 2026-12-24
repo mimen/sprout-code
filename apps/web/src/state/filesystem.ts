@@ -2,12 +2,11 @@ import {
   createFilesystemEnvironmentAtoms,
   resolveFilesystemReadAccess,
 } from "@t3tools/client-runtime/state/filesystem";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId } from "@t3tools/contracts";
 
 import { connectionAtomRuntime } from "../connection/runtime";
-import { useMessages } from "gt-react";
-import type { MessageResolver } from "../i18n/messages";
-import { useEnvironmentConnection } from "./presentation";
+import { m, type MessageResolver } from "../i18n/messages";
+import { useEnvironmentPresentation } from "./presentation";
 import { useEnvironmentQuery } from "./query";
 import { environmentSession } from "./session";
 
@@ -15,19 +14,17 @@ export const filesystemEnvironment = createFilesystemEnvironmentAtoms(connection
 
 export function useFilesystemReadAccess(
   environmentId: EnvironmentId | null,
-  providedResolve?: MessageResolver,
+  resolve: MessageResolver = m,
 ) {
-  const currentMessages = useMessages();
-  const resolve = providedResolve ?? currentMessages;
   const session = useEnvironmentQuery(
     environmentId === null ? null : environmentSession.sessionStateAtom(environmentId),
     resolve,
   );
-  const environment = useEnvironmentConnection(environmentId);
+  const environment = useEnvironmentPresentation(environmentId);
   return resolveFilesystemReadAccess(
     {
       isCatalogReady: environment.isReady,
-      connection: environment.connection,
+      connection: environment.presentation?.connection ?? null,
       session: session.data,
       sessionError: session.error,
     },

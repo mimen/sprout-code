@@ -1,12 +1,10 @@
 import {
-  lastConnectedRoutesFromCatalog,
   putRemoteDpopTokenInCatalog,
   registerConnectionInCatalog,
   forgetRemovedConnectionsInCatalog,
   removeConnectionFromCatalog,
   setConnectionEnabledInCatalog,
   setConnectionPinnedInCatalog,
-  setLastConnectedRouteInCatalog,
   setRoutesInCatalog,
   removeCatalogValue,
   replaceCatalogValue,
@@ -73,10 +71,6 @@ export const layer = Layer.effectContext(
         Effect.map((document) => document.pinnedEnvironmentIds),
         Effect.mapError((error) => targetPersistenceError("list-pinned-targets", error)),
       ),
-      listLastConnectedRoutes: catalog.read.pipe(
-        Effect.map(lastConnectedRoutesFromCatalog),
-        Effect.mapError((error) => targetPersistenceError("list-targets", error)),
-      ),
     });
     const registrationStore = Persistence.ConnectionRegistrationStore.of({
       register: Effect.fn("Persistence.ConnectionRegistrationStore.register")(
@@ -117,13 +111,6 @@ export const layer = Layer.effectContext(
             .pipe(
               Effect.mapError((error) => targetPersistenceError("set-connection-pinned", error)),
             ),
-      ),
-      setLastConnectedRoute: Effect.fn(
-        "Persistence.ConnectionRegistrationStore.setLastConnectedRoute",
-      )((environmentId, routeId) =>
-        catalog
-          .update((document) => setLastConnectedRouteInCatalog(document, environmentId, routeId))
-          .pipe(Effect.mapError((error) => targetPersistenceError("set-connection-routes", error))),
       ),
     });
     const profileStore = ProfileStore.make({

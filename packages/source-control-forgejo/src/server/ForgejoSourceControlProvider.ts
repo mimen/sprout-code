@@ -1,7 +1,4 @@
-import {
-  SourceControlProviderKind,
-  SourceControlProviderError,
-} from "@t3tools/contracts/sourceControl";
+import { SourceControlProviderKind } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -10,6 +7,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Result from "effect/Result";
 import * as Semaphore from "effect/Semaphore";
+import { SourceControlProviderError } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
 import * as ForgejoCli from "./ForgejoCli.ts";
@@ -29,13 +27,7 @@ import {
   parseGitRemoteHost,
   unknownRemoteProvider,
 } from "@t3tools/source-control-core/shared/definition";
-import {
-  addForgejoWipPrefix,
-  exceedsForgejoTitleByteLimit,
-  FORGEJO_TITLE_MAX_BYTES,
-  ForgejoPullRequestSchema,
-  toForgejoChangeRequest,
-} from "./forgejoPullRequests.ts";
+import { ForgejoPullRequestSchema, toForgejoChangeRequest } from "./forgejoPullRequests.ts";
 import * as ForgejoChangeRequestTemplate from "./forgejoChangeRequestTemplate.ts";
 
 const isForgejoCliError = Schema.is(ForgejoCli.ForgejoCliError);
@@ -586,18 +578,9 @@ export const make = Effect.gen(function* () {
         mapError("getChangeRequest", input.cwd),
       );
     }),
-    createsDraftChangeRequests: true,
     createChangeRequest: Effect.fn("ForgejoSourceControlProvider.createChangeRequest")(
       function* (input) {
         const repo = yield* cli.resolveRepository(input);
-        const title = input.draft === true ? addForgejoWipPrefix(input.title) : input.title;
-        if (input.draft === true && exceedsForgejoTitleByteLimit(title)) {
-          return yield* new ForgejoCli.ForgejoCliError({
-            command: repo.command ?? "gt",
-            cwd: input.cwd,
-            detail: `The draft title would exceed Forgejo's ${FORGEJO_TITLE_MAX_BYTES}-byte title limit and be truncated. Shorten the pull request title first.`,
-          });
-        }
         const source = SourceControlProvider.sourceControlRefFromInput(input);
         const owner = source?.owner ?? source?.repository?.split("/")[0];
         const head = SourceControlProvider.sourceBranch(input);
@@ -608,7 +591,7 @@ export const make = Effect.gen(function* () {
           body: {
             base: input.target?.refName ?? input.baseRefName,
             head: owner ? `${owner}:${head}` : head,
-            title,
+            title: input.title,
             body: yield* fs.readFileString(input.bodyFile),
           },
         });

@@ -1,9 +1,11 @@
 import type { ChangeRequestTerminology } from "@t3tools/client-runtime/source-control-clients";
-import { type M, msg, select } from "gt-react";
+import { msg, select } from "gt-react";
+
+import { m } from "~/i18n/messages";
 
 import { changeRequestTermKind } from "./changeRequestTerm";
 
-export function offHeadPullRequestCheckoutToast(terminology: ChangeRequestTerminology, m: M) {
+export function offHeadPullRequestCheckoutToast(terminology: ChangeRequestTerminology) {
   return {
     type: "warning",
     title: m(msg("Checked out, but not confirmed on the latest commit")),

@@ -6,11 +6,11 @@ import { toImpl } from "effect/cli/internal/command"
 import * as Lexer from "effect/cli/internal/lexer"
 import * as Parser from "effect/cli/internal/parser"
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
-import { TestTerminal } from "effect/testing"
+import * as MockTerminal from "./services/MockTerminal.ts"
 
 const FileSystemLayer = FileSystem.layerNoop({})
 const PathLayer = Path.layer
-const TerminalLayer = TestTerminal.layer()
+const TerminalLayer = MockTerminal.layer
 const SpawnerLayer = Layer.succeed(
   ChildProcessSpawner.ChildProcessSpawner,
   ChildProcessSpawner.make(() => Effect.die("Not implemented"))

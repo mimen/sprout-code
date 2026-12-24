@@ -1,12 +1,12 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { useMessages, T, useGT } from "gt-react-native";
+import { T, useGT } from "gt-react-native";
+import { m } from "../i18n/messages";
 
 import { Button } from "./ui/Button";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { AsyncResult } from "effect/reactivity";
 import * as Dialog from "./ui/Dialog";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ComposerContextRecord } from "@t3tools/contracts/composerContext";
+import type { ComposerContextRecord, EnvironmentId } from "@t3tools/contracts";
 import { Pressable, View } from "react-native";
 import { Image } from "expo-image";
 import { use, useEffect, useId, useRef, useState } from "react";
@@ -29,7 +29,6 @@ export function ComposerContextAttachment(props: {
   environmentId?: EnvironmentId;
   attachment?: DraftComposerAttachment;
 }) {
-  const m = useMessages();
   const gt = useGT();
   const { record, attachment } = props;
   const shareSourceIdentifier = useId();

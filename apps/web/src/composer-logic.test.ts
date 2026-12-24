@@ -1,5 +1,4 @@
-import type { AssistantCitation } from "@t3tools/contracts/assistantCitations";
-import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, MessageId, ThreadId, type AssistantCitation } from "@t3tools/contracts";
 import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
 import {
   DEFAULT_RESOLVED_KEYBINDINGS,
@@ -12,7 +11,6 @@ import {
   clampCollapsedComposerCursor,
   collapseExpandedComposerCursor,
   composerSubmissionIntentForKey,
-  sendAndNextChordMeanings,
   composerStateAtPromptEnd,
   detectComposerTrigger,
   expandCollapsedComposerCursor,
@@ -46,7 +44,6 @@ describe("composerSubmissionIntentForKey", () => {
     context: {},
     platform: "Linux",
     isSoftwareKeyboardOpen: false,
-    hasSoftwareKeyboard: false,
     isDraftThread: false,
   };
   const enter = {
@@ -75,32 +72,6 @@ describe("composerSubmissionIntentForKey", () => {
         prompt,
       }),
     ).toBe(expected);
-  });
-
-  it("lets only a key of its own always send and go to the next thread", () => {
-    const keybindings = mergeWithDefaultKeybindings(
-      compileResolvedKeybindingsConfig([
-        {
-          key: "alt+enter",
-          command: "composer.sendAndNextThread",
-          when: "composerFocus && !draftThreadRoute && !turnRunning",
-        },
-      ]),
-    );
-    const own = { ...input, keybindings, event: { ...enter, altKey: true } };
-    expect(composerSubmissionIntentForKey(own)).toBe("next");
-    expect(sendAndNextChordMeanings(own)).toEqual({ sendsQueuedMessage: false, followsUp: false });
-    expect(sendAndNextChordMeanings({ ...input, event: { ...enter, ctrlKey: true } })).toEqual({
-      sendsQueuedMessage: true,
-      followsUp: true,
-    });
-    expect(
-      sendAndNextChordMeanings({
-        ...input,
-        platform: "MacIntel",
-        event: { ...enter, metaKey: true },
-      }),
-    ).toEqual({ sendsQueuedMessage: false, followsUp: true });
   });
 
   it.each([["mod-enter", "one line"]] as const)(
@@ -199,18 +170,12 @@ describe("composerSubmissionIntentForKey", () => {
 
   it.each([
     { isSoftwareKeyboardOpen: true },
-    { hasSoftwareKeyboard: true, event: { ...enter, code: "" } },
+    { event: { ...enter, code: "" } },
     { event: { ...enter, isComposing: true } },
     { event: { ...enter, keyCode: 229 } },
     { event: { ...enter, repeat: true } },
   ])("does not submit with %j", (override) => {
     expect(composerSubmissionIntentForKey({ ...input, event: enter, ...override })).toBeNull();
-  });
-
-  it("submits an Enter that a dictation or macro tool injects with an empty code", () => {
-    expect(composerSubmissionIntentForKey({ ...input, event: { ...enter, code: "" } })).toBe(
-      "foreground",
-    );
   });
 
   it("falls through Ctrl+Enter to foreground submit when no queued message intercepted it", () => {
@@ -249,7 +214,6 @@ describe("detectComposerTrigger", () => {
       ["@src", "path", "src"],
       ["#123", "pull-request", "123"],
       ["$review", "skill", "review"],
-      [":review", "skill", "review"],
       ["/model", "slash-command", "model"],
     ]) {
       const prefix = `日本語${space}`;
@@ -380,18 +344,6 @@ describe("composerStateAtPromptEnd", () => {
     expect(composerStateAtPromptEnd(prompt).cursor).toBe("see ".length + 1 + " please".length);
     expect(composerStateAtPromptEnd(prompt).cursor).not.toBe(0);
     expect(composerStateAtPromptEnd(prompt).cursor).not.toBe(prompt.length);
-  });
-
-  it("detects a trigger at the end of the draft after a mention chip", () => {
-    const prompt = "see @AGENTS.md @src/comp";
-
-    expect(composerStateAtPromptEnd(prompt).trigger).toEqual({
-      kind: "path",
-      query: "src/comp",
-      rangeStart: "see @AGENTS.md ".length,
-      rangeEnd: prompt.length,
-    });
-    expect(composerStateAtPromptEnd(prompt, true).trigger).toBeNull();
   });
 });
 

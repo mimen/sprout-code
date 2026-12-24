@@ -1,9 +1,11 @@
-import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
+  EnvironmentId,
+  MessageId,
   OrchestrationMessageContext,
+  ThreadId,
   type PreviewAnnotationContextRecord,
-} from "@t3tools/contracts/composerContext";
-import type { PreviewAnnotationPayload } from "@t3tools/contracts/ipc";
+  type PreviewAnnotationPayload,
+} from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -18,7 +20,7 @@ import {
   terminalContextRecord,
   uploadedAttachmentContextRecord,
 } from "./composerContextRecords";
-import { mSource } from "gt-react";
+import { m } from "~/i18n/messages";
 
 const decodeMessageContext = Schema.decodeUnknownSync(OrchestrationMessageContext);
 
@@ -305,8 +307,7 @@ describe("composerContextRecords", () => {
   });
 
   it("keeps marked regions and drawings that older messages list only in their summary", () => {
-    const targetText = (targetSummary: string) =>
-      previewAnnotationTargetText({ targetSummary }, mSource);
+    const targetText = (targetSummary: string) => previewAnnotationTargetText({ targetSummary }, m);
     expect(targetText("1 selected element, 2 marked regions, 3 drawings.")).toBe(
       "1 selected element, 2 marked regions, 3 drawings",
     );

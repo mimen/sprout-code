@@ -1,11 +1,15 @@
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { describe, expect, it } from "vite-plus/test";
-import type { PullRequestActionSubject } from "@t3tools/client-runtime/pull-request-actions";
-import { mergeUnavailableReason, resolveMergeMethod } from "./pullRequestActions";
+import {
+  allowedMergeMethods,
+  canPerformPullRequestAction,
+  mergeUnavailableReason,
+  resolveMergeMethod,
+} from "./pullRequestActions";
 
 const GITHUB = sourceControlClients.get("github").changeRequest;
 
-import type { PullRequestAction } from "@t3tools/contracts/pullRequest";
+import type { PullRequestAction } from "@t3tools/contracts";
 
 const ALL_PR_ACTIONS: readonly PullRequestAction[] = [
   "merge",
@@ -21,7 +25,7 @@ const ALL_PR_ACTIONS: readonly PullRequestAction[] = [
   "delete-branch",
 ];
 
-type Detail = PullRequestActionSubject;
+type Detail = Parameters<typeof allowedMergeMethods>[0];
 
 function detail(overrides: Partial<Detail> = {}): Detail {
   return {
@@ -41,7 +45,16 @@ function detail(overrides: Partial<Detail> = {}): Detail {
 }
 
 describe("mobile pull request actions", () => {
-  it("explains a read-only connection", () => {
+  it("requires both provider support and account permission", () => {
+    expect(
+      canPerformPullRequestAction(detail({ viewerPermissions: { actions: [] } }), "merge"),
+    ).toBe(false);
+    expect(
+      canPerformPullRequestAction(
+        detail({ capabilities: { actions: [], mergeMethods: ["merge"] } }),
+        "merge",
+      ),
+    ).toBe(false);
     expect(mergeUnavailableReason(detail(), false, GITHUB)).toContain("read-only");
   });
 

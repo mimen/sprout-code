@@ -2,18 +2,16 @@ import {
   EnvironmentId,
   EventId,
   MessageId,
+  ORCHESTRATION_V2_WS_METHODS,
   RunId,
   TurnItemId,
-} from "@t3tools/contracts/baseSchemas";
-import {
-  ORCHESTRATION_V2_WS_METHODS,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2SubscribeThreadInput,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2ThreadStreamItem,
   type OrchestrationV2TurnItem,
-} from "@t3tools/contracts/orchestrationV2";
-import type { ServerConfig } from "@t3tools/contracts/server";
+  type ServerConfig,
+} from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -42,7 +40,7 @@ import {
   applyThreadStreamItem,
   initialThreadStreamState,
 } from "./threadStream.ts";
-import { makeEnvironmentThreadState } from "./environmentThreads.ts";
+import { makeEnvironmentThreadState } from "./threads.ts";
 
 const LATER = DateTime.makeUnsafe("2026-06-20T00:00:01.000Z");
 const MESSAGE_ID = MessageId.make("msg-stream-delta");
@@ -312,7 +310,6 @@ describe("makeEnvironmentThreadState text-delta resync", () => {
             projection: streamingProjection(options?.initialText ?? "Hel"),
           }),
         saveThread: () => Effect.void,
-        saveThreadIfNewer: () => Effect.succeed(false),
         removeThread: () => Effect.void,
         loadServerConfig: () => Effect.succeedNone,
         saveServerConfig: () => Effect.void,

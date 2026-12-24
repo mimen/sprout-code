@@ -1,10 +1,12 @@
 // oxlint-disable effecttsgo/global-timers -- The release timer runs in web and native clients, outside an Effect runtime.
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationV2ShellSnapshot } from "@t3tools/contracts/orchestrationV2";
-import type { ServerConfig } from "@t3tools/contracts/server";
+import type {
+  EnvironmentId,
+  OrchestrationV2ShellSnapshot,
+  ServerConfig,
+  ThreadId,
+} from "@t3tools/contracts";
 import * as Option from "effect/Option";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Atom from "effect/reactivity/Atom";
+import { AsyncResult, Atom } from "effect/reactivity";
 
 import { AVAILABLE_CONNECTION_STATE, type SupervisorConnectionState } from "../connection/model.ts";
 import { type EnvironmentCatalogState, enabledEnvironmentIds } from "./connections.ts";
@@ -607,7 +609,7 @@ export function createSteadyShellAtoms<E>(input: {
   /** Whether the environment shows rows that this connection has not refreshed yet. */
   const staleRows = (get: Atom.AtomContext, environmentId: EnvironmentId): boolean => {
     const shell = get(stateAtom).shells.get(environmentId);
-    if (!shell?.shown?.threads.length) return false;
+    if (shell === undefined || shell.shown === null) return false;
     const { status, error } = get(input.shellStateAtom(environmentId));
     // `cached` without an error: the rows came from the device cache or a dropped socket, and
     // this connection has not synchronized them yet, as on a cold start or a missed probe.
@@ -667,14 +669,7 @@ export function createSteadyShellAtoms<E>(input: {
   );
   const syncingEnvironmentIdsAtom = delayedEnvironmentIdsAtom(
     "steady-shells-syncing-environments",
-    (get, environmentId) => {
-      if (!get(checkingInAtom(environmentId)) || !staleRows(get, environmentId)) return false;
-      // Keep a sleeping machine's cached rows dim without holding the whole list's sync status.
-      return activeConnection(
-        get(connectionAtom(environmentId)),
-        get(alwaysOnAtom(environmentId)) !== false,
-      );
-    },
+    (get, environmentId) => get(checkingInAtom(environmentId)) && staleRows(get, environmentId),
   );
 
   const unconfirmedAtom = Atom.family((environmentId: EnvironmentId) =>

@@ -1,22 +1,21 @@
-import { getMessages, msg } from "gt-react";
+import { msg } from "gt-react";
 import type { FileDiffContentsLoader, FileDiffMetadata } from "@pierre/diffs";
 import {
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
+  EnvironmentId,
   PullRequestDiffFileContentsInput,
   PullRequestDiffFileContentsResult,
   PullRequestRef,
-} from "@t3tools/contracts/pullRequest";
-import type {
   ReviewDiffFileContentsInput,
   ReviewDiffFileContentsResult,
   ReviewDiffPreviewSourceKind,
-} from "@t3tools/contracts/review";
+} from "@t3tools/contracts";
 
-import { GIT_IGNORED_WHITESPACE, resolveFileDiffPath } from "./diffRendering";
+import { m } from "../i18n/messages";
+import { resolveFileDiffPath } from "./diffRendering";
 
 interface GitDiffFileContentsSource {
   readonly environmentId: EnvironmentId;
@@ -46,14 +45,7 @@ type GetPullRequestDiffFileContents<E> = (request: {
 
 // Mirrors Pierre's splitFileContents so line counts match its hydration.
 function splitLines(contents: string): ReadonlyArray<string> {
-  const lines: string[] = [];
-  let start = 0;
-  for (let end = contents.indexOf("\n"); end !== -1; end = contents.indexOf("\n", start)) {
-    lines.push(contents.slice(start, end + 1));
-    start = end + 1;
-  }
-  if (start < contents.length) lines.push(contents.slice(start));
-  return lines;
+  return contents === "" ? [] : contents.split(/(?<=\n)/);
 }
 
 // Whitespace-insensitive: `git diff -w` prints context lines from only one side.
@@ -61,9 +53,7 @@ function sameLine(patchLine: string | undefined, fileLine: string | undefined): 
   return (
     patchLine !== undefined &&
     fileLine !== undefined &&
-    (patchLine === fileLine ||
-      patchLine.replace(GIT_IGNORED_WHITESPACE, "") ===
-        fileLine.replace(GIT_IGNORED_WHITESPACE, ""))
+    patchLine.replace(/\s/g, "") === fileLine.replace(/\s/g, "")
   );
 }
 
@@ -140,9 +130,7 @@ function createDiffFileContentsLoader(
     }
     if (!reproducesPatch(fileDiff, contents.oldContents, contents.newContents)) {
       throw new Error(
-        (await getMessages())(
-          msg("This file changed since the diff was loaded. Refresh the diff to expand it."),
-        ),
+        m(msg("This file changed since the diff was loaded. Refresh the diff to expand it.")),
       );
     }
     return {

@@ -1,6 +1,5 @@
-import { graphemePrefix } from "@t3tools/shared/graphemes";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
-import { part, plural, T, useGT, Var } from "gt-react";
+import { T, useGT, Var } from "gt-react";
 import { PlusIcon, SearchIcon } from "lucide-react";
 
 import { openCommandPalette } from "../../commandPaletteBus";
@@ -8,8 +7,17 @@ import { Button } from "../ui/button";
 import { PullRequestListGhost } from "./PullRequestGhosts";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "../ui/empty";
 
+const queryGraphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
 function shortQuery(query: string): string {
-  return query.length <= 48 ? query : `${graphemePrefix(query, 48).trimEnd()}…`;
+  if (query.length <= 48) return query;
+  // Cut between grapheme clusters so a flag or joined emoji is never left half drawn.
+  let shown = "";
+  for (const { segment } of queryGraphemes.segment(query)) {
+    if (shown.length + segment.length > 48) break;
+    shown += segment;
+  }
+  return `${shown.trimEnd()}…`;
 }
 
 function BranchMark({ joined }: { joined: boolean }) {
@@ -55,7 +63,6 @@ export function PullRequestListEmptyState({
   query,
   filtered,
   searching,
-  searchErrors,
   hasProjects,
   canLoadMore,
   loadingMore,
@@ -67,7 +74,6 @@ export function PullRequestListEmptyState({
   query: string;
   filtered: boolean;
   searching: boolean;
-  searchErrors: ReadonlyArray<{ readonly message: string }>;
   hasProjects: boolean;
   canLoadMore: boolean;
   loadingMore: boolean;
@@ -110,40 +116,20 @@ export function PullRequestListEmptyState({
   }
 
   if (query.length > 0) {
-    const searchError = searchErrors[0];
-    const otherErrorCount = searchErrors.length - 1;
     return (
       <Empty>
         <BranchMark joined={false} />
         <EmptyHeader>
           <EmptyTitle>
-            {searchError ? (
-              <T>
-                Could not finish searching for “<Var>{shownQuery}</Var>”
-              </T>
-            ) : (
-              <T>
-                Nothing matches “<Var>{shownQuery}</Var>”
-              </T>
-            )}
+            <T>
+              Nothing matches “<Var>{shownQuery}</Var>”
+            </T>
           </EmptyTitle>
           <EmptyDescription>
-            {searchError === undefined ? (
-              <T>
-                The hosts were searched for it. Try fewer words, or search by number, author or
-                branch.
-              </T>
-            ) : otherErrorCount === 0 ? (
-              searchError.message
-            ) : (
-              gt`${{ error: searchError.message }} ${plural(
-                { count: otherErrorCount },
-                {
-                  one: part`${{ count: otherErrorCount }} more project could not be searched.`,
-                  other: part`${{ count: otherErrorCount }} more projects could not be searched.`,
-                },
-              )}`
-            )}
+            <T>
+              The hosts were searched for it. Try fewer words, or search by number, author or
+              branch.
+            </T>
           </EmptyDescription>
         </EmptyHeader>
         <div className="flex flex-wrap justify-center gap-2">

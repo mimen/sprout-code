@@ -82,11 +82,11 @@ export class ProviderMcpSignInError extends Schema.TaggedError<ProviderMcpSignIn
   }
 }
 
-// ── MCP gateway: sign-ins T3 holds for the environment's servers ──
+// ── Labs MCP gateway: sign-ins T3 holds for the environment's servers ──
 
 /**
  * Why the gateway can't serve a server. `turned-off`: switched off in settings, which still
- * lists it so a sign-in it holds can be signed out; `labs-off`: a policy turns the MCP gateway off, or an older server's Labs switch does;
+ * lists it so a sign-in it holds can be signed out; `labs-off`: the MCP gateway Labs setting is off;
  * `runs-locally`: a command server, which agents start themselves; `insecure-address`: plain
  * HTTP to another machine, where T3 won't send a credential.
  */
@@ -112,24 +112,13 @@ export const McpGatewayServer = Schema.Struct({
    * a command), `unreachable` when nothing answered to tell.
    */
   signIn: Schema.Literals(["signed-in", "signed-out", "no-sign-in", "unreachable"]),
-  /** Older clients still show the generic sign-in check failure. */
-  unreachableReason: Schema.optionalKey(Schema.Literal("untrusted-certificate")),
 });
 export type McpGatewayServer = typeof McpGatewayServer.Type;
 
-/** With `projectId`, that project's own servers rather than the environment's. */
-export const McpGatewayServersInput = Schema.Struct({ projectId: Schema.optionalKey(ProjectId) });
-export type McpGatewayServersInput = typeof McpGatewayServersInput.Type;
-
 export const McpGatewayServers = Schema.Struct({
-  /** Whether the MCP gateway runs here: no policy, or older server's Labs switch, turns it off. */
+  /** The MCP gateway Labs setting. */
   enabled: Schema.Boolean,
   servers: Schema.Array(McpGatewayServer),
-  /**
-   * The project whose own servers these are. An older server ignores the request's `projectId`
-   * and lists the environment's, so a client shows a project's rows only when this names it.
-   */
-  projectId: Schema.optionalKey(ProjectId),
 });
 export type McpGatewayServers = typeof McpGatewayServers.Type;
 
@@ -139,15 +128,11 @@ export const McpServerIcons = Schema.Struct({
 });
 export type McpServerIcons = typeof McpServerIcons.Type;
 
-/** One of the environment's servers, or with `projectId` one of that project's own. */
-export const McpGatewayServerInput = Schema.Struct({
-  server: McpServerName,
-  projectId: Schema.optionalKey(ProjectId),
-});
+export const McpGatewayServerInput = Schema.Struct({ server: McpServerName });
 export type McpGatewayServerInput = typeof McpGatewayServerInput.Type;
 
 export const McpGatewaySignOutInput = Schema.Struct({
-  ...McpGatewayServerInput.fields,
+  server: McpServerName,
   /** When removing a config, keep grants shared with other configs. Null means the environment. */
   removingFrom: Schema.optionalKey(Schema.NullOr(ProjectId)),
 });
@@ -157,7 +142,7 @@ export const McpGatewaySignInStartResult = Schema.Struct({ authorizationUrl: Sig
 export type McpGatewaySignInStartResult = typeof McpGatewaySignInStartResult.Type;
 
 export const McpGatewaySignInCompleteInput = Schema.Struct({
-  ...McpGatewayServerInput.fields,
+  server: McpServerName,
   /** The address the browser was sent to after approving, usually a localhost page. */
   callbackUrl: TrimmedNonEmptyString.check(Schema.isMaxLength(16_384)),
 });

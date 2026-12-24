@@ -1,6 +1,5 @@
 import {
   pullRequestListKey,
-  sortByUpdatedAtDesc,
   type PullRequestListControls,
 } from "@t3tools/client-runtime/pull-request-list";
 import {
@@ -8,16 +7,18 @@ import {
   combinePullRequestFilters,
   parsePullRequestQuery,
 } from "@t3tools/client-runtime/pull-request-query";
-import { ProjectId, type EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type {
-  PullRequestDiffStat,
-  PullRequestListEntry,
-  PullRequestListInput,
-  PullRequestListResult,
-  PullRequestListStatsInput,
-} from "@t3tools/contracts/pullRequest";
-import { mSource, msg, plural, part } from "gt-react-native";
-import type { MessageResolver } from "../../i18n/messages";
+import {
+  ProjectId,
+  type EnvironmentId,
+  type PullRequestDiffStat,
+  type PullRequestListEntry,
+  type PullRequestListInput,
+  type PullRequestListResult,
+  type PullRequestListStatsInput,
+} from "@t3tools/contracts";
+import { msg, plural, part } from "gt-react-native";
+import { compareTimestamps } from "../../lib/time";
+import { m, type MessageResolver } from "../../i18n/messages";
 
 export const PR_LIST_PAGE_SIZE = 30;
 export {
@@ -189,7 +190,7 @@ export function mergePullRequestListEntries(
     const held = entries.get(key);
     if (!held || (entry.observedAt ?? 0) >= (held.observedAt ?? 0)) entries.set(key, entry);
   }
-  return sortByUpdatedAtDesc([...entries.values()]);
+  return [...entries.values()].sort((a, b) => compareTimestamps(b.updatedAt, a.updatedAt));
 }
 
 export interface PullRequestListPages {
@@ -289,7 +290,7 @@ export function appendPullRequestListPage(
 
 export function pullRequestListReviewStatus(
   entry: Pick<PullRequestListEntry, "reviewDecision" | "viewerReviewRequested">,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ) {
   if (entry.reviewDecision === "changes-requested")
     return {
@@ -324,7 +325,7 @@ export function pullRequestListReviewStatus(
 
 export function pullRequestListDiffStatsLabel(
   entry: Pick<PullRequestListEntry, "additions" | "deletions">,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ) {
   return resolve(
     msg`${plural(

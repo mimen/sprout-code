@@ -1,17 +1,23 @@
-import { CommandId, MessageId, ThreadId, type ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
-import type { OrchestrationMessageContext } from "@t3tools/contracts/composerContext";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import {
+  CommandId,
+  MessageId,
+  ThreadId,
+  type ChatAttachment,
+  type ModelSelection,
+  type OrchestrationMessageContext,
+  type ProjectId,
+  type ProviderInteractionMode,
+  type RuntimeMode,
+} from "@t3tools/contracts";
 import {
   deriveThreadTitleSeed,
   threadTitleTextFromPrompt,
 } from "@t3tools/client-runtime/operations";
 import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
-import { graphemeCutIndex, trimCutPrefix } from "@t3tools/shared/String";
-import { mSource, msg, plural, part } from "gt-react-native";
+import { trimCutPrefix } from "@t3tools/shared/String";
+import { msg, plural, part } from "gt-react-native";
 
-import type { MessageResolver } from "../i18n/messages";
+import { m, type MessageResolver } from "../i18n/messages";
 import type { UploadedMobileAttachment } from "./attachmentUpload";
 
 export interface ProjectThreadStartTurnSpec {
@@ -36,13 +42,10 @@ export interface ProjectThreadStartTurnSpec {
   readonly worktreeRepositories?: ReadonlyArray<string>;
 }
 
-export function buildProjectThreadStartTurnInput(
-  spec: ProjectThreadStartTurnSpec,
-  resolve: MessageResolver = mSource,
-) {
+export function buildProjectThreadStartTurnInput(spec: ProjectThreadStartTurnSpec) {
   const title = deriveThreadTitleSeed(
     { text: spec.titleText ?? spec.text, attachments: spec.uploadedAttachments },
-    resolve,
+    m,
   );
   const isWorktree = spec.workspaceMode === "worktree";
   return {
@@ -90,22 +93,17 @@ export function buildProjectThreadStartTurnInput(
   };
 }
 
-export function deriveThreadTitleFromPrompt(
-  value: string,
-  resolve: MessageResolver = mSource,
-): string {
+export function deriveThreadTitleFromPrompt(value: string, resolve: MessageResolver = m): string {
   const title = threadTitleTextFromPrompt(value, resolve) || resolve(msg("New thread"));
   if (title.length <= 72) return title;
-  const characters = Array.from(title.slice(0, 71));
-  const cut = Array.from(title.slice(0, splitsSurrogatePair(title, 69) ? 68 : 69)).length;
-  const end = graphemeCutIndex(characters, cut);
-  return `${trimCutPrefix(characters.slice(0, end).join(""), characters[end] ?? "")}...`;
+  const end = splitsSurrogatePair(title, 69) ? 68 : 69;
+  return `${trimCutPrefix(title.slice(0, end), title.slice(end))}...`;
 }
 
 /** Titles a new task the server has not created yet; one with only attachments shows their count. */
 export function deriveUnsentThreadTitle(
   input: { readonly text: string; readonly attachments: ReadonlyArray<unknown> },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ): string {
   if (input.text.trim().length > 0 || input.attachments.length === 0) {
     return deriveThreadTitleFromPrompt(input.text, resolve);

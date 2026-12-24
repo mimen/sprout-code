@@ -1,5 +1,7 @@
 import { foldSearchText } from "@t3tools/shared/path";
 
+const VISIBLE_CHOICES = 30;
+
 export interface IssueLabelChoice {
   readonly name: string;
   readonly description?: string | null;
@@ -34,7 +36,9 @@ export function issueFilterLabelChoices(
       .map((name) => ({ name, description: null, color: null })),
     ...known,
   ];
-  return combined.filter((label) => matchesIssueFilterQuery(needle, label.name, label.description));
+  return combined
+    .filter((label) => matchesIssueFilterQuery(needle, label.name, label.description))
+    .slice(0, VISIBLE_CHOICES);
 }
 
 /** People the tracker's own search found match whatever the query reads, such as an email. */
@@ -54,7 +58,9 @@ export function issueFilterAssigneeChoices(
     ...known,
     ...searched.filter((actor) => !listed.has(actor.login)),
   ];
-  return combined.filter(
-    (actor) => found.has(actor.login) || matchesIssueFilterQuery(needle, actor.login, actor.name),
-  );
+  return combined
+    .filter(
+      (actor) => found.has(actor.login) || matchesIssueFilterQuery(needle, actor.login, actor.name),
+    )
+    .slice(0, VISIBLE_CHOICES);
 }

@@ -1,5 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import {
   normalizeMarkdownLinkDestination,
   parseMarkdownFileLink,
@@ -107,7 +106,6 @@ export type MessageLinkMenuItemId =
   | "copy-link"
   | "copy-full-path"
   | "copy-relative-path"
-  | "open-in-diff"
   | "open-file"
   | "save";
 
@@ -119,8 +117,6 @@ export function messageLinkMenuItems(
     readonly relativePath: string | null;
     /** Whether the file is a kind the app can hand to the share sheet. */
     readonly shareable?: boolean;
-    /** Whether a turn of the thread changed the file, so its diff can open at it. */
-    readonly changed?: boolean;
   } | null,
 ): ReadonlyArray<MessageLinkMenuItemId> {
   switch (target.kind) {
@@ -132,7 +128,6 @@ export function messageLinkMenuItems(
       // A path that does not resolve has nothing to open or copy, so it keeps the default menu.
       if (file === null) return [];
       return [
-        ...(file.changed ? (["open-in-diff"] as const) : []),
         ...(file?.fullPath ? (["copy-full-path"] as const) : []),
         ...(file?.relativePath ? (["copy-relative-path"] as const) : []),
         "open-file",

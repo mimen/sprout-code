@@ -1,7 +1,12 @@
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { buildRemoteOpenUrl, EDITORS, type EditorId } from "@t3tools/contracts/editor";
-import type { ContextMenuItem, ContextMenuSource } from "@t3tools/contracts/ipc";
+import {
+  AuthOrchestrationOperateScope,
+  buildRemoteOpenUrl,
+  EDITORS,
+  type ContextMenuItem,
+  type EditorId,
+  type EnvironmentId,
+  type ContextMenuSource,
+} from "@t3tools/contracts";
 
 import { contextMenuSourceOf } from "./contextMenuSource";
 import { joinDiffFilePath, resolveDiffPathForWorkspace } from "./diffFileActions";
@@ -9,7 +14,6 @@ import {
   revealInFileExplorerLabelForKind,
   revealInFileExplorerLabelForOs,
 } from "~/components/preview/fileExplorerLabel";
-import { useFileCopy } from "./components/files/useFileCopy";
 import { useEditorMenuIcons } from "./editorMenuIcons";
 import { readLocalApi } from "./localApi";
 import {
@@ -108,7 +112,7 @@ function buildFileContextMenuItems(input: {
 
 export function useFileContextMenu(environmentId: EnvironmentId | null) {
   const openInEditor = useAtomCommand(shellEnvironment.openInEditor, { reportFailure: false });
-  const configAtom = serverEnvironment.configValueAtom(environmentId);
+  const serverConfig = useAtomValue(serverEnvironment.configValueAtom(environmentId));
   const resolve = useMessages();
 
   const remoteOpen = useRemoteOpenResolution(environmentId);
@@ -119,24 +123,21 @@ export function useFileContextMenu(environmentId: EnvironmentId | null) {
   const isLocalExec = mode === "local-exec" && canOperateHost;
   const remoteHost = remoteOpen.state.mode === "remote-links" ? remoteOpen.state.host : null;
 
-  const localEditors = useAtomValue(configAtom, (config) => config?.availableEditors);
   const availableEditors = isLocalExec
-    ? (localEditors ?? [])
+    ? (serverConfig?.availableEditors ?? [])
     : mode === "remote-links"
       ? remoteCapableEditors
       : [];
-  // WSL can reveal in Windows Explorer despite reporting Linux; use server wording.
-  const revealLabel = useAtomValue(configAtom, (config) =>
-    isLocalExec &&
-    config?.shellRevealInFileManager === true &&
-    config.availableEditors.includes("file-manager")
-      ? config.shellRevealInFileManagerKind === undefined
-        ? revealInFileExplorerLabelForOs(config.environment.platform.os, resolve)
-        : revealInFileExplorerLabelForKind(config.shellRevealInFileManagerKind, resolve)
-      : undefined,
-  );
   const capabilities: FileContextMenuCapabilities = {
-    revealLabel,
+    // WSL can reveal in Windows Explorer despite reporting Linux; use server wording.
+    revealLabel:
+      isLocalExec &&
+      serverConfig?.shellRevealInFileManager === true &&
+      serverConfig.availableEditors.includes("file-manager")
+        ? serverConfig.shellRevealInFileManagerKind === undefined
+          ? revealInFileExplorerLabelForOs(serverConfig.environment.platform.os, resolve)
+          : revealInFileExplorerLabelForKind(serverConfig.shellRevealInFileManagerKind, resolve)
+        : undefined,
     canOpenDefault: isLocalExec && availableEditors.includes("file-manager"),
     editorIds: availableEditors,
   };
@@ -144,8 +145,6 @@ export function useFileContextMenu(environmentId: EnvironmentId | null) {
 
   const editorFailureTitle = (editor: EditorId) =>
     resolve(msg`Could not open in ${{ editor: EDITOR_LABEL_BY_ID.get(editor) ?? editor }}`);
-
-  const copyFile = useFileCopy(environmentId);
 
   const activate = async (
     action: FileContextMenuAction,
@@ -208,20 +207,10 @@ export function useFileContextMenu(environmentId: EnvironmentId | null) {
       editorIcons,
       resolve,
     });
-    const absolutePath = resolveFileContextMenuAbsolutePath(target);
-    const canCopy = copyFile !== null && absolutePath !== null && target.isDirectory !== true;
-    const menu = [
-      ...items,
-      ...(canCopy ? [{ id: "copy-file" as const, label: resolve(msg("Copy file")) }] : []),
-    ];
-    if (menu.length === 0 || api === undefined) return;
-    const clicked = await api.contextMenu.show(menu, position, source);
+    if (items.length === 0 || api === undefined) return;
+    const clicked = await api.contextMenu.show(items, position, source);
     if (clicked === null) return;
-    if (clicked === "copy-file") {
-      if (canCopy) copyFile(target.workspaceRoot ?? absolutePath, absolutePath);
-      return;
-    }
-    await activate(clicked, target);
+    await activate(clicked as FileContextMenuAction, target);
   };
 
   return {

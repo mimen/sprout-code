@@ -1,6 +1,5 @@
-import { isProviderCheckPending } from "@t3tools/client-runtime/state/provider-instance-display";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-
+import { m } from "~/i18n/messages";
 import {
   isAtomCommandInterrupted,
   settlePromise,
@@ -8,13 +7,12 @@ import {
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
 import {
-  isProviderInstallActive,
-  providerInstallProgress,
-} from "@t3tools/client-runtime/provider-install";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ServerProvider } from "@t3tools/contracts/server";
-import { ANTIGRAVITY_AUTH_METHODS, type AntigravityAuthMethod } from "@t3tools/contracts/settings";
+  ANTIGRAVITY_AUTH_METHODS,
+  type AntigravityAuthMethod,
+  type EnvironmentId,
+  type ProviderInstanceId,
+  type ServerProvider,
+} from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
 import { useRef, useState } from "react";
 import { Trash2Icon } from "lucide-react";
@@ -28,7 +26,6 @@ import { SettingsRow } from "./settingsLayout";
 import { ProviderAuthenticationSection } from "./ProviderAuthenticationSection";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { textDirection } from "~/textDirection";
-import { useFormattingLocale } from "~/i18n/I18nProvider";
 
 interface ProviderSetupSectionProps {
   readonly environmentId: EnvironmentId;
@@ -128,12 +125,7 @@ function ProviderSetupActions({
   readonly name: string;
   readonly managedRuntime: boolean;
 }) {
-  const m = useMessages();
   const gt = useGT();
-  const megabytes = new Intl.NumberFormat(useFormattingLocale(), {
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  });
   const target = { environmentId, input: { instanceId } };
   const authQuery = useEnvironmentQuery(serverEnvironment.providerAuthState(target), useMessages());
   const installQuery = useEnvironmentQuery(
@@ -154,30 +146,35 @@ function ProviderSetupActions({
   const [error, setError] = useState<string | null>(null);
   const authActive =
     auth?.phase === "starting" || auth?.phase === "waiting" || auth?.phase === "verifying";
-  const installActive = isProviderInstallActive(installation);
-  const progress = providerInstallProgress(installation, name, megabytes);
+  const installActive =
+    installation?.phase === "downloading" ||
+    installation?.phase === "extracting" ||
+    installation?.phase === "verifying";
   const usesCustomBinary = Boolean(binaryPath?.trim());
   const installed =
     provider.installed || (!usesCustomBinary && installation?.installedVersion != null);
-  const checking = !installed && isProviderCheckPending(provider);
   const queryError = authQuery.error ?? installQuery.error;
   const actionsDisabled = pendingLabel !== null || queryError !== null;
   const installationStatusMessage =
     installation === null
       ? gt`Checking ${{ name }}.`
-      : progress !== null
-        ? m(progress)
-        : checking
-          ? gt`Checking ${{ name }}.`
-          : installed
-            ? gt`Installed.`
-            : usesCustomBinary
-              ? enabled
-                ? gt`The configured ${{ name }} binary is unavailable.`
-                : gt`The configured ${{ name }} binary has not been checked.`
-              : installation?.totalBytes
-                ? gt`${{ size: Math.ceil(installation.totalBytes / 1_000_000) }} MB download.`
-                : gt`Not installed.`;
+      : installation?.phase === "downloading"
+        ? installation.totalBytes === null
+          ? gt`Downloading ${{ downloaded: (installation.downloadedBytes / 1_000_000).toFixed(1) }} MB.`
+          : gt`Downloading ${{ downloaded: (installation.downloadedBytes / 1_000_000).toFixed(1) }} MB of ${{ total: (installation.totalBytes / 1_000_000).toFixed(1) }} MB.`
+        : installation?.phase === "extracting"
+          ? gt`Extracting ${{ name }}.`
+          : installation?.phase === "verifying"
+            ? gt`Checking ${{ name }}.`
+            : installed
+              ? gt`Installed.`
+              : usesCustomBinary
+                ? enabled
+                  ? gt`The configured ${{ name }} binary is unavailable.`
+                  : gt`The configured ${{ name }} binary has not been checked.`
+                : installation?.totalBytes
+                  ? gt`${{ size: Math.ceil(installation.totalBytes / 1_000_000) }} MB download.`
+                  : gt`Not installed.`;
 
   async function runCommand<A, E>(
     label: string,
@@ -275,13 +272,13 @@ function ProviderSetupActions({
             ) : null}
             <div className="grid min-h-7 grid-cols-[1.75rem_minmax(0,1fr)] gap-2">
               <div className="col-start-2 row-start-1 grid">
-                {installActive && installation?.operationId ? (
+                {installActive && installation.operationId ? (
                   <Button
                     size="sm"
                     variant="outline"
                     disabled={actionsDisabled}
                     onClick={() => {
-                      const operationId = installation?.operationId;
+                      const operationId = installation.operationId;
                       if (!operationId) return;
                       void runCommand(gt`Cancelling installation`, () =>
                         cancelInstall({ environmentId, input: { instanceId, operationId } }),
@@ -291,7 +288,6 @@ function ProviderSetupActions({
                     <T>Cancel installation</T>
                   </Button>
                 ) : !installActive &&
-                  !checking &&
                   provider.setup?.canInstall &&
                   !usesCustomBinary &&
                   (managedRuntime ||

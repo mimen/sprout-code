@@ -2,9 +2,9 @@ import {
   isSecretReference,
   secretReferencesInSettings,
   SettingsSecretUnresolvedError,
-  withSettingsSecrets,
   type SettingsSecretValue,
-} from "@t3tools/contracts/settingsSecretValue";
+  withSettingsSecrets,
+} from "@t3tools/contracts";
 import type * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";

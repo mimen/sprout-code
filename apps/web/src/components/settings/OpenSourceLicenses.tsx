@@ -1,18 +1,13 @@
-import {
-  MarkedText,
-  translatableMessage,
-  thrownErrorMessage,
-} from "@t3tools/client-runtime/errors";
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { ChevronRightIcon, ExternalLinkIcon, SearchIcon } from "lucide-react";
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import * as Cause from "effect/Cause";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import * as HttpClient from "effect/http/HttpClient";
-import * as Atom from "effect/reactivity/Atom";
-import { getMessages, msg, T, useGT, useMessages, plural, part } from "gt-react";
+import { FetchHttpClient, HttpClient } from "effect/http";
+import { Atom } from "effect/reactivity";
+import { msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { useState } from "react";
 
 import {
@@ -23,6 +18,7 @@ import {
   type ThirdPartyLicenseEntry,
 } from "@t3tools/shared/thirdPartyLicenses";
 
+import { m } from "../../i18n/messages";
 import { Button } from "../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
@@ -31,14 +27,13 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 class LicenseManifestLoadError extends Schema.TaggedError<LicenseManifestLoadError>()(
   "LicenseManifestLoadError",
-  { message: Schema.String, i18nMessage: Schema.optionalKey(MarkedText) },
+  { message: Schema.String },
 ) {}
 
 // Not keepAlive: a failed load must not stick for the session, so each visit to the page loads
 // the manifest again (a static asset the HTTP cache serves).
 const licenseManifestAtom = Atom.make(
   Effect.gen(function* () {
-    const m = yield* Effect.promise(() => getMessages());
     const response = yield* HttpClient.get(
       `${import.meta.env.BASE_URL.replace(/\/$/, "")}/third-party-licenses.json`,
     );
@@ -70,7 +65,7 @@ const licenseManifestAtom = Atom.make(
       orElse: () =>
         Effect.fail(
           new LicenseManifestLoadError({
-            ...translatableMessage(msg("The license manifest took too long to load.")),
+            message: m(msg("The license manifest took too long to load.")),
           }),
         ),
     }),
@@ -269,7 +264,7 @@ export function OpenSourceLicensesPanel() {
     result._tag === "Failure" && !result.waiting
       ? Option.match(Cause.findErrorOption(result.cause), {
           onNone: () => gt`The license manifest could not load.`,
-          onSome: (error) => thrownErrorMessage(error, messages) ?? error.message,
+          onSome: (error) => error.message,
         })
       : null;
 

@@ -1,6 +1,6 @@
-import { mSource, msg, plural, part, select } from "gt-react-native";
+import { msg, plural, part, select } from "gt-react-native";
 
-import type { MessageResolver } from "../../i18n/messages";
+import { m, type MessageResolver } from "../../i18n/messages";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -81,10 +81,7 @@ const INTERVAL_UNITS = [
   ],
 ] as const;
 
-export function formatScheduledTaskInterval(
-  everyMs: number,
-  resolve: MessageResolver = mSource,
-): string {
+export function formatScheduledTaskInterval(everyMs: number, resolve: MessageResolver = m): string {
   let remaining = everyMs;
   const parts: string[] = [];
   for (const [size, every, amount] of INTERVAL_UNITS) {
@@ -115,7 +112,7 @@ const WEEKDAY_KEYS = [
 export function formatNextScheduledTaskRun(
   nextRunAt: string,
   now: number,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ): string {
   const next = new Date(nextRunAt);
   const current = new Date(now);

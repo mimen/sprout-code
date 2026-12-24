@@ -1,9 +1,8 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { getMessages, useMessages, msg, T, useGT } from "gt-react";
-import { useEffectEvent, useEffect, useState } from "react";
-import template from "./fontViewer.html?raw";
-import css from "./fontViewer.css?inline";
-import { previewHtml } from "./previewHtml";
+import { msg, T, useGT } from "gt-react";
+import { useEffect, useState } from "react";
+
+import { m } from "~/i18n/messages";
 
 import { useTheme } from "~/hooks/useTheme";
 
@@ -12,7 +11,6 @@ import { FileSurfaceLoading } from "./fileSurfaceChrome";
 const MAX_FONT_BYTES = 10 * 1024 * 1024;
 
 async function readFont(src: string, signal: AbortSignal) {
-  const m = await getMessages();
   const response = await fetch(src, { signal });
   if (!response.ok) throw new Error(m(msg("The font could not be loaded.")));
   if (Number(response.headers.get("content-length")) > MAX_FONT_BYTES)
@@ -49,14 +47,7 @@ async function readFont(src: string, signal: AbortSignal) {
 const fontColors = (style = getComputedStyle(document.documentElement)) =>
   [style.getPropertyValue("--background"), style.getPropertyValue("--foreground")] as const;
 
-export default function FontViewer(props: {
-  readonly src: string;
-  readonly name: string;
-  readonly onLoad?: () => void;
-}) {
-  const m = useMessages();
-  const readMessages = useEffectEvent(() => m);
-  const handleLoad = useEffectEvent(() => props.onLoad?.());
+export default function FontViewer(props: { readonly src: string; readonly name: string }) {
   const gt = useGT();
   const { theme, resolvedTheme, themeHalves } = useTheme();
   const [[background, foreground], setColors] = useState(fontColors);
@@ -72,21 +63,16 @@ export default function FontViewer(props: {
   useEffect(() => {
     const controller = new AbortController();
     const timeout = setTimeout(() => {
-      setError(readMessages()(msg("The font took too long to load.")));
+      setError(m(msg("The font took too long to load.")));
       controller.abort();
     }, 30_000);
     void readFont(props.src, controller.signal)
       .then((value) => {
-        if (controller.signal.aborted) return;
-        setData(value);
-        handleLoad();
+        if (!controller.signal.aborted) setData(value);
       })
       .catch((cause: unknown) => {
         if (!controller.signal.aborted)
-          setError(
-            thrownErrorMessage(cause, readMessages()) ??
-              readMessages()(msg("The font is damaged or unsupported.")),
-          );
+          setError(thrownErrorMessage(cause, m) ?? m(msg("The font is damaged or unsupported.")));
       })
       .finally(() => clearTimeout(timeout));
     return () => {
@@ -111,15 +97,9 @@ export default function FontViewer(props: {
   if (!data) return <FileSurfaceLoading />;
   const escapeHtml = (text: string) =>
     text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-  const srcDoc = previewHtml(template, {
-    css,
-    font: data,
-    theme: resolvedTheme,
-    background,
-    foreground,
-    heading: escapeHtml(gt`Font preview`),
-    sample: escapeHtml(gt`The quick brown fox jumps over the lazy dog.`),
-  });
+  const heading = escapeHtml(gt`Font preview`);
+  const sample = escapeHtml(gt`The quick brown fox jumps over the lazy dog.`);
+  const srcDoc = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; font-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><style>@font-face{font-family:preview;src:url('${data}')}html{color-scheme:${resolvedTheme};background:${background};color:${foreground}}body{margin:0;padding:32px;font-family:preview;overflow-wrap:anywhere}h1{font-size:40px;font-weight:normal}p{line-height:1.4}small{font:12px monospace;display:block;opacity:.6;margin-bottom:8px}</style></head><body><h1>${heading}</h1><p style="font-size:24px">ABCDEFGHIJKLMNOPQRSTUVWXYZ<br>abcdefghijklmnopqrstuvwxyz<br>0123456789 !?&amp;@#%(){}[]</p>${[12, 16, 24, 40, 64].map((size) => `<p style="font-size:${size}px"><small>${size} px</small>${sample}</p>`).join("")}</body></html>`;
   return (
     <iframe title={props.name} srcDoc={srcDoc} sandbox="" className="min-h-0 flex-1 border-0" />
   );

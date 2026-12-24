@@ -1,6 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { PullRequestFilterOptions } from "@t3tools/contracts/pullRequest";
+import type { EnvironmentId, ProjectId, PullRequestFilterOptions } from "@t3tools/contracts";
 import {
   debouncedPullRequestCompletionSearch,
   detectPullRequestComposerTrigger,
@@ -10,13 +9,10 @@ import {
   type PullRequestCompletion,
   type PullRequestCompletionSupport,
 } from "@t3tools/shared/pullRequestComposerTrigger";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Atom from "effect/reactivity/Atom";
-import { msg } from "gt-i18n";
+import { AsyncResult, Atom } from "effect/reactivity";
 import { useEffect, useRef, useState } from "react";
 import { Text, type TextInputRef, View } from "nitro-ui-renderer";
 
-import { useMessages } from "../../i18n/messages.ts";
 import { pullRequests } from "../../state/forge.ts";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
@@ -52,14 +48,10 @@ export function usePullRequestCompletions(input: {
 }) {
   const ref = useRef<TextInputRef>(null);
   const [caret, setCaret] = useState<Caret>(null);
-  // A mention completed before `)` leaves the caret where it still triggers; the list stays
-  // closed there until the text changes.
-  const [closed, setClosed] = useState<{ text: string; rangeStart: number } | null>(null);
-  const detected =
+  const trigger =
     input.support === null || caret === null
       ? null
       : detectPullRequestComposerTrigger(caret.text, caret.at, input.support);
-  const trigger = closed !== null && closed.rangeStart === detected?.rangeStart ? null : detected;
   const key = pullRequestCompletionKey(trigger);
   const sentKey = useDebounced(key, SEARCH_DELAY_MS);
   const sent =
@@ -106,8 +98,6 @@ export function usePullRequestCompletions(input: {
       ref,
       onTextChanged: (change: Parameters<typeof track>[0]) => {
         input.onChangeText(change.text);
-        // Compared by text because the native input may echo `setText` back as a change.
-        setClosed((current) => (current?.text === change.text ? current : null));
         track(change);
       },
       onSelectionChanged: track,
@@ -117,7 +107,6 @@ export function usePullRequestCompletions(input: {
       const next = insertPullRequestCompletion(caret.text, trigger, completion.token);
       ref.current?.setText(next.text);
       input.onChangeText(next.text);
-      setClosed(next.stillTriggers ? { text: next.text, rangeStart: trigger.rangeStart } : null);
       setCaret({ text: next.text, at: next.cursor });
       // setText keeps the old caret; put it after the insertion.
       setFocusedTextSelection(next.cursor);
@@ -127,28 +116,23 @@ export function usePullRequestCompletions(input: {
 
 const COPY = {
   mention: {
-    pending: msg("Searching users…"),
-    failed: msg("Couldn't search users on the host"),
-    none: msg("No matching users"),
+    pending: "Searching users…",
+    failed: "Couldn't search users on the host",
+    none: "No matching users",
   },
   reference: {
-    pending: msg("Searching…"),
-    failed: msg("Couldn't search the host"),
-    none: msg("No matching issues or change requests"),
+    pending: "Searching…",
+    failed: "Couldn't search the host",
+    none: "No matching issues or change requests",
   },
 } as const;
 
-const STATE_LABEL = {
-  open: msg({ context: "issue or pull request state" })`Open`,
-  closed: msg({ context: "issue or pull request state" })`Closed`,
-  merged: msg({ context: "issue or pull request state" })`Merged`,
-} as const;
+const STATE_LABEL = { open: "Open", closed: "Closed", merged: "Merged" } as const;
 
 /** The `@`, `#` and `!` suggestions for a pull request text input, shown just above it. */
 export function PullRequestCompletionSuggestions(props: {
   readonly completions: ReturnType<typeof usePullRequestCompletions>;
 }) {
-  const m = useMessages();
   const theme = useTheme();
   const { completions } = props;
   if (completions.kind === null) return null;
@@ -164,7 +148,7 @@ export function PullRequestCompletionSuggestions(props: {
           color={theme.tertiary}
           layout={{ paddingLeft: 14, paddingRight: 14, paddingTop: 10, paddingBottom: 10 }}
         >
-          {m(copy[completions.isLoading ? "pending" : completions.failed ? "failed" : "none"])}
+          {copy[completions.isLoading ? "pending" : completions.failed ? "failed" : "none"]}
         </Text>
       ) : (
         completions.candidates.map((completion, index) => (
@@ -196,7 +180,6 @@ export function PullRequestCompletionSuggestions(props: {
 }
 
 function CompletionRow(props: { readonly completion: PullRequestCompletion }) {
-  const m = useMessages();
   const theme = useTheme();
   const { completion } = props;
   if (completion.kind === "mention") {
@@ -249,7 +232,7 @@ function CompletionRow(props: { readonly completion: PullRequestCompletion }) {
         {candidate.title}
       </Text>
       <Text fontSize={12} color={theme.tertiary}>
-        {m(STATE_LABEL[candidate.state])}
+        {STATE_LABEL[candidate.state]}
       </Text>
     </>
   );

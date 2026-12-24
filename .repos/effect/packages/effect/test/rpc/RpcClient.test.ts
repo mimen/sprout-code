@@ -1680,8 +1680,20 @@ describe("RpcClient", () => {
     ) =>
       withCapturedSpans((spans) =>
         Effect.gen(function*() {
-          const client = yield* RpcTest.makeClient(SpanGroup, options)
-          yield* method === "Ping" ? client["Echo.Ping"]() : Stream.runDrain(client["Echo.Events"]())
+          // oxlint-disable-next-line prefer-const
+          let client!: Effect.Success<
+            ReturnType<typeof RpcClient.makeNoSerialization<RpcGroup.Rpcs<typeof SpanGroup>, never>>
+          >
+          const server = yield* RpcServer.makeNoSerialization(SpanGroup, {
+            ...options,
+            onFromServer: (response) => client.write(response)
+          })
+          client = yield* RpcClient.makeNoSerialization(SpanGroup, {
+            ...options,
+            supportsAck: true,
+            onFromClient: ({ message }) => server.write(0, message)
+          })
+          yield* method === "Ping" ? client.client["Echo.Ping"]() : Stream.runDrain(client.client["Echo.Events"]())
           return spans
         }).pipe(
           Effect.provide(SpanGroup.toLayer({

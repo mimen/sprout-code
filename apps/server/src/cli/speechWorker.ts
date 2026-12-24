@@ -1,6 +1,5 @@
 import * as Effect from "effect/Effect";
-import * as Argument from "effect/cli/Argument";
-import * as Command from "effect/cli/Command";
+import { Argument, Command } from "effect/cli";
 import { runLocalSynthesisWorker } from "../speech/localSynthesisWorker.ts";
 import { runNativeSpeechWorker } from "../speech/native.ts";
 

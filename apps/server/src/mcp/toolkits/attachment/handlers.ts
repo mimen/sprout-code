@@ -1,11 +1,5 @@
-import { MessageId } from "@t3tools/contracts/baseSchemas";
-import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
-import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
-import { stableStringify } from "@t3tools/shared/relaySigning";
-import * as Digest from "effect/crypto/Digest";
+import { type ChatAttachment, MessageId, OrchestratorMcpFailure } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
-import * as Hex from "effect/encoding/Hex";
-import type * as Tool from "effect/ai/Tool";
 import * as AssetSigner from "../../../assets/AssetSigner.ts";
 import * as PendingUploadOwners from "../../../assets/PendingUploadOwners.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -13,11 +7,7 @@ import * as Upload from "../../../assets/AttachmentUpload.ts";
 import * as Claims from "../../../orchestration-v2/AttachmentClaims.ts";
 import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
-import {
-  isThreadManagementError,
-  stableCommandId,
-  threadManagementFailure,
-} from "../../OrchestratorMcpService.ts";
+import { isThreadManagementError, threadManagementFailure } from "../../OrchestratorMcpService.ts";
 import {
   assertSendableThread,
   dispatchFailure,
@@ -26,29 +16,6 @@ import {
   unavailable,
 } from "../../threadAccess.ts";
 import { AttachmentToolkit } from "./tools.ts";
-
-const attachmentSendIds = Effect.fn("mcp.attachmentSendIds")(function* (
-  scope: McpInvocationContext.McpInvocationScope,
-  threadId: string,
-  input: Tool.Parameters<typeof AttachmentToolkit.tools.t3_thread_send_attachments>,
-) {
-  if (input.clientRequestId === undefined) {
-    const commandId = yield* newCommandId();
-    return { commandId, messageId: MessageId.make(commandId) };
-  }
-  const commandId = stableCommandId({
-    scope,
-    requestKey: input.clientRequestId,
-    operation: "thread-send-attachments",
-  });
-  // A key identifies one command. Hash the request into its message id before claims replace the upload ids.
-  const crypto = yield* Digest.Digest;
-  const bytes = new TextEncoder().encode(
-    stableStringify([commandId, threadId, input.message ?? "", input.attachments]),
-  );
-  const digest = yield* crypto.digest(Digest.sha256, bytes).pipe(Effect.mapError(unavailable));
-  return { commandId, messageId: MessageId.make(`message:mcp:attachments:${Hex.encode(digest)}`) };
-});
 
 export function resolveAttachmentReferences(
   requested: ReadonlyArray<ChatAttachment>,
@@ -73,7 +40,6 @@ export function resolveAttachmentReferences(
 export const layer = McpToolAccess.toLayer(
   AttachmentToolkit,
   Effect.gen(function* () {
-    const sendToThread = yield* ThreadMessageIntake.makeAttachmentSender;
     const assetSigner = yield* AssetSigner.AssetSigner;
     const uploadOwners = yield* PendingUploadOwners.PendingUploadOwners;
     return {
@@ -120,7 +86,7 @@ export const layer = McpToolAccess.toLayer(
         (input) => [input.threadId],
         (input) =>
           Effect.gen(function* () {
-            const { caller, projection, scope } = yield* readThread(
+            const { caller, projection } = yield* readThread(
               input.threadId,
               ["messages"],
               input.attachments.every(Claims.attachmentIsPendingUpload)
@@ -137,46 +103,30 @@ export const layer = McpToolAccess.toLayer(
               input.attachments,
               projection.messages.flatMap((message) => message.attachments),
             );
-            const { commandId, messageId } = yield* attachmentSendIds(
-              scope,
-              projection.thread.id,
-              input,
-            );
-            const result = yield* sendToThread({
-              retryable: input.clientRequestId !== undefined,
+            const commandId = yield* newCommandId();
+            const messageId = MessageId.make(commandId);
+            const result = yield* ThreadMessageIntake.sendToThread({
               projectId: projection.thread.projectId,
               threadId: projection.thread.id,
               commandId,
               messageId,
               ...(caller === undefined ? {} : { senderThreadId: caller.id }),
-              // A linked environment's agent has no thread here; the link names it.
-              ...(caller === undefined && scope.client?.senderThread !== undefined
-                ? { linkedSender: scope.client.senderThread }
-                : {}),
               text: input.message ?? "",
               attachments,
               mode: "auto",
               createdBy: "agent",
               creationSource: "mcp",
             }).pipe(
-              Effect.mapError((error) => {
-                switch (error._tag) {
-                  case "AttachmentSendConflictError":
-                    return new OrchestratorMcpFailure({
-                      code: "invalid_request",
-                      message: error.message,
-                    });
-                  case "AttachmentClaimError":
-                    return new OrchestratorMcpFailure({
+              Effect.mapError((error) =>
+                error._tag === "AttachmentClaimError"
+                  ? new OrchestratorMcpFailure({
                       code: "orchestration_error",
                       message: error.message,
-                    });
-                  default:
-                    return isThreadManagementError(error)
-                      ? threadManagementFailure(error)
-                      : dispatchFailure(error);
-                }
-              }),
+                    })
+                  : isThreadManagementError(error)
+                    ? threadManagementFailure(error)
+                    : dispatchFailure(error),
+              ),
             );
             return {
               threadId: projection.thread.id,

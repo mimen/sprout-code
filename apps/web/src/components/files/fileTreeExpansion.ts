@@ -1,4 +1,4 @@
-import type { ProjectEntry } from "@t3tools/contracts/project";
+import type { ProjectEntry } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 
 import { getLocalStorageItem, setLocalStorageItem } from "~/hooks/useLocalStorage";
@@ -136,11 +136,10 @@ function readStoredExpandedDirectories() {
 
 function nearestToRoot(paths: readonly string[]): readonly string[] {
   if (paths.length <= MAX_STORED_PATHS_PER_ROOT) return paths;
+  const depth = (path: string) => path.split("/").length;
   return paths
-    .map((path) => ({ path, depth: path.split("/").length }))
-    .sort((left, right) => left.depth - right.depth)
-    .slice(0, MAX_STORED_PATHS_PER_ROOT)
-    .map(({ path }) => path);
+    .toSorted((left, right) => depth(left) - depth(right))
+    .slice(0, MAX_STORED_PATHS_PER_ROOT);
 }
 
 export function readExpandedDirectories(root: string): readonly string[] {

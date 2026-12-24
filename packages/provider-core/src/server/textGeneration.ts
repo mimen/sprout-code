@@ -1,9 +1,11 @@
-import type { ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
-import type { TextGenerationError } from "@t3tools/contracts/git";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { PullRequestReviewGuide } from "@t3tools/contracts/pullRequestReviewGuide";
-import type { BranchNamingOptions } from "@t3tools/contracts/settings";
+import type {
+  BranchNamingOptions,
+  ChatAttachment,
+  ModelSelection,
+  ProjectId,
+  PullRequestReviewGuide,
+  TextGenerationError,
+} from "@t3tools/contracts";
 import type * as Duration from "effect/Duration";
 import type * as Effect from "effect/Effect";
 
@@ -54,7 +56,7 @@ export interface BranchNameGenerationInput {
   attachments?: ReadonlyArray<ChatAttachment> | undefined;
   modelSelection: ModelSelection;
   projectId?: ProjectId | null | undefined;
-  /** Limits the model's answer, and separately any wait for a provider update. Startup is not counted. */
+  /** How long to wait for the model's answer once the provider is ready, not for it to start. */
   responseTimeout?: `${number} ${Duration.Unit}` | undefined;
 }
 

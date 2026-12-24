@@ -1,10 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import {
-  CODE_BLOCK_LANGUAGES,
-  codeLanguageEntry,
-  filterCodeLanguages,
-} from "./composer-code-languages";
+import { CODE_BLOCK_LANGUAGES, filterCodeLanguages } from "./composer-code-languages";
 
 it("ranks the language an alias names first when filtering the picker", () => {
   const firstIds = ["ts", "yml", "TXT"].map(
@@ -12,8 +8,4 @@ it("ranks the language an alias names first when filtering the picker", () => {
   );
 
   expect(firstIds).toEqual(["typescript", "yaml", ""]);
-});
-
-it("resolves a C# info string to the built-in C# entry", () => {
-  expect(codeLanguageEntry("C#")?.id).toBe("csharp");
 });

@@ -1,10 +1,10 @@
 import {
   AuthOrchestrationOperateScope,
   EnvironmentAuthorizationError,
-} from "@t3tools/contracts/auth";
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+  EnvironmentId,
+} from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
-import * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import { AtomRegistry } from "effect/reactivity";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { afterEach, beforeEach, vi } from "vite-plus/test";

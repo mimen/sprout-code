@@ -8,7 +8,7 @@ import type {
   PullRequestListEntry,
   PullRequestMergeMethod,
   PullRequestSummary,
-} from "@t3tools/contracts/pullRequest";
+} from "@t3tools/contracts";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { createContext, memo, useContext, useRef, useState } from "react";
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
@@ -27,11 +27,11 @@ import { Icon } from "../../ui/Icon.tsx";
 import { MenuOverlay } from "../../ui/MenuButton.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { SegmentedControl } from "../../ui/SegmentedControl.tsx";
-import { colorWithAlpha, useTheme } from "../../ui/theme.ts";
+import { useTheme } from "../../ui/theme.ts";
 import { confirmAction, copyText, showAlert } from "../../ui/uikit.ts";
 import { singlePullRequestMergeAllowed } from "@t3tools/client-runtime/pull-request-stack";
 import { labelColor, TextButton } from "../forge/ForgeUI.tsx";
-import { formatRelativeTimeSentence, updatedAgo } from "@t3tools/client-runtime/relative-time";
+import { relativeTime } from "../home/threadRowStatus.ts";
 import { PullRequestBody, PullRequestBodyToggle } from "./PullRequestBody.tsx";
 import {
   changeRequestTermKind,
@@ -43,11 +43,9 @@ import {
 import { pullRequestTarget, type PullRequestParams } from "./pullRequestDiff.ts";
 import type { PullRequestPermissions } from "./pullRequestPermissions.ts";
 import {
-  allowedPullRequestMergeMethods,
-  allowedPullRequestUpdateMethods,
+  allowedMergeMethods,
+  allowedUpdateMethods,
   canPerformPullRequestAction,
-} from "@t3tools/client-runtime/pull-request-actions";
-import {
   CHECK_PRIORITY,
   checkStatus,
   MERGE_METHOD_LABELS,
@@ -72,7 +70,7 @@ import {
   SkeletonBar,
 } from "./PullRequestUI.tsx";
 
-export type Section = "overview" | "artifacts" | "guide" | "activity";
+export type Section = "overview" | "guide" | "activity";
 
 /** What every overview row shares, so the native list's rows stay plain data. */
 export type OverviewContextValue = {
@@ -85,7 +83,6 @@ export type OverviewContextValue = {
   readonly selectSection: (section: Section) => void;
   /** The server writes review guides, so the Guide tab shows. */
   readonly guidesEnabled: boolean;
-  readonly artifactsEnabled: boolean;
   readonly stack: PullRequestStackState;
   readonly expanded: ReadonlySet<string>;
   readonly toggleExpanded: (key: string) => void;
@@ -197,7 +194,7 @@ export const PullRequestHeader = memo(function PullRequestHeader(props: {
 }) {
   const theme = useTheme();
   const m = useMessages();
-  const { section, selectSection, guidesEnabled, artifactsEnabled } = useOverview();
+  const { section, selectSection, guidesEnabled } = useOverview();
   const { pr } = props;
   const isDetail = "capabilities" in pr;
   const hasStats =
@@ -205,7 +202,6 @@ export const PullRequestHeader = memo(function PullRequestHeader(props: {
     pr.deletions !== undefined &&
     (isDetail || pr.additions + pr.deletions > 0);
   const changedFiles = "changedFiles" in pr ? pr.changedFiles : undefined;
-  const updated = formatRelativeTimeSentence(pr.updatedAt, updatedAgo, m, props.nowMs);
   return (
     <View layout={{ gap: 20, paddingLeft: 16, paddingRight: 16, paddingTop: 8, paddingBottom: 20 }}>
       <View layout={{ gap: 12 }}>
@@ -245,11 +241,9 @@ export const PullRequestHeader = memo(function PullRequestHeader(props: {
           >
             {pr.author?.login ?? m(msg("Unknown author"))}
           </Text>
-          {updated ? (
-            <Text fontSize={11} color={theme.secondary} numberOfLines={1} iosRenderer="core-text">
-              {updated}
-            </Text>
-          ) : null}
+          <Text fontSize={11} color={theme.secondary} numberOfLines={1} iosRenderer="core-text">
+            {m(msg`Updated ${{ time: relativeTime(pr.updatedAt, props.nowMs) }} ago`)}
+          </Text>
         </View>
         <View layout={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
           <BranchName name={pr.baseBranch} />
@@ -263,9 +257,6 @@ export const PullRequestHeader = memo(function PullRequestHeader(props: {
         compact
         options={[
           { value: "overview" as const, label: m(msg("Overview")) },
-          ...(artifactsEnabled
-            ? [{ value: "artifacts" as const, label: m(msg("Artifacts")) }]
-            : []),
           ...(guidesEnabled
             ? [
                 {
@@ -426,7 +417,7 @@ function ReviewersRow(props: {
               >
                 {review.author?.login ?? m(msg("Unknown reviewer"))}
               </Text>
-              {review.reviewState === "APPROVED" && review.outdated ? (
+              {review.outdated ? (
                 <Text fontSize={14} color={theme.secondary}>
                   {m(msg("Outdated"))}
                 </Text>
@@ -436,9 +427,7 @@ function ReviewersRow(props: {
           {props.pr.reviewers
             .filter(
               (reviewer) =>
-                !summary.reviews.some(
-                  (review) => review.author?.login.toLowerCase() === reviewer.login.toLowerCase(),
-                ),
+                !summary.reviews.some((review) => review.author?.login === reviewer.login),
             )
             .map((reviewer) => (
               <View
@@ -494,7 +483,7 @@ function BranchRow(props: { readonly pr: PullRequestDetail }) {
   const m = useMessages();
   const { action } = useOverview();
   const { pr } = props;
-  const methods = action.available("update-branch") ? allowedPullRequestUpdateMethods(pr) : [];
+  const methods = action.available("update-branch") ? allowedUpdateMethods(pr) : [];
   const summary = action.busy ? m(msg("Updating…")) : pullRequestBranchSummary(pr, m);
   const clean = pr.mergeability === "mergeable";
   const conflicting = pr.mergeability === "conflicting";
@@ -552,7 +541,7 @@ function MergeControls(props: { readonly pr: PullRequestDetail }) {
   const [selectedMethod, setSelectedMethod] = useState<PullRequestMergeMethod | null>(null);
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
-  const methods = allowedPullRequestMergeMethods(pr);
+  const methods = allowedMergeMethods(pr);
   const projectDefault = serverSettings
     ? resolveProjectSettings(serverSettings, params.projectId).settings.pullRequestMergeMethod
     : null;
@@ -711,7 +700,7 @@ function MergeControls(props: { readonly pr: PullRequestDetail }) {
                     resolveMergeMethod: (fresh: PullRequestDetail) => {
                       if (
                         !canPerformPullRequestAction(fresh, "merge") ||
-                        !allowedPullRequestMergeMethods(fresh).includes(method)
+                        !allowedMergeMethods(fresh).includes(method)
                       )
                         throw new Error(
                           mNow(
@@ -1037,10 +1026,7 @@ export function PullRequestLabels(props: { readonly pr: PullRequestDetail }) {
               paddingTop: 4,
               paddingBottom: 4,
             }}
-            style={{
-              background: color ? colorWithAlpha(color, 0x20 / 255) : theme.groupedCard,
-              cornerRadius: 16,
-            }}
+            style={{ background: color ? `${color}20` : theme.groupedCard, cornerRadius: 16 }}
           >
             {color ? (
               <View

@@ -4,8 +4,7 @@ import {
   type AtomQueryOptions,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import type * as Atom from "effect/reactivity/Atom";
+import { AsyncResult, type Atom } from "effect/reactivity";
 import { useContext } from "react";
 
 export function useAtomQueryRunner<T, A, E>(

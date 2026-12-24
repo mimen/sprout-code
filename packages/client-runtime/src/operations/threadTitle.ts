@@ -1,6 +1,6 @@
-import { mSource, msg } from "gt-i18n";
+import { mFallback, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
-import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
+import type { ChatAttachment } from "@t3tools/contracts";
 import { assistantCitationsToPlainText } from "@t3tools/shared/assistantCitations";
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { composerFileLinksToPlainText } from "@t3tools/shared/composerInlineTokens";
@@ -36,7 +36,7 @@ function attachedImagesTitle(count: number, resolve: M): string {
   return count === 1 ? resolve(msg("Attached image")) : resolve(msg("Attached images"));
 }
 
-export function threadTitleTextFromPrompt(value: string, resolve: M = mSource): string {
+export function threadTitleTextFromPrompt(value: string, resolve: M = mFallback): string {
   const imageIds = new Set<string>();
   const prose = replaceComposerContextReferences(value, (reference) => {
     if (reference.kind === "image") {
@@ -51,7 +51,7 @@ export function threadTitleTextFromPrompt(value: string, resolve: M = mSource): 
   );
 }
 
-export function deriveThreadTitleSeed(input: ThreadTitleSeedInput, resolve: M = mSource): string {
+export function deriveThreadTitleSeed(input: ThreadTitleSeedInput, resolve: M = mFallback): string {
   const text = threadTitleTextFromPrompt(input.text, resolve);
   if (text.length > 0) {
     return truncate(text);

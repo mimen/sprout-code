@@ -7,7 +7,5 @@ const LEADING_FRONTMATTER =
  * line breaks stay, so source offsets (task checkbox edits) stay valid.
  */
 export function maskMarkdownFrontmatter(markdown: string): string {
-  return markdown.replace(LEADING_FRONTMATTER, (block) =>
-    block.replace(/[^\r\n]+/g, (run) => " ".repeat(run.length)),
-  );
+  return markdown.replace(LEADING_FRONTMATTER, (block) => block.replace(/[^\r\n]/g, " "));
 }

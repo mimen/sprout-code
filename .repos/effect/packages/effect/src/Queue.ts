@@ -695,11 +695,13 @@ export const offer: {
 } = dual(
   2,
   <A, E>(self: Enqueue<A, E>, message: Types.NoInfer<A>): Effect<boolean> =>
-    // A suspending queue goes straight to the wait, whose registration makes
-    // the offer: it resumes at once unless the queue is open and full.
-    self.strategy === "suspend"
-      ? offerOrWait(self, message)
-      : internalEffect.suspend(() => offerUnsafe(self, message) ? exitTrue : exitFalse)
+    internalEffect.suspend(() =>
+      offerUnsafe(self, message)
+        ? exitTrue
+        : self.state._tag === "Open" && self.strategy === "suspend"
+        ? offerOrWait(self, message)
+        : exitFalse
+    )
 )
 
 /**
@@ -817,13 +819,13 @@ export const offerAll: {
 } = dual(2, <A, E>(self: Enqueue<A, E>, messages: Iterable<A>): Effect<Array<A>> =>
   // Admitting what fits and registering the rest are one step, so no take can
   // free capacity between them
-  internalEffect.callbackNoSignal<Array<A>>((resume) => {
+  internalEffect.callback<Array<A>>((resume) => {
     const remaining = offerAllUnsafe(self, messages)
     if (remaining.length === 0 || self.strategy === "dropping") {
       return resume(core.exitSucceed(remaining))
     }
     return waitToOffer(self, { _tag: "Array", remaining, offset: 0, resume })
-  }, self))
+  }))
 
 /**
  * Adds multiple messages to the queue synchronously. Returns the remaining messages that
@@ -1508,18 +1510,8 @@ export const takeBetween: {
  * @category taking
  * @since 2.0.0
  */
-export const take: <A, E>(self: Dequeue<A, E>) => Effect<A, E> = core.makePrimitive({
-  // Holds the queue itself, so a take allocates no closure. Like
-  // `suspendTake`, it delivers an available message in the same fiber step.
-  op: "QueueTake",
-  [core.evaluate](fiber) {
-    const self = this[core.args]
-    const exit = takeUnsafe(self)
-    return exit !== undefined
-      ? (exit as unknown as core.Primitive)[core.evaluate](fiber)
-      : internalEffect.andThen(awaitTake(self, () => canTake(self, 1)), take(self))
-  }
-})
+export const take = <A, E>(self: Dequeue<A, E>): Effect<A, E> =>
+  suspendTake(() => takeUnsafe(self) ?? internalEffect.andThen(awaitTake(self, () => canTake(self, 1)), take(self)))
 
 /**
  * Attempts to take one item from the queue without waiting.
@@ -1747,7 +1739,7 @@ export const flushUnsafe = <A, E>(self: Enqueue<A, E>): void => releaseTakers(se
 export const flush = <A, E>(self: Enqueue<A, E>): Effect<void> => internalEffect.sync(() => flushUnsafe(self))
 
 const await_ = <A, E>(self: Dequeue<A, E>): Effect<void, Exclude<E, Done>> =>
-  internalEffect.callbackNoSignal<void, Exclude<E, Done>>((resume) => {
+  internalEffect.callback<void, Exclude<E, Done>>((resume) => {
     const awaiter = (effect: Effect<void, E>) => resume(Pull.catchDone(effect, () => internalEffect.exitVoid))
     if (self.state._tag === "Done") {
       return awaiter(self.state.exit)
@@ -1758,7 +1750,7 @@ const await_ = <A, E>(self: Dequeue<A, E>): Effect<void, Exclude<E, Done>> =>
         self.state.awaiters.delete(awaiter)
       }
     })
-  }, self)
+  })
 
 export {
   /**
@@ -2082,7 +2074,7 @@ const canTake = <A, E>(self: Dequeue<A, E>, min: number): boolean =>
 // message can arrive between them. Wake-ups resume with void and the caller
 // retries, which keeps the fiber stack flat across spurious wake-ups.
 const awaitTake = <A, E>(self: Dequeue<A, E>, ready: () => boolean) =>
-  internalEffect.callbackNoSignal<void, E>((resume) => {
+  internalEffect.callback<void, E>((resume) => {
     if (self.state._tag === "Done") return resume(self.state.exit)
     if (ready()) return resume(internalEffect.exitVoid)
     const taker = { ready, resume }
@@ -2090,12 +2082,11 @@ const awaitTake = <A, E>(self: Dequeue<A, E>, ready: () => boolean) =>
     return internalEffect.sync(() => {
       if (self.state._tag !== "Done") self.state.takers.delete(taker)
     })
-  }, self)
+  })
 
 const offerOrWait = <A, E>(self: Enqueue<A, E>, message: A) =>
-  internalEffect.callbackNoSignal<boolean>(
-    (resume) => offerUnsafe(self, message) ? resume(exitTrue) : waitToOffer(self, { _tag: "Single", message, resume }),
-    self
+  internalEffect.callback<boolean>((resume) =>
+    offerUnsafe(self, message) ? resume(exitTrue) : waitToOffer(self, { _tag: "Single", message, resume })
   )
 
 const waitToOffer = <A, E>(self: Enqueue<A, E>, entry: Queue.OfferEntry<A>) => {

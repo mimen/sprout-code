@@ -1,4 +1,4 @@
-import type { PullRequestActor } from "@t3tools/contracts/pullRequest";
+import type { PullRequestActor } from "@t3tools/contracts";
 import { Children, Fragment, isValidElement, memo, type ReactNode } from "react";
 import { type ColorValue, Text, View } from "nitro-ui-renderer";
 
@@ -25,8 +25,9 @@ export function PrimaryButton(props: {
   const foreground = props.enabled ? enabledForeground : theme.tertiary;
   return (
     <Pressable
-      onPress={props.onPress}
-      disabled={!props.enabled}
+      onPress={() => {
+        if (props.enabled) props.onPress();
+      }}
       layout={{
         height: 50,
         flexDirection: "row",

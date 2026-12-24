@@ -19,7 +19,6 @@ interface Options<P extends Protocols> {
   readonly cacheHints?: McpServer.CacheHints | undefined
   readonly allowedOrigins?: ReadonlyArray<string> | undefined
   readonly allowSessionTermination?: boolean | undefined
-  readonly maxSessions?: number | "unbounded" | undefined
   readonly loggers?: ReadonlyArray<Logger.Logger<unknown, any>> | undefined
 }
 
@@ -59,11 +58,7 @@ export function makeServerLayer(options: Options<Protocols> & { readonly mode?: 
       Layer.provideMerge(loggers)
     )
   }
-  return McpServer.layerHttp({
-    ...common,
-    allowSessionTermination: options.allowSessionTermination,
-    maxSessions: options.maxSessions
-  }).pipe(
+  return McpServer.layerHttp({ ...common, allowSessionTermination: options.allowSessionTermination }).pipe(
     Layer.provideMerge(loggers)
   )
 }

@@ -4,7 +4,6 @@ import { useState } from "react";
 import { Text, View } from "nitro-ui-renderer";
 
 import { useMessages } from "../../i18n/messages.ts";
-import { useUnloadedAssetUrl } from "../../state/assets.ts";
 import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { WebView } from "../../ui/WebView.tsx";
@@ -12,23 +11,9 @@ import { ListMessage } from "../forge/ForgeUI.tsx";
 
 /** apps/mobile's EpubFilePreview: renders the server's EPUB reader page inside WebView. */
 export function EpubFilePreview(props: { readonly url: string | null; readonly name: string }) {
-  const file = useUnloadedAssetUrl(props.url);
-  return (
-    <EpubPage key={file.url} url={file.url} name={props.name} onLoad={() => file.setLoaded(true)} />
-  );
-}
-
-function EpubPage(props: {
-  readonly url: string | null;
-  readonly name: string;
-  readonly onLoad: () => void;
-}) {
   const theme = useTheme();
   const m = useMessages();
-  // A page that fails to load is tried once more by itself.
-  const [attempt, setAttempt] = useState(0);
-  const failed = attempt > 1;
-  const handleLoadError = () => setAttempt(attempt + 1);
+  const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const readerUrl = props.url ? epubPreviewUrl(props.url, props.name) : null;
 
@@ -58,20 +43,17 @@ function EpubPage(props: {
   return (
     <View layout={{ flex: 1 }} style={{ background: theme.screen }}>
       <WebView
-        key={attempt}
+        key={readerUrl}
         source={{ url: readerUrl }}
         allowedURLs={["about:blank", "about:srcdoc", page]}
         opensLinksExternally
         injectedScript='window.ReactNativeWebView.postMessage(document.getElementById("t3-epub-preview") ? "ready" : "unavailable");'
         onMessage={(data) => {
-          if (data === "unavailable") handleLoadError();
-          else if (data === "ready") {
-            setLoading(false);
-            props.onLoad();
-          }
+          if (data === "unavailable") setFailed(true);
+          else if (data === "ready") setLoading(false);
         }}
         onLoadEnd={() => setLoading(false)}
-        onLoadError={handleLoadError}
+        onLoadError={() => setFailed(true)}
         layout={{ flex: 1 }}
       />
       {loading ? (

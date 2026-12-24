@@ -1,4 +1,3 @@
-import * as AWS from "@alchemy.run/aws";
 // oxlint-disable effecttsgo/layer-merge-all-with-dependencies -- Alchemy provider helpers expose framework-owned any requirements.
 import * as Alchemy from "alchemy";
 import * as Output from "alchemy/Output";
@@ -7,11 +6,9 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Drizzle from "@alchemy.run/drizzle";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Redacted from "effect/Redacted";
 import * as Planetscale from "@alchemy.run/planetscale";
 
-import { PublishClientConfig } from "./src/clientConfig.ts";
-import { AnnotateDeploy } from "./src/deployAnnotation.ts";
+import { PublishClientConfig, tokenDigest } from "./src/clientConfig.ts";
 import * as RelayDb from "./src/db.ts";
 import { MobileSourceMapsUploadCredentials, RelayObservability } from "./src/observability.ts";
 import { isPreviewStage } from "./src/previewStages.ts";
@@ -29,10 +26,7 @@ export default Alchemy.Stack(
       Planetscale.providers(),
       PreviewTunnelSweepProvider(),
     ),
-    // Secrets are sealed client-side under infra/state-key's KMS key before they reach the store.
-    state: Cloudflare.state().pipe(
-      Layer.provide(AWS.stateEncryption({ kmsKeyId: "alias/t3code-alchemy-state" })),
-    ),
+    state: Cloudflare.state(),
   },
   Effect.gen(function* () {
     const { stage } = yield* Alchemy.Stack;
@@ -51,19 +45,18 @@ export default Alchemy.Stack(
         workerName: api.workerName,
       });
     }
-    yield* AnnotateDeploy({
-      stage,
-      versionId: api.versionId,
-      datasets: [observability.traces.name],
-    });
     yield* PublishClientConfig({
       url: api.url,
       mobileTracingUrl: observability.traces.otelTracesEndpoint,
       mobileTracingDataset: observability.traces.name,
-      mobileTracingToken: Output.map(observability.mobileIngestToken.token, Redacted.value),
+      mobileTracingToken: observability.mobileIngestToken.token,
       clientTracingUrl: observability.traces.otelTracesEndpoint,
       clientTracingDataset: observability.traces.name,
-      clientTracingToken: Output.map(observability.clientIngestToken.token, Redacted.value),
+      clientTracingToken: observability.clientIngestToken.token,
+      tokenDigest: Output.map(
+        Output.all(observability.mobileIngestToken.token, observability.clientIngestToken.token),
+        tokenDigest,
+      ),
     });
 
     return {

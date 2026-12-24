@@ -1,4 +1,3 @@
-import { foldSearchText } from "@t3tools/shared/path";
 import {
   insertRankedSearchResult,
   normalizeSearchQuery,
@@ -13,7 +12,7 @@ type SlashSearchItem = Extract<
   { type: "slash-command" | "provider-slash-command" | "skill" }
 >;
 
-/** Only skills, the model picker and /secret work inside a message. */
+/** Provider commands, `/side`, `/btw` and `/clear` work only at the message start. */
 export function slashCommandItemsForPromptPosition(
   items: ReadonlyArray<SlashSearchItem>,
   isAtPromptStart: boolean,
@@ -24,7 +23,10 @@ export function slashCommandItemsForPromptPosition(
   return items.filter(
     (item) =>
       item.type === "skill" ||
-      (item.type === "slash-command" && (item.command === "model" || item.command === "secret")),
+      (item.type === "slash-command" &&
+        item.command !== "side" &&
+        item.command !== "btw" &&
+        item.command !== "clear"),
   );
 }
 
@@ -41,17 +43,18 @@ function scoreSlashCommandItem(item: SlashSearchItem, query: string): number | n
     return "skill".startsWith(query) ? Number.MAX_SAFE_INTEGER : null;
   }
 
-  const name = item.type === "slash-command" ? item.command : item.command.name;
-  const isExactName = name.normalize("NFC").toLowerCase() === query.normalize("NFC");
-  const description = foldSearchText(item.description);
-  const commandQuery = foldSearchText(query);
+  const primaryValue =
+    item.type === "slash-command"
+      ? item.command.toLowerCase()
+      : item.command.name.normalize("NFC").toLowerCase();
+  const description = item.description.normalize("NFC").toLowerCase();
+  const commandQuery = query.normalize("NFC");
 
   const scores = [
     scoreQueryMatch({
-      value: foldSearchText(name),
+      value: primaryValue,
       query: commandQuery,
-      // "/résumé" typed in full must rank above "/resume".
-      exactBase: isExactName ? 0 : 1,
+      exactBase: 0,
       prefixBase: 2,
       boundaryBase: 4,
       includesBase: 6,

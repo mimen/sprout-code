@@ -218,10 +218,10 @@ export const fromClient = (
       ? Statement.defaultTransforms(options.transformResultNames, options.transformJson).array
       : undefined
 
-    const spanAttributes = Object.entries({
-      [ATTR_DB_SYSTEM_NAME]: "postgresql",
-      ...options.spanAttributes
-    })
+    const spanAttributes: Array<[string, unknown]> = [
+      ...(options.spanAttributes ? Object.entries(options.spanAttributes) : []),
+      [ATTR_DB_SYSTEM_NAME, "postgresql"]
+    ]
 
     const connection = new PgliteConnection(pglite)
     const semaphore = Semaphore.makeUnsafe(1)

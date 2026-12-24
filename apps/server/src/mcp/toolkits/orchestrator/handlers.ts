@@ -1,4 +1,4 @@
-import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import { OrchestratorMcpFailure } from "@t3tools/contracts";
 import { OrchestratorToolkit } from "./tools.ts";
 import * as Effect from "effect/Effect";
 
@@ -128,16 +128,7 @@ const handlers = {
       { refused: "schedule tasks in this environment" },
     ),
     McpToolAccess.writes(
-      ({
-        scheduledTaskId,
-        prompt,
-        title,
-        schedule,
-        enabled,
-        freshSession,
-        bindToCurrentThread,
-        sendMode,
-      }) =>
+      ({ scheduledTaskId, prompt, title, schedule, enabled, freshSession, bindToCurrentThread }) =>
         Effect.gen(function* () {
           if (scheduledTaskId === undefined) return yield* Effect.die("unreachable");
           const scope = yield* McpInvocationContext.McpInvocationContext;
@@ -150,7 +141,6 @@ const handlers = {
             enabled,
             freshSession,
             bindToCurrentThread,
-            sendMode,
           });
         }),
     ),

@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { createEnvironmentShellSummaryAtom } from "@t3tools/client-runtime/state/shell";
-import * as Atom from "effect/reactivity/Atom";
+import { Atom } from "effect/reactivity";
 
 import { environmentShell } from "./shell";
 import { isEnvironmentShellPending, projectWorkspaceState } from "./workspaceModel";

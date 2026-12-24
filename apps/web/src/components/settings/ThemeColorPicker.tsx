@@ -1,6 +1,6 @@
-import { mSource, msg, T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages } from "gt-react";
 import { memo, useEffect, useRef, useState } from "react";
-import type { MessageResolver } from "../../i18n/messages";
+import { m, type MessageResolver } from "../../i18n/messages";
 import { isThemeColor, themeColorToHex, type ThemeColorRole } from "../../themePalette";
 import { cn } from "../../lib/utils";
 import { hexToHsv, hsvToHex, type HsvColor } from "../../lib/color";
@@ -25,10 +25,7 @@ const THEME_ROLE_LABELS: Partial<Record<ThemeColorRole, string>> = {
   updateSurface: msg("Update background"),
 };
 
-export function getThemeRoleLabel(
-  role: ThemeColorRole,
-  resolve: MessageResolver = mSource,
-): string {
+export function getThemeRoleLabel(role: ThemeColorRole, resolve: MessageResolver = m): string {
   const label = THEME_ROLE_LABELS[role];
   if (label) return resolve(label);
   return role.replace(/([A-Z])/g, " $1").replace(/^./, (character) => character.toUpperCase());

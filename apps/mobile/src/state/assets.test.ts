@@ -1,6 +1,10 @@
-import { AuthFilesystemReadScope, type AuthSessionState } from "@t3tools/contracts/auth";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
+import {
+  AuthFilesystemReadScope,
+  EnvironmentId,
+  ThreadId,
+  type AuthSessionState,
+} from "@t3tools/contracts";
+import { AsyncResult } from "effect/reactivity";
 import { beforeEach, expect, it, vi } from "vite-plus/test";
 
 const state = vi.hoisted(() => ({
@@ -30,9 +34,9 @@ vi.mock("./session", () => ({
   usePreparedConnection: () => ({ _tag: "Some", value: { httpBaseUrl: "https://host.test" } }),
 }));
 vi.mock("./presentation", () => ({
-  useEnvironmentConnection: () => ({
+  useEnvironmentPresentation: () => ({
     isReady: true,
-    connection: { phase: state.phase, error: null },
+    presentation: { connection: { phase: state.phase, error: null } },
   }),
 }));
 vi.mock("./query", () => ({
@@ -54,7 +58,7 @@ vi.mock("@t3tools/client-runtime/state/runtime", async (importOriginal) => ({
 vi.mock("./use-atom-query-runner", () => ({ useAtomQueryRunner: () => state.mint }));
 vi.mock("gt-react-native", async (importOriginal) => {
   const gt = await importOriginal<typeof import("gt-react-native")>();
-  return { ...gt, useMessages: () => gt.mSource };
+  return { ...gt, useMessages: () => gt.mFallback };
 });
 
 import { useAssetUrlState } from "./assets";

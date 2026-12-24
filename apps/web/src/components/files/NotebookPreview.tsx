@@ -38,9 +38,7 @@ function notebookCellFileName(kind: "code" | "raw", language: string) {
 }
 
 function NotebookSource(props: { readonly name: string; readonly text: string }) {
-  const [height, setHeight] = useState(() =>
-    Math.min(360, props.text.split("\n", 18).length * 20 + 16),
-  );
+  const [height, setHeight] = useState(Math.min(360, props.text.split("\n").length * 20 + 16));
   const measure = (node: HTMLElement) => {
     setHeight(Math.min(360, Math.ceil(node.getBoundingClientRect().height)));
   };
@@ -48,31 +46,6 @@ function NotebookSource(props: { readonly name: string; readonly text: string })
     <div className="flex min-h-0 flex-col" style={{ height }}>
       <ReadOnlySourcePreview {...props} onPostRender={measure} />
     </div>
-  );
-}
-
-function NotebookText(props: { readonly text: string }) {
-  return (
-    <pre className="overflow-x-auto p-4 text-xs whitespace-pre-wrap break-words">{props.text}</pre>
-  );
-}
-
-function NotebookImage(props: {
-  readonly src: string;
-  readonly alt: string;
-  readonly fallback: string | undefined;
-}) {
-  const [failedSrc, setFailedSrc] = useState<string>();
-  if (failedSrc === props.src && props.fallback?.trim())
-    return <NotebookText text={props.fallback} />;
-  return (
-    <img
-      src={props.src}
-      alt={props.alt}
-      loading="lazy"
-      className="max-h-96 max-w-full p-4 object-contain"
-      onError={() => setFailedSrc(props.src)}
-    />
   );
 }
 
@@ -89,15 +62,11 @@ export default function NotebookPreview(props: {
   const scroll = useRef<HTMLDivElement>(null);
   const savePosition = (root: HTMLElement, expanded: number) => {
     const top = root.getBoundingClientRect().top;
-    const cells = cellsOf(root);
-    let low = 0;
-    let high = cells.length;
-    while (low < high) {
-      const mid = Math.floor((low + high) / 2);
-      if (cells[mid]!.getBoundingClientRect().bottom > top) high = mid;
-      else low = mid + 1;
-    }
-    const cell = low < cells.length ? low : 0;
+    const cells = Array.from(cellsOf(root));
+    const cell = Math.max(
+      0,
+      cells.findIndex((node) => node.getBoundingClientRect().bottom > top),
+    );
     savedPositions.set(positionKey, {
       visible: expanded,
       cell,
@@ -172,8 +141,8 @@ export default function NotebookPreview(props: {
         {gt`${plural(
           { count: props.notebook.cells.length },
           {
-            one: part`${{ formatted: props.notebook.cells.length.toLocaleString(locale) }} cell`,
-            other: part`${{ formatted: props.notebook.cells.length.toLocaleString(locale) }} cells`,
+            one: part`${{ formatted: props.notebook.cells.length.toLocaleString() }} cell`,
+            other: part`${{ formatted: props.notebook.cells.length.toLocaleString() }} cells`,
           },
         )}`}{" "}
         · {props.notebook.language}
@@ -242,13 +211,16 @@ export default function NotebookPreview(props: {
                           />
                         ) : null
                       ) : output.kind === "image" ? (
-                        <NotebookImage
+                        <img
                           src={output.text}
                           alt={gt`Cell ${{ number: String(index + 1) }} output`}
-                          fallback={output.fallback}
+                          loading="lazy"
+                          className="max-h-96 max-w-full p-4 object-contain"
                         />
                       ) : (
-                        <NotebookText text={output.text} />
+                        <pre className="overflow-x-auto p-4 text-xs whitespace-pre-wrap break-words">
+                          {output.text}
+                        </pre>
                       )}
                     </div>
                   );

@@ -3,8 +3,7 @@ import {
   workflowReferenceLabel,
   workflowReferencePullRequest,
 } from "@t3tools/client-runtime/workflows";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { WorkflowRunReference, WorkflowRunSubject } from "@t3tools/contracts/workflow";
+import type { EnvironmentId, WorkflowRunReference, WorkflowRunSubject } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { T } from "gt-react";
 import { CircleCheckIcon, CircleDotIcon, ExternalLinkIcon, LinkIcon } from "lucide-react";
@@ -13,7 +12,6 @@ import { isElectron } from "~/env";
 import { isTerminalFocused } from "../../lib/terminalFocus";
 import { cn } from "../../lib/utils";
 import { ISSUES_PANEL_REF, useRightPanelStore } from "../../rightPanelStore";
-import { textDirection } from "../../textDirection";
 import { IssueDetailPanel } from "../issue/IssueDetailPanel";
 import { readIssueListPreferences } from "../issue/issueListPreferences";
 import { PullRequestDetailPanel } from "../pullRequest/PullRequestDetailPanel";
@@ -85,11 +83,7 @@ export function WorkflowReferenceChip({
     >
       <WorkflowReferenceMark reference={reference} />
       <span className="shrink-0 text-muted-foreground">{label}</span>
-      {small || title === "" ? null : (
-        <span dir={textDirection(title)} className="min-w-0 truncate">
-          {title}
-        </span>
-      )}
+      {small || title === "" ? null : <span className="min-w-0 truncate">{title}</span>}
     </button>
   );
 }
@@ -166,13 +160,7 @@ export function WorkflowReferencePanel({
 }) {
   const issue = workflowReferenceIssue(reference);
   if (issue !== null) {
-    return (
-      <IssueDetailPanel
-        environmentId={environmentId}
-        reference={issue}
-        url={reference.url ?? undefined}
-      />
-    );
+    return <IssueDetailPanel environmentId={environmentId} reference={issue} />;
   }
   const pullRequest = workflowReferencePullRequest(reference);
   if (pullRequest !== null) {

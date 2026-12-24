@@ -18,9 +18,8 @@ import * as Duration from "./Duration.ts"
 import type { Effect } from "./Effect.ts"
 import type { Exit } from "./Exit.ts"
 import { constUndefined, constVoid, dual, identity } from "./Function.ts"
-import { withFiberSucceed } from "./internal/core.ts"
 import * as InternalEffect from "./internal/effect.ts"
-import { FiberRuntimeMetricsKey as InternalFiberRuntimeMetricsKey } from "./internal/fiberCachedKeys.ts"
+import * as InternalMetric from "./internal/metric.ts"
 import * as InternalRecord from "./internal/record.ts"
 import * as Layer from "./Layer.ts"
 import * as Order from "./Order.ts"
@@ -1670,11 +1669,6 @@ export const MetricRegistry: Context.Reference<MetricRegistry> = Context.Referen
 
 const TypeId = "~effect/Metric"
 
-interface Series {
-  readonly key: string
-  readonly attributes: Metric.AttributeSet | undefined
-}
-
 abstract class Metric$<in Input, out State> implements Metric<Input, State> {
   readonly [TypeId] = TypeId
 
@@ -1683,11 +1677,9 @@ abstract class Metric$<in Input, out State> implements Metric<Input, State> {
   declare readonly Input: Contravariant<Input>
   declare readonly State: Covariant<State>
 
-  // The last series resolved through this metric and its contextual attributes.
   #extraAttributes: Metric.AttributeSet | undefined
-  #series: Series | undefined
-  // Series resolved by this metric, keyed by serialized contextual attributes.
-  #cache: Map<string, Series> | undefined
+  #mergedAttributes: Metric.AttributeSet | undefined
+  #key = ""
 
   readonly id: string
   readonly description: string | undefined
@@ -1704,50 +1696,41 @@ abstract class Metric$<in Input, out State> implements Metric<Input, State> {
   }
 
   valueUnsafe(context: Context.Context<never>): State {
-    return this.run("get", undefined, context, this)
+    return this.hook(context).get(context)
   }
 
   modifyUnsafe(input: Input, context: Context.Context<never>): void {
-    return this.run("modify", input, context, this)
+    return this.hook(context).modify(input, context)
   }
 
   updateUnsafe(input: Input, context: Context.Context<never>): void {
-    return this.run("update", input, context, this)
-  }
-
-  // Runs an operation through the wrapper chain. `slot` is the metric the
-  // caller holds: it keeps its own last series, so sibling wrappers do not
-  // evict each other.
-  run(op: "get" | "update" | "modify", input: any, context: Context.Context<never>, slot: Metric$<any, any>): any {
-    const hooks = this.hook(context, slot)
-    return op === "get" ? hooks.get(context) : hooks[op](input, context)
+    return this.hook(context).update(input, context)
   }
 
   abstract createHooks(): Metric.Hooks<Input, State>
 
-  hook(context: Context.Context<never>, slot: Metric$<any, any>): Metric.Hooks<Input, State> {
-    const series = this.series(context, slot)
+  hook(context: Context.Context<never>): Metric.Hooks<Input, State> {
+    const key = this.key(context)
     // The registry owns the series, so it is looked up on every update.
     const registry = Context.get(context, MetricRegistry)
-    let metadata = registry.get(series.key)
+    let metadata = registry.get(key)
     if (Predicate.isUndefined(metadata)) {
-      metadata = this.metadata(series, this.createHooks())
-      registry.set(series.key, metadata)
+      metadata = this.metadata(this.createHooks())
+      registry.set(key, metadata)
     }
     return metadata.hooks
   }
 
   removeUnsafe(context: Context.Context<never>): void {
-    Context.get(context, MetricRegistry).delete(this.series(context).key)
+    Context.get(context, MetricRegistry).delete(this.key(context))
   }
 
   registerUnsafe(context: Context.Context<never>, hooks: Metric.Hooks<Input, State>): Registration {
-    const series = this.series(context)
-    const key = series.key
+    const key = this.key(context)
     // Keep the registry from registration time, so removal does not depend on
     // the context it is called from.
     const registry = Context.get(context, MetricRegistry)
-    const metadata = this.metadata(series, { get: hooks.get, update: constVoid, modify: constVoid })
+    const metadata = this.metadata({ get: hooks.get, update: constVoid, modify: constVoid })
     registry.set(key, metadata)
     return {
       remove() {
@@ -1758,39 +1741,26 @@ abstract class Metric$<in Input, out State> implements Metric<Input, State> {
     }
   }
 
-  // Series key and metadata share one merged attribute set.
-  private series(context: Context.Context<never>, slot: Metric$<any, any> = this): Series {
+  // Merges the attributes once per contextual attribute set, so series key and
+  // metadata share the result.
+  private key(context: Context.Context<never>): string {
     const extraAttributes = Context.get(context, CurrentMetricAttributes)
-    if (extraAttributes !== slot.#extraAttributes) {
-      slot.#extraAttributes = extraAttributes
-      // Finds a known set under a new object, such as a wrapper built per
-      // update. The attributes are read once, so key and series agree; a
-      // different key order only costs a miss.
-      const extra = { ...extraAttributes }
-      const seen = JSON.stringify(extra)
-      const cache = this.#cache ??= new Map()
-      let series = cache.get(seen)
-      if (series === undefined) {
-        const merged = mergeAttributes(this.attributes, extra)
-        series = {
-          key: makeKey(this, merged),
-          attributes: seen === "{}" ? this.attributes : merged
-        }
-        // Bounds the cache for attribute values that never repeat.
-        if (cache.size >= 1024) cache.clear()
-        cache.set(seen, series)
-      }
-      slot.#series = series
+    if (extraAttributes !== this.#extraAttributes) {
+      this.#extraAttributes = extraAttributes
+      const merged = mergeAttributes(this.attributes, extraAttributes)
+      this.#mergedAttributes = Object.keys(extraAttributes).length > 0 ? merged : this.attributes
+      this.#key = makeKey(this, merged)
     }
-    return slot.#series!
+    return this.#key
   }
 
-  private metadata(series: Series, hooks: Metric.Hooks<Input, State>): Metric.Metadata<Input, State> {
+  // Must follow `key(context)`, which computes the merged attributes.
+  private metadata(hooks: Metric.Hooks<Input, State>): Metric.Metadata<Input, State> {
     return {
       id: this.id,
       type: this.type,
       description: this.description,
-      attributes: series.attributes,
+      attributes: this.#mergedAttributes,
       hooks
     }
   }
@@ -1883,7 +1853,7 @@ class FrequencyMetric extends Metric$<string, FrequencyState> {
       const count = occurrences.get(word) ?? 0
       occurrences.set(word, count + 1)
     }
-    return makeHooks(() => ({ occurrences: new Map(occurrences) }), update)
+    return makeHooks(() => ({ occurrences }), update)
   }
 }
 
@@ -2078,18 +2048,16 @@ class MetricTransform<Input, out State, in Input2> extends Metric$<Input2, State
   createHooks(): Metric.Hooks<Input2, State> {
     return (this.metric as any).createHooks()
   }
-  override run(op: "get" | "update" | "modify", input: any, context: Context.Context<never>, slot: Metric$<any, any>) {
+  override valueUnsafe(context: Context.Context<never>): State {
+    return this.metric.valueUnsafe(this.mapContext(context))
+  }
+  override updateUnsafe(input: Input2, context: Context.Context<never>): void {
     const mapped = this.mapContext(context)
-    if (op !== "get") input = this.mapInput(input, mapped)
-    const metric = this.metric
-    // A metric from another copy of this module only has the public methods.
-    return metric instanceof Metric$
-      ? metric.run(op, input, mapped, slot)
-      : op === "get"
-      ? metric.valueUnsafe(mapped)
-      : op === "update"
-      ? metric.updateUnsafe(input, mapped)
-      : metric.modifyUnsafe(input, mapped)
+    this.metric.updateUnsafe(this.mapInput(input, mapped), mapped)
+  }
+  override modifyUnsafe(input: Input2, context: Context.Context<never>): void {
+    const mapped = this.mapContext(context)
+    this.metric.modifyUnsafe(this.mapInput(input, mapped), mapped)
   }
   override removeUnsafe(context: Context.Context<never>): void {
     removeUnsafe(this.metric, this.mapContext(context))
@@ -2694,7 +2662,11 @@ export const timer = (name: string, options?: {
  */
 export const value = <Input, State>(
   self: Metric<Input, State>
-): Effect<State> => withFiberSucceed((fiber) => self.valueUnsafe(fiber.context))
+): Effect<State> =>
+  InternalEffect.flatMap(
+    InternalEffect.context(),
+    (context) => InternalEffect.sync(() => self.valueUnsafe(context))
+  )
 
 /**
  * Modifies the metric with the specified input.
@@ -2745,7 +2717,11 @@ export const modify: {
 } = dual<
   <Input>(input: Input) => <State>(self: Metric<Input, State>) => Effect<void>,
   <Input, State>(self: Metric<Input, State>, input: Input) => Effect<void>
->(2, (self, input) => withFiberSucceed((fiber) => self.modifyUnsafe(input, fiber.context)))
+>(2, (self, input) =>
+  InternalEffect.flatMap(
+    InternalEffect.context(),
+    (context) => InternalEffect.sync(() => self.modifyUnsafe(input, context))
+  ))
 
 /**
  * Updates the metric with the specified input.
@@ -2806,7 +2782,8 @@ export const update: {
   <Input, State>(self: Metric<Input, State>, input: Input) => Effect<void>
 >(
   2,
-  (self, input) => withFiberSucceed((fiber) => self.updateUnsafe(input, fiber.context))
+  (self, input) =>
+    InternalEffect.contextWith((services) => InternalEffect.sync(() => self.updateUnsafe(input, services)))
 )
 
 /**
@@ -2873,7 +2850,7 @@ export interface Registration {
  * @since 4.0.6
  */
 export const remove = <Input, State>(self: Metric<Input, State>): Effect<void> =>
-  withFiberSucceed((fiber) => removeUnsafe(self, fiber.context))
+  InternalEffect.contextWith((context) => InternalEffect.sync(() => removeUnsafe(self, context)))
 
 /**
  * Removes the series of a metric for the attributes in the provided `Context`
@@ -3168,8 +3145,9 @@ export const withAttributes: {
  * @category snapshotting
  * @since 2.0.0
  */
-export const snapshot: Effect<ReadonlyArray<Metric.Snapshot>> = withFiberSucceed((fiber) =>
-  snapshotUnsafe(fiber.context)
+export const snapshot: Effect<ReadonlyArray<Metric.Snapshot>> = InternalEffect.map(
+  InternalEffect.context(),
+  (context) => snapshotUnsafe(context)
 )
 
 /**
@@ -3227,8 +3205,8 @@ export const snapshot: Effect<ReadonlyArray<Metric.Snapshot>> = withFiberSucceed
  * @category formatting
  * @since 4.0.0
  */
-export const dump: Effect<string> = withFiberSucceed((fiber) => {
-  const metrics = snapshotUnsafe(fiber.context)
+export const dump: Effect<string> = InternalEffect.flatMap(InternalEffect.context(), (context) => {
+  const metrics = snapshotUnsafe(context)
   if (metrics.length > 0) {
     const maxNameLength = metrics.reduce((max, metric) => {
       const length = metric.id.length
@@ -3257,9 +3235,9 @@ export const dump: Effect<string> = withFiberSucceed((fiber) => {
         renderState(metric)
       ).join("\n")
     ).join("\n")
-    return rendered
+    return InternalEffect.succeed(rendered)
   }
-  return ""
+  return InternalEffect.succeed("")
 })
 
 /**
@@ -3479,7 +3457,7 @@ const fiberFailures = counter("child_fiber_failures", {
  * @category constants
  * @since 4.0.0
  */
-export const FiberRuntimeMetricsKey: "effect/Metric/FiberRuntimeMetrics" = InternalFiberRuntimeMetricsKey
+export const FiberRuntimeMetricsKey: "effect/Metric/FiberRuntimeMetrics" = InternalMetric.FiberRuntimeMetricsKey
 
 /**
  * Interface for the fiber runtime metrics service that tracks fiber lifecycle events.
@@ -3549,8 +3527,8 @@ export interface FiberRuntimeMetricsService {
  * @since 4.0.0
  */
 export const FiberRuntimeMetrics = Context.Reference<FiberRuntimeMetricsService | undefined>(
-  InternalFiberRuntimeMetricsKey,
-  { defaultValue: constUndefined }
+  InternalMetric.FiberRuntimeMetricsKey,
+  { fiberCached: true, defaultValue: constUndefined }
 )
 
 /**

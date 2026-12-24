@@ -1,7 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Atom from "effect/reactivity/Atom";
+import { AsyncResult, Atom } from "effect/reactivity";
 import { msg } from "gt-i18n";
 import { useState } from "react";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
@@ -194,7 +193,7 @@ export function GitCommitScreen() {
           subtitle: status?.refName ?? m(msg("(detached HEAD)")),
         }}
       />
-      <ScrollPage lazy gap={20} paddingTop={16} paddingBottom={24} paddingHorizontal={16}>
+      <ScrollPage gap={20} paddingTop={16} paddingBottom={24} paddingHorizontal={16}>
         {status?.isDefaultRef === true ? (
           <Text key="default" fontSize={14} color={theme.warningForeground} numberOfLines={0}>
             {m(msg("You’re on the default branch. You can create a new branch when committing."))}

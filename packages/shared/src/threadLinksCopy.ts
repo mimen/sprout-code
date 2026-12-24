@@ -1,6 +1,5 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { mSource, msg } from "gt-i18n";
+import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import { mFallback, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 import {
@@ -15,7 +14,7 @@ import {
 export function unknownThreadLinkLabel(
   link: ThreadLink,
   messageEnvironmentId: EnvironmentId,
-  resolve: M = mSource,
+  resolve: M = mFallback,
 ): string {
   return link.environmentId === null || link.environmentId === messageEnvironmentId
     ? resolve(msg("Thread no longer available"))
@@ -31,7 +30,7 @@ export function relabelThreadLinks(
   markdown: string,
   messageEnvironmentId: EnvironmentId,
   title: (ref: ScopedThreadRef, label: string | undefined) => string | undefined,
-  resolve: M = mSource,
+  resolve: M = mFallback,
 ): string {
   return replaceThreadLinks(markdown, (written, label) => {
     // A title is plain text; the written label is Markdown, read as text so it is escaped once.

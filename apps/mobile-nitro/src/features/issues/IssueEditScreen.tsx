@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { AsyncResult } from "effect/reactivity";
 import { msg } from "gt-i18n";
 import { useRef, useState } from "react";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
@@ -80,7 +80,7 @@ export function IssueEditScreen() {
           subtitle: `${detail?.displayKey ?? params.issueKey} · ${params.scope}`,
         }}
       />
-      <ScrollPage lazy gap={16} paddingTop={16} paddingBottom={24} paddingHorizontal={16}>
+      <ScrollPage gap={16} paddingTop={16} paddingBottom={24} paddingHorizontal={16}>
         {original === null ? (
           <View
             key="pending"

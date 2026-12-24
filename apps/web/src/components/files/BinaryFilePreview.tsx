@@ -9,7 +9,6 @@ export function BinaryFilePreview(props: {
   readonly name: string;
   readonly kind: "archive" | "sqlite";
   readonly onRetry?: () => void;
-  readonly onLoad?: () => void;
   readonly isLocalFile?: boolean;
 }) {
   const [loadAnyway, setLoadAnyway] = useState(false);

@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Tracer from "effect/Tracer";
-import * as HttpServerRequest from "effect/http/HttpServerRequest";
+import { HttpServerRequest } from "effect/http";
 import { RelayClientTracer } from "@t3tools/shared/relayTracing";
 
 import { traceAuthenticatedRelayRequest, traceLocalHandlerWork } from "./traceRelayRequest.ts";

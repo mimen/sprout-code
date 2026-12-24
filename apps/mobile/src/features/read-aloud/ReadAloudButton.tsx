@@ -1,6 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { useGT } from "gt-react-native";
-import type { ReadAloudSettings } from "@t3tools/contracts/readAloud";
 import { Pressable } from "react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import * as Dialog from "../../components/ui/Dialog";
@@ -25,35 +24,27 @@ export function alertReadAloudError(id: string, title: string) {
   if (result.id === id && result.status === "error") Dialog.alert(title, result.error);
 }
 
-type ReadAloudButtonProps = {
-  id: string;
-  text: string;
-  buttonSize: number;
-  iconSize: number;
-  /** The reply's host's `windowsDrivePaths` capability. */
-  windowsDrivePaths: boolean | undefined;
-};
-
-export function ReadAloudButton(props: ReadAloudButtonProps) {
-  const settings = useReadAloudSettings();
-  if (settings.provider === "off") return null;
-  return <EnabledReadAloudButton {...props} settings={settings} />;
-}
-
-function EnabledReadAloudButton({
+export function ReadAloudButton({
   id,
   text,
   buttonSize,
   iconSize,
-  windowsDrivePaths,
-  settings,
-}: ReadAloudButtonProps & { settings: ReadAloudSettings }) {
-  const action = useSyncExternalStore(readAloudController.subscribe, () =>
-    readAloudButtonAction(readAloudController.getSnapshot(), id),
+}: {
+  id: string;
+  text: string;
+  buttonSize: number;
+  iconSize: number;
+}) {
+  const settings = useReadAloudSettings();
+  const state = useSyncExternalStore(
+    readAloudController.subscribe,
+    readAloudController.getSnapshot,
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Loading the environment's local model while replies are on screen hides its startup from the first click.
   useEffect(() => warmReadAloud(settings), [settings]);
   const gt = useGT();
+  if (settings.provider === "off") return null;
+  const action = readAloudButtonAction(state, id);
   const reading = action !== "read";
   const label =
     action === "cancel"
@@ -71,7 +62,7 @@ function EnabledReadAloudButton({
       className="items-center justify-center"
       style={{ width: buttonSize, height: buttonSize }}
       onPress={async () => {
-        await readAloudController.toggle(id, text, settings, { windowsDrivePaths });
+        await readAloudController.toggle(id, text, settings);
         alertReadAloudError(id, gt`Could not read aloud`);
       }}
     >

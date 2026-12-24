@@ -1,6 +1,5 @@
 import * as Brand from "effect/Brand";
 import * as Cause from "effect/Cause";
-import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -15,10 +14,9 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import * as HttpClient from "effect/http/HttpClient";
+import { HttpClient } from "effect/http";
 import { msg } from "gt-i18n";
-import * as ChildProcess from "effect/process/ChildProcess";
-import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import {
   SERVER_EXIT_CODE_INCOMPATIBLE_DATABASE,
@@ -26,13 +24,11 @@ import {
   SERVER_EXIT_CODE_STATE_DIR_OWNED,
   DesktopBackendBootstrap,
   type DesktopBackendBootstrap as DesktopBackendBootstrapValue,
-} from "@t3tools/contracts/desktopBootstrap";
-import { PRIMARY_LOCAL_ENVIRONMENT_ID } from "@t3tools/contracts/ipc";
-import {
+  PRIMARY_LOCAL_ENVIRONMENT_ID,
   DesktopTelemetryControlMessage,
   type DesktopTelemetryControlMessage as DesktopTelemetryControlMessageValue,
-} from "@t3tools/contracts/resourceTelemetry";
-import type { DatabaseMigrationProgress } from "@t3tools/contracts/server";
+  type DatabaseMigrationProgress,
+} from "@t3tools/contracts";
 import {
   databaseMigrationProgress,
   isRunningDatabaseMigrations,
@@ -289,10 +285,7 @@ export interface BackendInstanceSpec {
   readonly onReady?: (httpBaseUrl: URL, pid: number) => Effect.Effect<void>;
   readonly onShutdown?: () => Effect.Effect<void>;
   readonly onPreflightFailed?: (failure: PreflightFailure) => Effect.Effect<boolean>;
-  /** Receives the refused run's WSL fields: a WSL backend's home is the distro's, not the desktop's. */
-  readonly onStateDirOwned?: (
-    run: Pick<DesktopBackendStartConfig, "runningDistro" | "wslT3Home">,
-  ) => Effect.Effect<void>;
+  readonly onStateDirOwned?: () => Effect.Effect<void>;
   /** Reports refusals immediately, as well as repeated crashes and readiness timeouts. */
   readonly onStartupFailure?: (failure: BackendStartupFailure) => Effect.Effect<void>;
   readonly onMigrationProgress?: (
@@ -315,7 +308,7 @@ interface BackendManagerState {
   readonly config: Option.Option<DesktopBackendStartConfig>;
   readonly active: Option.Option<ActiveBackendRun>;
   readonly restartAttempt: number;
-  readonly preflightFailureAttempt: number | "fallback";
+  readonly preflightFailureAttempt: number;
   readonly restartFiber: Option.Option<Fiber.Fiber<void, never>>;
   readonly nextRunId: number;
 }
@@ -387,64 +380,26 @@ const LOOPBACK_HOSTNAMES = new Set(["127.0.0.1", "localhost", "[::1]"]);
 // WSL distro IP, so one sequential poller notices readiness up to a second late.
 const STAGGERED_READINESS_POLLERS = 4;
 const READINESS_POLLER_STAGGER = Duration.millis(250);
-// A backend that answers before it is ready answers fast, which would have every poller retry on
-// the short interval. While it answers, the pollers share one probe per this interval instead.
-const ANSWERING_READINESS_INTERVAL = Duration.millis(500);
-// Each poller stops sharing this long before its own deadline, so near the deadline the pollers
-// retry staggered and on the short interval again.
-const UNPACED_READINESS_TAIL = Duration.times(DEFAULT_BACKEND_READINESS_REQUEST_TIMEOUT, 2);
-// Sharing shifts when each poller probes, by less than one retry and probe. That much past its
-// deadline keeps a backend that turned ready in time from being reported as failed.
-const SHARED_READINESS_GRACE = Duration.sum(
-  DEFAULT_BACKEND_READINESS_REQUEST_TIMEOUT,
-  DEFAULT_BACKEND_READINESS_INTERVAL,
-);
 
 interface HttpReadinessOptions extends BackendProcessContext {
   readonly timeout: Duration.Duration;
   readonly readinessProbe?: Effect.Effect<BackendReadinessProbe>;
 }
 
-const waitForHttpReady = Effect.fnUntraced(function* (
+const waitForHttpReady = (
   options: HttpReadinessOptions,
-): Effect.fn.Return<void, BackendReadinessTimeoutError, HttpClient.HttpClient> {
-  if (LOOPBACK_HOSTNAMES.has(options.httpBaseUrl.hostname)) return yield* pollHttpReady(options);
-  const client = yield* HttpClient.HttpClient;
-  const interval = Duration.toMillis(ANSWERING_READINESS_INTERVAL);
-  const paced = Duration.toMillis(options.timeout) - Duration.toMillis(UNPACED_READINESS_TAIL);
-  const quietUntil = yield* Ref.make(0);
-  const noteAnswer = Clock.currentTimeMillis.pipe(
-    Effect.flatMap((now) => Ref.update(quietUntil, (until) => Math.max(until, now + interval))),
-  );
-  const awaitTurn = (pacedUntil: number) =>
-    Clock.currentTimeMillis.pipe(
-      Effect.flatMap((now) =>
-        Ref.modify(quietUntil, (until) =>
-          until > now && pacedUntil > now
-            ? [Math.min(until, pacedUntil) - now, until + interval]
-            : [0, until],
-        ),
-      ),
-      Effect.flatMap((wait) => (wait > 0 ? Effect.sleep(Duration.millis(wait)) : Effect.void)),
-    );
-  return yield* Effect.raceAll(
+): Effect.Effect<void, BackendReadinessTimeoutError, HttpClient.HttpClient> => {
+  const poll = pollHttpReady(options);
+  if (LOOPBACK_HOSTNAMES.has(options.httpBaseUrl.hostname)) return poll;
+  return Effect.raceAll(
     Array.from({ length: STAGGERED_READINESS_POLLERS }, (_, index) =>
-      Effect.sleep(Duration.times(READINESS_POLLER_STAGGER, index)).pipe(
-        Effect.andThen(Clock.currentTimeMillis),
-        Effect.flatMap((startedAt) => pollHttpReady(options, awaitTurn(startedAt + paced))),
-      ),
-    ),
-  ).pipe(
-    Effect.provideService(
-      HttpClient.HttpClient,
-      HttpClient.tap(client, () => noteAnswer),
+      Effect.sleep(Duration.times(READINESS_POLLER_STAGGER, index)).pipe(Effect.andThen(poll)),
     ),
   );
-});
+};
 
 const pollHttpReady = Effect.fnUntraced(function* (
   options: HttpReadinessOptions,
-  beforeProbe?: Effect.Effect<void>,
 ): Effect.fn.Return<void, BackendReadinessTimeoutError, HttpClient.HttpClient> {
   const probe = options.readinessProbe === undefined ? undefined : yield* options.readinessProbe;
   const path = probe?.path ?? BACKEND_READINESS_PATH;
@@ -453,10 +408,7 @@ const pollHttpReady = Effect.fnUntraced(function* (
     baseUrl: options.httpBaseUrl.href,
     path,
     ...(probe === undefined ? {} : { accept: probe.accept }),
-    ...(beforeProbe === undefined ? {} : { beforeProbe }),
-    timeoutMs:
-      Duration.toMillis(options.timeout) +
-      (beforeProbe === undefined ? 0 : Duration.toMillis(SHARED_READINESS_GRACE)),
+    timeoutMs: Duration.toMillis(options.timeout),
     intervalMs: Duration.toMillis(DEFAULT_BACKEND_READINESS_INTERVAL),
     probeTimeoutMs: Duration.toMillis(DEFAULT_BACKEND_READINESS_REQUEST_TIMEOUT),
     makeError: ({ cause }) =>
@@ -934,12 +886,17 @@ export const makeBackendInstance = Effect.fn("makeBackendInstance")(function* (
             .exists(config.value.entryPath)
             .pipe(Effect.orElseSucceed(() => false));
 
+          const resetFatalPreflightCounter =
+            !current.desiredRunning && current.preflightFailureAttempt > 0;
           yield* cancelRestart;
           yield* SubscriptionRef.update(state, (latest) => ({
             ...latest,
             desiredRunning: true,
             ready: false,
             config: Option.some(config.value),
+            preflightFailureAttempt: resetFatalPreflightCounter
+              ? 0
+              : latest.preflightFailureAttempt,
           }));
 
           const preflightFailure = config.value.preflightFailure;
@@ -954,11 +911,15 @@ export const makeBackendInstance = Effect.fn("makeBackendInstance")(function* (
               yield* scheduleRestart(reason);
               return;
             }
-            // The limit can shrink between attempts without a fallback having run.
-            const previous = current.desiredRunning ? current.preflightFailureAttempt : 0;
-            if (previous === "fallback") {
+            const attemptLimit = retryLimit ?? MAX_PREFLIGHT_FAILURE_ATTEMPTS;
+            const attempt = yield* SubscriptionRef.modify(state, (latest) => {
+              const next = latest.preflightFailureAttempt + 1;
+              return [next, { ...latest, preflightFailureAttempt: next }] as const;
+            });
+            if (attempt > attemptLimit) {
               yield* logInstanceError("backend preflight still failing after fallback; stopping", {
                 reason,
+                attempt,
               });
               yield* SubscriptionRef.update(state, (latest) => ({
                 ...latest,
@@ -967,13 +928,7 @@ export const makeBackendInstance = Effect.fn("makeBackendInstance")(function* (
               }));
               return;
             }
-            const attempt = previous + 1;
-            const exhausted = attempt >= (retryLimit ?? MAX_PREFLIGHT_FAILURE_ATTEMPTS);
-            yield* SubscriptionRef.update(state, (latest) => ({
-              ...latest,
-              preflightFailureAttempt: exhausted ? ("fallback" as const) : attempt,
-            }));
-            if (exhausted) {
+            if (attempt === attemptLimit) {
               yield* logInstanceError(
                 "backend preflight failed repeatedly; surfacing and falling back",
                 { reason, attempt },
@@ -1106,9 +1061,7 @@ export const makeBackendInstance = Effect.fn("makeBackendInstance")(function* (
                       desiredRunning: false,
                     }));
                     if (stateDirOwned) {
-                      yield* (spec.onStateDirOwned?.(config.value) ?? Effect.void).pipe(
-                        Effect.ignore,
-                      );
+                      yield* (spec.onStateDirOwned?.() ?? Effect.void).pipe(Effect.ignore);
                     } else {
                       yield* logInstanceError("backend refused incompatible database", { reason });
                       yield* reportStartupFailure(
@@ -1155,42 +1108,28 @@ export const makeBackendInstance = Effect.fn("makeBackendInstance")(function* (
                 exitObserved: true,
               })),
             onReady: Effect.fn("desktop.backendInstance.onReady")(function* (pid) {
-              // Hold mutex across spec.onReady so stop/finalizeRun cannot run onShutdown before it fires.
-              const becameReady = yield* mutex.withPermits(1)(
-                Effect.gen(function* () {
-                  const isCurrentRun = yield* SubscriptionRef.modify(state, (latest) => {
-                    const activeRun = Option.getOrUndefined(latest.active);
-                    if (
-                      activeRun?.id !== runId ||
-                      !latest.desiredRunning ||
-                      activeRun.stopRequested ||
-                      activeRun.exitObserved
-                    ) {
-                      return [false, latest] as const;
-                    }
+              const isCurrentRun = yield* SubscriptionRef.modify(state, (latest) => {
+                const activeRun = Option.getOrUndefined(latest.active);
+                if (activeRun?.id !== runId) {
+                  return [false, latest] as const;
+                }
 
-                    return [
-                      true,
-                      {
-                        ...latest,
-                        restartAttempt: 0,
-                        ready: true,
-                      },
-                    ] as const;
-                  });
-                  if (!isCurrentRun) {
-                    return false;
-                  }
-
-                  yield* Ref.set(migrationProgress, null);
-                  yield* spec.onMigrationProgress?.(null) ?? Effect.void;
-                  yield* spec.onReady?.(config.value.httpBaseUrl, pid) ?? Effect.void;
-                  return true;
-                }),
-              );
-              if (!becameReady) {
+                return [
+                  true,
+                  {
+                    ...latest,
+                    restartAttempt: 0,
+                    ready: true,
+                  },
+                ] as const;
+              });
+              if (!isCurrentRun) {
                 return;
               }
+
+              yield* Ref.set(migrationProgress, null);
+              yield* spec.onMigrationProgress?.(null) ?? Effect.void;
+              yield* spec.onReady?.(config.value.httpBaseUrl, pid) ?? Effect.void;
               if (
                 config.value.runningDistro !== undefined &&
                 config.value.wslRuntimeId !== undefined

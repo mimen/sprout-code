@@ -1,12 +1,12 @@
-import { type ServerConfig, ServerNpmReleaseError } from "@t3tools/contracts/server";
+import { type ServerConfig, ServerNpmReleaseError } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import * as Atom from "effect/reactivity/Atom";
-import { mSource, msg } from "gt-react";
+import { Atom } from "effect/reactivity";
+import { msg } from "gt-react";
 
-import type { MessageResolver } from "../i18n/messages";
+import { m, type MessageResolver } from "../i18n/messages";
 
 import { environmentSummaries } from "./presentation";
 import { primaryEnvironmentIdAtom } from "./primaryEnvironment";
@@ -17,25 +17,25 @@ const isServerNpmReleaseError = Schema.is(ServerNpmReleaseError);
 function unsupportedLookup(config: ServerConfig | null): ServerNpmReleaseError | null {
   if (config === null) {
     return new ServerNpmReleaseError({
-      reason: msg("Connect to this server to check releases."),
+      reason: m(msg("Connect to this server to check releases.")),
     });
   }
   return config.environment.capabilities.npmReleaseLookup === true
     ? null
     : new ServerNpmReleaseError({
-        reason: msg(
-          "This server does not support registry lookups. Update it before switching tracks.",
+        reason: m(
+          msg("This server does not support registry lookups. Update it before switching tracks."),
         ),
       });
 }
 
 export function npmReleaseFailureMessage(
   cause: Cause.Cause<unknown>,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ): string {
   const error = Option.getOrUndefined(Cause.findErrorOption(cause));
   return isServerNpmReleaseError(error)
-    ? new ServerNpmReleaseError({ reason: resolve(error.reason) }).message
+    ? error.message
     : resolve(
         msg(
           "Could not check this environment's npm registry. Check the connection and registry settings.",
@@ -55,7 +55,7 @@ export const npmReleaseAtom = Atom.family((spec: string) =>
       ) ?? candidates[0];
     if (environmentId === undefined) {
       return Effect.fail(
-        new ServerNpmReleaseError({ reason: msg("Connect to a server to check releases.") }),
+        new ServerNpmReleaseError({ reason: m(msg("Connect to a server to check releases.")) }),
       );
     }
     const unsupported = unsupportedLookup(get(serverEnvironment.configValueAtom(environmentId)));

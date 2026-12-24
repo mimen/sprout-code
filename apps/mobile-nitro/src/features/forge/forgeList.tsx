@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import * as Atom from "effect/reactivity/Atom";
+import { Atom } from "effect/reactivity";
 import { msg, type Msg } from "gt-i18n";
 
 import { useMessages } from "../../i18n/messages.ts";

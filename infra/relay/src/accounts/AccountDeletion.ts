@@ -28,7 +28,6 @@ import {
   relayDeliveryAttempts,
   relayEnvironmentCredentials,
   relayEnvironmentLinks,
-  relayHostRequestAddresses,
   relayHostRequests,
   relayLiveActivities,
   relayManagedEndpointAllocations,
@@ -238,9 +237,6 @@ const make = Effect.gen(function* () {
               .where(sameIdentity(relayEnvironmentCredentials));
             yield* db.delete(relayAgentActivityRows).where(sameIdentity(relayAgentActivityRows));
           }
-          yield* db
-            .delete(relayHostRequestAddresses)
-            .where(eq(relayHostRequestAddresses.userId, userId));
           yield* db.delete(relayLiveActivities).where(eq(relayLiveActivities.userId, userId));
           yield* db.delete(relayMobileDevices).where(eq(relayMobileDevices.userId, userId));
           yield* db.delete(relayDeliveryAttempts).where(eq(relayDeliveryAttempts.userId, userId));

@@ -114,17 +114,17 @@ export function ReadAloudMarkdownText(
                 const from = readAloudSelectionSource(readAloud.markdown, shown, selection, {
                   math,
                 });
-                void readAloudController
-                  .start(
-                    readAloud.id,
-                    readAloud.markdown,
-                    settings,
-                    from ?? undefined,
-                    from !== null,
-                    undefined,
-                    { windowsDrivePaths: markdownProps.windowsDrivePaths },
-                  )
-                  .then(() => alertReadAloudError(readAloud.id, gt`Could not read aloud`));
+                void (
+                  from === null
+                    ? readAloudController.start(readAloud.id, readAloud.markdown, settings)
+                    : readAloudController.start(
+                        readAloud.id,
+                        readAloud.markdown,
+                        settings,
+                        from,
+                        true,
+                      )
+                ).then(() => alertReadAloudError(readAloud.id, gt`Could not read aloud`));
               }
             : undefined
         }

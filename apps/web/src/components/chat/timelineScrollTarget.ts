@@ -1,5 +1,3 @@
-import { isElementOfAnyWindow } from "../../lib/ownerWindow";
-
 export function isHorizontalWheel(
   deltaY: number,
   wheel?: Pick<WheelEvent, "deltaX" | "shiftKey">,
@@ -14,7 +12,7 @@ export function isTimelineScrollTarget(
   deltaY: number,
   wheel?: Pick<WheelEvent, "deltaX" | "shiftKey">,
 ): boolean {
-  if (!isElementOfAnyWindow(target) || !timeline.contains(target) || deltaY === 0) return false;
+  if (!(target instanceof Element) || !timeline.contains(target) || deltaY === 0) return false;
   if (isHorizontalWheel(deltaY, wheel)) return false;
 
   for (

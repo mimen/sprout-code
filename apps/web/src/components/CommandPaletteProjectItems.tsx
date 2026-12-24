@@ -1,11 +1,10 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
+import type { EnvironmentId, EnvironmentMachineKind } from "@t3tools/contracts";
 import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
 import { projectSearchPathTerm } from "@t3tools/shared/paletteSearch";
-import { mSource, T, useGT } from "gt-react";
+import { T, useGT } from "gt-react";
 import { Fragment } from "react";
 
-import type { MessageResolver } from "../i18n/messages";
+import { m, type MessageResolver } from "../i18n/messages";
 import type { SidebarProjectSnapshot } from "../sidebarProjectGrouping";
 import {
   buildCommandPaletteProjectMetadata,
@@ -49,10 +48,7 @@ function projectFaviconIcon(input: ProjectItemsInput) {
 }
 
 /** Projects as root search results; a grouped project matches on every member. */
-export function buildProjectSearchItems(
-  input: ProjectItemsInput,
-  resolve: MessageResolver = mSource,
-) {
+export function buildProjectSearchItems(input: ProjectItemsInput, resolve: MessageResolver = m) {
   const membersOf = (project: CommandPaletteProject) =>
     input.projectGroupByTargetKey.get(`${project.environmentId}:${project.id}`)?.memberProjects ?? [
       project,
@@ -164,9 +160,7 @@ function ProjectLocationDescription(props: {
         </span>
       </span>
       <CommandPaletteMetaDot />
-      <span dir="ltr" className="min-w-0 flex-1 truncate">
-        {props.workspaceRoot}
-      </span>
+      <span className="min-w-0 flex-1 truncate">{props.workspaceRoot}</span>
     </span>
   );
 }

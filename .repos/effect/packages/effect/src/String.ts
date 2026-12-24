@@ -257,20 +257,15 @@ export const uncapitalize = <T extends string>(self: T): Uncapitalize<T> => {
  * import { pipe, String } from "effect"
  *
  * pipe("abc", String.replace("b", "d")) // => "adc"
- * String.replace("hello world", "world", "Effect") // => "hello Effect"
+ * pipe("hello world", String.replace("world", "Effect")) // => "hello Effect"
  * ```
  *
  * @stability stable
  * @category transforming
  * @since 2.0.0
  */
-export const replace: {
-  (searchValue: string | RegExp, replaceValue: string): (self: string) => string
-  (self: string, searchValue: string | RegExp, replaceValue: string): string
-} = dual(
-  3,
-  (self: string, searchValue: string | RegExp, replaceValue: string): string => self.replace(searchValue, replaceValue)
-)
+export const replace = (searchValue: string | RegExp, replaceValue: string) => (self: string): string =>
+  self.replace(searchValue, replaceValue)
 
 /**
  * Type-level representation of trimming whitespace from both ends of a string.
@@ -392,18 +387,14 @@ export const trimEnd = <A extends string>(self: A): TrimEnd<A> => self.trimEnd()
  * import { pipe, String } from "effect"
  *
  * pipe("abcd", String.slice(1, 3)) // => "bc"
- * String.slice("hello world", 0, 5) // => "hello"
+ * pipe("hello world", String.slice(0, 5)) // => "hello"
  * ```
  *
  * @stability stable
  * @category transforming
  * @since 2.0.0
  */
-export const slice: {
-  (start?: number, end?: number): (self: string) => string
-  (self: string, start?: number, end?: number): string
-} = (a?: string | number, b?: number, c?: number): any =>
-  typeof a === "string" ? a.slice(b, c) : (self: string) => self.slice(a, b)
+export const slice = (start?: number, end?: number) => (self: string): string => self.slice(start, end)
 
 /**
  * Checks whether a `string` is empty.
@@ -480,31 +471,6 @@ export const isWellFormed = (self: string): boolean =>
   (self as WellFormedNative).isWellFormed?.() ?? !loneSurrogate.test(self)
 
 /**
- * Checks whether a string contains at least one non-whitespace character.
- *
- * **Details**
- *
- * Uses JavaScript whitespace semantics, matching `trim`. Empty strings and
- * whitespace-only strings return `false`; the input is not modified.
- *
- * **Example** (Checking for non-whitespace characters)
- *
- * ```ts import.meta.vitest
- * import { String } from "effect"
- *
- * String.hasNonWhitespace("hello") // => true
- * String.hasNonWhitespace("  hello  ") // => true
- * String.hasNonWhitespace("") // => false
- * String.hasNonWhitespace(" \t\n") // => false
- * ```
- *
- * @stability stable
- * @category predicates
- * @since 4.2.0
- */
-export const hasNonWhitespace = (self: string): boolean => /\S/u.test(self)
-
-/**
  * Returns the JavaScript string length, measured in UTF-16 code units.
  *
  * **Example** (Getting string length)
@@ -556,18 +522,15 @@ export const split: {
  * import { pipe, String } from "effect"
  *
  * pipe("hello world", String.includes("world")) // => true
- * String.includes("hello world", "foo") // => false
+ * pipe("hello world", String.includes("foo")) // => false
  * ```
  *
  * @stability stable
  * @category predicates
  * @since 2.0.0
  */
-export const includes: {
-  (searchString: string, position?: number): (self: string) => boolean
-  (self: string, searchString: string, position?: number): boolean
-} = (a: string, b?: string | number, c?: number): any =>
-  typeof b === "string" ? a.includes(b, c) : (self: string) => self.includes(a, b)
+export const includes = (searchString: string, position?: number) => (self: string): boolean =>
+  self.includes(searchString, position)
 
 /**
  * Returns `true` if the string starts with the specified search string.
@@ -578,18 +541,15 @@ export const includes: {
  * import { pipe, String } from "effect"
  *
  * pipe("hello world", String.startsWith("hello")) // => true
- * String.startsWith("hello world", "world") // => false
+ * pipe("hello world", String.startsWith("world")) // => false
  * ```
  *
  * @stability stable
  * @category predicates
  * @since 2.0.0
  */
-export const startsWith: {
-  (searchString: string, position?: number): (self: string) => boolean
-  (self: string, searchString: string, position?: number): boolean
-} = (a: string, b?: string | number, c?: number): any =>
-  typeof b === "string" ? a.startsWith(b, c) : (self: string) => self.startsWith(a, b)
+export const startsWith = (searchString: string, position?: number) => (self: string): boolean =>
+  self.startsWith(searchString, position)
 
 /**
  * Returns `true` if the string ends with the specified search string.
@@ -600,18 +560,15 @@ export const startsWith: {
  * import { pipe, String } from "effect"
  *
  * pipe("hello world", String.endsWith("world")) // => true
- * String.endsWith("hello world", "hello") // => false
+ * pipe("hello world", String.endsWith("hello")) // => false
  * ```
  *
  * @stability stable
  * @category predicates
  * @since 2.0.0
  */
-export const endsWith: {
-  (searchString: string, position?: number): (self: string) => boolean
-  (self: string, searchString: string, position?: number): boolean
-} = (a: string, b?: string | number, c?: number): any =>
-  typeof b === "string" ? a.endsWith(b, c) : (self: string) => self.endsWith(a, b)
+export const endsWith = (searchString: string, position?: number) => (self: string): boolean =>
+  self.endsWith(searchString, position)
 
 /**
  * Returns the character code at the specified index safely, or `None` if the index is out of bounds.
@@ -647,18 +604,14 @@ export const charCodeAt: {
  * import { pipe, String } from "effect"
  *
  * pipe("abcd", String.substring(1)) // => "bcd"
- * String.substring("abcd", 1, 3) // => "bc"
+ * pipe("abcd", String.substring(1, 3)) // => "bc"
  * ```
  *
  * @stability stable
  * @category transforming
  * @since 2.0.0
  */
-export const substring: {
-  (start: number, end?: number): (self: string) => string
-  (self: string, start: number, end?: number): string
-} = (a: string | number, b?: any, c?: number): any =>
-  typeof a === "string" ? a.substring(b, c) : (self: string) => self.substring(a, b)
+export const substring = (start: number, end?: number) => (self: string): string => self.substring(start, end)
 
 /**
  * Returns the character at the specified relative index safely, or `None` if the index is out of bounds.
@@ -727,11 +680,7 @@ export const codePointAt: {
 } = dual(2, (self: string, index: number): Option.Option<number> => Option.fromUndefinedOr(self.codePointAt(index)))
 
 /**
- * Returns the index of the first occurrence of a substring, or `None` if not found.
- *
- * **Details**
- *
- * Searches forward from `position` (default: `0`).
+ * Returns the index of the first occurrence of a substring safely, or `None` if not found.
  *
  * **Example** (Finding the first substring index)
  *
@@ -739,26 +688,18 @@ export const codePointAt: {
  * import { Option, pipe, String } from "effect"
  *
  * pipe("abbbc", String.indexOf("b")) // => Option.some(1)
- * String.indexOf("abbbc", "z") // => Option.none()
- * String.indexOf("ababa", "a", 1) // => Option.some(2)
+ * pipe("abbbc", String.indexOf("z")) // => Option.none()
  * ```
  *
  * @stability stable
  * @category searching
  * @since 2.0.0
  */
-export const indexOf: {
-  (searchString: string, position?: number): (self: string) => Option.Option<number>
-  (self: string, searchString: string, position?: number): Option.Option<number>
-} = (a: string, b?: string | number, c?: number): any =>
-  typeof b === "string" ? toIndex(a.indexOf(b, c)) : (self: string) => toIndex(self.indexOf(a, b))
+export const indexOf = (searchString: string) => (self: string): Option.Option<number> =>
+  Option.filter(Option.some(self.indexOf(searchString)), number.isGreaterThanOrEqualTo(0))
 
 /**
- * Returns the index of the last occurrence of a substring, or `None` if not found.
- *
- * **Details**
- *
- * Searches backward from `position` (default: the end of the string).
+ * Returns the index of the last occurrence of a substring safely, or `None` if not found.
  *
  * **Example** (Finding the last substring index)
  *
@@ -766,21 +707,15 @@ export const indexOf: {
  * import { Option, pipe, String } from "effect"
  *
  * pipe("abbbc", String.lastIndexOf("b")) // => Option.some(3)
- * String.lastIndexOf("abbbc", "d") // => Option.none()
- * String.lastIndexOf("ababa", "a", 3) // => Option.some(2)
+ * pipe("abbbc", String.lastIndexOf("d")) // => Option.none()
  * ```
  *
  * @stability stable
  * @category searching
  * @since 2.0.0
  */
-export const lastIndexOf: {
-  (searchString: string, position?: number): (self: string) => Option.Option<number>
-  (self: string, searchString: string, position?: number): Option.Option<number>
-} = (a: string, b?: string | number, c?: number): any =>
-  typeof b === "string" ? toIndex(a.lastIndexOf(b, c)) : (self: string) => toIndex(self.lastIndexOf(a, b))
-
-const toIndex = (i: number): Option.Option<number> => i >= 0 ? Option.some(i) : Option.none()
+export const lastIndexOf = (searchString: string) => (self: string): Option.Option<number> =>
+  Option.filter(Option.some(self.lastIndexOf(searchString)), number.isGreaterThanOrEqualTo(0))
 
 /**
  * Computes locale-aware ordering for two strings, with optional locales and
@@ -794,20 +729,16 @@ const toIndex = (i: number): Option.Option<number> => i >= 0 ? Option.some(i) : 
  *
  * pipe("a", String.localeCompare("b")) // => -1
  * pipe("b", String.localeCompare("a")) // => 1
- * String.localeCompare("a", "a") // => 0
+ * pipe("a", String.localeCompare("a")) // => 0
  * ```
  *
  * @stability stable
  * @category comparisons
  * @since 2.0.0
  */
-export const localeCompare: {
-  (that: string, locales?: Array<string>, options?: Intl.CollatorOptions): (self: string) => Ordering.Ordering
-  (self: string, that: string, locales?: Array<string>, options?: Intl.CollatorOptions): Ordering.Ordering
-} = (a: string, b?: any, c?: any, d?: Intl.CollatorOptions): any =>
-  typeof b === "string"
-    ? number.sign(a.localeCompare(b, c, d))
-    : (self: string) => number.sign(self.localeCompare(a, b, c))
+export const localeCompare =
+  (that: string, locales?: Array<string>, options?: Intl.CollatorOptions) => (self: string): Ordering.Ordering =>
+    number.sign(self.localeCompare(that, locales, options))
 
 /**
  * Matches a string against a pattern safely and returns `Option.some` with the match
@@ -823,20 +754,15 @@ export const localeCompare: {
  *   String.match(/l+/),
  *   Option.map((match) => [match[0], match.index])
  * ) // => Option.some(["ll", 2])
- * String.match("hello", /x/) // => Option.none()
+ * pipe("hello", String.match(/x/)) // => Option.none()
  * ```
  *
  * @stability stable
  * @category searching
  * @since 2.0.0
  */
-export const match: {
-  (regExp: RegExp | string): (self: string) => Option.Option<RegExpMatchArray>
-  (self: string, regExp: RegExp | string): Option.Option<RegExpMatchArray>
-} = dual(
-  2,
-  (self: string, regExp: RegExp | string): Option.Option<RegExpMatchArray> => Option.fromNullOr(self.match(regExp))
-)
+export const match = (regExp: RegExp | string) => (self: string): Option.Option<RegExpMatchArray> =>
+  Option.fromNullOr(self.match(regExp))
 
 /**
  * Returns an iterator over all regular expression matches in the string using
@@ -850,17 +776,13 @@ export const match: {
  * const matches = pipe("hello world", String.matchAll(/l/g))
  *
  * Array.from(matches, (match) => [match[0], match.index]) // => [["l", 2], ["l", 3], ["l", 9]]
- * Array.from(String.matchAll("hello", /l/g), (match) => match.index) // => [2, 3]
  * ```
  *
  * @stability stable
  * @category searching
  * @since 2.0.0
  */
-export const matchAll: {
-  (regExp: RegExp): (self: string) => IterableIterator<RegExpMatchArray>
-  (self: string, regExp: RegExp): IterableIterator<RegExpMatchArray>
-} = dual(2, (self: string, regExp: RegExp): IterableIterator<RegExpMatchArray> => self.matchAll(regExp))
+export const matchAll = (regExp: RegExp) => (self: string): IterableIterator<RegExpMatchArray> => self.matchAll(regExp)
 
 /**
  * Normalizes a string according to the specified Unicode normalization form.
@@ -927,18 +849,15 @@ export const toWellFormed = (self: string): string =>
  * import { pipe, String } from "effect"
  *
  * pipe("a", String.padEnd(5)) // => "a    "
- * String.padEnd("a", 5, "_") // => "a____"
+ * pipe("a", String.padEnd(5, "_")) // => "a____"
  * ```
  *
  * @stability stable
  * @category transforming
  * @since 2.0.0
  */
-export const padEnd: {
-  (maxLength: number, fillString?: string): (self: string) => string
-  (self: string, maxLength: number, fillString?: string): string
-} = (a: string | number, b?: any, c?: string): any =>
-  typeof a === "string" ? a.padEnd(b, c) : (self: string) => self.padEnd(a, b)
+export const padEnd = (maxLength: number, fillString?: string) => (self: string): string =>
+  self.padEnd(maxLength, fillString)
 
 /**
  * Pads the string from the start with a given fill string to a specified length.
@@ -949,18 +868,15 @@ export const padEnd: {
  * import { pipe, String } from "effect"
  *
  * pipe("a", String.padStart(5)) // => "    a"
- * String.padStart("a", 5, "_") // => "____a"
+ * pipe("a", String.padStart(5, "_")) // => "____a"
  * ```
  *
  * @stability stable
  * @category transforming
  * @since 2.0.0
  */
-export const padStart: {
-  (maxLength: number, fillString?: string): (self: string) => string
-  (self: string, maxLength: number, fillString?: string): string
-} = (a: string | number, b?: any, c?: string): any =>
-  typeof a === "string" ? a.padStart(b, c) : (self: string) => self.padStart(a, b)
+export const padStart = (maxLength: number, fillString?: string) => (self: string): string =>
+  self.padStart(maxLength, fillString)
 
 /**
  * Repeats the string the specified number of times.
@@ -975,17 +891,14 @@ export const padStart: {
  * import { pipe, String } from "effect"
  *
  * pipe("a", String.repeat(5)) // => "aaaaa"
- * String.repeat("hello", 3) // => "hellohellohello"
+ * pipe("hello", String.repeat(3)) // => "hellohellohello"
  * ```
  *
  * @stability stable
  * @category transforming
  * @since 2.0.0
  */
-export const repeat: {
-  (count: number): (self: string) => string
-  (self: string, count: number): string
-} = dual(2, (self: string, count: number): string => self.repeat(Count.normalize(count)))
+export const repeat = (count: number) => (self: string): string => self.repeat(Count.normalize(count))
 
 /**
  * Replaces all occurrences of a substring or pattern in a string.
@@ -996,21 +909,15 @@ export const repeat: {
  * import { pipe, String } from "effect"
  *
  * pipe("ababb", String.replaceAll("b", "c")) // => "acacc"
- * String.replaceAll("ababb", /ba/g, "cc") // => "accbb"
+ * pipe("ababb", String.replaceAll(/ba/g, "cc")) // => "accbb"
  * ```
  *
  * @stability stable
  * @category transforming
  * @since 2.0.0
  */
-export const replaceAll: {
-  (searchValue: string | RegExp, replaceValue: string): (self: string) => string
-  (self: string, searchValue: string | RegExp, replaceValue: string): string
-} = dual(
-  3,
-  (self: string, searchValue: string | RegExp, replaceValue: string): string =>
-    self.replaceAll(searchValue, replaceValue)
-)
+export const replaceAll = (searchValue: string | RegExp, replaceValue: string) => (self: string): string =>
+  self.replaceAll(searchValue, replaceValue)
 
 /**
  * Returns the index of the first match for a string or regular expression safely, or
@@ -1033,7 +940,11 @@ export const replaceAll: {
 export const search: {
   (regExp: RegExp | string): (self: string) => Option.Option<number>
   (self: string, regExp: RegExp | string): Option.Option<number>
-} = dual(2, (self: string, regExp: RegExp | string): Option.Option<number> => toIndex(self.search(regExp)))
+} = dual(
+  2,
+  (self: string, regExp: RegExp | string): Option.Option<number> =>
+    Option.filter(Option.some(self.search(regExp)), number.isGreaterThanOrEqualTo(0))
+)
 
 /**
  * Converts the string to lowercase according to the specified locale.

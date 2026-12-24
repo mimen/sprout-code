@@ -25,7 +25,6 @@ import * as Cause from "effect/Cause"
 import type * as Clock from "effect/Clock"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
-import * as Hex from "effect/encoding/Hex"
 import * as Exit from "effect/Exit"
 import { constTrue, dual } from "effect/Function"
 import * as Layer from "effect/Layer"
@@ -117,17 +116,11 @@ export const make: Effect.Effect<Tracer.Tracer, never, OtelTracer> = Effect.map(
           return primitive["~effect/Effect/evaluate"](fiber)
         }
 
-        const active = Otel.context.active()
-        let installed = installedContexts.get(currentSpan)
-        if (installed?.context === active) {
-          return primitive["~effect/Effect/evaluate"](fiber)
-        }
-        if (installed?.active !== active) {
-          const context = populateContext(active, currentSpan)
-          installed = { active, context: context.setValue(EffectSpanKey, Otel.trace.getSpan(context)) }
-          installedContexts.set(currentSpan, installed)
-        }
-        return Otel.context.with(installed.context, () => primitive["~effect/Effect/evaluate"](fiber))
+        const context = populateContext(Otel.context.active(), currentSpan)
+        return Otel.context.with(
+          context.setValue(EffectSpanKey, Otel.trace.getSpan(context)),
+          () => primitive["~effect/Effect/evaluate"](fiber)
+        )
       }
     })
 )
@@ -441,28 +434,25 @@ export class OtelSpan implements Tracer.Span {
     const active = contextApi.active()
     const fromActive = options.root !== true && Option.isNone(options.parent)
     this.parent = fromActive ? getOtelParent(traceApi, active, options.annotations) : options.parent
-    const parentContext = Option.isNone(this.parent) ?
-      Otel.trace.deleteSpan(active) :
-      // Preserve the active span object: Sentry records children on it.
-      fromActive && !overridesTraceContext(options.annotations) ?
-      active :
-      populateContext(active, this.parent.value, options.annotations)
-    this.span = options.sampled
-      ? tracer.startSpan(
-        options.name,
-        {
-          startTime: nanosToHrTime(options.startTime),
-          links: options.links.length > 0
-            ? options.links.map((link) => ({
-              context: makeSpanContext(link.span),
-              attributes: recordToAttributes(link.attributes)
-            }))
-            : undefined as any,
-          kind: kindMap[this.kind]
-        },
-        parentContext
-      )
-      : makeUnsampledSpan(traceApi, traceApi.getSpanContext(parentContext))
+    this.span = tracer.startSpan(
+      options.name,
+      {
+        startTime: nanosToHrTime(options.startTime),
+        links: options.links.length > 0
+          ? options.links.map((link) => ({
+            context: makeSpanContext(link.span),
+            attributes: recordToAttributes(link.attributes)
+          }))
+          : undefined as any,
+        kind: kindMap[this.kind]
+      },
+      Option.isNone(this.parent) ?
+        Otel.trace.deleteSpan(active) :
+        // Keep the active span object: some SDKs, such as Sentry, record children on it.
+        fromActive && !overridesTraceContext(options.annotations) ?
+        active :
+        populateContext(active, this.parent.value, options.annotations)
+    )
     const spanContext = this.span.spanContext()
     this.spanId = spanContext.spanId
     this.traceId = spanContext.traceId
@@ -530,21 +520,6 @@ export class OtelSpan implements Tracer.Span {
   }
 }
 
-const randomId = (length: 16 | 32, invalid: string): string => {
-  const id = Hex.random(length)
-  return id === invalid ? `${invalid.slice(0, -1)}1` : id
-}
-
-const makeUnsampledSpan = (traceApi: Otel.TraceAPI, parent: Otel.SpanContext | undefined): Otel.Span => {
-  const valid = parent !== undefined && traceApi.isSpanContextValid(parent)
-  return traceApi.wrapSpanContext({
-    traceId: valid ? parent.traceId : randomId(32, Otel.INVALID_TRACEID),
-    spanId: randomId(16, Otel.INVALID_SPANID),
-    traceFlags: Otel.TraceFlags.NONE,
-    traceState: (valid ? parent.traceState : undefined)!
-  })
-}
-
 const isSampled = (traceFlags: Otel.TraceFlags): boolean =>
   (traceFlags & Otel.TraceFlags.SAMPLED) === Otel.TraceFlags.SAMPLED
 
@@ -552,11 +527,6 @@ class OtelParentSpanContext extends Context.Service<
   OtelParentSpanContext,
   Otel.SpanContext
 >()("@effect/opentelemetry/Tracer/OtelParentSpanContext") {}
-
-const installedContexts = new WeakMap<
-  Tracer.AnySpan,
-  { readonly active: Otel.Context; readonly context: Otel.Context }
->()
 
 // Prevents re-entry from inheriting Effect-installed spans.
 const EffectSpanKey = Otel.createContextKey("@effect/opentelemetry/OtelTracer/EffectSpan")
@@ -664,6 +634,6 @@ export const populateContext = (
   span: Tracer.AnySpan,
   annotations?: Context.Context<never> | undefined
 ): Otel.Context =>
-  OtelSpanTypeId in span ?
-    Otel.trace.setSpan(context, (span as OtelSpan).span) :
+  span instanceof OtelSpan ?
+    Otel.trace.setSpan(context, span.span) :
     Otel.trace.setSpanContext(context, makeSpanContext(span, annotations))

@@ -1,11 +1,8 @@
-import {
-  SourceControlProviderKind,
-  SourceControlProviderError,
-  type ChangeRequest,
-} from "@t3tools/contracts/sourceControl";
+import { SourceControlProviderKind } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import { SourceControlProviderError, type ChangeRequest } from "@t3tools/contracts";
 import {
   parseGitRemoteHost,
   unknownRemoteProvider as unknownHostProvider,
@@ -25,11 +22,7 @@ import {
   type SourceControlCliDiscoverySpec,
   type SourceControlUnknownRemoteRefinementInput,
 } from "@t3tools/source-control-core/server/discovery";
-import {
-  HOST_LINE_PATTERN,
-  findAuthenticatedGitLabHost,
-  parseGitLabAuthStatusHosts,
-} from "./gitLabAuthStatus.ts";
+import { findAuthenticatedGitLabHost, parseGitLabAuthStatusHosts } from "./gitLabAuthStatus.ts";
 
 const decodeLinkSubject = Schema.decodeUnknownEffect(
   Schema.fromJsonString(
@@ -84,14 +77,10 @@ function parseGitLabAuth(input: SourceControlAuthProbeInput) {
   }
 
   if (input.exitCode !== 0) {
-    const detail = firstSafeAuthLine(output);
     return providerAuth({
       status: "unauthenticated",
       host,
-      detail:
-        detail && !HOST_LINE_PATTERN.test(detail)
-          ? detail
-          : "Run `glab auth login` to authenticate GitLab CLI.",
+      detail: firstSafeAuthLine(output) ?? "Run `glab auth login` to authenticate GitLab CLI.",
     });
   }
 
@@ -197,49 +186,7 @@ export const discovery = {
 
 export const make = Effect.gen(function* () {
   const gitlab = yield* GitLabCli.GitLabCli;
-  const { git, process } = yield* SourceControlHost.SourceControlHost;
-
-  const publishHost = Effect.fn("GitLabSourceControlProvider.publishHost")(
-    function* ({ cwd }: { readonly cwd: string }) {
-      const remotes = yield* process.run({
-        operation: "GitLabSourceControlProvider.publishHost.remotes",
-        command: "git",
-        args: ["remote", "-v"],
-        cwd,
-      });
-      if (remotes.stdout.trim()) {
-        // glab can list every login for gitlab.com, even a single unrelated one. Only
-        // trust a scoped result when the checkout points to that host alone.
-        const hosts = new Set(
-          remotes.stdout
-            .trim()
-            .split("\n")
-            .map((line) => parseGitRemoteHost(line.split(/\s+/)[1] ?? "")?.host),
-        );
-        if (hosts.size !== 1 || hosts.has(undefined)) return null;
-        const status = yield* process.run({
-          operation: "GitLabSourceControlProvider.publishHost.status",
-          command: "glab",
-          args: discovery.authArgs,
-          env: GitLabCli.WITHOUT_ENVIRONMENT_TOKEN,
-          allowNonZeroExit: true,
-          timeoutMs: 5_000,
-          maxOutputBytes: 8_000,
-          cwd,
-        });
-        const context = parseGitLabAuthStatusHosts(combinedAuthOutput(status));
-        const host = context[0]?.host;
-        if (context.length !== 1 || !host || status.stdoutTruncated || status.stderrTruncated) {
-          return null;
-        }
-        return hosts.has(host) ? host : null;
-      }
-      const config = yield* gitlab.execute({ cwd, args: ["config", "get", "host"] });
-      const host = config.stdout.trim() || "gitlab.com";
-      return HOST_LINE_PATTERN.test(host) ? host : null;
-    },
-    Effect.orElseSucceed(() => null),
-  );
+  const { git } = yield* SourceControlHost.SourceControlHost;
 
   const readLinkSubject = Effect.fn("GitLabSourceControlProvider.readLinkSubject")(function* (
     input: { readonly cwd: string; readonly url: URL },
@@ -434,19 +381,8 @@ export const make = Effect.gen(function* () {
         );
       },
     ),
-    createRepository: Effect.fn("GitLabSourceControlProvider.createRepository")(function* (input) {
-      if (input.expectedHost && (yield* publishHost(input)) !== input.expectedHost) {
-        const detail =
-          "The GitLab destination could not be confirmed. Reopen the publish dialog and try again.";
-        return yield* new SourceControlProviderError({
-          provider: discovery.kind,
-          operation: "createRepository",
-          cwd: input.cwd,
-          detail,
-          cause: { userFacingDetail: detail },
-        });
-      }
-      return yield* gitlab.createRepository(input).pipe(
+    createRepository: Effect.fn("GitLabSourceControlProvider.createRepository")(function (input) {
+      return gitlab.createRepository(input).pipe(
         Effect.mapError(
           (error) =>
             new SourceControlProviderError({
@@ -463,7 +399,6 @@ export const make = Effect.gen(function* () {
         ),
       );
     }),
-    publishHost,
     getDefaultBranch: Effect.fn("GitLabSourceControlProvider.getDefaultBranch")(function (input) {
       return gitlab.getDefaultBranch(input).pipe(
         Effect.mapError(

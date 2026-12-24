@@ -6,7 +6,6 @@ import {
 } from "@t3tools/client-runtime/issue-selection";
 import { isSelected, toggleSelection } from "@t3tools/client-runtime/pull-request-selection";
 import { foldSearchText } from "@t3tools/shared/path";
-import { withTextDirectionMark } from "@t3tools/shared/textDirection";
 import { msg } from "gt-i18n";
 import { useState } from "react";
 import { useRoute } from "nitro-ui-navigation";
@@ -60,7 +59,7 @@ export function IssueLabelsScreen() {
       candidates={candidates.map((label) => ({
         key: label.name,
         title: label.name,
-        ...(label.description ? { subtitle: withTextDirectionMark(label.description) } : {}),
+        ...(label.description ? { subtitle: label.description } : {}),
         leading: <LabelDot color={labelColor(label.color)} />,
         selected: isSelected(draft, label.name, applied.has(label.name)),
       }))}

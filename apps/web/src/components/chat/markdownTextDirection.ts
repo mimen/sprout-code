@@ -13,10 +13,8 @@ type HastNode = {
 const BLOCK_TAGS = new Set([
   "blockquote",
   "br",
-  "dd",
   "details",
   "div",
-  "dt",
   "h1",
   "h2",
   "h3",

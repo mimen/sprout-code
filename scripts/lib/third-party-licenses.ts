@@ -586,22 +586,11 @@ async function collectProductionDependencyPackages(
     byIdentity: new Map(),
   };
   const visited = new Set<string>();
-  // Bundles share most of their tree, so the same edge would otherwise be resolved once per bundle.
-  const resolutions = new Map<string, ReturnType<typeof resolveDependencyPackage>>();
 
-  const visitManifest = async (
-    packageJsonPath: string,
-    bundle: string,
-    packageJson: PackageJson,
-  ): Promise<void> => {
+  const visitManifest = async (packageJsonPath: string, bundle: string): Promise<void> => {
+    const packageJson = await readPackageJson(packageJsonPath);
     for (const dependencyName of dependencyNames(packageJson)) {
-      const edge = `${packageJsonPath}\0${dependencyName}`;
-      let resolution = resolutions.get(edge);
-      if (!resolution) {
-        resolution = resolveDependencyPackage(dependencyName, packageJsonPath);
-        resolutions.set(edge, resolution);
-      }
-      const resolved = await resolution;
+      const resolved = await resolveDependencyPackage(dependencyName, packageJsonPath);
       if (!resolved) continue;
       const visitKey = `${bundle}:${resolved.packageRoot}`;
       if (visited.has(visitKey)) continue;
@@ -628,13 +617,12 @@ async function collectProductionDependencyPackages(
         }
       }
 
-      await visitManifest(dependencyPackageJsonPath, bundle, resolved.packageJson);
+      await visitManifest(dependencyPackageJsonPath, bundle);
     }
   };
 
   for (const manifest of packageManifests) {
-    const path = asPath(manifest.path);
-    await visitManifest(path, manifest.bundle, await readPackageJson(path));
+    await visitManifest(asPath(manifest.path), manifest.bundle);
   }
   return collection;
 }
@@ -659,18 +647,12 @@ async function addBundledModulePackages(
   moduleIds: ReadonlyArray<string>,
   bundle: string,
 ): Promise<void> {
-  const scanned = new Set<string>();
   for (const moduleId of moduleIds) {
     const filePath = moduleFilePath(moduleId);
     if (!filePath) continue;
     let found: Awaited<ReturnType<typeof findPackageRoot>>;
     try {
-      // Resolve symlinks before grouping: neighbouring links can point into different packages.
-      const resolved = await NodeFSP.realpath(filePath);
-      const directory = NodePath.dirname(resolved);
-      if (scanned.has(directory)) continue;
-      scanned.add(directory);
-      found = await findPackageRoot(resolved);
+      found = await findPackageRoot(await NodeFSP.realpath(filePath));
     } catch (error) {
       const code = isRecord(error) && typeof error.code === "string" ? error.code : null;
       if (code === "ENOENT" || code === "ENOTDIR") continue;

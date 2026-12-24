@@ -4,14 +4,11 @@ import * as NodeEvents from "node:events";
 import * as NodeStream from "node:stream";
 
 import * as EffectNodeStream from "@effect/platform-node/NodeStream";
-import { exitSignalFromCause } from "@t3tools/shared/AgentScope";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-
-import * as NonBlockingSpawner from "./NonBlockingSpawner.ts";
 
 export interface LaunchOptions {
   readonly cwd?: string | undefined;
@@ -31,6 +28,9 @@ export type Spawn = (
 export const spawnNative: Spawn = (command, args, options) =>
   NodeChildProcess.spawn(command, args, { ...options, stdio: [...options.stdio] });
 
+// Effect reports a signal exit only as this message.
+const SIGNAL_EXIT = /receipt of signal: '(SIG[A-Z0-9]+)'/;
+
 /** A ChildProcess whose streams exist at once and connect when the command starts. */
 class LaunchedChild extends NodeEvents.EventEmitter {
   pid: number | undefined;
@@ -39,8 +39,6 @@ class LaunchedChild extends NodeEvents.EventEmitter {
   killed = false;
   readonly stdio: ReadonlyArray<NodeStream.PassThrough | null>;
   pendingSignal: NodeJS.Signals | undefined;
-  /** Abandons a launch whose path checks still wait; one past them completes and gets the signal. */
-  cancelLaunch: () => void = () => {};
 
   constructor(stdio: LaunchOptions["stdio"]) {
     super();
@@ -64,7 +62,6 @@ class LaunchedChild extends NodeEvents.EventEmitter {
     this.killed = true;
     if (this.pid === undefined) {
       this.pendingSignal = signal;
-      this.cancelLaunch();
       return true;
     }
     try {
@@ -98,7 +95,8 @@ export const makeLaunch =
     const child = new LaunchedChild(options.stdio);
     const { signal } = options;
     const abort = () => child.kill();
-    signal?.addEventListener("abort", abort, { once: true });
+    if (signal?.aborted) child.kill();
+    else signal?.addEventListener("abort", abort, { once: true });
     const inputs = child.stdio.flatMap((stream, fd) =>
       stream !== null && fd !== 1 && fd !== 2 ? [[fd, stream] as const] : [],
     );
@@ -148,7 +146,8 @@ export const makeLaunch =
         Effect.catch((error) =>
           Effect.succeed<[number | null, NodeJS.Signals | null]>([
             null,
-            exitSignalFromCause(error) ?? "SIGKILL",
+            (SIGNAL_EXIT.exec(String((error.cause as Error | undefined)?.message))?.[1] ??
+              "SIGKILL") as NodeJS.Signals,
           ]),
         ),
       );
@@ -168,21 +167,7 @@ export const makeLaunch =
           child.emit("error", error.cause instanceof Error ? error.cause : error);
         }),
       ),
-      Effect.onInterrupt(() =>
-        Effect.sync(() => {
-          signal?.removeEventListener("abort", abort);
-          child.signalCode = child.pendingSignal ?? "SIGTERM";
-          for (const stream of child.stdio) stream?.end();
-          // kill() can land here synchronously, and a ChildProcess never emits inside it.
-          process.nextTick(() => child.emit("exit", null, child.signalCode));
-        }),
-      ),
     );
-    const fiber = Effect.runFork(
-      Effect.provideService(launch, NonBlockingSpawner.InterruptiblePathChecks, true),
-      { uninterruptible: true },
-    );
-    child.cancelLaunch = () => fiber.interruptUnsafe();
-    if (signal?.aborted) child.kill();
+    Effect.runFork(launch);
     return child;
   };

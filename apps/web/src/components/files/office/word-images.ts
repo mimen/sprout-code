@@ -2,12 +2,7 @@
 import type { ImageResolver } from "@betteroffice/docx/layout/render";
 import type { YrsMediaSource } from "@betteroffice/docx/yrs";
 import { officeImageBitmap } from "./image-bitmap";
-import {
-  intrinsicTileScale,
-  type VectorBitmap,
-  type VectorRequest,
-  type VectorSize,
-} from "./vector-pictures";
+import type { VectorBitmap, VectorRequest } from "./vector-pictures";
 
 /** An embedded image's source, which names a part of the package the session reads. */
 const mediaToken = /^media:(0|[1-9]\d*)$/u;
@@ -22,7 +17,7 @@ export function intrinsicSource(source: string) {
 /** How many bytes of decoded images stay for repaints; the least recently drawn go first past it. */
 const budget = 256 * 1024 * 1024;
 
-type Size = VectorSize;
+type Size = { readonly width: number; readonly height: number };
 
 type Decoded = {
   image: Promise<CanvasImageSource | null>;
@@ -37,7 +32,6 @@ type Decoded = {
         readonly blob: Blob;
         failed: boolean;
         intrinsic: ImageBitmap | undefined;
-        intrinsicSize: Size | undefined;
         intrinsicFailed: boolean;
       }
     | undefined;
@@ -70,7 +64,6 @@ export function createBitmapImageResolver(media: (token: string) => YrsMediaSour
           blob: decoded,
           failed: false,
           intrinsic: undefined,
-          intrinsicSize: undefined,
           intrinsicFailed: false,
         };
 
@@ -156,7 +149,7 @@ export function createBitmapImageResolver(media: (token: string) => YrsMediaSour
     },
     /** Keeps the window's rasterized SVG pictures in place of coarser ones. */
     provide(bitmaps: readonly VectorBitmap[]) {
-      for (const { asset, bitmap, size } of bitmaps) {
+      for (const { asset, bitmap } of bitmaps) {
         const intrinsic = asset.startsWith(intrinsicPrefix);
         const source = intrinsic ? asset.slice(intrinsicPrefix.length) : asset;
         const entry = cache.get(source);
@@ -179,7 +172,6 @@ export function createBitmapImageResolver(media: (token: string) => YrsMediaSour
           }
 
           entry.vector.intrinsic = bitmap;
-          entry.vector.intrinsicSize = size;
           continue;
         }
 
@@ -191,13 +183,6 @@ export function createBitmapImageResolver(media: (token: string) => YrsMediaSour
         entry.bitmap?.close();
         entry.bitmap = bitmap;
       }
-    },
-    /** Restores intrinsic tile dimensions when an SVG tile bitmap was capped at `maxImageSide`. */
-    tileScale(key: string) {
-      const source = key.startsWith(intrinsicPrefix) ? key.slice(intrinsicPrefix.length) : key;
-      const vector = cache.get(source)?.vector;
-
-      return intrinsicTileScale(vector?.intrinsicSize, vector?.intrinsic);
     },
     /** Closes the least recently drawn images past the budget. Call it between paints, never during one. */
     trim() {

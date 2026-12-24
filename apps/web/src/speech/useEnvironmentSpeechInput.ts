@@ -1,4 +1,3 @@
-import { useAtomValue } from "@effect/atom-react";
 import {
   cancelEnvironmentSpeechModelDownload,
   downloadEnvironmentSpeechModel,
@@ -7,42 +6,35 @@ import {
   getSpeechModelDownloadOutcome,
   prewarmEnvironmentSpeech,
   selectEnvironmentSpeechModel,
-  speechModelDownloadErrorDetail,
   VoiceTranscriptionError,
   voiceInputBlocksSubmission,
 } from "@t3tools/client-runtime/voice-input";
+import type { PreparedConnection } from "@t3tools/client-runtime/connection";
+import { AuthOrchestrationOperateScope, CLOUD_SPEECH_LABELS } from "@t3tools/contracts";
 import type {
-  EnvironmentPresentation as BaseEnvironmentPresentation,
-  PreparedConnection,
-} from "@t3tools/client-runtime/connection";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import {
-  CLOUD_SPEECH_LABELS,
-  type EnvironmentSpeechModel,
-  type EnvironmentSpeechStatus,
-  type SpeechBenchmarkTier,
-} from "@t3tools/contracts/speech";
+  EnvironmentId,
+  EnvironmentSpeechModel,
+  EnvironmentSpeechStatus,
+  ProjectId,
+  SpeechBenchmarkTier,
+} from "@t3tools/contracts";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { chooseSetupSpeechModel, encodeSpeechWav } from "@t3tools/shared/speech";
 import { useNavigate } from "@tanstack/react-router";
 import * as Option from "effect/Option";
-import * as Atom from "effect/reactivity/Atom";
-import { translatableMessage } from "@t3tools/client-runtime/errors";
-import { useMessages, msg, useGT } from "gt-react";
+import { msg, useGT } from "gt-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { toastManager } from "../components/ui/toast";
-
+import { m } from "../i18n/messages";
 import {
-  getClientSettings,
-  readEnvironmentSettings,
+  useClientSettings,
   useClientSettingsHydrated,
+  useEnvironmentSettings,
 } from "../hooks/useSettings";
 import { useIsClientHostEnvironment } from "../state/clientHostEnvironment";
-import { usePrimaryEnvironmentId } from "../state/environments";
-import { environmentPresentations } from "../state/presentation";
+import { useEnvironment, usePrimaryEnvironmentId } from "../state/environments";
 import { useEnvironmentScope, usePreparedConnection } from "../state/session";
 import { useAppleSpeechLocales } from "./appleSpeech";
 import { preferredSpeechLanguages } from "./preferredSpeechLanguages";
@@ -59,14 +51,11 @@ import {
   useRetainedVoiceInputSession,
   useVoiceInputSessionActivity,
   useVoiceInputSessionSnapshot,
-  type VoiceInputSessionActivity,
   type VoiceInputTarget,
 } from "./voiceInputSession";
 
 /** A product name, shown untranslated. */
 export const APPLE_SPEECH_LABEL = "Apple Speech";
-
-const NULL_PRESENTATION_ATOM = Atom.make<BaseEnvironmentPresentation | null>(null);
 
 const INITIAL_SETUP = {
   open: false,
@@ -125,15 +114,10 @@ type HookInput = {
   readonly offerSetup?: boolean | undefined;
   /** The editor shows a first-use model download beside its mic, so setup skips the dialog. */
   readonly inlineSetup?: boolean | undefined;
-  /** False for editors that do not show live text, sparing them its updates and the stream's partial text. */
+  /** False for editors that show neither the level nor live text, sparing them the many updates a second. */
   readonly readsActivity?: boolean | undefined;
-  readonly allowDraftEdits?: boolean;
-  /** True for editors that draw the microphone level from this hook; each level re-renders them. */
-  readonly readsLevel?: boolean | undefined;
   /** False keeps the transcript off the cleanup provider even when cleanup is on; the model test uses it. */
   readonly cleanup?: boolean | undefined;
-  readonly waitForDraft?: VoiceInputTarget["waitForDraft"];
-  readonly waitForSubmission?: VoiceInputTarget["waitForSubmission"];
   readonly readDraft: () => DraftInput;
   readonly commitDraft: (
     text: string,
@@ -167,36 +151,22 @@ export function useVoiceTranscriptionDestination() {
     hydrated && grant && grant.destination.kind !== "device"
       ? grant.destination.environmentId
       : null;
-  const environmentPresentationAtom =
-    environmentId === null
-      ? NULL_PRESENTATION_ATOM
-      : environmentPresentations.presentationAtom(environmentId);
-  const environmentLabel = useAtomValue(
-    environmentPresentationAtom,
-    (presentation) => presentation?.entry.target.label ?? null,
-  );
+  const environment = useEnvironment(environmentId);
   const clientHost = useIsClientHostEnvironment(environmentId);
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const primaryIsClientHost = useIsClientHostEnvironment(primaryEnvironmentId);
-  const primaryTranscribes = useAtomValue(
-    primaryEnvironmentId === null
-      ? NULL_PRESENTATION_ATOM
-      : environmentPresentations.presentationAtom(primaryEnvironmentId),
-    (presentation) =>
-      presentation?.serverConfig?.environment.capabilities.voiceTranscription === true,
-  );
+  const primaryTranscribes =
+    useEnvironment(primaryEnvironmentId)?.serverConfig?.environment.capabilities
+      .voiceTranscription === true;
   const connection = Option.getOrNull(usePreparedConnection(environmentId));
   const canDictate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const cloud = grant?.destination.kind === "cloud" ? grant.destination : undefined;
   const provider = cloud?.provider;
   const model = cloud?.provider === "openrouter" ? cloud.model : undefined;
-  const supported = useAtomValue(
-    environmentPresentationAtom,
-    (presentation) =>
-      presentation?.serverConfig?.environment.capabilities[
-        provider ? "cloudVoiceTranscription" : "voiceTranscription"
-      ] === true,
-  );
+  const supported =
+    environment?.serverConfig?.environment.capabilities[
+      provider ? "cloudVoiceTranscription" : "voiceTranscription"
+    ] === true;
   return {
     ...(hydrated && choice === null ? { offerFirstRunSetup: true } : {}),
     ...(hydrated && choice === null && primaryIsClientHost && primaryTranscribes
@@ -211,18 +181,14 @@ export function useVoiceTranscriptionDestination() {
     grantId: grant?.id ?? null,
     label: device
       ? APPLE_SPEECH_LABEL
-      : provider && environmentLabel !== null
-        ? gt`${{ provider: CLOUD_SPEECH_LABELS[provider] }} via ${{ environment: environmentLabel }}`
-        : environmentLabel,
+      : provider && environment
+        ? gt`${{ provider: CLOUD_SPEECH_LABELS[provider] }} via ${{ environment: environment.label }}`
+        : (environment?.label ?? null),
     prepared: supported && canDictate ? connection : null,
   };
 }
 
-const selectPreview = (activity: VoiceInputSessionActivity) => activity.preview;
-const selectLevel = (activity: VoiceInputSessionActivity) => activity.level;
-
 export function useEnvironmentSpeechInput(input: HookInput) {
-  const m = useStableCallback(useMessages());
   const navigate = useNavigate();
   const [rawAudioChoice, setRawAudioChoice] = useRawAudioChoice();
   const destination = useVoiceTranscriptionDestination();
@@ -231,16 +197,21 @@ export function useEnvironmentSpeechInput(input: HookInput) {
   const grantId = destination.grantId;
   const cloudProvider = destination.cloudProvider;
   const cloudModel = destination.cloudModel;
-  const draftSupportsCleanup = useAtomValue(
-    environmentPresentations.presentationAtom(input.environmentId),
-    (presentation) => {
-      const capabilities = presentation?.serverConfig?.environment.capabilities;
-      return Boolean(capabilities?.voiceTranscription || capabilities?.cloudVoiceTranscription);
-    },
-  );
+  const draftCapabilities = useEnvironment(input.environmentId)?.serverConfig?.environment
+    .capabilities;
   const originatingConnection = Option.getOrNull(usePreparedConnection(input.environmentId));
   const canCleanUp = useEnvironmentScope(input.environmentId, AuthOrchestrationOperateScope);
-  const cleanupPrepared = canCleanUp && draftSupportsCleanup ? originatingConnection : null;
+  const cleanupPrepared =
+    canCleanUp &&
+    (draftCapabilities?.voiceTranscription || draftCapabilities?.cloudVoiceTranscription)
+      ? originatingConnection
+      : null;
+  const clientSettings = useClientSettings();
+  const projectId = input.projectId ?? null;
+  const projectWords = useEnvironmentSettings(
+    input.environmentId,
+    (settings) => resolveProjectSettings(settings, projectId).settings.speechProjectCustomWords,
+  );
   const [status, setStatus] = useState<{
     readonly prepared: PreparedConnection;
     readonly value: EnvironmentSpeechStatus | null;
@@ -269,15 +240,9 @@ export function useEnvironmentSpeechInput(input: HookInput) {
   });
   const snapshot = useVoiceInputSessionSnapshot(session);
   const owns = snapshot.target?.ownerKey === input.ownerKey;
-  const preview = useVoiceInputSessionActivity(
+  const activity = useVoiceInputSessionActivity(
     input.readsActivity === false ? null : session,
     input.ownerKey,
-    selectPreview,
-  );
-  const level = useVoiceInputSessionActivity(
-    input.readsLevel ? session : null,
-    input.ownerKey,
-    selectLevel,
   );
   const state = owns ? snapshot.state : IDLE_VOICE_STATE;
   const retryingDictation =
@@ -304,7 +269,9 @@ export function useEnvironmentSpeechInput(input: HookInput) {
   const latestSetupRef = useRef(setup);
   const latest = {
     input,
+    clientSettings,
     cleanupPrepared,
+    projectWords,
     session,
     destinationSession,
     rawAudio,
@@ -409,11 +376,8 @@ export function useEnvironmentSpeechInput(input: HookInput) {
       return {
         environmentId: current.input.environmentId,
         projectName: current.input.projectName ?? null,
-        projectWords: resolveProjectSettings(
-          readEnvironmentSettings(current.input.environmentId),
-          current.input.projectId ?? null,
-        ).settings.speechProjectCustomWords,
-        clientSettings: getClientSettings(),
+        projectWords: current.projectWords,
+        clientSettings: current.clientSettings,
         cleanup: current.input.cleanup !== false,
         cleanupPrepared: current.cleanupPrepared,
         partialText: current.input.readsActivity !== false,
@@ -435,18 +399,15 @@ export function useEnvironmentSpeechInput(input: HookInput) {
             if (!live() || current.disabled || !current.attachAudio) {
               throw new VoiceTranscriptionError({
                 code: "unavailable",
-                ...translatableMessage(msg("This draft is no longer available.")),
+                message: m(msg("This draft is no longer available.")),
               });
             }
             await current.attachAudio(encodeSpeechWav(samples));
           }
         : null,
       label: latestRef.current.input.label ?? null,
-      persistent: persistent !== null,
+      persistent: !rawAudio && persistent !== null,
       open: persistent?.open ?? null,
-      waitForSubmission: latestRef.current.input.waitForSubmission,
-      waitForDraft: (signal) =>
-        live() ? latestRef.current.input.waitForDraft?.(signal) : undefined,
       readDraft: () => {
         if (live()) return latestRef.current.input.readDraft();
         const text = persistent?.readStoredText();
@@ -525,18 +486,16 @@ export function useEnvironmentSpeechInput(input: HookInput) {
         step: ready ? 1 : current.step,
         error: ready ? null : m(msg("The model is not ready. Try downloading it again.")),
       }));
-    } catch (error) {
+    } catch {
       if (request !== startRequestRef.current) return;
       setSetup((current) => ({
         ...current,
         open: true,
         inline: false,
         downloading: false,
-        error:
-          speechModelDownloadErrorDetail(error) ??
-          m(
-            msg("Could not download the model. Check this environment's connection and try again."),
-          ),
+        error: m(
+          msg("Could not download the model. Check this environment's connection and try again."),
+        ),
       }));
     }
   });
@@ -572,7 +531,7 @@ export function useEnvironmentSpeechInput(input: HookInput) {
       if (request !== startRequestRef.current) return;
       const choice = chooseSetupSpeechModel(catalog?.models ?? [], {
         selectedModelId,
-        intent: getClientSettings().speechLanguage,
+        intent: latestRef.current.clientSettings.speechLanguage,
         preferred: preferredSpeechLanguages(),
         benchmarkTier,
       });
@@ -776,15 +735,15 @@ export function useEnvironmentSpeechInput(input: HookInput) {
         }
       : {}),
     state,
-    preview: state.phase === "recording" || state.phase === "transcribing" ? preview : null,
-    level,
+    preview:
+      state.phase === "recording" || state.phase === "transcribing" ? activity.preview : null,
+    level: activity.level,
     recordingStartedAt: owns ? snapshot.recordingStartedAt : null,
     draftHadText: owns && snapshot.draftHadText,
     preparing: state.phase === "preparing",
     busyElsewhere,
     blocksSubmission: voiceInputBlocksSubmission(state),
-    freezesEditor:
-      voiceInputBlocksSubmission(state) && (!input.allowDraftEdits || snapshot.sendPending),
+    freezesEditor: voiceInputBlocksSubmission(state),
     start,
     rawAudio,
     prewarm: useStableCallback(() => {

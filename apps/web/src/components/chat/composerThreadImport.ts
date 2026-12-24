@@ -1,4 +1,4 @@
-import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts/chatAttachment";
+import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts";
 
 export function remainingComposerAttachmentSlots(
   attachmentCount: number,
@@ -15,10 +15,10 @@ export async function importComposerThreadAttachment(input: {
   readonly isActive: () => boolean;
   readonly attach: (file: File) => Promise<boolean>;
   readonly onLimitReached: () => void;
-}): Promise<boolean> {
+}): Promise<void> {
   if (input.countReservedAttachments() >= PROVIDER_SEND_TURN_MAX_ATTACHMENTS) {
     input.onLimitReached();
-    return false;
+    return;
   }
   input.pendingImports.set(input.targetKey, (input.pendingImports.get(input.targetKey) ?? 0) + 1);
   let reserved = true;
@@ -31,9 +31,9 @@ export async function importComposerThreadAttachment(input: {
   };
   try {
     const file = await input.load();
-    if (!input.isActive()) return false;
+    if (!input.isActive()) return;
     release();
-    return input.attach(file);
+    await input.attach(file);
   } finally {
     release();
   }

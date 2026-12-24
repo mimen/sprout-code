@@ -1,4 +1,3 @@
-import { pastedSecretReferenceFiles } from "@t3tools/client-runtime/secret-request";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import {
   deriveLogicalProjectKeyFromSettings,
@@ -6,8 +5,6 @@ import {
 } from "@t3tools/client-runtime/state/project-grouping";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 
-import { hasPendingKeys } from "../components/chat/pendingKeys";
-import { countPreparingComposerImages } from "../components/chat/preparingComposerImages";
 import { carryFanoutSelections } from "../components/chat/useDraftEnvironmentRouting";
 import {
   composerDraftHasUserContent,
@@ -22,22 +19,17 @@ import { retargetDraftWorkspace } from "./retargetDraftWorkspace";
 import { seedDraftModelSelection } from "./seedDraftModelSelection";
 
 /**
- * Moves an unsent draft with content, preparing images, pending keys or active dictation to
- * `project`. For an empty draft with none of these, the caller should open the project's own
- * draft to avoid replacing it and stranding browser tabs on it.
+ * Moves an unsent draft with content or active dictation to `project`. For an empty draft with
+ * no active dictation, the caller should open the project's own draft to avoid replacing it
+ * and stranding browser tabs on it.
  */
 export function moveDraftToProject(draftId: DraftId, project: EnvironmentProject): boolean {
   const store = useComposerDraftStore.getState();
   const session = store.getDraftSession(draftId);
-  const draft = store.getComposerDraft(draftId);
   if (
     session === null ||
     session.promotedTo != null ||
-    (session.environmentId !== project.environmentId &&
-      pastedSecretReferenceFiles(draft?.prompt ?? "").length > 0) ||
-    (!composerDraftHasUserContent(draft) &&
-      countPreparingComposerImages(composerTargetKey(draftId)) === 0 &&
-      !hasPendingKeys(composerTargetKey(draftId)) &&
+    (!composerDraftHasUserContent(store.getComposerDraft(draftId)) &&
       !hasActiveVoiceInput(composerTargetKey(draftId)))
   ) {
     return false;

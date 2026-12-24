@@ -1,7 +1,7 @@
 import type { Root } from "mdast";
 import type { Transformer } from "unified";
 
-import { GITHUB_ALERT_MARKER, githubAlertMarkerWrittenAt } from "./markdownGithubAlerts.ts";
+import { GITHUB_ALERT_MARKER } from "./markdownGithubAlerts.ts";
 
 interface MarkdownPoint {
   readonly line: number;
@@ -310,16 +310,9 @@ function restoreParagraph(
 }
 
 // The alert plugin reads the marker from the first text, and drops the marker's line.
-function startsWithAlertMarker(source: Source, paragraph: MarkdownNode): boolean {
+function startsWithAlertMarker(paragraph: MarkdownNode): boolean {
   const first = paragraph.children?.[0];
-  const match = first?.type === "text" ? GITHUB_ALERT_MARKER.exec(first.value ?? "") : null;
-  return (
-    match !== null &&
-    githubAlertMarkerWrittenAt(source.text, first?.position?.start.offset) &&
-    (/[\r\n]$/.test(match[0]) ||
-      paragraph.children?.length === 1 ||
-      paragraph.children?.[1]?.type === "break")
-  );
+  return first?.type === "text" && GITHUB_ALERT_MARKER.test(first.value ?? "");
 }
 
 function visit(
@@ -329,7 +322,7 @@ function visit(
   firstInQuote: boolean,
 ): void {
   if (node.type === "paragraph") {
-    restoreParagraph(source, node, chain, firstInQuote && startsWithAlertMarker(source, node));
+    restoreParagraph(source, node, chain, firstInQuote && startsWithAlertMarker(node));
     return;
   }
   // Other containers, such as footnote definitions, keep CommonMark's reading.

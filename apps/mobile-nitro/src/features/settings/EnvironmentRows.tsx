@@ -13,9 +13,11 @@ import {
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { Discovery, relayOfflineReasonMessage } from "@t3tools/client-runtime/relay";
 import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
-import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
+import {
+  type EnvironmentId,
+  type EnvironmentMachineKind,
+  resolveEnvironmentMachineKind,
+} from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { msg, type Msg } from "gt-i18n";
 import { useState } from "react";
@@ -151,29 +153,23 @@ export function ConnectionDiagnosisDetails(props: {
   const theme = useTheme();
   const m = useMessages();
   const { diagnosis } = props;
-  const mark = {
-    ok: "checkmark.circle",
-    failed: "xmark.circle",
-    unchecked: "circle.dashed",
-  } as const;
+  const mark = { ok: "✓", failed: "✕", unchecked: "–" } as const;
   return (
     <View layout={{ gap: 12 }}>
       <View layout={{ gap: 2 }}>
-        {diagnosis.hops.map((hop) => {
-          const color = hop.result === "failed" ? theme.danger : theme.muted;
-          return (
-            <View key={hop.hop} layout={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <Icon name={mark[hop.result]} size={14} color={color} />
-              <Text fontSize={14} color={color} layout={{ flexShrink: 1 }}>
-                {hop.result === "failed"
-                  ? m(msg`${{ hop: hop.label }} · Failed`)
-                  : hop.result === "unchecked"
-                    ? m(msg`${{ hop: hop.label }} · Not checked`)
-                    : hop.label}
-              </Text>
-            </View>
-          );
-        })}
+        {diagnosis.hops.map((hop) => (
+          <Text
+            key={hop.hop}
+            fontSize={14}
+            color={hop.result === "failed" ? theme.danger : theme.muted}
+          >
+            {hop.result === "failed"
+              ? m(msg`${{ mark: mark[hop.result] }}  ${{ hop: hop.label }} · Failed`)
+              : hop.result === "unchecked"
+                ? m(msg`${{ mark: mark[hop.result] }}  ${{ hop: hop.label }} · Not checked`)
+                : `${mark[hop.result]}  ${hop.label}`}
+          </Text>
+        ))}
       </View>
       <View layout={{ gap: 2 }}>
         <Text fontSize={14} fontWeight="bold" color={theme.foreground}>
@@ -303,6 +299,7 @@ function useConnectionStatus(presentation: EnvironmentPresentation) {
   const unsupported = phase === "unsupported";
   const enabled = presentation.entry.enabled && !unsupported;
   return {
+    state,
     unsupported,
     enabled,
     diagnosis: connectionDiagnosis(presentation, state, m),
@@ -401,9 +398,9 @@ export function ConnectionEnvironmentRow(props: {
               <Text fontSize={12} color={theme.danger} numberOfLines={0}>
                 {status.diagnosis.headline}
               </Text>
-              {status.diagnosis.retryAttempt !== null ? (
+              {status.state.attempt > 0 ? (
                 <Text fontSize={12} color={theme.secondary}>
-                  {m(msg`Retrying · attempt ${{ attempt: status.diagnosis.retryAttempt }}`)}
+                  {m(msg`Retrying · attempt ${{ attempt: status.state.attempt }}`)}
                 </Text>
               ) : null}
             </>
@@ -504,7 +501,7 @@ export function ConnectionEnvironmentRow(props: {
               >
                 <Icon name="checkmark" size={13} color={theme.primaryForeground} />
                 <Text fontSize={12} fontWeight="bold" color={theme.primaryForeground}>
-                  {m(msg("Save")).toUpperCase()}
+                  {m(msg("Save")).toLocaleUpperCase()}
                 </Text>
               </Pressable>
             )}

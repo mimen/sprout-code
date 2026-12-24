@@ -24,71 +24,36 @@ function needsConsoleStdin(input: {
   );
 }
 
-interface ConsoleStdinStream {
-  readonly isTTY?: boolean;
-  on(event: "pause", listener: () => void): unknown;
-}
-
-interface ConsoleStdinIo {
-  readonly platform: NodeJS.Platform;
-  readonly env: NodeJS.ProcessEnv;
-  readonly fstatSync: (fd: number) => { isCharacterDevice(): boolean };
-  readonly openSync: (path: string, flags: string) => number;
-  readonly closeSync: (fd: number) => void;
-  readonly isatty: (fd: number) => boolean;
-  readonly createReadStream: (fd: number) => ConsoleStdinStream;
-  readonly setStdin: (stdin: ConsoleStdinStream) => void;
-}
-
-const isMissingInput = (fd: number, io: Pick<ConsoleStdinIo, "fstatSync" | "isatty">): boolean => {
+const isMissingInput = (fd: number) => {
   try {
-    return io.fstatSync(fd).isCharacterDevice() && !io.isatty(fd);
+    return NodeFS.fstatSync(fd).isCharacterDevice() && !NodeTty.isatty(fd);
   } catch {
     return true;
   }
 };
 
 /** Call before reading process.stdin. Returns the reopened fd for children, or undefined without changing stdin. */
-export function attachConsoleStdin(overrides?: Partial<ConsoleStdinIo>): number | undefined {
-  consoleStdinFd = undefined;
-  const io: ConsoleStdinIo = {
-    platform: overrides?.platform ?? HostProcess.Platform.defaultValue(),
-    env: overrides?.env ?? process.env,
-    fstatSync: overrides?.fstatSync ?? NodeFS.fstatSync,
-    openSync: overrides?.openSync ?? NodeFS.openSync,
-    closeSync: overrides?.closeSync ?? NodeFS.closeSync,
-    isatty: overrides?.isatty ?? NodeTty.isatty,
-    createReadStream: overrides?.createReadStream ?? ((fd) => new NodeTty.ReadStream(fd)),
-    setStdin:
-      overrides?.setStdin ??
-      ((stdin) => {
-        Object.defineProperty(process, "stdin", {
-          value: stdin,
-          configurable: true,
-          enumerable: true,
-        });
-      }),
-  };
+export function attachConsoleStdin(): number | undefined {
   const needed = needsConsoleStdin({
-    platform: io.platform,
-    env: io.env,
-    stdinMissing: isMissingInput(0, io),
-    stdoutIsConsole: io.isatty(1),
+    platform: HostProcess.Platform.defaultValue(),
+    env: process.env,
+    stdinMissing: isMissingInput(0),
+    stdoutIsConsole: NodeTty.isatty(1),
   });
   // The launcher marker must not propagate to child shells or t3 processes.
-  delete io.env.T3CODE_DESKTOP_CLI_LAUNCHER;
+  delete process.env.T3CODE_DESKTOP_CLI_LAUNCHER;
   if (!needed) return undefined;
   let fd: number;
   try {
-    fd = io.openSync("\\\\.\\CONIN$", "r+");
+    fd = NodeFS.openSync("\\\\.\\CONIN$", "r+");
   } catch {
     return undefined;
   }
-  if (!io.isatty(fd)) {
-    io.closeSync(fd);
+  if (!NodeTty.isatty(fd)) {
+    NodeFS.closeSync(fd);
     return undefined;
   }
-  const stdin = io.createReadStream(fd);
+  const stdin = new NodeTty.ReadStream(fd);
   // Like Node's built-in stdin, release pending console reads before a child takes over.
   stdin.on("pause", () => {
     const internal = stdin as unknown as {
@@ -101,7 +66,7 @@ export function attachConsoleStdin(overrides?: Partial<ConsoleStdinIo>): number 
     handle.reading = false;
     handle.readStop();
   });
-  io.setStdin(stdin);
+  Object.defineProperty(process, "stdin", { value: stdin, configurable: true, enumerable: true });
   consoleStdinFd = fd;
   return fd;
 }

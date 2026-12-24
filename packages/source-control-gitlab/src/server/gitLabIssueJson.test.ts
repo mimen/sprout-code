@@ -6,24 +6,16 @@ import { decodeIssueNotesJson } from "./gitLabIssueJson.ts";
 describe("decodeIssueNotesJson", () => {
   it.each([
     [
-      "title change with HTML partial addition",
+      "HTML partial addition",
       '<p>changed title from <code class="idiff">Fix login</code> to <code class="idiff">Fix login<span class="idiff left right addition"> on Linux</span></code></p>',
-      "renamed",
       "Fix login on Linux",
     ],
     [
-      "title change with legacy partial addition",
+      "legacy partial addition",
       "changed title from **Fix login** to **Fix login{+ on Linux+}**",
-      "renamed",
       "Fix login on Linux",
     ],
-    [
-      "reassignment note",
-      "assigned to @bob and unassigned @alice",
-      "assigned",
-      "bob and unassigned alice",
-    ],
-  ])("decodes a %s into an event", (_label, body, kind, expected) => {
+  ])("decodes a title change note (%s) into a renamed event", (_label, body, expected) => {
     const decoded = decodeIssueNotesJson(
       JSON.stringify([
         {
@@ -38,7 +30,7 @@ describe("decodeIssueNotesJson", () => {
     expect(Result.isSuccess(decoded)).toBe(true);
     if (!Result.isSuccess(decoded)) return;
     expect(decoded.success.events.map((event) => [event.kind, event.detail])).toEqual([
-      [kind, expected],
+      ["renamed", expected],
     ]);
   });
 });

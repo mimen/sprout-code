@@ -2,10 +2,10 @@ import type {
   NativeStackHeaderItem,
   NativeStackHeaderItemMenu,
 } from "@react-navigation/native-stack";
-import { mSource, msg } from "gt-react-native";
+import { msg } from "gt-react-native";
 
 import type { AppBarMenuItem } from "../../../components/ui/AppBar.types";
-import type { MessageResolver } from "../../../i18n/messages";
+import { m, type MessageResolver } from "../../../i18n/messages";
 import { withNativeGlassHeaderItem } from "../native-glass-header-items";
 
 type NativeHeaderMenuItems = NativeStackHeaderItemMenu["menu"]["items"];
@@ -45,7 +45,7 @@ export function createWorkspaceListHeaderItems(input: {
   readonly onOpenSettings?: () => void;
   readonly resolve?: MessageResolver;
 }): NativeStackHeaderItem[] {
-  const resolve = input.resolve ?? mSource;
+  const resolve = input.resolve ?? m;
   return [
     withNativeGlassHeaderItem({
       type: "menu",

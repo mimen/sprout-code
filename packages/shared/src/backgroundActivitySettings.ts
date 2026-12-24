@@ -1,11 +1,11 @@
 import {
   type BackgroundActivityProfile,
   type BackgroundActivitySettings,
-  type ServerSettings,
   DEFAULT_BACKGROUND_ACTIVITY_PROFILE,
   DEFAULT_AUTOMATIC_GIT_FETCH_INTERVAL,
   DEFAULT_PROVIDER_HEALTH_REFRESH_INTERVAL,
-} from "@t3tools/contracts/settings";
+  type ServerSettings,
+} from "@t3tools/contracts";
 import * as Duration from "effect/Duration";
 
 export interface ResolvedBackgroundActivitySettings {
@@ -125,16 +125,24 @@ export function normalizeBackgroundActivitySettings(
     };
   }
 
-  const baseProfile = getBackgroundActivityBaseProfile(backgroundActivity);
   const resolved = resolveBackgroundActivitySettings(backgroundActivity);
-  if (resolvedSettingsEqual(resolved, PRESET_SETTINGS[baseProfile])) {
-    return {
-      schemaVersion: 1,
-      profile: baseProfile,
-      overrides: {},
-    };
+  const profiles: ReadonlyArray<BackgroundActivityProfile> = [
+    getBackgroundActivityBaseProfile(backgroundActivity),
+    "balanced",
+    "performance",
+    "battery-saver",
+  ];
+  for (const profile of profiles) {
+    if (resolvedSettingsEqual(resolved, PRESET_SETTINGS[profile])) {
+      return {
+        schemaVersion: 1,
+        profile,
+        overrides: {},
+      };
+    }
   }
 
+  const baseProfile = getBackgroundActivityBaseProfile(backgroundActivity);
   const preset = PRESET_SETTINGS[baseProfile];
   const overrides: BackgroundActivitySettings["overrides"] = {
     ...(!durationsEqual(resolved.automaticGitFetchInterval, preset.automaticGitFetchInterval)

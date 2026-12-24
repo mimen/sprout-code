@@ -1,14 +1,10 @@
-import {
-  resolvePullRequestAuthorFilter,
-  type PullRequestCapabilities,
-  type PullRequestViewerPermissions,
-} from "@t3tools/contracts/pullRequest";
-import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
+import { resolvePullRequestAuthorFilter, SourceControlProviderKind } from "@t3tools/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Semaphore from "effect/Semaphore";
 import { rollupCheckStatuses } from "@t3tools/source-control-core/server/pullRequestChecks";
+import type { PullRequestCapabilities, PullRequestViewerPermissions } from "@t3tools/contracts";
 
 import * as AzureDevOpsPullRequestCli from "./AzureDevOpsPullRequestCli.ts";
 import {
@@ -76,19 +72,8 @@ function recall<V>(cache: Map<string, V>, key: string): V | undefined {
   return held;
 }
 
-/** Equal Git blob IDs prove a pure rename has no changed bytes, even for binary files. */
-function isIdenticalRename(change: AzureDevOpsChangeEntry): boolean {
-  return (
-    change.changeKind === "rename-pure" &&
-    change.originalObjectId !== null &&
-    change.originalObjectId.length > 0 &&
-    change.originalObjectId === change.objectId
-  );
-}
-
 /** The blobs a file's two sides need, as the change list names them. */
 function blobIdsOf(change: AzureDevOpsChangeEntry): ReadonlyArray<string> {
-  if (isIdenticalRename(change)) return [];
   const ids: string[] = [];
   if (change.changeKind !== "new" && change.originalObjectId !== null) {
     ids.push(change.originalObjectId);
@@ -101,7 +86,8 @@ const CAPABILITIES: PullRequestCapabilities = {
   diff: true,
   comment: false,
   actions: [...definition.changeRequestActions],
-  mergeMethods: ["merge", "squash", "rebase"],
+  // Azure has no rebase strategy.
+  mergeMethods: ["merge", "squash"],
   // `az repos pr list` has no text filter.
   search: false,
   reactions: false,
@@ -271,8 +257,8 @@ export const make = Effect.gen(function* () {
         : Deferred.await(pending).pipe(Effect.catchCause(() => ownRead));
     });
 
-  const readPolicies = (input: { readonly cwd: string }, pullRequest: AzureDevOpsPullRequest) =>
-    cli.readPolicies({
+  const readChecks = (input: { readonly cwd: string }, pullRequest: AzureDevOpsPullRequest) =>
+    cli.listPolicyChecks({
       cwd: input.cwd,
       number: pullRequest.number,
       isDraft: pullRequest.isDraft,
@@ -431,7 +417,7 @@ export const make = Effect.gen(function* () {
     getChangeRequestChecks: Effect.fn("AzureDevOpsPullRequestProvider.getChangeRequestChecks")(
       function* (input) {
         const pullRequest = yield* readPullRequest(input);
-        const { checks } = yield* readPolicies(input, pullRequest);
+        const checks = yield* readChecks(input, pullRequest);
         return { state: pullRequest.state, checks };
       },
       Effect.mapError(fail("getChangeRequestChecks")),
@@ -441,8 +427,8 @@ export const make = Effect.gen(function* () {
       function* (input) {
         const pullRequest = yield* readPullRequest(input);
         // Undefined keeps the last known state; null would claim no checks exist.
-        const checksState = yield* readPolicies(input, pullRequest).pipe(
-          Effect.map(({ checks }) => rollupCheckStatuses(checks.map((check) => check.status))),
+        const checksState = yield* readChecks(input, pullRequest).pipe(
+          Effect.map((checks) => rollupCheckStatuses(checks.map((check) => check.status))),
           Effect.orElseSucceed(() => undefined),
         );
         return {
@@ -457,41 +443,33 @@ export const make = Effect.gen(function* () {
       function* (input) {
         const pullRequest = yield* readPullRequest(input);
         const location = pullRequest.location;
-        const readIterationsAndChanges =
+        const iterations =
           location === null
-            ? Effect.succeed({ headSha: undefined, changedFiles: 0 })
-            : cli.listIterations({ cwd: input.cwd, location, number: input.number }).pipe(
-                Effect.orElseSucceed(() => []),
-                Effect.flatMap((iterations) => {
-                  // The trial merge's lastMergeSourceCommit can lag behind a new source push.
-                  const headSha = iterations.at(-1)?.headCommit;
-                  return listLatestChanges({
-                    cwd: input.cwd,
-                    location,
-                    number: input.number,
-                    iterations,
-                  }).pipe(
-                    Effect.map((listed) => ({ headSha, changedFiles: listed.changes.length })),
-                    Effect.orElseSucceed(() => ({ headSha, changedFiles: 0 })),
-                  );
-                }),
+            ? []
+            : yield* cli
+                .listIterations({ cwd: input.cwd, location, number: input.number })
+                .pipe(Effect.orElseSucceed(() => []));
+        // The trial merge's lastMergeSourceCommit can lag behind a new source push.
+        const headSha = iterations.at(-1)?.headCommit;
+        const changedFiles =
+          location === null
+            ? 0
+            : yield* listLatestChanges({
+                cwd: input.cwd,
+                location,
+                number: input.number,
+                iterations,
+              }).pipe(
+                Effect.map((listed) => listed.changes.length),
+                Effect.orElseSucceed(() => 0),
               );
-        const readLabels =
+        const checks = yield* readChecks(input, pullRequest).pipe(Effect.orElseSucceed(() => []));
+        const labels =
           location === null
-            ? Effect.succeed(pullRequest.labels)
-            : cli
+            ? pullRequest.labels
+            : yield* cli
                 .listLabels({ cwd: input.cwd, location, number: input.number })
                 .pipe(Effect.orElseSucceed(() => pullRequest.labels));
-        const [{ headSha, changedFiles }, policies, labels] = yield* Effect.all(
-          [
-            readIterationsAndChanges,
-            readPolicies(input, pullRequest).pipe(Effect.orElseSucceed(() => undefined)),
-            readLabels,
-          ],
-          { concurrency: 3 },
-        );
-        // Unread policies hide nothing: Azure still refuses a merge type its policy forbids.
-        const forbidden = policies?.forbiddenMergeStrategies;
         const detail: ProviderChangeRequestDetail = {
           ...toChangeRequest(pullRequest),
           labels,
@@ -501,13 +479,8 @@ export const make = Effect.gen(function* () {
           mergedAt: pullRequest.state === "merged" ? pullRequest.closedAt : null,
           closedAt: pullRequest.state === "closed" ? pullRequest.closedAt : null,
           reviewers: pullRequest.reviewers,
-          checks: policies?.checks ?? [],
-          mergeCapabilities: {
-            merge: forbidden?.has("noFastForward") !== true,
-            squash: forbidden?.has("squash") !== true,
-            // T3's rebase stands for both of Azure's, with and without a merge commit.
-            rebase: !(forbidden?.has("rebase") && forbidden.has("rebaseMerge")),
-          },
+          checks,
+          mergeCapabilities: { merge: true, squash: true, rebase: false },
           viewerPermissions: AZURE_DEVOPS_VIEWER_PERMISSIONS,
           autoMergeEnabled: pullRequest.autoMergeEnabled,
           ...(pullRequest.autoMergeMethod === undefined
@@ -597,7 +570,6 @@ export const make = Effect.gen(function* () {
         let blobs: ReadonlyMap<string, AzureDevOpsItemContent> = new Map();
         let blobsUntil = index;
         const fromBlobs = (change: AzureDevOpsChangeEntry): AzureDevOpsFileTexts | null => {
-          if (isIdenticalRename(change)) return { oldContents: "", newContents: "", binary: false };
           const side = (id: string | null) =>
             id === null ? undefined : blobs.get(id.toLowerCase());
           const oldItem = change.changeKind === "new" ? EMPTY_ITEM : side(change.originalObjectId);

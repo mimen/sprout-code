@@ -1,14 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import { canShareWithGuest } from "@t3tools/client-runtime/state/guest-share";
-import { threadErrorText } from "@t3tools/client-runtime/state/threads";
 import {
   isAtomCommandInterrupted,
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { ThreadGuestShare } from "@t3tools/contracts/guestShare";
+import type { EnvironmentId, ScopedThreadRef, ThreadGuestShare } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { msg } from "gt-i18n";
 import { useEffect, useState } from "react";
@@ -208,9 +205,7 @@ export function ThreadGuestShareScreen() {
                 {!threadLoaded
                   ? threadDeleted
                     ? m(msg("This thread was deleted."))
-                    : threadLoadError !== null
-                      ? threadErrorText(threadLoadError, m)
-                      : m(msg("Checking for an active link…"))
+                    : (threadLoadError ?? m(msg("Checking for an active link…")))
                   : activeShare !== null
                     ? activeShare.guestName !== null
                       ? m(

@@ -28,7 +28,6 @@ interface Session extends Binding {
   readonly resourceSubscriptions: Set<string> | undefined
   readonly listChangeRevision: number
   logLevel: SessionLogLevel
-  inFlight: number
 }
 
 /**
@@ -48,10 +47,8 @@ export interface Registration extends Binding {
  * @internal
  */
 export interface StatefulRuntime {
-  readonly registerHttp: (sessionId: string, registration: Registration, held?: boolean) => Binding
+  readonly registerHttp: (sessionId: string, registration: Registration) => Binding
   readonly registerConnection: (clientId: number, registration: Registration) => Binding
-  readonly acquireHttpSession: (sessionId: string) => boolean
-  readonly releaseHttpSession: (sessionId: string) => void
   readonly resolve: (clientId: number, headers: Headers.Headers) => Binding | undefined
   readonly resolveSessionId: (sessionId: string) => Binding | undefined
   readonly terminateSession: (sessionId: string) => boolean
@@ -93,15 +90,13 @@ const makeSession = (registration: Registration): Session => ({
   protocol: registration.protocol,
   resourceSubscriptions: registration.supportsResourceSubscriptions ? new Set() : undefined,
   listChangeRevision: registration.listChangeRevision,
-  logLevel: { _tag: "Effect", level: registration.logLevel },
-  inFlight: 0
+  logLevel: { _tag: "Effect", level: registration.logLevel }
 })
 
 /**
  * @internal
  */
-export const make = (maxSessions: number): StatefulRuntime => {
-  // Idle sessions are ordered by their last completed POST, oldest first.
+export const make = (): StatefulRuntime => {
   const bySessionId = new Map<string, Session>()
   const byClientId = new Map<number, Session>()
   const initializedClientIds = new Set<number>()
@@ -123,15 +118,8 @@ export const make = (maxSessions: number): StatefulRuntime => {
   }
 
   return {
-    registerHttp: (sessionId, registration, held = false) => {
-      for (const [id, existing] of bySessionId) {
-        if (bySessionId.size < maxSessions) break
-        if (existing.inFlight === 0) {
-          bySessionId.delete(id)
-        }
-      }
+    registerHttp: (sessionId, registration) => {
       const session = makeSession(registration)
-      if (held) session.inFlight = 1
       bySessionId.set(sessionId, session)
       return session
     },
@@ -139,19 +127,6 @@ export const make = (maxSessions: number): StatefulRuntime => {
       const session = makeSession(registration)
       byClientId.set(clientId, session)
       return session
-    },
-    acquireHttpSession: (sessionId) => {
-      const session = bySessionId.get(sessionId)
-      if (session === undefined) return false
-      session.inFlight++
-      return true
-    },
-    releaseHttpSession: (sessionId) => {
-      const session = bySessionId.get(sessionId)
-      if (session !== undefined && --session.inFlight === 0) {
-        bySessionId.delete(sessionId)
-        bySessionId.set(sessionId, session)
-      }
     },
     resolve: resolveSession,
     resolveSessionId: (sessionId) => bySessionId.get(sessionId),

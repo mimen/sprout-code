@@ -14,18 +14,14 @@ export function ListChoiceRow(props: {
   readonly description?: string;
   readonly meta?: ReactNode;
   readonly selected: boolean;
-  /** Several rows can be selected at once. */
-  readonly multiple?: boolean;
   readonly separated?: boolean;
   readonly disabled?: boolean;
-  /** Drawn as disabled while it can still be pressed. */
-  readonly dimmed?: boolean;
   readonly onPress: () => void;
 }) {
   const rippleStyle = useResolveClassNames("bg-subtle-strong");
   return (
     <RowPressable
-      accessibilityRole={props.multiple ? "checkbox" : "radio"}
+      accessibilityRole="radio"
       accessibilityLabel={props.label}
       accessibilityHint={props.description}
       accessibilityState={{ checked: props.selected, disabled: Boolean(props.disabled) }}
@@ -41,14 +37,14 @@ export function ListChoiceRow(props: {
         leading={props.leading}
         description={props.description}
         meta={props.meta}
-        disabled={props.disabled || props.dimmed}
+        disabled={props.disabled}
         accessory={
           <View
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
             className="size-6 items-center justify-center"
           >
-            {Platform.OS === "android" && !props.multiple ? (
+            {Platform.OS === "android" ? (
               <RadioIndicator selected={props.selected} />
             ) : props.selected ? (
               <SymbolView

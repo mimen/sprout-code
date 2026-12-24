@@ -4,7 +4,6 @@ import { issueEventSentence } from "@t3tools/client-runtime/issue-presentation";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { createIssueCommentPager } from "@t3tools/client-runtime/state/issues";
 import { visibleLinkedThreads } from "@t3tools/client-runtime/state/threads";
-import { workflowRunsAboutIssue } from "@t3tools/client-runtime/workflows";
 import type {
   IssueComment,
   IssueCommentAudience,
@@ -14,9 +13,9 @@ import type {
   IssueReaction,
   IssueState,
   IssueSummary,
-} from "@t3tools/contracts/issue";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { T, useGT, useMessages, plural, part } from "gt-react-native";
+} from "@t3tools/contracts";
+import { AsyncResult } from "effect/reactivity";
+import { T, useGT, useMessages, Var, plural, part } from "gt-react-native";
 import { useContext, useState } from "react";
 import { Platform, Pressable, Share, View } from "react-native";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
@@ -36,11 +35,7 @@ import { ScreenContent } from "../../components/ui/ScreenContent";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { useComposerBottomInset } from "../../components/ComposerSurface";
 import { ANDROID_READING_MAX_WIDTH, CHAT_CONTENT_MAX_WIDTH } from "../../lib/layout";
-import {
-  closedAgo,
-  formatCompactRelativeTime,
-  openedAgo,
-} from "@t3tools/client-runtime/relative-time";
+import { relativeTime } from "../../lib/time";
 import { deriveBottomControlInsets, type NativeLayoutMetrics } from "../../lib/reserved-regions";
 import { NativeLayoutObserver } from "../../native/NativeLayoutObserver";
 import { useOpenThread } from "../threads/thread-inspector-navigation";
@@ -182,9 +177,21 @@ function IssueIdentity(props: {
         </Text>
         <Text className="shrink text-right text-2xs text-foreground-muted" numberOfLines={1}>
           {issue.closedAt ? (
-            <RelativeTime timestamp={issue.closedAt} sentence={closedAgo} />
+            <T>
+              Closed{" "}
+              <Var>
+                <RelativeTime timestamp={issue.closedAt} />
+              </Var>{" "}
+              ago
+            </T>
           ) : (
-            <RelativeTime timestamp={issue.createdAt} sentence={openedAgo} />
+            <T>
+              Opened{" "}
+              <Var>
+                <RelativeTime timestamp={issue.createdAt} />
+              </Var>{" "}
+              ago
+            </T>
           )}
         </Text>
       </View>
@@ -243,7 +250,6 @@ function LinkedPullRequests(props: {
   readonly params: IssueParams;
   readonly links: ReadonlyArray<IssueLinkedPullRequest>;
 }) {
-  const m = useMessages();
   const gt = useGT();
   const navigation = useNavigation();
   // Only a git host's tracker shares its host with the change request it links.
@@ -254,7 +260,7 @@ function LinkedPullRequests(props: {
         <T>Linked pull requests</T>
       </PullRequestSectionHeading>
       {props.links.map((link) => {
-        const status = pullRequestStatus(link, m);
+        const status = pullRequestStatus(link);
         return (
           <Pressable
             key={`${link.repository}#${link.number}`}
@@ -386,7 +392,7 @@ function IssueCommentCard(props: {
           </Text>
         ) : null}
         <Text className="text-2xs text-foreground-tertiary">
-          {formatCompactRelativeTime(comment.createdAt, messages)}
+          {relativeTime(comment.createdAt, undefined, messages)}
         </Text>
       </View>
       <PullRequestMarkdown markdown={comment.body} />
@@ -468,7 +474,7 @@ function IssueEventRow({
         )}
       </Text>
       <Text className="text-2xs text-foreground-tertiary">
-        {formatCompactRelativeTime(event.createdAt, messages)}
+        {relativeTime(event.createdAt, undefined, messages)}
       </Text>
     </View>
   );
@@ -509,7 +515,6 @@ export function IssueRouteScreen({ route }: StaticScreenProps<IssueParams>) {
 }
 
 function IssueRoute({ params }: { readonly params: IssueParams }) {
-  const m = useMessages();
   const gt = useGT();
   const identity = issueIdentity(params);
   const target = issueTarget(params);
@@ -569,7 +574,7 @@ function IssueRoute({ params }: { readonly params: IssueParams }) {
     if (busy !== null) return false;
     setBusy(kind);
     setMutationError(null);
-    const failure = issueCommandError(await command(), m);
+    const failure = issueCommandError(await command());
     setBusy(null);
     setMutationError(failure);
     // The list beside this issue shows its state and comment count, and reads only when asked.
@@ -600,7 +605,7 @@ function IssueRoute({ params }: { readonly params: IssueParams }) {
       : layout.usesSplitView
         ? CHAT_CONTENT_MAX_WIDTH
         : undefined;
-  const url = issue?.url ?? params.url;
+  const url = issue?.url;
   return (
     <PullRequestMarkdownRepository
       params={{
@@ -751,10 +756,14 @@ function IssueRoute({ params }: { readonly params: IssueParams }) {
                     ) : null}
                     <LinkedThreads params={params} host={detail.host} />
                     <WorkflowRunsAbout
-                      item={workflowRunsAboutIssue(
-                        { ...issueTarget(params).input, host: params.host },
-                        detail,
-                      )}
+                      environmentId={issueTarget(params).environmentId}
+                      item={{
+                        subject: detail.url,
+                        issue: {
+                          ...issueTarget(params).input,
+                          host: params.host ?? detail.host,
+                        },
+                      }}
                     />
                     <View className="gap-3">
                       <PullRequestSectionHeading>

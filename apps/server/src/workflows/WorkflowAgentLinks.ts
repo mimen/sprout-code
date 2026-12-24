@@ -1,12 +1,12 @@
 // Agent steps in a linked environment: the same three operations, as that environment's T3 tools.
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
+  type EnvironmentId,
   OrchestratorMcpFailure,
   OrchestratorMcpThreadInterruptResult,
   OrchestratorMcpThreadReadResult,
   OrchestratorMcpThreadSendResult,
   OrchestratorMcpThreadWaitResult,
-} from "@t3tools/contracts/orchestratorMcp";
+} from "@t3tools/contracts";
 import {
   fileBasename,
   isWindowsDrivePath,
@@ -297,11 +297,9 @@ export const make = Effect.gen(function* () {
       if (waited.timedOut) continue;
       // The wait follows restart continuations, so the run it names may be a later one.
       const turnId = waited.runId ?? turn.turnId;
-      // The newest activity carries a turn's error, so a failed turn needs no second read.
       const read = yield* call(environment, "t3_thread_read", OrchestratorMcpThreadReadResult, {
         threadId: turn.threadId,
-        view: "activity",
-        limit: 10,
+        limit: 1,
         runLimit: 50,
       });
       // The read lists only the newest runs; an older turn's status is the one the wait gave.
@@ -324,14 +322,7 @@ export const make = Effect.gen(function* () {
         status === "cancelled" ||
         status === "rolled_back"
       ) {
-        const error = read.items.findLast(
-          (item) => item.type === "error" && item.runId === turnId,
-        )?.text;
-        return {
-          ending: status === "failed" ? "failed" : "stopped",
-          detail: error ? `${status}: ${error}` : status,
-          reply: "",
-        };
+        return { ending: status === "failed" ? "failed" : "stopped", detail: status, reply: "" };
       }
       // The wait answered for a turn that has not ended. Asking again at once would spin.
       yield* Effect.sleep("5 seconds");

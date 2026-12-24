@@ -1,7 +1,6 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ServerConfig } from "@t3tools/contracts/server";
-import * as Atom from "effect/reactivity/Atom";
-import { mSource, msg, part, plural, type M } from "gt-i18n";
+import type { EnvironmentId, ServerConfig } from "@t3tools/contracts";
+import { Atom } from "effect/reactivity";
+import { mFallback, msg, part, plural, type M } from "gt-i18n";
 
 import type { NetworkStatus } from "../connection/model.ts";
 import {
@@ -78,14 +77,13 @@ function overallConnectionState(
  * and do not answer, while another machine is connected or can connect. Next to blocked
  * machines alone, such a machine is still the user's workspace.
  */
-export function leftOutEnvironmentIds(
+function leftOutEnvironmentIds(
   environments: ReadonlyArray<WorkspaceEnvironment>,
 ): ReadonlySet<EnvironmentId> {
   const active = environments.filter((environment) => environment.isEnabled);
   const hasAlternative = active.some(
     (environment) =>
       !environment.isExpectedOffline &&
-      !environment.awaitingApproval &&
       (environment.connectionState === "connected" ||
         environment.connectionState === "connecting" ||
         environment.connectionState === "reconnecting"),
@@ -252,7 +250,7 @@ function workspaceConnectionStatusLabel(state: WorkspaceState, resolve: M): stri
  */
 export function workspaceConnectionStatusPresentation(
   state: WorkspaceState,
-  resolve: M = mSource,
+  resolve: M = mFallback,
   syncingRows = false,
 ): WorkspaceConnectionStatusPresentation | null {
   const shown = shouldShowWorkspaceConnectionStatus(state);
@@ -285,7 +283,7 @@ export interface HomeEmptyState {
 export function deriveHomeEmptyState(
   catalogState: WorkspaceState,
   projectCount: number,
-  resolve: M = mSource,
+  resolve: M = mFallback,
 ): HomeEmptyState {
   const emptyState = deriveEmptyState(catalogState, projectCount, resolve);
   return {

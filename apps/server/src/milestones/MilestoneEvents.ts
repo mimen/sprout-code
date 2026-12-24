@@ -1,22 +1,19 @@
 import {
   AuthSessionId,
+  type MilestoneEvent as MilestoneEventValue,
+  MilestoneEvent,
+  type MilestoneFilter,
   ProjectId,
   ThreadId,
   TrimmedNonEmptyString,
-} from "@t3tools/contracts/baseSchemas";
-import {
-  type MilestoneEvent as MilestoneEventValue,
-  type MilestoneFilter,
-  MilestoneEvent,
-} from "@t3tools/contracts/milestones";
+} from "@t3tools/contracts";
 import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as Base64Url from "effect/encoding/Base64Url";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import * as McpSchema from "effect/ai/McpSchema";
-import type * as McpServer from "effect/ai/McpServer";
+import { McpSchema, type McpServer } from "effect/ai";
 
 import * as SessionStore from "../auth/SessionStore.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";

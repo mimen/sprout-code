@@ -1,20 +1,24 @@
 import * as Dialog from "../../components/ui/Dialog";
 import type { NavigationState, PartialState } from "@react-navigation/native";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { readPrompt, type LinkedPrompt } from "@t3tools/shared/promptLinks";
-import { promptLinkErrorMessage } from "@t3tools/shared/promptLinksCopy";
+import { EnvironmentId, ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
+import type { LinkedPrompt } from "@t3tools/shared/promptLinks";
+import { parseThreadLinkPrompt } from "@t3tools/shared/promptLinksCopy";
 import * as Option from "effect/Option";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { getMessages, msg } from "gt-react-native";
+import { AsyncResult } from "effect/reactivity";
+import { msg } from "gt-react-native";
 
+import { m } from "../../i18n/messages";
 import { findStackRoute } from "../../lib/appLinking";
 import { rootNavigationRef } from "../../lib/rootNavigation";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentThreadShells, environmentThreads } from "../../state/threads";
 import { applyLinkedPromptToThreadDraft } from "./prompt-link-actions";
-import { promptLinkSearchFromParams, stepPendingPromptLink } from "./prompt-link-model";
+import {
+  promptLinkNotice,
+  promptLinkSearchFromParams,
+  stepPendingPromptLink,
+} from "./prompt-link-model";
 
 const THREAD_LINK_KEYS = ["prompt"];
 
@@ -54,11 +58,9 @@ export function takeThreadPromptLink(
   const environmentId = firstString(params.environmentId);
   const threadId = firstString(params.threadId);
   if (environmentId === null || threadId === null) return nextState;
-  const parsed = readPrompt(new URLSearchParams(search));
+  const parsed = parseThreadLinkPrompt(search, m);
   if (!parsed.ok) {
-    void getMessages().then((m) =>
-      Dialog.alert(m(msg("Could not open link")), promptLinkErrorMessage(parsed.error, m)),
-    );
+    Dialog.alert(m(msg("Could not open link")), parsed.error);
     return nextState;
   }
   if (parsed.value !== null) {
@@ -97,7 +99,11 @@ export function resolvePendingThreadPromptLink(state: NavigationState | undefine
   if (step.pending === null) dropPendingLink();
   if (step.resolve !== null) {
     const { prompt } = step.resolve;
-    void applyLinkedPromptToThreadDraft(scopedThreadKey(ref.environmentId, ref.threadId), prompt);
+    void applyLinkedPromptToThreadDraft(
+      scopedThreadKey(ref.environmentId, ref.threadId),
+      prompt,
+      promptLinkNotice({ hiddenCharacters: prompt.hiddenCharacters }),
+    );
   } else if (step.pending !== null) {
     stopWaitingForShell ??= appAtomRegistry.subscribe(shellAtom, (shell) => {
       if (shell !== null) resolvePendingThreadPromptLink(rootNavigationRef.getRootState());

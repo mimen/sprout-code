@@ -6,21 +6,21 @@ import * as Digest from "effect/crypto/Digest"
 import * as EventLogEncryption from "effect/eventlog/EventLogEncryption"
 import * as SqlEventLogServerEncrypted from "effect/eventlog/SqlEventLogServerEncrypted"
 import { Reactivity } from "effect/reactivity"
-import { MysqlDatabase } from "./utils.ts"
+import { MysqlContainer } from "./utils.ts"
 
 EncryptedTest.suite(
   "mysql2",
   SqlEventLogServerEncrypted.layerStorage().pipe(
-    Layer.provide([MysqlDatabase.layerClient, Reactivity.layer, EventLogEncryption.layerSubtle, Digest.layerWebCrypto])
+    Layer.provide([MysqlContainer.layerClient, Reactivity.layer, EventLogEncryption.layerSubtle, Digest.layerWebCrypto])
   )
 )
 
-SqlEventLogServerEncryptedStorageTest.suite("mysql2", MysqlDatabase.layerClient)
+SqlEventLogServerEncryptedStorageTest.suite("mysql2", MysqlContainer.layerClientRoot)
 
 CompactionTest.suite(
   "mysql2",
   (options) => SqlEventLogServerEncrypted.layerStorage(options).pipe(Layer.provide(Digest.layerWebCrypto)),
-  MysqlDatabase.layerClient
+  MysqlContainer.layerClient
 )
 
-SqlEventLogServerEncryptedStorageTest.compactionSuite("mysql2", MysqlDatabase.layerClient)
+SqlEventLogServerEncryptedStorageTest.compactionSuite("mysql2", MysqlContainer.layerClient)

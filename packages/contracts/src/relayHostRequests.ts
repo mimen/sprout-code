@@ -90,11 +90,7 @@ export const RelayHostRequestCreateProofPayload = Schema.Struct({
   action: Schema.Literal("create"),
   address: ShortText(320),
   managedTunnelsEnabled: Schema.Boolean,
-  // The relay replaces an unusable name with "unknown" before it reaches clients.
-  reported: Schema.Struct({
-    ...RelayHostRequestReported.fields,
-    hostName: Schema.String.check(Schema.isMaxLength(128)),
-  }),
+  reported: RelayHostRequestReported,
 });
 export type RelayHostRequestCreateProofPayload = typeof RelayHostRequestCreateProofPayload.Type;
 
@@ -177,6 +173,6 @@ export class RelayHostRequestRateLimitedError extends Schema.TaggedError<RelayHo
   { httpApiStatus: 429 },
 ) {
   override get message(): string {
-    return "Too many host requests. Try again later.";
+    return "Too many pending host requests for this address";
   }
 }

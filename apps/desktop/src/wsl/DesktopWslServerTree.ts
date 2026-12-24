@@ -1,5 +1,4 @@
 import * as Context from "effect/Context";
-import { resolveEntryType } from "@t3tools/shared/directoryEntries";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -63,7 +62,6 @@ const forEachBoundedTree = Effect.fn("DesktopWslServerTree.forEachBoundedTree")(
 });
 
 interface CopyTreeEntry {
-  readonly type: FileSystem.File.Type;
   readonly sourcePath: string;
   readonly targetPath: string;
 }
@@ -75,20 +73,19 @@ const copyTree = (
   to: string,
 ): Effect.Effect<void, PlatformError.PlatformError> =>
   forEachBoundedTree<CopyTreeEntry, PlatformError.PlatformError, never>(
-    [{ sourcePath: from, targetPath: to, type: "Unknown" }],
-    ({ sourcePath, targetPath, type }) =>
+    [{ sourcePath: from, targetPath: to }],
+    ({ sourcePath, targetPath }) =>
       Effect.gen(function* () {
-        const sourceType = yield* resolveEntryType(fs, sourcePath, type);
-        if (sourceType === "Directory") {
+        const info = yield* fs.stat(sourcePath);
+        if (info.type === "Directory") {
           yield* fs.makeDirectory(targetPath, { recursive: true });
-          const entries = yield* fs.readDirectoryEntries(sourcePath);
+          const entries = yield* fs.readDirectory(sourcePath);
           return entries.map((entry) => ({
-            type: entry.type,
-            sourcePath: join(sourcePath, entry.name),
-            targetPath: join(targetPath, entry.name),
+            sourcePath: join(sourcePath, entry),
+            targetPath: join(targetPath, entry),
           }));
         }
-        if (sourceType === "File") {
+        if (info.type === "File") {
           const bytes = yield* fs.readFile(sourcePath);
           yield* fs.writeFile(targetPath, bytes);
         }

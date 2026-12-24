@@ -38,8 +38,9 @@ function IconActionButton(props: {
   const disabled = props.disabled === true;
   return (
     <Pressable
-      onPress={props.onPress}
-      disabled={disabled}
+      onPress={() => {
+        if (!disabled) props.onPress();
+      }}
       layout={{
         width: 34,
         height: 34,

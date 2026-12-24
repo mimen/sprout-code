@@ -1,6 +1,5 @@
 import { Button } from "../../components/ui/Button";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
+import type { ChatAttachment, EnvironmentId } from "@t3tools/contracts";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { ThreadInlineFilePreview } from "./ThreadInlineFilePreview";
 import { Image } from "expo-image";

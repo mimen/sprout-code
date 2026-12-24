@@ -1,4 +1,4 @@
-import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ThreadId } from "@t3tools/contracts";
 import { restoreHistoryPageBodies } from "@t3tools/shared/orchestrationV2DedupedBodies";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -11,9 +11,7 @@ import {
   withOrchestrationProtocolHeader,
 } from "./environmentHttpAuth.ts";
 
-// The deadline covers the body download, and a page of a long thread over a slow
-// Tailscale or relay link can take far longer than the server needs to build it.
-const DEFAULT_THREAD_HISTORY_TIMEOUT_MS = 60_000;
+const DEFAULT_THREAD_HISTORY_TIMEOUT_MS = 6_000;
 
 export const fetchEnvironmentThreadHistoryPage = Effect.fn(
   "clientRuntime.state.fetchEnvironmentThreadHistoryPage",

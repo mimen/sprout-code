@@ -1,7 +1,6 @@
 import { requireOptionalNativeModule } from "expo";
 
-import { getMessages } from "gt-react-native";
-import type { MessageResolver } from "../i18n/messages";
+import { m, type MessageResolver } from "../i18n/messages";
 import {
   agentActivityWidgetTimeline,
   type AgentActivityWidgetSource,
@@ -12,7 +11,7 @@ let last: { readonly source: AgentActivityWidgetSource; readonly publishedAt: nu
 
 export async function publishAgentActivityWidget(
   source: AgentActivityWidgetSource,
-  resolve?: MessageResolver,
+  resolve: MessageResolver = m,
 ) {
   const publishedAt = Date.now();
   last = { source, publishedAt };
@@ -27,11 +26,9 @@ export async function republishAgentActivityWidget(resolve: MessageResolver) {
 async function updateTimeline(
   source: AgentActivityWidgetSource,
   publishedAt: number,
-  resolve: MessageResolver | undefined,
+  resolve: MessageResolver,
 ) {
   if (!requireOptionalNativeModule("ExpoWidgets")) return;
   const { default: widget } = await import("./AgentActivityWidget");
-  widget.updateTimeline(
-    agentActivityWidgetTimeline(source, publishedAt, resolve ?? (await getMessages())),
-  );
+  widget.updateTimeline(agentActivityWidgetTimeline(source, publishedAt, resolve));
 }

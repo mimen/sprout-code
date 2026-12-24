@@ -1,42 +1,52 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { EnvironmentId, ScheduledTaskId, type ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { RuntimeMode, ProviderInteractionMode } from "@t3tools/contracts/providerPolicy";
+import { isWebhookDedupeTemplate } from "@t3tools/contracts";
 import {
-  isWebhookDedupeTemplate,
+  EnvironmentId,
   MAX_WEBHOOK_DELIVERY_AGE_MINUTES,
-  scheduledTaskThreadMode,
+  type ProjectId,
+  ScheduledTaskId,
   type ScheduledTask,
   type ScheduledTaskSchedule,
   type ScheduledTaskThreadMode,
-  type ScheduledTaskSendMode,
   type ScheduledTaskUpsertSchedule,
-} from "@t3tools/contracts/scheduledTask";
+  scheduledTaskThreadMode,
+  type ModelSelection,
+  type RuntimeMode,
+  type ProviderInteractionMode,
+  type ServerSettings,
+} from "@t3tools/contracts";
 import {
   parseMaxDeliveryAge,
   parseWebhookFilterDrafts,
-  webhookDedupeDraft,
-  webhookDedupeDraftChanged,
   webhookFilterDrafts,
   webhookFilterDraftsChanged,
-  type WebhookDedupeDraft,
   type WebhookFilterDraft,
 } from "@t3tools/client-runtime/scheduled-task-webhook";
 import { scheduleTimeZoneLabel } from "@t3tools/client-runtime/scheduled-task-time-zone";
-import { weekdayShortLabel as sharedWeekdayShortLabel } from "@t3tools/client-runtime/weekday-label";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
-import { type M, mSource, getLocale, msg, type Msg } from "gt-react";
+import { msg, type Msg } from "gt-react";
 
-import type { MessageResolver } from "../../i18n/messages";
-import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
-import { formatDateTimeTimestamp, formatTimeOfDay } from "../../timestampFormat";
+import {
+  resolveProjectSettings,
+  type LegacyProjectSettingsFields,
+} from "@t3tools/shared/projectSettings";
+import { getActiveLocale, m, type MessageResolver } from "../../i18n/messages";
+import type { ProviderInstanceEntry } from "../../providerInstances";
+import {
+  formatDateTimeTimestamp,
+  formatRelativeTime,
+  formatTimeOfDay,
+} from "../../timestampFormat";
 
 import type { ResolvedSettingsScope } from "./settingsScope";
 
 /** Abbreviated weekday name, 0 = Sunday. */
-export function weekdayShortLabel(day: number, locale: string = getLocale()): string {
-  return sharedWeekdayShortLabel(day, locale);
+export function weekdayShortLabel(day: number, locale: string = getActiveLocale()): string {
+  // 2024-01-07 was a Sunday.
+  return new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" }).format(
+    new Date(Date.UTC(2024, 0, 7 + day)),
+  );
 }
 
 export function scheduleLabel(
@@ -44,8 +54,8 @@ export function scheduleLabel(
   timestampFormat: TimestampFormat,
   timeZone?: string,
   runAt?: string | null,
-  resolve: MessageResolver = mSource,
-  locale: string = getLocale(),
+  resolve: MessageResolver = m,
+  locale: string = getActiveLocale(),
 ): string {
   if (schedule.type === "webhook") return resolve(msg("On webhook"));
   if (schedule.type === "once") {
@@ -116,7 +126,7 @@ export function validateScheduledTasksSearch(raw: Record<string, unknown>): {
 export type ScheduleMode = "fixed" | "once" | "interval" | "webhook";
 export type WorkspaceMode = "root" | "worktree" | "existing_worktree";
 
-export interface DraftState extends WebhookDedupeDraft {
+export interface DraftState {
   readonly editingId: string | null;
   readonly title: string;
   readonly prompt: string;
@@ -134,7 +144,6 @@ export interface DraftState extends WebhookDedupeDraft {
   /** The thread the form opened with, so a save can tell a cleared destination from an unbound one. */
   readonly savedThreadId: string;
   readonly threadMode: ScheduledTaskThreadMode;
-  readonly sendMode: ScheduledTaskSendMode;
   readonly workspaceMode: WorkspaceMode;
   readonly baseRef: string;
   readonly startFromOrigin: boolean;
@@ -150,6 +159,9 @@ export interface DraftState extends WebhookDedupeDraft {
   /** Write-only: empty keeps the secret already stored on the server. */
   readonly signatureSecret: string;
   readonly maxDeliveryAgeMinutes: string;
+  readonly replayKey: string;
+  readonly coalesceKey: string;
+  readonly coalesceWindowSeconds: string;
   readonly filters: ReadonlyArray<WebhookFilterDraft>;
   /** The filter rows the form opened with. */
   readonly savedFilters: ReadonlyArray<WebhookFilterDraft>;
@@ -167,7 +179,7 @@ export function toDateTimeLocalValue(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-export function scheduleDraftErrors(draft: DraftState, resolve: MessageResolver = mSource) {
+export function scheduleDraftErrors(draft: DraftState, resolve: MessageResolver = m) {
   const invalidRunTime = (description: string) => [
     { title: resolve(msg("Invalid run time")), description },
   ];
@@ -227,7 +239,7 @@ export function webhookDeliveryLabel(
     readonly outcome: string;
     readonly pendingWindow?: boolean | undefined;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ) {
   if (delivery.outcome === "accepted") {
     return delivery.pendingWindow
@@ -238,12 +250,8 @@ export function webhookDeliveryLabel(
   return label ? resolve(label) : delivery.outcome.replaceAll("_", " ");
 }
 
-export function scheduleFromDraft(
-  draft: DraftState,
-  m: M = mSource,
-  sendWebhookSettings = false,
-): ScheduledTaskUpsertSchedule | null {
-  if (scheduleDraftErrors(draft, m).length > 0) return null;
+export function scheduleFromDraft(draft: DraftState): ScheduledTaskUpsertSchedule | null {
+  if (scheduleDraftErrors(draft).length > 0) return null;
   if (draft.scheduleMode === "once") {
     const saved = draft.savedRunAt ? new Date(draft.savedRunAt) : null;
     if (saved !== null && toDateTimeLocalValue(saved) === draft.runAt)
@@ -270,10 +278,8 @@ export function scheduleFromDraft(
       ? Number(draft.coalesceWindowSeconds)
       : undefined;
     if (maxDeliveryAgeMinutes === undefined) return null;
-    const sendFilters =
-      sendWebhookSettings || webhookFilterDraftsChanged(draft.savedFilters, draft.filters);
-    const parsedFilters = sendFilters ? parseWebhookFilterDrafts(draft.filters) : null;
-    if (parsedFilters !== null && !("filters" in parsedFilters)) return null;
+    const parsedFilters = parseWebhookFilterDrafts(draft.filters);
+    if (!("filters" in parsedFilters)) return null;
     const secret = draft.signatureSecret.trim();
     return {
       type: "webhook",
@@ -286,7 +292,7 @@ export function scheduleFromDraft(
           }
         : null,
       maxDeliveryAgeMinutes,
-      ...(sendWebhookSettings || webhookDedupeDraftChanged(draft)
+      ...(replayKey || coalesceKey || coalesceWindowSeconds !== undefined
         ? {
             dedupe: {
               ...(replayKey ? { replayKey } : {}),
@@ -294,9 +300,11 @@ export function scheduleFromDraft(
               ...(coalesceWindowSeconds === undefined ? {} : { coalesceWindowSeconds }),
             },
           }
-        : {}),
+        : { dedupe: {} }),
       // Only edited filters are sent; the server keeps the stored ones otherwise.
-      ...(parsedFilters !== null ? { filters: parsedFilters.filters } : {}),
+      ...(webhookFilterDraftsChanged(draft.savedFilters, draft.filters)
+        ? { filters: parsedFilters.filters }
+        : {}),
     };
   }
   if (draft.scheduleMode === "interval") {
@@ -344,7 +352,6 @@ export function taskToDraft(task: ScheduledTask): DraftState {
     threadId: task.threadId ?? "",
     savedThreadId: task.threadId ?? "",
     threadMode: scheduledTaskThreadMode(task),
-    sendMode: task.sendMode,
     ...workspaceDraft(task.workspaceStrategy),
     modelSelection: task.modelSelection,
     runtimeMode: task.runtimeMode,
@@ -359,7 +366,12 @@ export function taskToDraft(task: ScheduledTask): DraftState {
         }
       : { signatureEnabled: false, ...WEBHOOK_SIGNATURE_DEFAULTS }),
     signatureSecret: "",
-    ...webhookDedupeDraft(schedule.type === "webhook" ? schedule.dedupe : undefined),
+    replayKey: schedule.type === "webhook" ? (schedule.dedupe?.replayKey ?? "") : "",
+    coalesceKey: schedule.type === "webhook" ? (schedule.dedupe?.coalesceKey ?? "") : "",
+    coalesceWindowSeconds:
+      schedule.type === "webhook" && schedule.dedupe?.coalesceWindowSeconds !== undefined
+        ? String(schedule.dedupe.coalesceWindowSeconds)
+        : "",
     maxDeliveryAgeMinutes:
       schedule.type === "webhook" && schedule.maxDeliveryAgeMinutes != null
         ? String(schedule.maxDeliveryAgeMinutes)
@@ -400,6 +412,40 @@ export function changeDraftProject(
   return { ...unbindDraftFromThread(draft), projectId, baseRef: "", existingWorktreePath: "" };
 }
 
+export function scheduledTaskDefaultModel(
+  settings: ServerSettings,
+  project: (LegacyProjectSettingsFields & { readonly id: ProjectId }) | null,
+  entries: readonly ProviderInstanceEntry[],
+): ModelSelection | null {
+  const available = entries.filter(
+    (entry) =>
+      entry.enabled &&
+      entry.installed &&
+      entry.isAvailable &&
+      entry.snapshot.auth.status !== "unauthenticated",
+  );
+  const configured = resolveProjectSettings(settings, project?.id ?? null, project).settings
+    .defaultModelSelection;
+  for (const selection of [configured, settings.defaultModelSelection]) {
+    if (
+      selection &&
+      available.some(
+        (entry) =>
+          entry.instanceId === selection.instanceId &&
+          entry.models.find((model) => model.slug === selection.model)?.isLegacy !== true,
+      )
+    )
+      return selection;
+  }
+  const models = available.flatMap((entry) =>
+    entry.models
+      .filter((model) => !model.isLegacy)
+      .map((model) => ({ instanceId: entry.instanceId, model })),
+  );
+  const fallback = models.find(({ model }) => model.isDefault) ?? models[0];
+  return fallback ? { instanceId: fallback.instanceId, model: fallback.model.slug } : null;
+}
+
 /**
  * A new task's project: a pinned open project, then any open one. An archived
  * project only when Settings is scoped to it, so that scope can still save.
@@ -422,16 +468,18 @@ export function defaultScheduledTaskProjectId<
   );
 }
 
-/** formatRelativeTimeLabel handles only the past; upcoming runs need future labels. */
+/** formatRelativeTime handles only the past; upcoming runs need future labels. */
 export function scheduledRelativeLabel(
   value: string | null,
   nowMs: number,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ): string {
   if (!value) return resolve(msg("Not scheduled"));
   const diffMs = new Date(value).getTime() - nowMs;
   if (diffMs <= 0) {
-    return formatRelativeTimeLabel(value, resolve, nowMs) || resolve(msg("Not scheduled"));
+    const relative = formatRelativeTime(value, nowMs, resolve);
+    if (!relative) return resolve(msg("Not scheduled"));
+    return relative.label;
   }
   const minutes = Math.ceil(diffMs / 60_000);
   if (minutes < 2) return resolve(msg("in under a minute"));

@@ -404,9 +404,8 @@ class UndiciResponse extends Inspectable.Class implements HttpClientResponse, Pi
     return undefined
   }
 
-  cachedHeaders?: Headers.Headers
   get headers(): Headers.Headers {
-    return this.cachedHeaders ??= Headers.fromInput(this.source.headers)
+    return Headers.fromInput(this.source.headers)
   }
 
   cachedCookies?: Cookies.Cookies
@@ -951,11 +950,6 @@ class NodeHttpResponse extends NodeHttpIncomingMessage<Error.HttpClientError> im
 
   get status() {
     return this.source.statusCode!
-  }
-
-  cachedHeaders?: Headers.Headers
-  override get headers(): Headers.Headers {
-    return this.cachedHeaders ??= super.headers
   }
 
   get upgrade(): Effect.Effect<Socket.Socket, Error.HttpClientError> {

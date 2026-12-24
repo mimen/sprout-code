@@ -17,9 +17,8 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId } from "@t3tools/contracts";
 import { foldLatinDiacritics } from "@t3tools/shared/path";
-import { graphemeCutIndex } from "@t3tools/shared/String";
 import { msg, part, plural } from "gt-i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
@@ -28,7 +27,6 @@ import { Text, View } from "nitro-ui-renderer";
 import { m as mNow, useMessages } from "../../i18n/messages.ts";
 import type { DetailRoutes } from "../../routes.ts";
 import { type NewChatDraft, newChatDraftAtom, updateNewChat } from "../../state/newChat.ts";
-import { readNewThreadProject } from "../../state/newThreadProject.ts";
 import { preferencesAtom } from "../../state/preferences.ts";
 import { projectEnvironment } from "../../state/projects.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
@@ -72,12 +70,9 @@ function selectionTarget(
 // About what a 12 pt line holds in a phone-width row; wider rows rarely need it.
 const SUBTITLE_MAX_CHARS = 40;
 function middleEllipsis(text: string): string {
-  const characters = Array.from(text);
-  if (characters.length <= SUBTITLE_MAX_CHARS) return text;
-  const head = graphemeCutIndex(characters, Math.ceil((SUBTITLE_MAX_CHARS - 1) / 2));
-  let tail = characters.length - Math.floor((SUBTITLE_MAX_CHARS - 1) / 2);
-  while (graphemeCutIndex(characters, tail) !== tail) tail += 1;
-  return `${characters.slice(0, head).join("")}…${characters.slice(tail).join("")}`;
+  if (text.length <= SUBTITLE_MAX_CHARS) return text;
+  const head = Math.ceil((SUBTITLE_MAX_CHARS - 1) / 2);
+  return `${text.slice(0, head)}…${text.slice(text.length - (SUBTITLE_MAX_CHARS - 1 - head))}`;
 }
 
 function PickerRow(props: {
@@ -140,19 +135,15 @@ function ProjectPicker(props: { readonly draft: NewChatDraft }) {
   const serverConfigs = useAtomValue(environmentServerConfigsAtom);
   const projectGroupingMode = useAtomValue(preferencesAtom, (p) => p.projectGroupingMode);
   const [query, setQuery] = useState("");
+  const openingScratch = useRef(false);
   // A scratch folder still being created must not land after another choice or after leaving.
-  const pendingScratchRef = useRef<AbortController | null>(null);
-  useEffect(() => {
-    const cancel = () => {
-      pendingScratchRef.current?.abort();
-      pendingScratchRef.current = null;
-    };
-    const offBlur = navigation.addListener("blur", cancel);
-    return () => {
-      offBlur();
-      cancel();
-    };
-  }, [navigation]);
+  const scratchRequest = useRef(0);
+  useEffect(
+    () => () => {
+      scratchRequest.current += 1;
+    },
+    [],
+  );
 
   const scopes = useMemo(
     () =>
@@ -198,10 +189,8 @@ function ProjectPicker(props: { readonly draft: NewChatDraft }) {
     dismissKeyboard();
     navigation.push("AddProject", environmentId === null ? undefined : { environmentId });
   };
-  const choose = (picked: EnvironmentProject) => {
-    const project = readNewThreadProject(picked);
-    pendingScratchRef.current?.abort();
-    pendingScratchRef.current = null;
+  const choose = (project: EnvironmentProject) => {
+    scratchRequest.current += 1;
     dismissKeyboard();
     updateNewChat({
       environmentId: project.environmentId,
@@ -212,26 +201,17 @@ function ProjectPicker(props: { readonly draft: NewChatDraft }) {
     navigation.goBack();
   };
   const startScratch = async () => {
-    if (
-      environmentId === null ||
-      !context.scratchReady ||
-      !navigation.isFocused() ||
-      pendingScratchRef.current !== null ||
-      appAtomRegistry.get(newChatDraftAtom) !== props.draft
-    ) {
-      return;
-    }
-    const request = new AbortController();
-    pendingScratchRef.current = request;
+    if (environmentId === null || !context.scratchReady || openingScratch.current) return;
+    openingScratch.current = true;
+    const request = (scratchRequest.current += 1);
     const result = await runAtomCommand(
       appAtomRegistry,
       projectEnvironment.openScratch,
       { environmentId, input: {} },
-      { reportFailure: false, signal: request.signal },
+      { reportFailure: false },
     );
-    if (request.signal.aborted || pendingScratchRef.current !== request) return;
-    pendingScratchRef.current = null;
-    if (!navigation.isFocused() || appAtomRegistry.get(newChatDraftAtom) !== props.draft) return;
+    openingScratch.current = false;
+    if (scratchRequest.current !== request) return;
     if (result._tag === "Failure") {
       if (!isAtomCommandInterrupted(result)) {
         alert(

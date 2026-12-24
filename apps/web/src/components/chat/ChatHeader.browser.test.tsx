@@ -1,4 +1,4 @@
-import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 
@@ -33,9 +33,8 @@ function header(title: string) {
         activeThreadTitle={title}
         isServerThread
         activeProject={null}
-        originTitle={null}
-        originDescription={null}
-        onOpenOrigin={() => {}}
+        parentThreadLink={null}
+        onOpenThread={() => {}}
         rightPanelOpen={false}
         onNewThreadInProject={() => {}}
       />

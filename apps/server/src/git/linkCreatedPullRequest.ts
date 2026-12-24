@@ -1,6 +1,9 @@
-import type { CommandId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { RepositoryIdentity } from "@t3tools/contracts/environment";
-import type { GitRunStackedActionResult } from "@t3tools/contracts/git";
+import {
+  type CommandId,
+  type GitRunStackedActionResult,
+  type RepositoryIdentity,
+  type ThreadId,
+} from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -17,28 +20,18 @@ export interface CreatedPullRequestKey {
   readonly url: string;
 }
 
-function isLinkable(result: Pick<GitRunStackedActionResult, "pr">): result is {
-  readonly pr: GitRunStackedActionResult["pr"] & { readonly number: number; readonly url: string };
-} {
-  const { status, number, url } = result.pr;
-  return (status === "created" || status === "opened_existing") && number !== undefined && !!url;
-}
-
 export function createdPullRequestKey(
   result: Pick<GitRunStackedActionResult, "pr">,
   /** Of the repository the action ran in, which a tracked repository does not share with its project. */
   identity: RepositoryIdentity | null | undefined,
 ): CreatedPullRequestKey | null {
-  if (!isLinkable(result)) return null;
-  const { number, url } = result.pr;
+  const { status, number, url } = result.pr;
+  if ((status !== "created" && status !== "opened_existing") || number === undefined || !url) {
+    return null;
+  }
   const parsed = sourceControlDefinitions.parseChangeRequestUrl(url)?.link;
   if (parsed !== undefined) {
-    return {
-      host: parsed.authority ?? parsed.host,
-      repository: parsed.repository,
-      number: parsed.number,
-      url,
-    };
+    return { host: parsed.host, repository: parsed.repository, number: parsed.number, url };
   }
   const kind = identity?.provider;
   const repository = sourceControlDefinitions.repositorySelector(identity);
@@ -74,21 +67,18 @@ export const linkCreatedPullRequest: <E>(input: {
     readonly result: Pick<GitRunStackedActionResult, "pr">;
     readonly commandId: Effect.Effect<CommandId, E>;
   }) {
-    if (!isLinkable(input.result)) return;
+    const identities = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
     const engine = yield* Orchestrator.OrchestratorV2;
+    const projects = yield* ProjectService.ProjectService;
     const thread = yield* engine
       .getThreadShell(input.threadId)
       .pipe(Effect.map(Option.fromNullishOr));
     if (Option.isNone(thread)) return;
-    let key = createdPullRequestKey(input.result, null);
-    if (key === null) {
-      const identities = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
-      const projects = yield* ProjectService.ProjectService;
-      const identity =
-        (yield* identities.resolve(input.cwd).pipe(Effect.orElseSucceed(() => null))) ??
-        Option.getOrUndefined(yield* projects.getShell(thread.value.projectId))?.repositoryIdentity;
-      key = createdPullRequestKey(input.result, identity);
-    }
+    const project = Option.getOrUndefined(yield* projects.getShell(thread.value.projectId));
+    const key = createdPullRequestKey(
+      input.result,
+      (yield* identities.resolve(input.cwd)) ?? project?.repositoryIdentity,
+    );
     if (key === null) return;
     const commandId = yield* input.commandId;
     yield* engine

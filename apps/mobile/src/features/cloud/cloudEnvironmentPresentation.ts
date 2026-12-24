@@ -5,9 +5,9 @@ import {
 } from "@t3tools/client-runtime/connection";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { relayOfflineReasonMessage } from "@t3tools/client-runtime/relay";
-import { mSource, msg } from "gt-react-native";
+import { msg } from "gt-react-native";
 
-import type { MessageResolver } from "../../i18n/messages";
+import { m, type MessageResolver } from "../../i18n/messages";
 
 export interface AvailableCloudEnvironmentPresentation {
   readonly connectionError: string | null;
@@ -23,7 +23,7 @@ export function availableCloudEnvironmentPresentation(
     readonly statusError: string | null;
     readonly statusErrorTraceId: string | null;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ): AvailableCloudEnvironmentPresentation {
   const compatibilityError =
     input.status?.descriptor === undefined

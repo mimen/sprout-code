@@ -1,9 +1,12 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
-import { ProviderSessionId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  ProviderInstanceId,
+  ProviderSessionId,
+  ThreadId,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
@@ -145,7 +148,7 @@ it.layer(layerTest)("MuseDriver usage", (it) => {
         yield* Stream.take(instance.snapshot.streamChanges, 1).pipe(Stream.runDrain);
         expect((yield* instance.snapshot.getSnapshot).status).toBe("ready");
         expect((yield* instance.snapshot.getSnapshot).usageLimits).toBeUndefined();
-        const policy = ProviderAdapter.ProviderAdapterRuntimePolicy.make({
+        const policy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
           runtimeMode: "full-access",
           interactionMode: "default",
           cwd: null,
@@ -159,7 +162,7 @@ it.layer(layerTest)("MuseDriver usage", (it) => {
               modelSelection: { instanceId, model: "muse-wonder-1.0", options: [] },
               runtimePolicy: policy,
             });
-            const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
+            const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
             yield* runtime.events.pipe(
               Stream.runForEach((event) => Queue.offer(events, event)),
               Effect.forkScoped,
@@ -201,16 +204,16 @@ it.layer(layerTest)("MuseDriver usage", (it) => {
         const latest = yield* instance.snapshot.getSnapshot;
         expect(latest.usageLimits?.unavailable).toBeUndefined();
         expect(latest.usageLimits?.windows.map((window) => window.usedPercent)).toEqual([70, 50]);
-        expect(latest.auth.label).toBeUndefined();
+        expect(latest.auth.label).toBe("tier-2");
         yield* publish(0, reading(1791447761610, 10, "tier-1"));
         expect((yield* instance.snapshot.getSnapshot).usageLimits).toEqual(latest.usageLimits);
-        expect((yield* instance.snapshot.getSnapshot).auth.label).toBeUndefined();
+        expect((yield* instance.snapshot.getSnapshot).auth.label).toBe("tier-2");
         const callsBeforeUsageRefresh = spawn.mock.calls.length;
         yield* instance.snapshot.refreshUsage!();
         expect(spawn.mock.calls.length).toBe(callsBeforeUsageRefresh);
         const refreshed = yield* instance.snapshot.refresh;
         expect(refreshed.usageLimits).toEqual(latest.usageLimits);
-        expect(refreshed.auth.label).toBeUndefined();
+        expect(refreshed.auth.label).toBe("tier-2");
       }),
   );
 });

@@ -642,7 +642,6 @@ declare module "effect/ai/Response" {
       readonly container: typeof Generated.BetaContainer.Encoded | null
       readonly contextManagement: typeof Generated.BetaResponseContextManagement.Encoded | null
       readonly stopSequence: string | null
-      readonly stopDetails?: typeof Generated.BetaRefusalStopDetails.Encoded | null
       readonly usage: typeof Generated.BetaMessage.Encoded["usage"] | null
     } | null
   }
@@ -2064,8 +2063,7 @@ const makeResponse = Effect.fnUntraced(
           container: rawResponse.container ?? null,
           contextManagement: rawResponse.context_management ?? null,
           usage: rawResponse.usage,
-          stopSequence: rawResponse.stop_sequence,
-          stopDetails: rawResponse.stop_details ?? null
+          stopSequence: rawResponse.stop_sequence
         }
       }
     })
@@ -2097,7 +2095,6 @@ const makeStreamResponse = Effect.fnUntraced(
     let contextManagement: typeof Generated.BetaResponseContextManagement.Encoded | null = null
     let finishReason: Response.FinishReason = "unknown"
     let stopSequence: string | null = null
-    let stopDetails: typeof Generated.BetaRefusalStopDetails.Encoded | null = null
     let rawUsage: typeof Generated.BetaMessage.Encoded["usage"] | null = null
     const mcpToolCalls: Map<string, Response.ToolCallPartEncoded> = new Map()
     const serverToolCalls: Map<string, string> = new Map()
@@ -2151,10 +2148,6 @@ const makeStreamResponse = Effect.fnUntraced(
 
             if (Predicate.isNotNull(event.message.stop_sequence)) {
               stopSequence = event.message.stop_sequence
-            }
-
-            if (Predicate.isNotNullish(event.message.stop_details)) {
-              stopDetails = event.message.stop_details
             }
 
             if (Predicate.isNotNull(event.message.stop_reason)) {
@@ -2261,10 +2254,6 @@ const makeStreamResponse = Effect.fnUntraced(
               stopSequence = event.delta.stop_sequence
             }
 
-            if (Predicate.isNotNullish(event.delta.stop_details)) {
-              stopDetails = event.delta.stop_details
-            }
-
             break
           }
 
@@ -2274,7 +2263,6 @@ const makeStreamResponse = Effect.fnUntraced(
                 container,
                 contextManagement,
                 stopSequence,
-                stopDetails,
                 usage: rawUsage
               }
             }

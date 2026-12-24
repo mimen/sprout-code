@@ -14,13 +14,9 @@ if (Module.registerHooks !== undefined) {
     }
   })
 } else {
-  const disallow = () => {
-    throw new EvalError("Code generation from strings disallowed")
-  }
   Object.defineProperty(globalThis, "Function", {
-    value: new Proxy(Function, {
-      apply: disallow,
-      construct: disallow
-    })
+    value: function() {
+      throw new EvalError("Code generation from strings disallowed")
+    }
   })
 }

@@ -1,5 +1,4 @@
-import { managedCapabilityDenial } from "@t3tools/contracts/managedPolicy";
-import type { ServerConfig } from "@t3tools/contracts/server";
+import { managedCapabilityDenial, type ServerConfig } from "@t3tools/contracts";
 
 /**
  * Whether an environment offers "Share with guest": the user may create links there, and its

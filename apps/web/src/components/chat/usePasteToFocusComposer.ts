@@ -1,13 +1,12 @@
-import { shouldPasteToFocusComposer, shouldRedirectInputToComposer } from "./composerFocusRedirect";
+import { pasteTextToFocusComposer, shouldRedirectInputToComposer } from "./composerFocusRedirect";
 import { isPasteAsTextShortcut } from "@t3tools/client-runtime/text-paste";
 import { useEffect, useRef } from "react";
 import { isMacPlatform } from "../../lib/utils";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { getTerminalFocusOwner } from "../../lib/terminalFocus";
 import { isInSideChatPane } from "../../lib/sideChatPane";
-import { isPreviewFocused } from "../../lib/previewFocus";
 import { useOwnerWindow } from "../../lib/ownerWindow";
-import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ThreadId } from "@t3tools/contracts";
 import type { ComposerHandleRef } from "../../composerHandleContext";
 /**
  * Paste-to-focus: the resting composer blurs on a click into the timeline, so a paste that
@@ -31,20 +30,15 @@ export function usePasteToFocusComposer(
       }
     };
     const handler = (event: ClipboardEvent) => {
-      // Consumed by any paste, routed or not, so it cannot leak into the next one.
+      if (isCommandPaletteOpen(view) || isInSideChatPane(event.target)) return;
+      if (getTerminalFocusOwner(view.document) !== null) return;
+      if (composerRef.current?.isModelPickerOpen()) return;
+      const text = pasteTextToFocusComposer(event);
+      const clipboardData = event.clipboardData;
+      if (text === null || clipboardData === null) return;
       const bypassAutoAttachment = Date.now() <= pasteAsTextShortcutUntilRef.current;
       pasteAsTextShortcutUntilRef.current = 0;
-      if (isCommandPaletteOpen(view) || isInSideChatPane(event.target)) return;
-      if (getTerminalFocusOwner(view.document) !== null || isPreviewFocused(view.document)) return;
-      if (composerRef.current?.isModelPickerOpen()) return;
-      const clipboardData = event.clipboardData;
-      if (clipboardData === null || !shouldPasteToFocusComposer(event)) return;
-      if (
-        composerRef.current?.pasteTextAtEnd(clipboardData, {
-          bypassAutoAttachment,
-          trusted: event.isTrusted,
-        })
-      ) {
+      if (composerRef.current?.pasteTextAtEnd(clipboardData, { bypassAutoAttachment })) {
         event.preventDefault();
         event.stopPropagation();
       }

@@ -1,12 +1,11 @@
 import {
+  EnvironmentHttpApi,
   EnvironmentHttpForbiddenError,
   EnvironmentHttpInternalServerError,
   EnvironmentHttpUnauthorizedError,
-} from "@t3tools/contracts/environmentConnectHttp";
-import { EnvironmentHttpApi } from "@t3tools/contracts/environmentHttp";
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
-import * as HttpServerRequest from "effect/http/HttpServerRequest";
-import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import { HttpServerRequest, HttpServerResponse } from "effect/http";
 import * as HttpEffect from "effect/http/HttpEffect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
@@ -41,22 +40,18 @@ export const layer = HttpApiBuilder.group(
             message: "This route does not accept browser requests.",
           });
         }
-        return yield* auth.authenticateMcpClient(request).pipe(
-          Effect.catchIf(EnvironmentAuth.isServerAuthInternalError, () =>
-            Effect.fail(
-              new EnvironmentHttpInternalServerError({
-                message: "The session could not be checked.",
-              }),
-            ),
+        const caller = yield* auth.authenticateMcpClient(request).pipe(
+          Effect.mapError((error) =>
+            EnvironmentAuth.isServerAuthCredentialError(error)
+              ? new EnvironmentHttpUnauthorizedError({
+                  message: "Only a linked environment's session is accepted here.",
+                })
+              : new EnvironmentHttpInternalServerError({
+                  message: "The session could not be checked.",
+                }),
           ),
-          Effect.flatMap((caller) => issuer.issue(caller, args.payload)),
-          Effect.catchIf(EnvironmentAuth.isServerAuthCredentialError, () =>
-            Effect.fail(
-              new EnvironmentHttpUnauthorizedError({
-                message: "Only a linked environment's session is accepted here.",
-              }),
-            ),
-          ),
+        );
+        return yield* issuer.issue(caller, args.payload).pipe(
           Effect.catchTags({
             PeerClientPairingRefused: (error) =>
               Effect.fail(new EnvironmentHttpForbiddenError({ message: error.message })),

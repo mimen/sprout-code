@@ -1,6 +1,6 @@
 import { useGT } from "gt-react-native";
 import { useAtomValue } from "@effect/atom-react";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { AsyncResult } from "effect/reactivity";
 
 import { useFormattingLocale } from "../../../i18n/formattingLocale";
 import { copyTextWithHaptic } from "../../../lib/copyTextWithHaptic";

@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { AsyncResult } from "effect/reactivity";
 import { msg } from "gt-i18n";
 import { useRef, useState } from "react";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
@@ -110,7 +110,6 @@ export function PullRequestInlineCommentScreen() {
         }}
       />
       <ScrollPage
-        lazy
         gap={12}
         paddingTop={16}
         paddingBottom={24}
@@ -138,7 +137,7 @@ export function PullRequestInlineCommentScreen() {
           <TextInput
             // Remounts with the saved draft once the file is read.
             key={store.ready ? "ready" : "loading"}
-            {...(store.ready ? completions.inputProps : { isUserInteractionEnabled: false })}
+            {...completions.inputProps}
             multiline
             defaultValue={body}
             placeholder={m(msg("Write feedback on this line…"))}

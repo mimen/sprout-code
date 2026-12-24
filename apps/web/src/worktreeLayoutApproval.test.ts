@@ -1,11 +1,12 @@
 import {
   AuthFilesystemReadScope,
   AuthTerminalOperateScope,
+  EnvironmentId,
+  ProjectId,
   type AuthEnvironmentScope,
-} from "@t3tools/contracts/auth";
-import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { ManagedPolicySummary } from "@t3tools/contracts/managedPolicy";
-import type { WorktreeLayoutCommand } from "@t3tools/contracts/workspaceFolders";
+  type ManagedPolicySummary,
+  type WorktreeLayoutCommand,
+} from "@t3tools/contracts";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const environmentId = EnvironmentId.make("environment:layout");

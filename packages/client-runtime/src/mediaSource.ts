@@ -1,5 +1,4 @@
-import type { AssetResource } from "@t3tools/contracts/assets";
-import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { AssetResource, ThreadId } from "@t3tools/contracts";
 import {
   audioMimeTypeFromExtension,
   mediaMimeType,

@@ -1,7 +1,6 @@
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { Spinner } from "~/components/ui/spinner";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { projectEntryPath, projectPanelPath } from "@t3tools/client-runtime/project-entry-path";
+import type { EnvironmentId } from "@t3tools/contracts";
 import { ArrowLeftIcon, ChevronRightIcon } from "lucide-react";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { useState } from "react";
@@ -53,7 +52,6 @@ function pathLabel(path: string, projectName: string): string {
 
 function BreadcrumbLabel(props: {
   readonly current?: boolean;
-  readonly dir: "ltr" | "auto";
   readonly label: string;
   readonly pathLabel: string;
 }) {
@@ -61,7 +59,6 @@ function BreadcrumbLabel(props: {
     <SharedTooltipTrigger
       render={
         <span
-          dir={props.dir}
           className={cn(
             "block max-w-40 truncate rounded-sm px-0.5",
             props.current ? "font-medium text-foreground" : "text-muted-foreground",
@@ -161,7 +158,7 @@ function BreadcrumbMenuContent(props: {
             value={props.currentFilePath}
             onValueChange={(path) => {
               props.onOpenChange(false);
-              props.onOpenFile(projectPanelPath(path));
+              props.onOpenFile(path);
             }}
           >
             {children.map((entry) => {
@@ -172,7 +169,6 @@ function BreadcrumbMenuContent(props: {
                   <SharedTooltipTrigger
                     render={
                       <span
-                        dir="ltr"
                         className={cn(
                           "min-w-0 flex-1 truncate",
                           entry.ignored && "text-muted-foreground",
@@ -233,8 +229,7 @@ function BreadcrumbMenuContent(props: {
 function FolderContentsMenu(props: FileBreadcrumbsProps & { readonly crumb: FileBreadcrumb }) {
   const gt = useGT();
   const [open, setOpen] = useState(false);
-  const rootPath = projectEntryPath(props.crumb.path);
-  const [directoryPath, setDirectoryPath] = useState(rootPath);
+  const [directoryPath, setDirectoryPath] = useState(props.crumb.path);
   const [shownFor, setShownFor] = useState({
     crumbPath: props.crumb.path,
     relativePath: props.relativePath,
@@ -242,12 +237,12 @@ function FolderContentsMenu(props: FileBreadcrumbsProps & { readonly crumb: File
   if (shownFor.crumbPath !== props.crumb.path || shownFor.relativePath !== props.relativePath) {
     setShownFor({ crumbPath: props.crumb.path, relativePath: props.relativePath });
     setOpen(false);
-    setDirectoryPath(rootPath);
+    setDirectoryPath(props.crumb.path);
   }
 
   const handleOpenChange = (nextOpen: boolean) => {
     setOpen(nextOpen);
-    if (nextOpen) setDirectoryPath(rootPath);
+    if (nextOpen) setDirectoryPath(props.crumb.path);
   };
 
   return (
@@ -266,14 +261,14 @@ function FolderContentsMenu(props: FileBreadcrumbsProps & { readonly crumb: File
       {open ? (
         <BreadcrumbMenuContent
           cwd={props.cwd}
-          currentFilePath={projectEntryPath(props.relativePath)}
+          currentFilePath={props.relativePath}
           directoryPath={directoryPath}
           environmentId={props.environmentId}
           onDirectoryChange={setDirectoryPath}
           onOpenChange={handleOpenChange}
           onOpenFile={props.onOpenFile}
           projectName={props.projectName}
-          rootPath={rootPath}
+          rootPath={props.crumb.path}
           workspaceMutationId={props.workspaceMutationId}
         />
       ) : null}
@@ -302,9 +297,7 @@ function FolderBreadcrumb(props: {
       }
       label={props.crumb.path ? <TooltipPath>{props.crumb.path}</TooltipPath> : props.projectName}
     >
-      <span dir={props.crumb.path ? "ltr" : "auto"} className="block truncate">
-        {props.crumb.label}
-      </span>
+      <span className="block truncate">{props.crumb.label}</span>
     </SharedTooltipTrigger>
   );
 }
@@ -333,13 +326,12 @@ export function FileBreadcrumbs(props: FileBreadcrumbsProps) {
                 <span aria-current="page">
                   <BreadcrumbLabel
                     current
-                    dir={crumb.path ? "ltr" : "auto"}
                     label={crumb.label}
                     pathLabel={crumb.path || props.projectName}
                   />
                 </span>
               ) : hostPath && !isListableHostFolder(crumb.path) ? (
-                <BreadcrumbLabel dir="ltr" label={crumb.label} pathLabel={crumb.path} />
+                <BreadcrumbLabel label={crumb.label} pathLabel={crumb.path} />
               ) : (
                 <FolderBreadcrumb
                   crumb={crumb}

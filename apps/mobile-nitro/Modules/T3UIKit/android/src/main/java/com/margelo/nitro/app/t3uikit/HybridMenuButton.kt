@@ -1,7 +1,7 @@
 package com.margelo.nitro.app.t3uikit
 
-import android.view.MotionEvent
-import android.view.ViewConfiguration
+import android.view.Menu
+import android.widget.PopupMenu
 import com.margelo.nitro.core.Callback
 import com.margelo.nitro.core.callAndForget
 import com.margelo.nitro.renderer.AndroidHost
@@ -36,23 +36,31 @@ private constructor(
   }
 
   private fun showPopup() {
-    val sections = filterMenuSections(items.toList())
-    val view = nativeState.view
-    val menu = T3Menu.show(view, sections, onDismiss = { feedback.open = false }) { id ->
-      onSelectListener?.callAndForget(id)
+    val entries = items
+    if (entries.isEmpty()) return
+    val anchor = nativeState.view
+    val popup = PopupMenu(anchor.context, anchor)
+    val menu = popup.menu
+    entries.forEachIndexed { idx, entry ->
+      val item = menu.add(Menu.NONE, idx, idx, entry.title)
+      if (entry.on) {
+        item.isCheckable = true
+        item.isChecked = true
+      }
     }
-    if (menu != null) feedback.open = true
+    popup.setOnMenuItemClickListener { chosen ->
+      val selected = entries.getOrNull(chosen.itemId) ?: return@setOnMenuItemClickListener false
+      onSelectListener?.callAndForget(selected.id)
+      true
+    }
+    popup.show()
   }
-
-  private val feedback = MenuTriggerFeedback(nativeState.view)
-  private var longPressed = false
 
   init {
     nativeState.bind(this)
     val view = nativeState.view
     view.isClickable = true
     view.isLongClickable = true
-    view.foreground = feedback.drawable
     view.setOnClickListener {
       if (opensOnLongPress) {
         onPressListener?.callAndForget()
@@ -62,31 +70,11 @@ private constructor(
     }
     view.setOnLongClickListener {
       if (opensOnLongPress && items.isNotEmpty()) {
-        longPressed = true
         showPopup()
         true
       } else {
         false
       }
-    }
-    // JavaScript shares the main thread, so a busy app can take the release before Android's
-    // long-press timer. The touch's own times still tell a hold from a tap.
-    view.setOnTouchListener { _, event ->
-      if (event.actionMasked == MotionEvent.ACTION_DOWN) longPressed = false
-      val lateHold =
-        event.actionMasked == MotionEvent.ACTION_UP &&
-          opensOnLongPress &&
-          !longPressed &&
-          event.eventTime - event.downTime >= ViewConfiguration.getLongPressTimeout() &&
-          event.x in 0f..view.width.toFloat() &&
-          event.y in 0f..view.height.toFloat() &&
-          view.performLongClick()
-      if (lateHold) {
-        val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
-        view.onTouchEvent(cancel)
-        cancel.recycle()
-      }
-      lateHold
     }
   }
 

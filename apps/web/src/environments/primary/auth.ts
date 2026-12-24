@@ -1,17 +1,18 @@
-import {
-  markedTextEnglish,
-  type MarkedText,
-  thrownErrorMessage,
-} from "@t3tools/client-runtime/errors";
-import type { AuthBrowserSessionResult, AuthSessionState } from "@t3tools/contracts/auth";
-import {
-  EnvironmentHttpCommonError,
-  type EnvironmentHttpCommonError as EnvironmentHttpCommonErrorType,
-} from "@t3tools/contracts/environmentHttp";
-import { PRIMARY_LOCAL_ENVIRONMENT_ID } from "@t3tools/contracts/ipc";
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import type {
+  AuthBrowserSessionResult,
+  AuthClientMetadata,
+  AuthConnectDeviceRequest,
+  AuthEnvironmentScope,
+  ServerAuthSessionMethod,
+  AuthSessionId,
+  AuthSessionState,
+} from "@t3tools/contracts";
+import { EnvironmentHttpCommonError, PRIMARY_LOCAL_ENVIRONMENT_ID } from "@t3tools/contracts";
+import type { EnvironmentHttpCommonError as EnvironmentHttpCommonErrorType } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as HttpClientError from "effect/http/HttpClientError";
+import { HttpClientError } from "effect/http";
 
 import {
   getPairingTokenFromUrl,
@@ -20,7 +21,8 @@ import {
 
 import { PrimaryEnvironmentHttpClient } from "./httpClient";
 import { runPrimaryHttp } from "../../lib/runtime";
-import { getMessages, msg } from "gt-react";
+import { msg } from "gt-react";
+import { m } from "../../i18n/messages";
 
 const PrimaryEnvironmentRequestOperation = Schema.Literals([
   "fetch-session-state",
@@ -62,13 +64,9 @@ export class PrimaryEnvironmentRequestError extends Schema.TaggedError<PrimaryEn
   }
 
   override get message(): string {
-    return markedTextEnglish(this.i18nMessage);
-  }
-
-  get i18nMessage(): MarkedText {
-    return [
+    return m(
       msg`Primary environment request failed during ${{ operation: this.operation }} (HTTP ${{ status: this.status }}).`,
-    ];
+    );
   }
 }
 
@@ -82,11 +80,7 @@ export class PrimaryEnvironmentPairingCredentialRejectedError extends Schema.Tag
   },
 ) {
   override get message(): string {
-    return markedTextEnglish(this.i18nMessage);
-  }
-
-  get i18nMessage(): MarkedText {
-    return [msg("Invalid pairing token. Check the token and try again.")];
+    return m(msg("Invalid pairing token. Check the token and try again."));
   }
 }
 
@@ -98,11 +92,7 @@ export class PrimaryEnvironmentAuthSessionTimeoutError extends Schema.TaggedErro
   },
 ) {
   override get message(): string {
-    return markedTextEnglish(this.i18nMessage);
-  }
-
-  get i18nMessage(): MarkedText {
-    return [msg("Timed out waiting for authenticated session after bootstrap.")];
+    return m(msg("Timed out waiting for authenticated session after bootstrap."));
   }
 }
 
@@ -113,15 +103,34 @@ export class PrimaryEnvironmentPairingCredentialRequiredError extends Schema.Tag
   },
 ) {
   override get message(): string {
-    return markedTextEnglish(this.i18nMessage);
-  }
-
-  get i18nMessage(): MarkedText {
-    return [msg("Enter a pairing token to continue.")];
+    return m(msg("Enter a pairing token to continue."));
   }
 }
 
 const isEnvironmentHttpCommonError = Schema.is(EnvironmentHttpCommonError);
+
+export interface ServerPairingLinkRecord {
+  readonly id: string;
+  readonly scopes: ReadonlyArray<AuthEnvironmentScope>;
+  readonly subject: string;
+  readonly label?: string;
+  readonly createdAt: string;
+  readonly expiresAt: string;
+  readonly connectDeviceRequest?: AuthConnectDeviceRequest;
+}
+
+export interface ServerClientSessionRecord {
+  readonly sessionId: AuthSessionId;
+  readonly subject: string;
+  readonly scopes: ReadonlyArray<AuthEnvironmentScope>;
+  readonly method: ServerAuthSessionMethod;
+  readonly client: AuthClientMetadata;
+  readonly issuedAt: string;
+  readonly expiresAt: string;
+  readonly lastConnectedAt: string | null;
+  readonly connected: boolean;
+  readonly current: boolean;
+}
 
 type ServerAuthGateState =
   | { status: "authenticated" }
@@ -323,7 +332,6 @@ async function bootstrapServerAuth(urlCredential: string | null): Promise<Server
     await waitForAuthenticatedSessionAfterBootstrap();
     return { status: "authenticated" };
   } catch (error) {
-    const m = await getMessages();
     return {
       status: "requires-auth",
       auth: currentSession.auth,

@@ -12,13 +12,12 @@ import * as Exit from "effect/Exit"
 import * as Option from "effect/Option"
 import * as Pool from "effect/Pool"
 import { TracerTimingEnabled } from "effect/References"
-import type * as Schedule from "effect/Schedule"
 import * as Scope from "effect/Scope"
 import * as Semaphore from "effect/Semaphore"
 import { ConnectionError, SqlError } from "effect/sql/SqlError"
 import { SpanPropagationEnabled } from "effect/sql/Statement"
 import * as Tracer from "effect/Tracer"
-import { connectionInternals, rootConnectSpan } from "./internal/connection.ts"
+import { connectionInternals } from "./internal/connection.ts"
 import * as PgConnection from "./PgConnection.ts"
 
 const defaultMultiplexConcurrency = 32
@@ -66,17 +65,6 @@ export interface Config extends PgConnection.Config {
   readonly maxConnections?: number | undefined
   readonly minConnections?: number | undefined
   readonly connectionTTL?: Duration.Input | undefined
-  /**
-   * Retries a checkout that fails to open a connection while
-   * `error.isRetryable`, such as a socket error, `connectTimeout`, or
-   * SQLSTATE class `08`. Authentication failures are not retried. Statements
-   * and transaction bodies are never replayed. `acquireTimeout` bounds the
-   * retries and their delays, and interrupting the caller cancels them. A
-   * configuration error such as a malformed URL is a retryable
-   * `ConnectionError` here too, so bound the schedule or set
-   * `acquireTimeout`.
-   */
-  readonly connectRetrySchedule?: Schedule.Schedule<unknown, SqlError> | undefined
   /**
    * How long a checkout may take to acquire a connection before failing with
    * a `ConnectionError`. Acquisition includes waiting for a free connection
@@ -161,10 +149,8 @@ export const PgPool = Context.Service<PgPool>("@effect/sql-pg/PgPool")
  * being handed out immediately, but its slot is held until its transport
  * closes. Closing the scope shuts the pool down and releases every session.
  *
- * When tracing is enabled, each session attempt emits a root `sql.connect`
- * client span. With `SpanPropagationEnabled`, a statement that waited for a
- * new session gets a `db.connect` child span covering the part of the connect
- * it waited for, linked to that attempt span.
+ * With `SpanPropagationEnabled`, a statement that waited for a new session gets
+ * a `db.connect` child span covering the part of the connect it waited for.
  *
  * @stability unstable
  * @category constructors
@@ -185,11 +171,10 @@ export const make = Effect.fnUntraced(function*(options: Config): Effect.fn.Retu
   const createdAt = new WeakMap<PgConnection.PgConnection, number>()
   const checkedOut = new WeakSet<PgConnection.PgConnection>()
 
-  // Retain attempt timing and span identity for the first checkout's db.connect span.
-  const connects = new WeakMap<
-    PgConnection.PgConnection,
-    readonly [startTime: bigint, endTime: bigint, span: Tracer.AnySpan | undefined]
-  >()
+  // The pool opens sessions on its own fiber, where a span would have no
+  // statement parent. Each connect is recorded here instead and reported on the
+  // session's first checkout, under the statement that waited for it.
+  const connects = new WeakMap<PgConnection.PgConnection, readonly [startTime: bigint, endTime: bigint]>()
 
   const reportConnect = (connection: PgConnection.PgConnection): Effect.Effect<void> =>
     Effect.withFiber((fiber) => {
@@ -204,14 +189,14 @@ export const make = Effect.fnUntraced(function*(options: Config): Effect.fn.Retu
       ) {
         return Effect.void
       }
-      const [startTime, endTime, connectSpan] = opened
+      const [startTime, endTime] = opened
       const waitedFrom = statement.status.startTime
       if (endTime < waitedFrom) return Effect.void
       const span = fiber.getRef(Tracer.Tracer).span({
         name: "db.connect",
         parent: Option.some(statement),
         annotations: Context.empty(),
-        links: connectSpan !== undefined ? [{ span: connectSpan, attributes: {} }] : [],
+        links: [],
         startTime: startTime > waitedFrom ? startTime : waitedFrom,
         kind: "client",
         root: false,
@@ -233,20 +218,16 @@ export const make = Effect.fnUntraced(function*(options: Config): Effect.fn.Retu
   // One permit per open transport. The pool replaces a retired session at
   // once, but the replacement only connects after the old transport closes.
   const transports = Semaphore.makeUnsafe(maxConnections)
-  // Root attempts ignore inherited Effect and ambient OpenTelemetry parents.
-  const openConnection = Effect.provideService(PgConnection.make(options), rootConnectSpan, true)
   const acquire = Effect.uninterruptibleMask((restore) => {
     // Closed once: on connect failure/interruption or when the transport closes.
     const permit = Scope.makeUnsafe()
     return Effect.onError(
       Effect.flatMap(restore(Scope.provide(transports.takeScoped(1), permit)), () => {
         const startTime = clock.currentTimeNanosUnsafe()
-        return Effect.map(restore(openConnection), (connection) => {
-          const internals = connectionInternals(connection)
-          const connectSpan = internals.connectSpan
-          internals.connectSpan = undefined
-          connects.set(connection, [startTime, clock.currentTimeNanosUnsafe(), connectSpan])
+        return Effect.map(restore(PgConnection.make(options)), (connection) => {
+          connects.set(connection, [startTime, clock.currentTimeNanosUnsafe()])
           createdAt.set(connection, clock.currentTimeMillisUnsafe())
+          const internals = connectionInternals(connection)
           internals.onTransportClose(() => runFork(Scope.close(permit, Exit.void)))
           internals.retireHooks.add(() => {
             deadConnections.add(connection)
@@ -361,28 +342,20 @@ export const make = Effect.fnUntraced(function*(options: Config): Effect.fn.Retu
       )
 
   const rejected: unique symbol = Symbol()
-  const connectRetry = options.connectRetrySchedule
-  const handedOut = Effect.flatMap(
-    connectRetry === undefined
-      ? checkout
-      : Effect.retry(checkout, { schedule: connectRetry, while: (error) => error.isRetryable }),
-    handOut
-  )
+  const handedOut = Effect.flatMap(checkout, handOut)
   const get = withAcquireTimeout(handedOut)
 
   // `pin` reserves the pool item itself. On a multiplexed pool it also waits
   // for shared statements to drain, so the acquire timeout covers it too.
   const reserve = withAcquireTimeout(Effect.flatMap(handedOut, (connection) => connection.pin))
 
-  // `Pool.use` cannot retry checkout without wrapping `f` or bound its wait,
-  // so it is used only when neither applies and no connection awaits retirement.
+  // `Pool.use` cannot bound its wait, so it is used only when no acquire
+  // timeout applies and no connection awaits retirement.
   const use = <A, E, R>(
     f: (connection: PgConnection.PgConnection) => Effect.Effect<A, E, R>
   ): Effect.Effect<A, E | SqlError, R> =>
     Effect.suspend(() => {
-      if (connectRetry !== undefined || acquireTimeout !== undefined || deadConnections.size > 0) {
-        return Effect.scoped(Effect.flatMap(get, f))
-      }
+      if (acquireTimeout !== undefined || deadConnections.size > 0) return Effect.scoped(Effect.flatMap(get, f))
       const run = (connection: PgConnection.PgConnection) =>
         connects.has(connection) ? Effect.andThen(reportConnect(connection), f(connection)) : f(connection)
       if (connectionTTL === undefined) return Pool.use(pool, run)

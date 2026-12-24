@@ -9,7 +9,6 @@ import { useDiffThemeName } from "~/lib/diffRendering";
 import { isElementOfAnyWindow } from "~/lib/ownerWindow";
 import { PREFERRED_HIGHLIGHTER } from "~/lib/syntaxHighlighting";
 
-import readOnlySourceCss from "./readOnlySourcePreview.css?inline";
 import { FILE_LINK_REVEAL_UNSAFE_CSS, isScopedSelectAllEvent } from "./fileSurfaceChrome";
 import {
   type FileSelectionPlacement,
@@ -47,7 +46,12 @@ function isEditableOrSearchTarget(event: Event) {
     );
 }
 
-const READ_ONLY_SOURCE_UNSAFE_CSS = FILE_LINK_REVEAL_UNSAFE_CSS + "\n" + readOnlySourceCss;
+// The diff surface fades a file in as it mounts; a preview appears at once, as the editable view does.
+const READ_ONLY_SOURCE_UNSAFE_CSS = `${FILE_LINK_REVEAL_UNSAFE_CSS}
+[data-file] {
+  transition: none;
+}
+`;
 
 export default function ReadOnlySourcePreview(props: {
   readonly name: string;

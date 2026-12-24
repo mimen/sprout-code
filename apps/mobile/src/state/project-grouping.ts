@@ -1,8 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import type * as Atom from "effect/reactivity/Atom";
+import { AsyncResult } from "effect/reactivity";
 
-import { appAtomRegistry } from "./atom-registry";
 import { mobilePreferencesAtom } from "./preferences";
 import {
   DEFAULT_MOBILE_PROJECT_GROUPING_SETTINGS,
@@ -11,15 +9,9 @@ import {
 
 export * from "./project-grouping.logic";
 
-const settingsOf = (preferences: Atom.Type<typeof mobilePreferencesAtom>) =>
-  AsyncResult.isSuccess(preferences)
-    ? resolveMobileProjectGroupingSettings(preferences.value)
-    : DEFAULT_MOBILE_PROJECT_GROUPING_SETTINGS;
-
 export function useMobileProjectGroupingSettings() {
-  return settingsOf(useAtomValue(mobilePreferencesAtom));
-}
-
-export function readMobileProjectGroupingSettings() {
-  return settingsOf(appAtomRegistry.get(mobilePreferencesAtom));
+  const preferencesResult = useAtomValue(mobilePreferencesAtom);
+  return AsyncResult.isSuccess(preferencesResult)
+    ? resolveMobileProjectGroupingSettings(preferencesResult.value)
+    : DEFAULT_MOBILE_PROJECT_GROUPING_SETTINGS;
 }

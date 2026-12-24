@@ -1,6 +1,6 @@
 const formats = new Map<string, Intl.NumberFormat>();
 
-function formatNumber(value: number, locale: string | undefined): string {
+function formatFraction(value: number, locale: string | undefined): string {
   const key = locale ?? "";
   let format = formats.get(key);
   if (!format) {
@@ -16,16 +16,16 @@ export function formatContextWindowTokens(
   locale: string | undefined,
 ): string {
   if (value === null || !Number.isFinite(value)) {
-    return formatNumber(0, locale);
+    return "0";
   }
   if (value < 1_000) {
-    return formatNumber(Math.round(value), locale);
+    return `${Math.round(value)}`;
   }
   if (value < 10_000) {
-    return `${formatNumber(Math.round(value / 100) / 10, locale)}k`;
+    return `${formatFraction(Math.round(value / 100) / 10, locale)}k`;
   }
   if (value < 999_500) {
-    return `${formatNumber(Math.round(value / 1_000), locale)}k`;
+    return `${Math.round(value / 1_000)}k`;
   }
-  return `${formatNumber(Math.round(value / 100_000) / 10, locale)}m`;
+  return `${formatFraction(Math.round(value / 100_000) / 10, locale)}m`;
 }

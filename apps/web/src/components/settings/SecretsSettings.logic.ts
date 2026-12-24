@@ -1,24 +1,21 @@
-import { EasDeviceHostConfig, SimlockDeviceHostConfig } from "@t3tools/contracts/device";
 import {
-  type ServerSettings,
-  TextGeneratorConfig,
-  UsageLimitSourceConfig,
-} from "@t3tools/contracts/settings";
-import {
+  CLOUD_SPEECH_LABELS,
+  CloudSpeechProvider,
+  EasDeviceHostConfig,
   isSecretReference,
   secretReferencesInSettings,
-} from "@t3tools/contracts/settingsSecretValue";
-import { CLOUD_SPEECH_LABELS, CloudSpeechProvider } from "@t3tools/contracts/speech";
+  type ServerSettings,
+  SimlockDeviceHostConfig,
+  TextGeneratorConfig,
+  UsageLimitSourceConfig,
+} from "@t3tools/contracts";
 import { getProviderClient } from "@t3tools/client-runtime/provider-clients";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
-import { mSource, msg } from "gt-react";
+import { msg } from "gt-react";
 
-import type { MessageResolver } from "../../i18n/messages";
+import { m, type MessageResolver } from "../../i18n/messages";
 
-import {
-  deriveProviderSettingsFields,
-  type SettingsFormDefinition,
-} from "@t3tools/client-runtime/provider-settings-form";
+import { deriveProviderSettingsFields, type SettingsFormDefinition } from "./ProviderSettingsForm";
 
 type SecretUseSettings = Pick<
   ServerSettings,
@@ -40,7 +37,7 @@ interface SecretProviderUse {
 export function secretProviderUses(
   settings: SecretUseSettings,
   providerId: string,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = m,
 ): ReadonlyArray<SecretProviderUse> {
   const uses = (
     definition: SettingsFormDefinition,

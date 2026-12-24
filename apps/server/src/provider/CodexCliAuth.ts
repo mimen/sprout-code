@@ -1,5 +1,8 @@
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { ProviderSetupError, type ProviderAuthMethod } from "@t3tools/contracts/providerSetup";
+import {
+  ProviderSetupError,
+  type ProviderAuthMethod,
+  type ProviderInstanceId,
+} from "@t3tools/contracts";
 import * as ProviderAuthFlow from "@t3tools/provider-core/server/providerAuthFlow";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";

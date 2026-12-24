@@ -21,9 +21,6 @@ export const checkOptions = (
   allowed: ReadonlyArray<string>,
 ) => {
   if (options === undefined || options === null) return;
-  if (typeof options !== "object" || Array.isArray(options)) {
-    throw new Error(`${what}'s options must be an object.`);
-  }
   const unknown = Object.keys(options).filter((key) => !allowed.includes(key));
   if (unknown.length === 0) return;
   const listed = (keys: ReadonlyArray<string>) => keys.map((key) => `\`${key}\``).join(", ");

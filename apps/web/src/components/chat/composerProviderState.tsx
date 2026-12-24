@@ -1,9 +1,12 @@
-import { type M, mSource } from "gt-react";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { ModelCapabilities, ProviderOptionSelection } from "@t3tools/contracts/model";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ServerProviderModel } from "@t3tools/contracts/server";
+import {
+  type ModelCapabilities,
+  type ModelSelection,
+  type ProviderDriverKind,
+  type ProviderInstanceId,
+  type ProviderOptionSelection,
+  type ScopedThreadRef,
+  type ServerProviderModel,
+} from "@t3tools/contracts";
 import {
   buildExplicitProviderOptionSelectionsFromDescriptors,
   getProviderOptionCurrentValue,
@@ -132,21 +135,18 @@ export function getComposerProviderState(input: ComposerProviderStateInput): Com
 }
 
 /** The caret stays on the same character when stepping strips a typed Ultrathink prefix. */
-export function getComposerReasoningStep(
-  input: {
-    provider: ProviderDriverKind;
-    instanceId: ProviderInstanceId;
-    model: string;
-    models: ReadonlyArray<ServerProviderModel>;
-    modelOptions: ReadonlyArray<ProviderOptionSelection> | null | undefined;
-    reportedModelSelection?: ModelSelection | null | undefined;
-    prompt: string;
-    cursor: number;
-    includePlanAgent?: boolean | undefined;
-    direction: 1 | -1;
-  },
-  m: M = mSource,
-): {
+export function getComposerReasoningStep(input: {
+  provider: ProviderDriverKind;
+  instanceId: ProviderInstanceId;
+  model: string;
+  models: ReadonlyArray<ServerProviderModel>;
+  modelOptions: ReadonlyArray<ProviderOptionSelection> | null | undefined;
+  reportedModelSelection?: ModelSelection | null | undefined;
+  prompt: string;
+  cursor: number;
+  includePlanAgent?: boolean | undefined;
+  direction: 1 | -1;
+}): {
   prompt: string;
   cursor: number;
   modelOptions: ReadonlyArray<ProviderOptionSelection>;
@@ -159,20 +159,17 @@ export function getComposerReasoningStep(
     input.modelOptions,
     input.includePlanAgent,
   );
-  const step = getReasoningTraitStep(
-    {
-      provider: input.provider,
-      instanceId: input.instanceId,
-      model: input.model,
-      models: input.models,
-      modelOptions: selections,
-      reportedModelSelection: input.reportedModelSelection,
-      prompt,
-      includePlanAgent: input.includePlanAgent,
-      direction: input.direction,
-    },
-    m,
-  );
+  const step = getReasoningTraitStep({
+    provider: input.provider,
+    instanceId: input.instanceId,
+    model: input.model,
+    models: input.models,
+    modelOptions: selections,
+    reportedModelSelection: input.reportedModelSelection,
+    prompt,
+    includePlanAgent: input.includePlanAgent,
+    direction: input.direction,
+  });
   if (!step) return null;
   return {
     prompt: step.prompt,

@@ -1,9 +1,4 @@
-import {
-  NodeViewContent,
-  NodeViewWrapper,
-  useEditorState,
-  type NodeViewProps,
-} from "@tiptap/react";
+import { NodeViewContent, NodeViewWrapper, type NodeViewProps } from "@tiptap/react";
 
 import { languageOfInfoString, withInfoStringLanguage } from "~/composer-code-languages";
 
@@ -18,15 +13,10 @@ export function ComposerCodeBlockNodeView({
   updateAttributes,
 }: NodeViewProps) {
   const resolvedTheme = useRenderedAppearance();
-  const isEditable = useEditorState({
-    editor,
-    selector: ({ editor: current }) => current.isEditable,
-  });
   const info = typeof node.attrs.language === "string" ? node.attrs.language : "";
   const language = languageOfInfoString(info);
 
   const changeLanguage = (next: string) => {
-    if (!editor.isEditable) return;
     updateAttributes({ language: withInfoStringLanguage(info, next) });
     const position = getPos();
     if (typeof position === "number") {
@@ -48,7 +38,7 @@ export function ComposerCodeBlockNodeView({
         <ComposerCodeBlockLanguagePicker
           language={language}
           theme={resolvedTheme}
-          disabled={!isEditable}
+          disabled={!editor.isEditable}
           onChange={changeLanguage}
         />
       }

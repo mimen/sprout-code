@@ -2,9 +2,9 @@ import {
   AuthEnvironmentMaintainScope,
   sessionGrantsScope,
   type AuthSessionState,
-} from "@t3tools/contracts/auth";
-import type { ExecutionEnvironmentCapabilities } from "@t3tools/contracts/environment";
-import type { ServerProvider } from "@t3tools/contracts/server";
+  type ExecutionEnvironmentCapabilities,
+  type ServerProvider,
+} from "@t3tools/contracts";
 import {
   CLI_RELEASES_PAGE_URL,
   cliReleaseChannelOf,
@@ -12,8 +12,10 @@ import {
   newestCliReleaseVersion,
 } from "@t3tools/shared/cliRelease";
 import { compareSemverVersions } from "@t3tools/shared/semver";
-import { getMessages, msg } from "gt-react-native";
+import { msg } from "gt-react-native";
 import * as Schema from "effect/Schema";
+
+import { m } from "../../i18n/messages";
 
 export function canMaintainEnvironment(session: AuthSessionState | null, connected: boolean) {
   return (
@@ -57,11 +59,7 @@ const decodeReleases = Schema.decodeUnknownSync(Schema.Array(Release));
 async function fetchReleases(url: string, accept: string, signal: AbortSignal) {
   const response = await fetch(url, { signal, headers: { Accept: accept } });
   if (!response.ok) {
-    throw new Error(
-      (await getMessages())(
-        msg`Could not check releases (${{ status: response.status }}). Try again.`,
-      ),
-    );
+    throw new Error(m(msg`Could not check releases (${{ status: response.status }}). Try again.`));
   }
   return response;
 }
@@ -97,7 +95,6 @@ export async function findEnvironmentUpdate(currentVersion: string, signal: Abor
     if (releases.length < 100) break;
   }
 
-  if (version === undefined)
-    throw new Error((await getMessages())(msg`No ${{ channel }} release was found.`));
+  if (version === undefined) throw new Error(m(msg`No ${{ channel }} release was found.`));
   return compareSemverVersions(version, currentVersion) > 0 ? version : null;
 }

@@ -1,13 +1,14 @@
 import {
   AuthDiagnosticsReadScope,
   sessionGrantsScope,
+  type ServerConfig,
   type SessionGrantInput,
-} from "@t3tools/contracts/auth";
-import type { ServerConfig } from "@t3tools/contracts/server";
-import type { UsageAccessRequest, UsageSummary } from "@t3tools/contracts/usage";
+  type UsageAccessRequest,
+  type UsageSummary,
+} from "@t3tools/contracts";
 
 import type { EnvironmentConnectionPhase } from "../connection/presentation.ts";
-import { mSource, msg } from "gt-i18n";
+import { mFallback, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 export function resolveUsageAccess(
@@ -16,7 +17,7 @@ export function resolveUsageAccess(
     readonly session: SessionGrantInput | null;
     readonly hasSessionError: boolean;
   },
-  resolve: M = mSource,
+  resolve: M = mFallback,
 ) {
   if (input.hasSessionError) {
     return {
@@ -72,7 +73,7 @@ export function unansweredUsageAccessRequests(input: {
 }
 
 /** What usage access lets T3 Code read for an agent, as the short note beside its switch. */
-export function usageAccessReadsLabel(driver: string, resolve: M = mSource): string {
+export function usageAccessReadsLabel(driver: string, resolve: M = mFallback): string {
   switch (driver) {
     case "claudeAgent":
     case "grok":

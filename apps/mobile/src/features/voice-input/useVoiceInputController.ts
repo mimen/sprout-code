@@ -21,14 +21,11 @@ export function useVoiceInputController(input: {
   readonly ownerKey: string | null;
   readonly label: string;
   readonly readDraftMessage: () => string | null;
-  readonly waitForDraft?: VoiceInputTarget["waitForDraft"];
-  readonly readResetGeneration?: () => number;
   readonly selection: ComposerEditorSelection;
-  readonly readSelection?: () => ComposerEditorSelection;
   readonly disabled?: boolean;
   readonly hidden?: boolean;
   readonly recordingHandler?: VoiceInputTarget["recordingHandler"];
-  readonly onChangeDraftMessage: (value: string, selection: ComposerEditorSelection) => void;
+  readonly onChangeDraftMessage: (value: string) => void;
   readonly onChangeSelection: (selection: ComposerEditorSelection) => void;
 }) {
   const global = useGlobalVoiceInput();
@@ -73,16 +70,13 @@ export function useVoiceInputController(input: {
         ownerKey,
         captured.readDraftMessage,
         (text, selection) => {
-          captured.onChangeDraftMessage(text, selection);
+          captured.onChangeDraftMessage(text);
           if (ownsDraft()) {
             latestInput.current.onChangeSelection(selection);
           }
         },
-        () =>
-          (ownsDraft() ? latestInput.current : captured).readSelection?.() ?? captured.selection,
+        captured.selection,
       ),
-      readResetGeneration: captured.readResetGeneration,
-      waitForDraft: captured.waitForDraft,
       label: captured.label,
       recordingHandler: captured.recordingHandler ?? null,
       open: () => {
@@ -126,8 +120,6 @@ export function useVoiceInputController(input: {
   const globalNote = !global.ownerFocused && global.state.errorCode === "no-speech";
   const state = owns && !globalNote ? global.state : IDLE_STATE;
   const isBusy = voiceInputBlocksSubmission(state);
-  const sendPending =
-    global.pendingSendOwnerKey !== null && global.pendingSendOwnerKey === input.ownerKey;
   const isAvailable =
     isBusy || ((global.isAvailable || !!input.recordingHandler) && !global.isBusy);
   const micVisible =
@@ -143,7 +135,6 @@ export function useVoiceInputController(input: {
     }, [micVisible, prewarmConnection]),
   );
   return {
-    dictationEdit: session.dictationEditFor(input.ownerKey),
     isAvailable,
     state,
     audioLevels: global.audioLevels,
@@ -151,17 +142,14 @@ export function useVoiceInputController(input: {
     draftHadText: owns && global.draftHadText,
     rawAudio: owns && global.rawAudio,
     isBusy,
-    freezesEditor: isBusy && (!input.readResetGeneration || sendPending),
-    canApplySuggestion: () =>
-      !latestInput.current.disabled &&
-      latestInput.current.ownerKey === input.ownerKey &&
-      session.getSnapshot().pendingSendOwnerKey !== input.ownerKey,
+    freezesEditor: isBusy,
     blocksSubmission: isBusy,
     start,
     stop: global.stop,
     cancel: global.cancel,
     discard: useCallback(() => session.cancel(input.ownerKey), [session, input.ownerKey]),
-    sendPending,
+    sendPending:
+      global.pendingSendOwnerKey !== null && global.pendingSendOwnerKey === input.ownerKey,
     /** Finishes dictation and calls `send` once the transcript is in the draft. */
     queueSend: (send: () => void) =>
       input.ownerKey !== null && session.queueSend(input.ownerKey, send),

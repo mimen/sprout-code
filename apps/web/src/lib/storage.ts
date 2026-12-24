@@ -10,8 +10,7 @@ export interface DeferredStorage<TValue> {
   getItem: (name: string) => string | null | Promise<string | null>;
   setItem: (name: string, value: TValue) => void;
   removeItem: (name: string) => void;
-  /** Returns false when `serialize` deferred the pending write. */
-  flush: () => boolean;
+  flush: () => void;
 }
 
 export function createMemoryStorage(): StateStorage {
@@ -80,35 +79,30 @@ export function resolveStorage(storage: Partial<StateStorage> | null | undefined
 
 export function createDeferredStorage<TValue>(
   baseStorage: Partial<StateStorage> | null | undefined,
-  serialize: (value: TValue) => string | null,
+  serialize: (value: TValue) => string,
   debounceMs: number = 300,
 ): DeferredStorage<TValue> {
   const resolvedStorage = resolveStorage(baseStorage);
-  let pending: { name: string; value: TValue } | undefined;
-  const writePending = () => {
-    if (!pending) return true;
-    const text = serialize(pending.value);
-    if (text === null) return false;
-    resolvedStorage.setItem(pending.name, text);
-    pending = undefined;
-    return true;
-  };
-  const debouncedSetItem = new Debouncer(writePending, { wait: debounceMs });
+  const debouncedSetItem = new Debouncer(
+    (name: string, value: TValue) => {
+      resolvedStorage.setItem(name, serialize(value));
+    },
+    { wait: debounceMs },
+  );
 
   return {
     getItem: (name) => resolvedStorage.getItem(name),
     setItem: (name, value) => {
-      pending = { name, value };
-      debouncedSetItem.maybeExecute();
+      debouncedSetItem.maybeExecute(name, value);
     },
     removeItem: (name) => {
       debouncedSetItem.cancel();
-      pending = undefined;
+      // cancel() leaves the captured value in Pacer's lastArgs.
+      debouncedSetItem.reset();
       resolvedStorage.removeItem(name);
     },
     flush: () => {
-      debouncedSetItem.cancel();
-      return writePending();
+      debouncedSetItem.flush();
     },
   };
 }

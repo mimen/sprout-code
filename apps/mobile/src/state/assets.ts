@@ -1,5 +1,5 @@
 import { useAtomMount, useAtomSubscribe, useAtomValue } from "@effect/atom-react";
-import { MarkedText, messageFromError, translatableMessage } from "@t3tools/client-runtime/errors";
+import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { resolveFilesystemReadAccess } from "@t3tools/client-runtime/state/filesystem";
 import {
   assetUrlStateFromResult,
@@ -8,21 +8,18 @@ import {
   createProjectFaviconUrlAtomFamily,
   EMPTY_ASSET_URL_ATOM,
   makeRevisionedAssetUrlFamily,
-  type OpenAssetUrl,
-  retainLoadedAssetUrl,
   retainShownAssetUrl,
   type ShownAssetUrl,
 } from "@t3tools/client-runtime/state/assets";
 import { executeAtomQuery, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { msg, useMessages } from "gt-react-native";
 import { useState } from "react";
-import type { AssetResource } from "@t3tools/contracts/assets";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { m } from "../i18n/messages";
+import type { AssetResource, EnvironmentId } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as Atom from "effect/reactivity/Atom";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { Atom, AsyncResult } from "effect/reactivity";
 
 import { environmentCatalog } from "../connection/catalog";
 import { connectionAtomRuntime } from "../connection/runtime";
@@ -31,7 +28,7 @@ import { type AssetUrlState, deriveAssetUrlState } from "./asset-url-state";
 import { appAtomRegistry } from "./atom-registry";
 import { environmentProjectCloneListAtom } from "./projectClones";
 import { environmentSession, usePreparedConnection } from "./session";
-import { useEnvironmentConnection } from "./presentation";
+import { useEnvironmentPresentation } from "./presentation";
 import { useEnvironmentQuery } from "./query";
 import { useAtomQueryRunner } from "./use-atom-query-runner";
 
@@ -40,8 +37,9 @@ export type { AssetUrlFailureReason, AssetUrlState } from "./asset-url-state";
 export const assetEnvironment = createAssetEnvironmentAtoms(connectionAtomRuntime);
 
 export const projectFaviconUrlAtom = createProjectFaviconUrlAtomFamily({
-  runtime: connectionAtomRuntime,
   imageCache: projectFaviconDatabaseCache,
+  createUrl: assetEnvironment.createUrl,
+  preparedConnection: environmentSession.preparedConnectionValueAtom,
   projectClones: environmentProjectCloneListAtom,
 });
 
@@ -60,8 +58,8 @@ export function useAssetUrlState(
 }
 
 /**
- * {@link useAssetUrlState} for an image or file shown in place: once resolved, the URL stays
- * through a dropped connection, so what is loaded stays on screen until the host refuses it.
+ * {@link useAssetUrlState} for an image shown in place: once resolved, the URL stays through a
+ * dropped connection, so the loaded image stays on screen until the host refuses it.
  */
 export function useImageAssetUrlState(
   environmentId: EnvironmentId | null,
@@ -91,11 +89,11 @@ function useDerivedAssetUrlState(
     environmentId === null ? null : environmentSession.sessionStateAtom(environmentId),
   );
   const messages = useMessages();
-  const fileEnvironment = useEnvironmentConnection(environmentId);
+  const fileEnvironment = useEnvironmentPresentation(environmentId);
   const fileAccess = resolveFilesystemReadAccess(
     {
       isCatalogReady: fileEnvironment.isReady,
-      connection: fileEnvironment.connection,
+      connection: fileEnvironment.presentation?.connection ?? null,
       session: fileAccessSession.data,
       sessionError: fileAccessSession.error,
     },
@@ -103,7 +101,7 @@ function useDerivedAssetUrlState(
   );
   const blocked = blockedAssetUrlState(resource, fileAccess);
   const preparedConnection = usePreparedConnection(environmentId);
-  const connectionPhase = fileEnvironment.connection?.phase ?? "available";
+  const connectionPhase = fileEnvironment.presentation?.connection.phase ?? "available";
   const result = useAtomValue(
     blocked !== null || environmentId === null || resource === null
       ? EMPTY_ASSET_URL_ATOM
@@ -206,7 +204,6 @@ class AssetUrlUnavailableError extends Schema.TaggedError<AssetUrlUnavailableErr
   "AssetUrlUnavailableError",
   {
     message: Schema.String,
-    i18nMessage: Schema.optionalKey(MarkedText),
     cause: Schema.optional(Schema.Defect()),
   },
 ) {}
@@ -221,9 +218,7 @@ const freshAssetUrlFamily = Atom.family((key: FreshAssetUrlKey) =>
           : await refreshAssetUrl(key.environmentId, key.resource, signal).catch(() => null),
       catch: (cause) =>
         new AssetUrlUnavailableError({
-          ...(cause instanceof Error
-            ? messageFromError(cause)
-            : translatableMessage(msg("The attachment is unavailable."))),
+          message: errorDisplayMessage(cause, m) ?? m(msg("The attachment is unavailable.")),
           cause,
         }),
     }).pipe(
@@ -235,7 +230,7 @@ const freshAssetUrlFamily = Atom.family((key: FreshAssetUrlKey) =>
             }))
           : Effect.fail(
               new AssetUrlUnavailableError({
-                ...translatableMessage(msg("Reconnect to this environment and try again.")),
+                message: m(msg("Reconnect to this environment and try again.")),
               }),
             ),
       ),
@@ -247,30 +242,6 @@ const noFreshAssetUrl = Atom.make(
   AsyncResult.initial<AuthorizedAssetUrl, AssetUrlUnavailableError>(),
 ).pipe(Atom.withLabel("fresh-asset-url:none"));
 const noSessionGeneration = Atom.make(0);
-
-/** The URL of an open file (see `retainLoadedAssetUrl`), and whether the file has loaded. */
-export function useUnloadedAssetUrl(url: string | null) {
-  const [open, setOpen] = useState<OpenAssetUrl>({ url, isLoaded: false });
-  const next = retainLoadedAssetUrl(open, url);
-  if (next !== open) setOpen(next);
-  return {
-    url: next.url,
-    /** Call with false when the file fails after all. */
-    setLoaded: (isLoaded: boolean) =>
-      setOpen((current) => (current.isLoaded === isLoaded ? current : { ...current, isLoaded })),
-  };
-}
-
-/** Runs `onSession` each time the environment has connected again. */
-export function useNewSession(environmentId: EnvironmentId | null, onSession: () => void) {
-  const sessionGeneration =
-    environmentId === null
-      ? noSessionGeneration
-      : environmentCatalog.sessionGenerationAtom(environmentId);
-  // A listener alone does not compute the atom, so nothing would follow the connection.
-  useAtomMount(sessionGeneration);
-  useAtomSubscribe(sessionGeneration, onSession);
-}
 
 /**
  * A signed URL minted when the reader mounts, not a cached one: cached links can
@@ -289,7 +260,13 @@ export function useFreshAssetUrl(
       : freshAssetUrlFamily({ environmentId, resource, httpBaseUrl, revision });
   // Minting fails at once while the environment is unreachable; mint again once a new session is
   // up instead of keeping the error until Retry.
-  useNewSession(environmentId, () => {
+  const sessionGeneration =
+    environmentId === null
+      ? noSessionGeneration
+      : environmentCatalog.sessionGenerationAtom(environmentId);
+  // A listener alone does not compute the atom, so nothing would follow the connection.
+  useAtomMount(sessionGeneration);
+  useAtomSubscribe(sessionGeneration, () => {
     if (AsyncResult.isFailure(appAtomRegistry.get(atom))) appAtomRegistry.refresh(atom);
   });
   return useAtomValue(atom);

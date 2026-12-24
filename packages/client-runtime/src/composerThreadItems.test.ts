@@ -1,4 +1,4 @@
-import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -8,7 +8,6 @@ import {
   type ComposerProjectCandidate,
   type ComposerThreadCandidate,
 } from "./composerThreadItems.ts";
-import { makeThreadOpenLedger } from "./state/threadSearch.ts";
 
 const environmentId = EnvironmentId.make("env-composer");
 
@@ -40,22 +39,6 @@ it("references projects by their host folder, leaving out other machines, archiv
   expect(matchComposerProjectItems({ projects, environmentId, query: "shared" })).toEqual(expected);
   expect(matchComposerProjectItems({ projects, environmentId, query: "" })).toEqual([]);
   expect(matchComposerProjectItems({ projects, environmentId, query: "missing" })).toEqual([]);
-
-  const crowded = [
-    ...["web-a", "web-b", "web-c", "web-d", "web-e"].map((name) => ({
-      ...project,
-      id: ProjectId.make(name),
-      title: name,
-      workspaceRoot: `/work/${name}`,
-    })),
-    { ...project, id: ProjectId.make("web"), title: "Web", workspaceRoot: "/work/site" },
-    { ...project, id: ProjectId.make("folder"), title: "Site", workspaceRoot: "/work/web" },
-  ];
-  expect(
-    matchComposerProjectItems({ projects: crowded, environmentId, query: "web" }).map(
-      (item) => item.label,
-    ),
-  ).toEqual(["Web", "Site", "web-a", "web-b", "web-c"]);
 });
 
 function shell(
@@ -80,7 +63,6 @@ function shell(
 
 it("ranks thread mentions like the palette and leaves out subagent, remote-delegate, and departed threads", () => {
   const items = matchComposerThreadItems({
-    threadOpens: makeThreadOpenLedger(),
     shells: [
       shell("newer-mid-word", "Remodel the settings page", {
         updatedAt: "2026-10-20T00:00:00.000Z",
@@ -123,7 +105,6 @@ it("ranks thread mentions like the palette and leaves out subagent, remote-deleg
 it("also offers threads on linked machines, naming the machine, but no other machine's", () => {
   const vps = EnvironmentId.make("env-vps");
   const items = matchComposerThreadItems({
-    threadOpens: makeThreadOpenLedger(),
     shells: [
       shell("here", "Deploy script"),
       shell("there", "Deploy script", { environmentId: vps }),
@@ -145,7 +126,6 @@ it("also offers threads on linked machines, naming the machine, but no other mac
   ]);
 
   const sameIdItems = matchComposerThreadItems({
-    threadOpens: makeThreadOpenLedger(),
     shells: [
       shell("same", "Deploy script"),
       shell("same", "Deploy script", { environmentId: vps }),

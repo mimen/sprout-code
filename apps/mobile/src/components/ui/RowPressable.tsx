@@ -1,15 +1,11 @@
 import type { ComponentProps, ReactNode } from "react";
-import { Platform, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 
 import { cn } from "../../lib/cn";
 import { useHoverGesture } from "../../lib/useHoverGesture";
 
-// iPhones do not emit pointer hover events; skipping Gesture.Hover() avoids mounting a native
-// gesture recognizer and overlay View on every touch list row.
-const SUPPORTS_POINTER_HOVER = Platform.OS !== "ios" || Platform.isPad;
-
-function HoverableRowPressable({
+export function RowPressable({
   children,
   className,
   interactionClassName = "bg-row-hover",
@@ -36,35 +32,5 @@ function HoverableRowPressable({
         )}
       </Pressable>
     </GestureDetector>
-  );
-}
-
-export function RowPressable({
-  children,
-  className,
-  interactionClassName = "bg-row-hover",
-  interactionOpacity = 1,
-  ...props
-}: Omit<ComponentProps<typeof Pressable>, "children"> & {
-  readonly children: ReactNode;
-  readonly interactionClassName?: string;
-  readonly interactionOpacity?: number;
-}) {
-  if (!SUPPORTS_POINTER_HOVER) {
-    return (
-      <Pressable {...props} className={cn("relative overflow-hidden", className)}>
-        {children}
-      </Pressable>
-    );
-  }
-  return (
-    <HoverableRowPressable
-      {...props}
-      className={className}
-      interactionClassName={interactionClassName}
-      interactionOpacity={interactionOpacity}
-    >
-      {children}
-    </HoverableRowPressable>
   );
 }

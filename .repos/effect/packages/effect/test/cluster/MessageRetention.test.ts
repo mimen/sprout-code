@@ -27,7 +27,8 @@ const RetentionSharding = Sharding.layer.pipe(
     entityMailboxCapacity: 10,
     entityTerminationTimeout: 0,
     entityMessagePollInterval: 5000,
-    sendRetryInterval: 100
+    sendRetryInterval: 100,
+    refreshAssignmentsInterval: 0
   }))
 )
 

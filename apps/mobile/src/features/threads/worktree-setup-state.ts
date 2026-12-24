@@ -1,5 +1,4 @@
-import type { ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { WorktreeSetupSnapshot } from "@t3tools/contracts/worktreeSetup";
+import type { ThreadId, WorktreeSetupSnapshot } from "@t3tools/contracts";
 import {
   holdWorktreeSetupSnapshot,
   worktreeSetupSettledTurn,

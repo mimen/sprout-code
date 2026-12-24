@@ -1,4 +1,4 @@
-import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
+import { SourceControlProviderKind } from "@t3tools/contracts";
 import type { ChangeRequestProjectIdentity } from "@t3tools/source-control-core/shared/definition";
 import {
   makeSourceControlDefinitionRegistry,

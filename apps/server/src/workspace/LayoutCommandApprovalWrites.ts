@@ -1,8 +1,4 @@
-import type { ProjectId } from "@t3tools/contracts/baseSchemas";
-import type {
-  TaskFolderError,
-  WorktreeLayoutCommandKind,
-} from "@t3tools/contracts/workspaceFolders";
+import type { ProjectId, TaskFolderError, WorktreeLayoutCommandKind } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
 import * as DateTime from "effect/DateTime";

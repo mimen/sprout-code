@@ -4,8 +4,7 @@ import {
   workflowReferencePullRequest,
   workflowReferenceThreadId,
 } from "@t3tools/client-runtime/workflows";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { WorkflowRunSubject } from "@t3tools/contracts/workflow";
+import type { EnvironmentId, WorkflowRunSubject } from "@t3tools/contracts";
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
 
 import { openUrl } from "../../platform/native.ts";
@@ -58,7 +57,6 @@ export function useWorkflowSubjectOpener(environmentId: EnvironmentId) {
           scope: issue.scope,
           issueKey: issue.key,
           title,
-          ...(subject.url ? { url: subject.url } : {}),
         });
     }
     const pullRequest = workflowReferencePullRequest(subject);

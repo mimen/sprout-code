@@ -1,4 +1,4 @@
-import type { ComposerContextClipboardFragment } from "@t3tools/contracts/composerContextClipboard";
+import type { ComposerContextClipboardFragment } from "@t3tools/contracts";
 import {
   formatComposerContextReference,
   replaceComposerContextReferences,

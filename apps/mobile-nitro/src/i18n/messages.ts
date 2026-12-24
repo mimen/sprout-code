@@ -98,12 +98,14 @@ export function useMessages(): MessageResolver {
 
 /** The catalog locale in use, such as "de". */
 export function useLocale(): string {
-  return useSyncExternalStore(subscribe, () => activeLocale);
+  useSyncExternalStore(subscribe, () => activeResolver);
+  return activeLocale;
 }
 
 /** The device tag the chosen language matched (such as "de-AT"), for dates and numbers. */
 export function useFormattingLocale(): string {
-  return useSyncExternalStore(subscribe, currentFormattingLocale);
+  useSyncExternalStore(subscribe, () => activeResolver);
+  return formattingLocale;
 }
 
 /** Non-hook snapshot of the active formatting locale for async helpers and stores. */
@@ -130,10 +132,8 @@ export async function applyLanguage(
   if (selection.catalogLocale === activeLocale && selection.formattingLocale === formattingLocale) {
     return;
   }
-  if (selection.catalogLocale !== activeLocale) {
-    activeLocale = selection.catalogLocale;
-    activeResolver = makeResolver(activeLocale);
-  }
+  activeLocale = selection.catalogLocale;
   formattingLocale = selection.formattingLocale;
+  activeResolver = makeResolver(selection.catalogLocale);
   for (const listener of listeners) listener();
 }

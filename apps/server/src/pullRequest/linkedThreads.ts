@@ -4,17 +4,15 @@ import {
   threadPullRequestKeysEqual,
   visibleThreadPullRequests,
 } from "../sourceControl/threadPullRequests.ts";
-import type { ThreadId } from "@t3tools/contracts/baseSchemas";
-import { threadIssueKeyOf } from "@t3tools/contracts/issue";
-import type {
-  OrchestrationV2AppThread,
-  OrchestrationV2DomainEvent,
-} from "@t3tools/contracts/orchestrationV2";
 import {
   PullRequestLinkedThreadsResult,
   PullRequestOperationError,
-} from "@t3tools/contracts/pullRequest";
-import type { ThreadPullRequestKey } from "@t3tools/contracts/threadPullRequest";
+  threadIssueKeyOf,
+  type OrchestrationV2AppThread,
+  type OrchestrationV2DomainEvent,
+  type ThreadId,
+  type ThreadPullRequestKey,
+} from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
@@ -61,17 +59,15 @@ export const listLinkedPullRequestThreads = Effect.fn("listLinkedPullRequestThre
         END
       ORDER BY "updatedAt" DESC, id ASC
     `.pipe(NodeSqliteClient.readOnly);
-    // Links stored before a forge's key canonicalization widened can name one pull request twice.
-    const matching = new Map(
-      rows.filter((row) => threadPullRequestKeysEqual(row, key)).map((row) => [row.id, row]),
-    );
-    const threads = [...matching.values()].map(({ id, projectId, title, archivedAt, settled }) => ({
-      id,
-      projectId,
-      title,
-      archivedAt,
-      settled: settled === 1,
-    }));
+    const threads = rows
+      .filter((row) => threadPullRequestKeysEqual(row, key))
+      .map(({ id, projectId, title, archivedAt, settled }) => ({
+        id,
+        projectId,
+        title,
+        archivedAt,
+        settled: settled === 1,
+      }));
     return yield* decodeLinkedThreads({ threads });
   },
   Effect.mapError(

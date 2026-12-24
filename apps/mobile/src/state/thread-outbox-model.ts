@@ -1,30 +1,28 @@
-import { type M, msg } from "gt-react-native";
+import { msg } from "gt-react-native";
+import { m } from "../i18n/messages";
 import {
   clampFileAttachmentUploadBytes,
   fileAttachmentTooLargeMessage,
 } from "@t3tools/client-runtime/state/attachments";
 import {
   CommandId,
+  DEFAULT_PROVIDER_INTERACTION_MODE,
   EnvironmentId,
   IsoDateTime,
   MessageId,
-  ProjectId,
-  ThreadId,
-  type ProjectId as ProjectIdType,
-} from "@t3tools/contracts/baseSchemas";
-import { OrchestrationMessageContext } from "@t3tools/contracts/composerContext";
-import {
   ModelSelection,
-  type ModelSelection as ModelSelectionType,
-} from "@t3tools/contracts/modelSelection";
-import {
-  DEFAULT_PROVIDER_INTERACTION_MODE,
+  OrchestrationMessageContext,
+  ProjectId,
   ProviderInteractionMode,
   RuntimeMode,
+  ThreadId,
+  type ModelSelection as ModelSelectionType,
+  type ProjectId as ProjectIdType,
   type ProviderInteractionMode as ProviderInteractionModeType,
   type RuntimeMode as RuntimeModeType,
-} from "@t3tools/contracts/providerPolicy";
-import type { ServerProvider, ServerProviderModel } from "@t3tools/contracts/server";
+  type ServerProvider,
+  type ServerProviderModel,
+} from "@t3tools/contracts";
 import {
   shouldRetryThreadOutboxDelivery,
   type ThreadOutboxDeliveryAction,
@@ -214,7 +212,7 @@ export type ThreadOutboxDispatchStep =
   | { readonly step: "wait" }
   | { readonly step: "remove" }
   | { readonly step: "retry" }
-  | { readonly step: "restore"; readonly reason: (m: M) => string }
+  | { readonly step: "restore"; readonly reason: string }
   | { readonly step: "send" };
 
 export function resolveThreadOutboxDispatchStep(input: {
@@ -233,20 +231,14 @@ export function resolveThreadOutboxDispatchStep(input: {
   }
   const maxBytes = input.serverConfig.maxFileUploadBytes;
   if (maxBytes === undefined) {
-    return {
-      step: "restore",
-      reason: (m) => m(msg("This server does not support file attachments.")),
-    };
+    return { step: "restore", reason: m(msg("This server does not support file attachments.")) };
   }
   const effectiveMaxBytes = clampFileAttachmentUploadBytes(maxBytes);
   const oversized = input.fileAttachments.find(
     (attachment) => attachment.sizeBytes > effectiveMaxBytes,
   );
   return oversized
-    ? {
-        step: "restore",
-        reason: (m) => fileAttachmentTooLargeMessage(oversized.name, effectiveMaxBytes, m),
-      }
+    ? { step: "restore", reason: fileAttachmentTooLargeMessage(oversized.name, effectiveMaxBytes) }
     : { step: "send" };
 }
 

@@ -4,20 +4,14 @@ import {
   extractEnvironmentValues,
   listExistingPosixCliDirs,
   listLoginShellCandidates,
-  makeWindowsPathReader,
   mergePathEntries,
   mergePathValues,
-  type PosixProbe,
   readEnvironmentFromLoginShell,
   readPathFromLaunchctl,
-  readUserLoginShell,
   resolveWindowsEnvironment,
-  runPosixProbe,
   setWindowsPath,
-  WindowsPathRegistry,
   WindowsShellEnvironment,
 } from "@t3tools/shared/shell";
-import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -26,14 +20,9 @@ import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-import * as NodeModule from "node:module";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- the shared login shell probe runs synchronously through execFileSync.
+import * as NodeChildProcess from "node:child_process";
 import * as NodeOS from "node:os";
-
-// A single-executable server resolves packages on disk only through `require`.
-const requireForKoffi = NodeModule.createRequire(import.meta.url);
-const readWindowsPath = makeWindowsPathReader(
-  async () => requireForKoffi("koffi") as typeof import("koffi"),
-);
 
 function logPathHydrationWarning(message: string, error?: unknown): void {
   process.stderr.write(
@@ -52,16 +41,16 @@ const LOGIN_SHELL_ENV_NAMES = [
   "T3CODE_FEATURE_FLAGS",
 ] as const;
 const LOGIN_SHELL_TIMEOUT = Duration.seconds(5);
-const SLOW_LOGIN_SHELL_TIMEOUT = Duration.seconds(20);
+const SLOW_LOGIN_SHELL_TIMEOUT_MS = 20_000;
 
-export const PosixShellProbe = Context.Reference<PosixProbe>("t3/os-jank/PosixShellProbe", {
-  defaultValue: () => runPosixProbe,
-});
-
-export const PosixAccountShell = Context.Reference<() => string | undefined>(
-  "t3/os-jank/PosixAccountShell",
-  { defaultValue: () => readUserLoginShell },
-);
+function readSlowLoginShellEnvironment(shell: string): Partial<Record<string, string>> {
+  return readEnvironmentFromLoginShell(shell, LOGIN_SHELL_ENV_NAMES, (file, args, options) =>
+    NodeChildProcess.execFileSync(file, args, {
+      ...options,
+      timeout: SLOW_LOGIN_SHELL_TIMEOUT_MS,
+    }),
+  );
+}
 
 function applyLoginShellEnvironment(
   env: NodeJS.ProcessEnv,
@@ -106,47 +95,35 @@ function applyLoginShellEnvironment(
   }
 }
 
-const hydratePosixPath = Effect.fn("hydratePosixPath")(function* (
-  env: NodeJS.ProcessEnv,
-  platform: NodeJS.Platform,
-) {
-  const probe = yield* PosixShellProbe;
-  const warn = (message: string) => (error: unknown) =>
-    Effect.sync(() => logPathHydrationWarning(message, error));
+function hydratePosixPath(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): void {
   let shellEnvironment: Partial<Record<string, string>> = {};
   let waitedForSlowShell = false;
   for (const shell of listLoginShellCandidates(platform, env.SHELL)) {
-    shellEnvironment = yield* readEnvironmentFromLoginShell(
-      shell,
-      LOGIN_SHELL_ENV_NAMES,
-      probe,
-    ).pipe(
-      Effect.tapError(warn(`Failed to read PATH from login shell ${shell}.`)),
-      Effect.catchTags({
-        PosixProbeTimeoutError: (error) => {
-          if (waitedForSlowShell) return Effect.fail(error);
-          // A profile can be slow only while the machine boots. Wait for it once,
-          // here: providers copy this env when they are built, so a later read
-          // would never reach them.
-          waitedForSlowShell = true;
-          return readEnvironmentFromLoginShell(
-            shell,
-            LOGIN_SHELL_ENV_NAMES,
-            probe,
-            SLOW_LOGIN_SHELL_TIMEOUT,
-          ).pipe(Effect.tapError(warn(`Failed to read PATH from slow login shell ${shell}.`)));
-        },
-      }),
-      Effect.orElseSucceed(() => shellEnvironment),
-    );
+    try {
+      shellEnvironment = readEnvironmentFromLoginShell(shell, LOGIN_SHELL_ENV_NAMES);
+    } catch (error) {
+      logPathHydrationWarning(`Failed to read PATH from login shell ${shell}.`, error);
+      // A profile can be slow only while the machine boots. Wait for it once,
+      // here: providers copy this env when they are built, so a later read
+      // would never reach them.
+      if (!waitedForSlowShell && (error as NodeJS.ErrnoException | null)?.code === "ETIMEDOUT") {
+        waitedForSlowShell = true;
+        try {
+          shellEnvironment = readSlowLoginShellEnvironment(shell);
+        } catch (retryError) {
+          logPathHydrationWarning(
+            `Failed to read PATH from slow login shell ${shell}.`,
+            retryError,
+          );
+        }
+      }
+    }
 
     if (shellEnvironment.PATH) break;
   }
 
   const launchctlPath =
-    platform === "darwin" && !shellEnvironment.PATH
-      ? yield* readPathFromLaunchctl(probe)
-      : undefined;
+    platform === "darwin" && !shellEnvironment.PATH ? readPathFromLaunchctl() : undefined;
   applyLoginShellEnvironment(env, platform, shellEnvironment, launchctlPath);
   if (!shellEnvironment.PATH && !launchctlPath) {
     const withCliDirs = mergePathEntries(
@@ -156,7 +133,7 @@ const hydratePosixPath = Effect.fn("hydratePosixPath")(function* (
     );
     if (withCliDirs) env.PATH = withCliDirs;
   }
-});
+}
 
 function hydratePosixHome(
   env: NodeJS.ProcessEnv,
@@ -170,16 +147,6 @@ function hydratePosixHome(
   }
 }
 
-function hydratePosixShell(env: NodeJS.ProcessEnv, resolveShell: () => string | undefined): void {
-  if ((env.SHELL?.trim() ?? "").length > 0) return;
-
-  const shell = resolveShell();
-  // Service accounts use nologin/false as a login guard; terminals then fall back to bash.
-  if (shell && !/(?:^|\/)(?:nologin|false)$/.test(shell)) {
-    env.SHELL = shell;
-  }
-}
-
 export const fixPath = Effect.fn("fixPath")(function* (options?: {
   readonly shellEnvironmentPrepared?: boolean | undefined;
 }): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path> {
@@ -190,7 +157,6 @@ export const fixPath = Effect.fn("fixPath")(function* (options?: {
     // Desktop already populated the child env; repeating PowerShell probes costs seconds.
     if (options?.shellEnvironmentPrepared === true) return;
     const repairedEnvironment = yield* resolveWindowsEnvironment(env).pipe(
-      Effect.provideService(WindowsPathRegistry, readWindowsPath),
       Effect.catchDefect((defect) =>
         Effect.sync(() => {
           logPathHydrationWarning("Failed to hydrate PATH from the user environment.", defect);
@@ -218,16 +184,8 @@ export const fixPath = Effect.fn("fixPath")(function* (options?: {
       }),
     ),
   );
-  const readAccountShell = yield* PosixAccountShell;
-  yield* Effect.sync(() => hydratePosixShell(env, readAccountShell)).pipe(
-    Effect.catchDefect((defect) =>
-      Effect.sync(() => {
-        logPathHydrationWarning("Failed to hydrate SHELL from the user account.", defect);
-      }),
-    ),
-  );
   if (options?.shellEnvironmentPrepared === true) return;
-  yield* hydratePosixPath(env, platform).pipe(
+  yield* Effect.sync(() => hydratePosixPath(env, platform)).pipe(
     Effect.catchDefect((defect) =>
       Effect.sync(() => {
         logPathHydrationWarning("Failed to hydrate PATH from the user environment.", defect);
@@ -321,9 +279,7 @@ export const refreshWindowsPath = Effect.fn("refreshWindowsPath")(function* () {
   if ((yield* HostProcess.Platform) !== "win32") return false;
   const env = yield* HostProcess.Environment;
   const readEnvironment = yield* WindowsShellEnvironment;
-  const { PATH: registryPath } = yield* readEnvironment(["PATH"], { loadProfile: false }).pipe(
-    Effect.provideService(WindowsPathRegistry, readWindowsPath),
-  );
+  const { PATH: registryPath } = yield* readEnvironment(["PATH"], { loadProfile: false });
   const currentPath = env.PATH ?? env.Path ?? env.path;
   const mergedPath = mergePathValues(currentPath, registryPath, "win32");
   if (!mergedPath || mergedPath === currentPath) return false;

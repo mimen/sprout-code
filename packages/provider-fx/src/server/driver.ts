@@ -1,4 +1,4 @@
-import { TextGenerationError } from "@t3tools/contracts/git";
+import { TextGenerationError } from "@t3tools/contracts";
 import { FxSettings } from "../settings.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import type * as SecureRandom from "effect/crypto/SecureRandom";
@@ -11,9 +11,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
-import { makeLazyProviderAdapter } from "@t3tools/provider-core/server/lazyAdapter";
-import { acpSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
-import type { FxAdapterDriverEnv } from "./adapter.ts";
+import { type FxAdapterV2DriverEnv, makeFxAdapterV2Driver } from "./adapter.ts";
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
 import {
   buildInitialFxProviderSnapshot,
@@ -42,7 +40,7 @@ import {
   type ProviderSnapshotSettings,
 } from "@t3tools/provider-core/server/snapshotSettings";
 import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textGeneration";
-import { FX_DRIVER_KIND, FxProviderCapabilities } from "./constants.ts";
+import { FX_DRIVER_KIND } from "./acpSupport.ts";
 
 const decodeFxSettings = Schema.decodeSync(FxSettings);
 
@@ -66,7 +64,7 @@ const unsupportedTextGeneration: ProviderTextGeneration = (() => {
 })();
 
 export type FxDriverEnv =
-  | FxAdapterDriverEnv
+  | FxAdapterV2DriverEnv
   | ChildProcessSpawner.ChildProcessSpawner
   | SecureRandom.SecureRandom
   | FileSystem.FileSystem
@@ -171,26 +169,30 @@ export const FxDriver: ProviderDriver<FxSettings, FxDriverEnv> = {
       ),
     );
 
-    const orchestrationAdapter = yield* makeLazyProviderAdapter({
-      instanceId,
-      driver: FX_DRIVER_KIND,
-      getCapabilities: () => Effect.succeed(FxProviderCapabilities),
-      planSelectionTransition: (transition) => Effect.succeed(acpSelectionTransition(transition)),
-      loadModule: () => import("./adapter.ts"),
-      create: ({ makeFxAdapterDriver }) =>
-        makeFxAdapterDriver((cwd) =>
-          readFxDefaultChoice(effectiveConfig, processEnv, cwd).pipe(
-            Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-          ),
-        ).create({
-          instanceId,
-          displayName,
-          accentColor,
-          environment,
-          enabled,
-          config: effectiveConfig,
-        }),
-    });
+    const orchestrationAdapter = yield* makeFxAdapterV2Driver((cwd) =>
+      readFxDefaultChoice(effectiveConfig, processEnv, cwd).pipe(
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+      ),
+    )
+      .create({
+        instanceId,
+        displayName,
+        accentColor,
+        environment,
+        enabled,
+        config: effectiveConfig,
+      })
+      .pipe(
+        Effect.mapError(
+          (cause) =>
+            new ProviderDriverError({
+              driver: FX_DRIVER_KIND,
+              instanceId,
+              detail: "Failed to build the fx orchestration adapter.",
+              cause,
+            }),
+        ),
+      );
 
     return {
       instanceId,

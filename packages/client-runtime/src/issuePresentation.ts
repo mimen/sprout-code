@@ -1,25 +1,6 @@
-import type { IssueDetail, IssueEvent, ThreadIssueLink } from "@t3tools/contracts/issue";
-import { mSource, msg } from "gt-i18n";
+import type { IssueDetail, IssueEvent } from "@t3tools/contracts";
+import { mFallback, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
-
-type IssueKeyFields = Pick<IssueDetail, "scope" | "displayKey">;
-
-/** A team key already includes its scope, while an issue number needs its repository. */
-export function issueKeyIncludesScope({ scope, displayKey }: IssueKeyFields) {
-  return displayKey.startsWith(`${scope}-`);
-}
-
-export function issueDisplayKey(issue: IssueKeyFields) {
-  return issueKeyIncludesScope(issue) ? issue.displayKey : `${issue.scope} ${issue.displayKey}`;
-}
-
-/** iOS fits a choice on one line, so the repository shows only when the issues are from several. */
-export function issueChoiceLabels(issues: ReadonlyArray<ThreadIssueLink>) {
-  const sameScope = issues.every((issue) => issue.scope === issues[0]?.scope);
-  return issues.map(
-    (issue) => `${sameScope ? issue.displayKey : issueDisplayKey(issue)} · ${issue.title}`,
-  );
-}
 
 /** "completed" → "Completed"; a reason the tracker spells with a dash reads as words. */
 function issueCloseReasonLabel(reason: string): string {
@@ -27,7 +8,7 @@ function issueCloseReasonLabel(reason: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-export function issueEventSentence(event: IssueEvent, resolve: M = mSource): string {
+export function issueEventSentence(event: IssueEvent, resolve: M = mFallback): string {
   switch (event.kind) {
     case "closed":
       return event.detail
@@ -72,7 +53,7 @@ export function issueEventSentence(event: IssueEvent, resolve: M = mSource): str
  * What the viewer may do to an issue here: the client's write scope, the issue being inside a
  * project's scope, what the tracker can do at all, and what it grants this account.
  */
-export function issueWriteAccess(detail: IssueDetail, canWrite: boolean, resolve: M = mSource) {
+export function issueWriteAccess(detail: IssueDetail, canWrite: boolean, resolve: M = mFallback) {
   const blocked = !canWrite
     ? resolve(msg("Writing to this tracker needs the source-control write scope."))
     : !detail.writable

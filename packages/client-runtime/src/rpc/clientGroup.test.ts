@@ -1,11 +1,11 @@
-import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   ORCHESTRATION_V2_WS_METHODS,
   OrchestrationV2ShellStreamItem,
   OrchestrationV2ThreadShell,
-} from "@t3tools/contracts/orchestrationV2";
+  ThreadId,
+} from "@t3tools/contracts";
 import * as Predicate from "effect/Predicate";
-import * as RpcSchema from "effect/rpc/RpcSchema";
+import { RpcSchema } from "effect/rpc";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 

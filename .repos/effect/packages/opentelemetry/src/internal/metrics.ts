@@ -6,16 +6,21 @@ import type {
   Histogram,
   MetricCollectOptions,
   MetricData,
-  MetricDescriptor,
   MetricProducer
 } from "@opentelemetry/sdk-metrics"
-import { AggregationTemporality, DataPointType } from "@opentelemetry/sdk-metrics"
-import * as Context from "effect/Context"
+import { AggregationTemporality, DataPointType, InstrumentType } from "@opentelemetry/sdk-metrics"
+import type { InstrumentDescriptor } from "@opentelemetry/sdk-metrics/build/src/InstrumentDescriptor.js"
+import * as Arr from "effect/Array"
+import type * as Context from "effect/Context"
 import * as Metric from "effect/Metric"
 import * as Rec from "effect/Record"
 import type * as Metrics from "../OtelMetrics.ts"
 
 const sdkName = "@effect/opentelemetry/Metrics"
+
+type MetricDataWithInstrumentDescriptor = MetricData & {
+  readonly descriptor: InstrumentDescriptor
+}
 
 interface PreviousHistogramState {
   readonly count: number
@@ -71,11 +76,7 @@ export class MetricProducerImpl implements MetricProducer {
   }
 
   collect(_options?: MetricCollectOptions): Promise<CollectionResult> {
-    const context = this.context
-    // Read every hook before exporting: a hook may change the registry or
-    // another series' state.
-    const registered = Array.from(Context.get(context, Metric.MetricRegistry).values())
-    const states = registered.map((metadata) => metadata.hooks.get(context))
+    const snapshot = Metric.snapshotUnsafe(this.context)
     const hrTimeNow = currentHrTime()
     // Only series in this snapshot carry their delta state forward, so removed
     // series do not leak state or report a negative delta when recreated.
@@ -89,7 +90,7 @@ export class MetricProducerImpl implements MetricProducer {
     this.previousSummaryState = new Map()
     const metricData: Array<MetricData> = []
     const metricDataByName = new Map<string, MetricData>()
-    const addMetricData = (data: MetricData) => {
+    const addMetricData = (data: MetricDataWithInstrumentDescriptor) => {
       metricData.push(data)
       metricDataByName.set(data.descriptor.name, data)
     }
@@ -102,16 +103,15 @@ export class MetricProducerImpl implements MetricProducer {
       ? this.previousExportTimeNanos
       : this.startTimeNanos
 
-    for (let i = 0, len = registered.length; i < len; i++) {
-      const metadata = registered[i]
-      const state: Metric.Metric.Snapshot = {
-        id: metadata.id,
-        type: metadata.type,
-        description: metadata.description,
-        attributes: metadata.attributes,
-        state: states[i]
-      }
-      const { attributes, key: metricKey } = seriesOf(metadata)
+    for (let i = 0, len = snapshot.length; i < len; i++) {
+      const state = snapshot[i]
+      const attributes = state.attributes
+        ? Arr.reduce(Object.entries(state.attributes), {} as Record<string, string>, (acc, [key, value]) => {
+          Rec.assignProperty(acc, key, String(value))
+          return acc
+        })
+        : {}
+      const metricKey = makeMetricKey(state.id, state.attributes)
 
       switch (state.type) {
         case "Counter": {
@@ -373,7 +373,9 @@ export class MetricProducerImpl implements MetricProducer {
                 name: `${state.id}_count`,
                 description: state.description ?? "",
                 unit: "1",
-                valueType: ValueType.INT
+                type: InstrumentType.COUNTER,
+                valueType: ValueType.INT,
+                advice: {}
               },
               aggregationTemporality,
               isMonotonic: true,
@@ -385,7 +387,9 @@ export class MetricProducerImpl implements MetricProducer {
                 name: `${state.id}_sum`,
                 description: state.description ?? "",
                 unit: "1",
-                valueType: ValueType.DOUBLE
+                type: InstrumentType.COUNTER,
+                valueType: ValueType.DOUBLE,
+                advice: {}
               },
               aggregationTemporality,
               isMonotonic: true,
@@ -415,33 +419,13 @@ export class MetricProducerImpl implements MetricProducer {
   }
 }
 
-interface Series {
-  /** Keys the delta state of the series. */
-  readonly key: string
-  /** Shared by the series' data points, so frozen. */
-  readonly attributes: Readonly<Record<string, string>>
-}
-
-// Registry metadata lives as long as its series, so each series is derived once.
-const seriesCache = new WeakMap<Metric.Metric.Metadata<any, any>, Series>()
-
-const seriesOf = (metadata: Metric.Metric.Metadata<any, any>): Series => {
-  let series = seriesCache.get(metadata)
-  if (series === undefined) {
-    const entries = metadata.attributes === undefined ? [] : Object.entries(metadata.attributes)
-    const attributes: Record<string, string> = {}
-    for (const [key, value] of entries) {
-      Rec.assignProperty(attributes, key, String(value))
-    }
-    series = {
-      key: entries.length === 0
-        ? metadata.id
-        : `${metadata.id}:${JSON.stringify(entries.sort((a, b) => a[0].localeCompare(b[0])))}`,
-      attributes: Object.freeze(attributes)
-    }
-    seriesCache.set(metadata, series)
+/** Creates a unique key for a metric including its attributes */
+const makeMetricKey = (id: string, attributes: Metric.Metric.AttributeSet | undefined): string => {
+  if (attributes === undefined || Object.keys(attributes).length === 0) {
+    return id
   }
-  return series
+  const sortedEntries = Object.entries(attributes).sort((a, b) => a[0].localeCompare(b[0]))
+  return `${id}:${JSON.stringify(sortedEntries)}`
 }
 
 const currentHrTime = (): HrTime => {
@@ -452,13 +436,30 @@ const currentHrTime = (): HrTime => {
 const descriptorFromState = (
   state: Metric.Metric.Snapshot,
   attributes: Record<string, string>
-): MetricDescriptor => {
+): InstrumentDescriptor => {
   const unit = attributes.unit ?? attributes.time_unit ?? "1"
   return {
     name: state.id,
     description: state.description ?? "",
     unit,
-    valueType: determineValueType(state)
+    type: instrumentTypeFromSnapshot(state),
+    valueType: determineValueType(state),
+    advice: {}
+  }
+}
+
+const instrumentTypeFromSnapshot = (state: Metric.Metric.Snapshot): InstrumentType => {
+  switch (state.type) {
+    case "Histogram":
+      return InstrumentType.HISTOGRAM
+    case "Gauge":
+      return InstrumentType.OBSERVABLE_GAUGE
+    case "Frequency":
+      return InstrumentType.COUNTER
+    case "Counter":
+      return state.state.incremental ? InstrumentType.COUNTER : InstrumentType.UP_DOWN_COUNTER
+    case "Summary":
+      return InstrumentType.COUNTER
   }
 }
 

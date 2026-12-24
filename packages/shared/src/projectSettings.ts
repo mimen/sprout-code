@@ -1,28 +1,24 @@
-import type {
-  DisabledSkills,
-  DisabledSkillsProjectOverride,
-  McpServerConfig,
-  McpServerProjectOverrides,
-  McpServers,
-} from "@t3tools/contracts/agentTools";
-import type { ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { ThreadEnvMode } from "@t3tools/contracts/environment";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
+  type DisabledSkills,
+  type DisabledSkillsProjectOverride,
+  type McpServerConfig,
+  type McpServerProjectOverrides,
+  type McpServers,
+  type ModelSelection,
+  PROJECT_FILE_BACKED_SETTINGS,
   PROJECT_SCOPED_SERVER_SETTING_KEYS,
-  resolveProjectProviderInstanceEnabled,
-  resolveTextGenerationSelectionEnabled,
+  type ProjectFileBackedSettingKey,
+  type ProjectId,
   type ProjectScopedServerSettingKey,
   type ProjectSettingsOverrides,
-  type ServerSettings,
-  type WorktreeCleanupRules,
-} from "@t3tools/contracts/settings";
-import {
-  PROJECT_FILE_BACKED_SETTINGS,
-  type ProjectFileBackedSettingKey,
+  resolveProjectProviderInstanceEnabled,
+  resolveTextGenerationSelectionEnabled,
   type ResolvedServerSettings,
+  type ServerSettings,
   type T3ProjectFile,
-} from "@t3tools/contracts/t3ProjectFile";
+  type ThreadEnvMode,
+  type WorktreeCleanupRules,
+} from "@t3tools/contracts";
 import { readCustomModelEntries } from "./model.ts";
 import { isWindowsAbsolutePath, normalizeProjectPathForComparison } from "./path.ts";
 import { fallbackTextGenerationModelSelection } from "./serverSettings.ts";
@@ -163,14 +159,11 @@ function resolveProjectOverrides(
       continue;
     }
     if (
-      (key === "textGenerationModelSelection" ||
-        key === "sourceControlWriterModelSelection" ||
-        key === "reviewGuideModelSelection" ||
-        key === "defaultModelSelection") &&
+      (key === "textGenerationModelSelection" || key === "defaultModelSelection") &&
       value !== undefined &&
       value !== null &&
       !(
-        key === "textGenerationModelSelection" || key === "sourceControlWriterModelSelection"
+        key === "textGenerationModelSelection"
           ? resolveTextGenerationSelectionEnabled
           : resolveProjectProviderInstanceEnabled
       )(settings, projectId, (value as ModelSelection).instanceId)

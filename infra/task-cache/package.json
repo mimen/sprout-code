@@ -9,16 +9,14 @@
     "writers": "node scripts/manage.ts"
   },
   "dependencies": {
-    "@alchemy.run/aws": "catalog:",
     "@alchemy.run/axiom": "catalog:",
     "@alchemy.run/cloudflare": "catalog:",
-    "@distilled.cloud/cloudflare": "catalog:",
     "alchemy": "catalog:",
     "effect": "catalog:",
     "jose": "catalog:"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "catalog:",
+    "@cloudflare/workers-types": "^4.20260601.1",
     "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
     "@types/node": "catalog:",

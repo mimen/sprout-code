@@ -156,14 +156,6 @@ export interface PipeOptions {
 /**
  * Input type for child process stdin.
  *
- * **Details**
- *
- * A non-negative integer passes a caller-owned file descriptor directly to the
- * child. The spawner never closes it; the child gets its own copy, so it only
- * needs to stay open until `spawn` returns. On the handle, `stdin` returns a
- * draining `Sink`. Native `DenoChildProcessSpawner` rejects numeric descriptors
- * with `BadArgument`.
- *
  * @stability unstable
  * @category models
  * @since 4.0.0
@@ -173,19 +165,10 @@ export type CommandInput =
   | "inherit"
   | "ignore"
   | "overlapped"
-  | number
   | Stream.Stream<Uint8Array, PlatformError.PlatformError>
 
 /**
  * Output type for child process stdout/stderr.
- *
- * **Details**
- *
- * A non-negative integer passes a caller-owned file descriptor directly to the
- * child. The spawner never closes it; the child gets its own copy, so it only
- * needs to stay open until `spawn` returns. On the handle, `stdout` and
- * `stderr` return an empty `Stream` and contribute nothing to `all`. Native
- * `DenoChildProcessSpawner` rejects numeric descriptors with `BadArgument`.
  *
  * @stability unstable
  * @category models
@@ -196,7 +179,6 @@ export type CommandOutput =
   | "inherit"
   | "ignore"
   | "overlapped"
-  | number
   | Sink.Sink<Uint8Array, Uint8Array, never, PlatformError.PlatformError>
 
 /**
@@ -212,7 +194,6 @@ export type Signal =
   | "SIGBUS"
   | "SIGCHLD"
   | "SIGCONT"
-  | "SIGEMT"
   | "SIGFPE"
   | "SIGHUP"
   | "SIGILL"
@@ -310,8 +291,7 @@ export interface StdinConfig {
    * pipe established between the child process `stdin` and the parent process.
    *
    * Can also be a `Stream`, which will pipe all elements produced into the
-   * `stdin` of the child process, or an existing file descriptor (see
-   * {@link CommandInput}).
+   * `stdin` of the child process.
    *
    * Defaults to "pipe".
    */
@@ -343,8 +323,6 @@ export interface StdoutConfig {
    * Can be a string indicating how the operating system should configure the
    * pipe established between the child process `stdout` and the parent process.
    *
-   * Can also be an existing file descriptor (see {@link CommandOutput}).
-   *
    * A `Sink` can also be passed. The output is transduced through the sink as
    * `handle.stdout` is consumed, and `handle.stdout` emits the results produced by
    * the sink instead of the raw output.
@@ -356,10 +334,6 @@ export interface StdoutConfig {
    * A `Sink` only receives data while `handle.stdout` is being consumed. If
    * it is never consumed, the sink receives nothing and a child process that
    * writes more than the pipe buffer can block before it exits.
-   *
-   * In a pipeline, a sink on an earlier stage's stdout that is not forwarded
-   * to the next stage runs once in the background instead. The rest of the
-   * output is discarded, and a sink failure fails the pipeline's exit status.
    */
   readonly stream?: CommandOutput | undefined
 }
@@ -380,8 +354,6 @@ export interface StderrConfig {
    * Can be a string indicating how the operating system should configure the
    * pipe established between the child process `stderr` and the parent process.
    *
-   * Can also be an existing file descriptor (see {@link CommandOutput}).
-   *
    * A `Sink` can also be passed. The output is transduced through the sink as
    * `handle.stderr` is consumed, and `handle.stderr` emits the results produced by
    * the sink instead of the raw output.
@@ -393,10 +365,6 @@ export interface StderrConfig {
    * A `Sink` only receives data while `handle.stderr` is being consumed. If
    * it is never consumed, the sink receives nothing and a child process that
    * writes more than the pipe buffer can block before it exits.
-   *
-   * In a pipeline, a sink on an earlier stage's stderr that is not forwarded
-   * to the next stage runs once in the background instead. The rest of the
-   * output is discarded, and a sink failure fails the pipeline's exit status.
    */
   readonly stream?: CommandOutput | undefined
 }
@@ -404,20 +372,11 @@ export interface StderrConfig {
 /**
  * Configuration for additional file descriptors to expose to the child process.
  *
- * **Details**
- *
- * A non-negative integer passes a caller-owned file descriptor directly to the
- * child at that slot. The spawner never closes it; the child gets its own copy,
- * so it only needs to stay open until `spawn` returns. On the handle,
- * `getInputFd` returns a draining `Sink` and `getOutputFd` returns an empty
- * `Stream`.
- *
  * @stability unstable
  * @category models
  * @since 4.0.0
  */
 export type AdditionalFdConfig =
-  | number
   | {
     /**
      * The direction of data flow for this file descriptor.
@@ -453,10 +412,6 @@ export type AdditionalFdConfig =
      * The sink only receives data while `handle.getOutputFd(fd)` is being
      * consumed. If it is never consumed, the sink receives nothing and a child
      * process that writes more than the pipe buffer can block before it exits.
-     *
-     * In a pipeline, a sink on an earlier stage's fd that is not forwarded
-     * to the next stage runs once in the background instead. The rest of the
-     * output is discarded, and a sink failure fails the pipeline's exit status.
      */
     readonly sink?: Sink.Sink<Uint8Array, Uint8Array, never, PlatformError.PlatformError> | undefined
   }
@@ -647,11 +602,11 @@ export interface CommandOptions extends KillOptions {
    *   }
    * })
    * const result = [
-   *   cmd1.options.additionalFds?.fd3,
-   *   cmd2.options.additionalFds?.fd3,
-   *   cmd3.options.additionalFds?.fd3
+   *   cmd1.options.additionalFds?.fd3?.type,
+   *   cmd2.options.additionalFds?.fd3?.type,
+   *   cmd3.options.additionalFds?.fd3?.type
    * ]
-   * result // => [{ type: "output" }, { type: "input" }, { type: "duplex" }]
+   * result // => ["output", "input", "duplex"]
    * ```
    */
   readonly additionalFds?: Record<`fd${number}`, AdditionalFdConfig> | undefined
