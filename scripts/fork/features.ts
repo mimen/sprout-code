@@ -348,7 +348,11 @@ export const FEATURES: ReadonlyArray<Feature> = [
     does: "An agent whose process dies carries on by itself, up to three times.",
     labels: ["crash-resume"],
     shared: ["server"],
-    tests: ["apps/server/stories/ForkCrashResume.story.ts", "packages/provider-core/src/server/forkStartupExit.test.ts", realServer],
+    tests: [
+      "apps/server/stories/ForkCrashResume.story.ts",
+      "packages/provider-core/src/server/forkStartupExit.test.ts",
+      realServer,
+    ],
   },
   {
     id: "env-name",

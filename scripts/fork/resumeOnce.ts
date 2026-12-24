@@ -159,8 +159,6 @@ export async function resumeOnce(input: {
     service.server.closeAllConnections();
     service.server.close();
   }
-  console.log(
-    `${cases.length - wrong} of ${cases.length} recovery trials passed`,
-  );
+  console.log(`${cases.length - wrong} of ${cases.length} recovery trials passed`);
   return wrong === 0;
 }

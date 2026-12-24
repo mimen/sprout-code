@@ -64,7 +64,10 @@ it("keeps open bot chats in their own section", async () => {
   const bot = ThreadId.make("bot-labels");
   await using _app = await openApp([
     thread("plain", "Plan the trip"),
-    thread("bot-labels", "Label manager", { botId: "label-manager", botChatAt: "2026-03-17T19:12:28.000Z" }),
+    thread("bot-labels", "Label manager", {
+      botId: "label-manager",
+      botChatAt: "2026-03-17T19:12:28.000Z",
+    }),
     thread("owned", "Listen to demos", { ownerBotThreadId: bot }),
   ]);
   const heading = page.getByTestId("sidebar-bots-header");
@@ -113,7 +116,11 @@ it("can show a row's status as its icon alone, and still says it to a screen rea
         ...failed,
         title: failedTitle,
         runs: [{ ...failed.runs[0]!, status: "failed" }],
-        forkShell: { title: failedTitle, status: "failed", lastVisitedAt: DateTime.makeUnsafe("2022-01-01T00:00:00.000Z") },
+        forkShell: {
+          title: failedTitle,
+          status: "failed",
+          lastVisitedAt: DateTime.makeUnsafe("2022-01-01T00:00:00.000Z"),
+        },
       },
     ],
     { sidebarRowLayout: { top: ["time:compact"], title: ["title"], bottom: [], hidden: [] } },
