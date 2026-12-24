@@ -43,16 +43,17 @@ export function useNavigationTabOrder() {
   return resolveWorkspaceTabOrder(saved);
 }
 
-export function useHiddenNavigationTabs() {
+function useHiddenChosenTabs() {
+  // fork: bots-tab, inbox. Upstream's hook, wrapped below.
   const preferences = useAtomValue(mobilePreferencesAtom);
   const selected = useWorkspaceTabsSelector((state) => state.selectedTab) ?? "threads";
   const saved = AsyncResult.isSuccess(preferences) ? preferences.value : undefined;
-  const hidden = effectiveHiddenNavigationTabs(
-    saved?.hiddenNavigationTabs,
-    selected,
-    saved?.sharedSlotTab,
-  );
-  return [...hidden, ...FORK_TABS_ELSEWHERE]; // fork: bots-tab, inbox
+  return effectiveHiddenNavigationTabs(saved?.hiddenNavigationTabs, selected, saved?.sharedSlotTab);
+}
+
+// fork: bots-tab, inbox
+export function useHiddenNavigationTabs() {
+  return [...useHiddenChosenTabs(), ...FORK_TABS_ELSEWHERE];
 }
 
 export function useEnabledNavigationTabs() {

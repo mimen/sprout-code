@@ -1,4 +1,4 @@
-import { forkPaletteBotIdentity } from "@t3tools/client-runtime/state/fork-bot-search"; // fork: bots
+import { withPaletteBots } from "./forkPaletteBots"; // fork: bots
 import { useForkBots } from "../../state/forkBots"; // fork: bots
 import { ForkBotIcon } from "../threads/forkBotIcon"; // fork: bots
 import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
@@ -12,6 +12,7 @@ import {
   type EnvironmentThreadSearchMatch,
   type ShownOrder,
 } from "@t3tools/client-runtime/state/thread-search";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas"; // fork: bots
 import { THREAD_JUMP_KEYBINDING_COMMANDS } from "@t3tools/contracts/keybindings";
 import {
   foldSearchQuery,
@@ -574,20 +575,15 @@ export function CommandPalette(props: {
         };
       });
     const threadItems: CommandPaletteItem[] = filterSearchableThreads(threads).map((thread) => {
-      const identity = forkPaletteBotIdentity(thread, botFiles); // fork: bots
       const project = projectByKey.get(scopedProjectKey(thread.environmentId, thread.projectId));
       const environment =
         savedConnectionsById[thread.environmentId]?.environmentLabel ?? thread.environmentId;
       return {
         key: scopedThreadKey(thread.environmentId, thread.id),
         kind: "thread",
-        ...identity,
         title: thread.title || gt`Untitled thread`,
         // First-strong isolates keep right-to-left names from reordering across the dot.
-        detail: [
-          thread.botId ? (identity.botParentName ?? identity.bot?.group) : project?.title,
-          environment,
-        ]
+        detail: [project?.title, environment]
           .filter(Boolean)
           .map((label) => `\u2068${label}\u2069`)
           .join(" · "),
@@ -614,7 +610,9 @@ export function CommandPalette(props: {
         (right.threadSearch ? threadRecentUse(right.threadSearch) : 0) -
         (left.threadSearch ? threadRecentUse(left.threadSearch) : 0),
     );
-    return [...actions, ...projectItems, ...threadItems];
+    const labelOf = (id: EnvironmentId) => savedConnectionsById[id]?.environmentLabel ?? id;
+    const threadRows = withPaletteBots(threadItems, threads, botFiles, labelOf); // fork: bots
+    return [...actions, ...projectItems, ...threadRows];
   }, [
     selectTab,
     botFiles,

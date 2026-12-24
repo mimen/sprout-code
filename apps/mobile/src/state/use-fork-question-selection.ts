@@ -128,7 +128,8 @@ export function useForkQuestionSelection(
     refreshForkWaiting(environmentId);
   };
   return {
-    request,
+    /** What can be answered now, the question on show first. */
+    active,
     updatingId,
     canSubmit: () =>
       thread !== null &&

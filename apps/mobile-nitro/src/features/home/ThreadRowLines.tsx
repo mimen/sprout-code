@@ -1,4 +1,4 @@
-import { ForkThreadBotMark, ForkThreadOwners } from "./ForkBotIcon.tsx"; // fork: bots, owner-item
+import { ForkBotTitle, ForkThreadOwners } from "./ForkBotIcon.tsx"; // fork: bots, owner-item
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { ThreadRowProviderInstance } from "@t3tools/client-runtime/state/thread-provider-instance";
 import {
@@ -273,6 +273,12 @@ export function renderThreadRowToken(
   const foreground = content.tone?.foreground ?? theme.foreground;
   const tertiary = content.tone?.tertiary ?? theme.tertiary;
 
+  // fork: bots. A search result shows its matched title alone.
+  const { environmentId, botId, ...unmarked } = content;
+  if (token.id === "title" && botId && !searchTitleParts(content.title, content.searchQuery)) {
+    const title = renderThreadRowToken(token, { ...unmarked, environmentId }, theme);
+    return <ForkBotTitle {...{ environmentId, botId }}>{title}</ForkBotTitle>;
+  }
   switch (token.id) {
     case "title": {
       const parts = searchTitleParts(content.title, content.searchQuery);
@@ -285,7 +291,7 @@ export function renderThreadRowToken(
           />
         );
       }
-      const title = (
+      return (
         <Text
           fontSize={16}
           lineHeight={TITLE_LINE_HEIGHT}
@@ -298,15 +304,6 @@ export function renderThreadRowToken(
         >
           {content.title}
         </Text>
-      );
-      // fork: bots
-      return content.botId ? (
-        <View layout={{ flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 }}>
-          <ForkThreadBotMark environmentId={content.environmentId} botId={content.botId} />
-          {title}
-        </View>
-      ) : (
-        title
       );
     }
     case "projectIcon":

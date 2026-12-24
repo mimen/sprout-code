@@ -60,10 +60,10 @@ import {
 } from "@t3tools/shared/composerInlineTokens";
 import {
   type ComposerTrigger,
+  isSettleComposerCommand, // fork: settle-command
   detectComposerTrigger,
   isClearComposerCommand,
   isForkComposerCommand,
-  isSettleComposerCommand,
   isTriggerAtPromptStart,
   parseSideChatCommand,
   replaceTextRange,
@@ -567,14 +567,6 @@ function writeDraft(composerKey: string, draftKey: string, text: string) {
   else setComposerDraftText(draftKey, text);
 }
 
-// fork: inbox
-export function writeComposerDraft(ref: ScopedThreadRef, draftKey: string, text: string) {
-  writeDraft(draftKeyOf(ref), draftKey, text);
-}
-export function focusComposer(ref: ScopedThreadRef) {
-  draftLoaders.get(draftKeyOf(ref))?.editor.current?.focus();
-}
-
 function hasQueuedDictationSend(key: string) {
   return globalVoiceSession.getSnapshot().pendingSend?.ownerKey === key;
 }
@@ -598,6 +590,14 @@ export function queueComposerDraft(
   }
   if (mode === "replace") globalVoiceSession.cancel(key);
   writeDraft(key, key, text);
+}
+
+// fork: inbox
+export function writeComposerDraft(ref: ScopedThreadRef, draftKey: string, text: string) {
+  writeDraft(draftKeyOf(ref), draftKey, text);
+}
+export function focusComposer(ref: ScopedThreadRef) {
+  draftLoaders.get(draftKeyOf(ref))?.editor.current?.focus();
 }
 
 /** Inserts an assistant citation chip into the thread's composer and focuses it. */
@@ -637,9 +637,9 @@ export const Composer = memo(function Composer(props: {
   readonly onFocusChange?: (focused: boolean) => void;
   /** An existing thread's run: Stop, Resume, the send-mode menu and approvals a send declines. */
   readonly run?: {
-    readonly controls: ThreadRunControls;
     /** fork: inbox. Set while the draft is the answer to a question. */
     readonly reply?: ForkComposerReply | null;
+    readonly controls: ThreadRunControls;
     readonly userInput: ThreadPendingUserInput | null;
     /** Approvals a send declines first (none while a question is open). */
     readonly approvals: ReadonlyArray<ThreadPendingApproval>;
@@ -754,9 +754,9 @@ export const Composer = memo(function Composer(props: {
     [picks.options],
   );
   const locale = useFormattingLocale();
+  const botMentions = useForkBotMentions(draftKey); // fork: bots
   const inlineTokens = useRef<ReadonlyArray<ComposerInlineToken>>([]);
   const modelTokens = useRef<ReadonlyArray<ComposerModelMentionOccurrence>>([]);
-  const botMentions = useForkBotMentions(draftKey); // fork: bots
   const chipsFor = (text: string) => {
     const result = composerChips({
       botMentions, // fork: bots
@@ -794,7 +794,7 @@ export const Composer = memo(function Composer(props: {
 
   const track = (text: string, range: Selection | null) => {
     selection.current = range;
-    const next = triggerAt(text, range);
+    const next = reply ? null : triggerAt(text, range); // fork: inbox. An answer has no commands.
     setTrigger((current) => (sameTrigger(current, next) ? current : next));
   };
 
@@ -910,9 +910,9 @@ export const Composer = memo(function Composer(props: {
   );
   const mayStorePastedSecret = useAtomValue(
     serverEnvironment.storePastedSecret.permissionAtom(environmentId),
+    (allowed) => allowed && reply === null, // fork: inbox
   );
-  const canAddSecret =
-    canOperate && mayStorePastedSecret && supportsPastedSecretFiles && reply === null; // fork: inbox
+  const canAddSecret = canOperate && mayStorePastedSecret && supportsPastedSecretFiles;
   const latestAddSecret = useRef(() => {});
   useLayoutEffect(() => {
     // The sheet is async; the reference goes where the caret was if the draft is unchanged.
@@ -1174,6 +1174,7 @@ export const Composer = memo(function Composer(props: {
     props.run === undefined ? 0 : comments.length,
   );
   const hasContent =
+    reply !== null || // fork: inbox. An answer keeps Send where it is, ready or not.
     draft.trim() !== "" ||
     attachments.length > 0 ||
     keptAttachments.length > 0 ||
@@ -1191,12 +1192,12 @@ export const Composer = memo(function Composer(props: {
   // Local commands never queue or steer.
   const draftRunsLocally = composerRunsDraftLocally({
     text: draft,
+    settle: local.settleThread !== undefined, // fork: settle-command
     holdsOnlyText: attachments.length === 0,
     sideChat: props.run !== undefined && props.onSend === undefined && !redirectsApproval,
     usageLimits: local.offersUsageLimits,
     codexFeedback: local.codexFeedback && !redirectsApproval,
     fork: local.handlesFork,
-    settle: local.settleThread !== undefined,
     freshSession: local.offersFreshSession && !redirectsApproval,
   });
   const presentation = resolveComposerSendPresentation(
@@ -1210,7 +1211,7 @@ export const Composer = memo(function Composer(props: {
     },
     m,
   );
-  const empty = !hasContent && !reply; // fork: inbox
+  const empty = !hasContent;
   const onStop = props.run?.controls.interruptibleRunId != null ? props.run.onStop : null;
   const showStop = empty && onStop !== null && queuedEdit === null && !dictating;
   const showResume =
@@ -1254,6 +1255,13 @@ export const Composer = memo(function Composer(props: {
       );
       return;
     }
+    // fork: settle-command
+    const settles = threadCommand && sending.length === 0 && records.length === 0;
+    if (settles && local.settleThread && isSettleComposerCommand(text)) {
+      clearDraft();
+      local.settleThread();
+      return;
+    }
     if (local.offersUsageLimits && sending.length === 0 && isUsageLimitsCommand(text)) {
       clearDraft();
       setUsageOpenedAt(Date.now());
@@ -1280,17 +1288,6 @@ export const Composer = memo(function Composer(props: {
         clearDraft();
         return true;
       });
-      return;
-    }
-    if (
-      threadCommand &&
-      local.settleThread &&
-      sending.length === 0 &&
-      records.length === 0 &&
-      isSettleComposerCommand(text)
-    ) {
-      clearDraft();
-      local.settleThread();
       return;
     }
     const sideChat = threadCommand ? parseSideChatCommand(text) : null;
@@ -1610,9 +1607,7 @@ export const Composer = memo(function Composer(props: {
     ? props.run?.approvals[0]?.supportsFeedback
       ? m(msg("Send feedback to decline this request"))
       : m(msg("Send a message to decline and redirect the agent"))
-    : reply
-      ? m(msg("Type your reply")) // fork: inbox
-      : (props.placeholder ?? m(msg("Ask anything")));
+    : (props.placeholder ?? m(msg("Ask anything")));
   const message = error ?? attachmentBlock;
   const compatibility = local.provider?.compatibilityAdvisory;
   const advisory =
@@ -1958,7 +1953,7 @@ export const Composer = memo(function Composer(props: {
       <ComposerCommandMenu
         threadRef={props.threadRef}
         draftKey={draftKey}
-        trigger={editable && !reply ? trigger : null} // fork: inbox
+        trigger={editable ? trigger : null}
         atPromptStart={trigger !== null && isTriggerAtPromptStart(draft, trigger)}
         expandsSkillText={trigger?.kind === "skill" && draft[trigger.rangeStart] === ":"}
         hasThread={props.run !== undefined}

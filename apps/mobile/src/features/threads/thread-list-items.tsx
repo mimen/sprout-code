@@ -1,6 +1,8 @@
 import { ForkInboxCount } from "../home/ForkInboxCount"; // fork: inbox
-import { ForkThreadBotMark, ForkThreadOwners } from "./forkBotIcon"; // fork: bots, owner-item
-import { editThreadOwner, threadOwnerChoices } from "./forkThreadOwnersMenu"; // fork: collab
+import { ForkBotTitle, ForkThreadBotMark, ForkThreadOwners } from "./forkBotIcon"; // fork: bots, owner-item
+import { editThreadOwner, useForkOwnerMenu } from "./forkThreadOwnersMenu"; // fork: collab
+import { forkBotIconInPlace, forkUnmarkedTitle } from "./forkThreadRow"; // fork: bots
+import { forkContentProject, forkRowLayout } from "./forkThreadRow"; // fork: no-project-label
 import {
   threadGroupRowLayout,
   type ThreadGroupRow,
@@ -180,7 +182,6 @@ import { pullRequestStatus } from "../pull-requests/pullRequestStatus";
 import {
   forkNoProjectLayout, // fork: no-project-label
   forkShownProject, // fork: no-project-label
-  forkOwnerMenuId, // fork: collab
   forkThreadOwnerIds, // fork: owner-item
   resolveSidebarRowLines,
   sidebarRowStatusCompact, // fork: compact-status
@@ -335,6 +336,8 @@ export type ThreadRowStatusValue =
       readonly timerStartedAt: string | null;
     };
 
+const HIDDEN_STYLE = { display: "none" } as const; // fork: compact-status
+
 /** A thread row's run status, shared by the thread list and the Thread rows preview. */
 export function ThreadRowStatus(props: {
   readonly environmentId: EnvironmentId;
@@ -345,8 +348,11 @@ export function ThreadRowStatus(props: {
 }) {
   const gt = useGT();
   const m = useMessages();
-  const { selected, value } = props;
-  const compact = props.compact === true; // fork: compact-status
+  const { selected } = props;
+  // fork: compact-status. A hidden timer does not tick.
+  const compact = props.compact === true;
+  const value =
+    compact && props.value.kind === "run" ? { ...props.value, timerStartedAt: null } : props.value;
   if (value.kind === "woke") {
     return (
       <Pressable
@@ -366,16 +372,15 @@ export function ThreadRowStatus(props: {
           type="monochrome"
           weight="semibold"
         />
-        {compact ? null : ( // fork: compact-status
-          <Text
-            className={cn(
-              "text-xs font-t3-bold",
-              selected ? selectedThreadRowColors.foregroundClassName : "text-adaptive-sky-600-400",
-            )}
-          >
-            {gt({ context: "thread came back from snooze" })`Woke`}
-          </Text>
-        )}
+        <Text
+          style={compact ? HIDDEN_STYLE : undefined} // fork: compact-status
+          className={cn(
+            "text-xs font-t3-bold",
+            selected ? selectedThreadRowColors.foregroundClassName : "text-adaptive-sky-600-400",
+          )}
+        >
+          {gt({ context: "thread came back from snooze" })`Woke`}
+        </Text>
       </Pressable>
     );
   }
@@ -397,23 +402,22 @@ export function ThreadRowStatus(props: {
         type="monochrome"
         weight="semibold"
       />
-      {compact ? null : ( // fork: compact-status
-        <Text
-          className={cn(
-            "text-xs font-t3-bold",
-            selected ? selectedThreadRowColors.foregroundClassName : label.className,
-          )}
-        >
-          {label.label === null ? null : m(label.label)}
-          {value.timerStartedAt === null ? null : (
-            <ThreadListDuration
-              environmentId={props.environmentId}
-              startedAt={value.timerStartedAt}
-              leadingSpace={label.label !== null}
-            />
-          )}
-        </Text>
-      )}
+      <Text
+        style={compact ? HIDDEN_STYLE : undefined} // fork: compact-status
+        className={cn(
+          "text-xs font-t3-bold",
+          selected ? selectedThreadRowColors.foregroundClassName : label.className,
+        )}
+      >
+        {label.label === null ? null : m(label.label)}
+        {value.timerStartedAt === null ? null : (
+          <ThreadListDuration
+            environmentId={props.environmentId}
+            startedAt={value.timerStartedAt}
+            leadingSpace={label.label !== null}
+          />
+        )}
+      </Text>
     </View>
   );
 }
@@ -1318,7 +1322,7 @@ export const ThreadListPendingRow = memo(function ThreadListPendingRow(props: {
       "text-base font-t3-medium",
       selected ? selectedThreadRowColors.foregroundClassName : rowAppearance.foregroundClassName,
     ),
-    project: forkShownProject(props.project), // fork: no-project-label
+    project: props.project,
     projectIconFallbacks: props.projectIconFallbacks,
     branch: branch ?? null,
     isWorktree: false,
@@ -1470,10 +1474,10 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   readonly groupActive?: boolean;
   readonly thread: EnvironmentThreadShell;
   readonly variant: ThreadListVariant;
-  readonly inboxCount?: number; // fork: inbox
   readonly hasQueuedMessages?: boolean;
   readonly snoozed?: boolean;
   readonly pinned?: boolean;
+  readonly inboxCount?: number; // fork: inbox
   readonly wokeAt: string | null;
   readonly snoozeWakeLabelText?: string;
   readonly timeLabel: string;
@@ -1552,7 +1556,6 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   const {
     thread,
     variant,
-    rowLayout,
     onSelectThread,
     onOpenThreadPullRequests,
     onDeleteThread,
@@ -1571,9 +1574,10 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     onStartMultiSelect,
     onToggleMultiSelect,
   } = props;
+  const rowLayout = forkRowLayout(props); // fork: no-project-label
+  const botIconInPlace = forkBotIconInPlace(props); // fork: bots
   const snoozedRow = props.snoozed === true;
-  // fork: pin-chip. A pinned group's heading carries the pin for its threads.
-  const pinnedRow = props.pinned === true && props.outline === undefined;
+  const pinnedRow = props.pinned === true;
   const selectionMode = props.selectionMode === true;
   const multiSelected = selectionMode && props.multiSelected === true;
   const inFolder = variant === "folder";
@@ -1938,27 +1942,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     ];
   }, [gt, props.canGroupThreads, props.threadGroups, thread.group]);
   const canMarkUnread = canMarkThreadUnread(thread);
-  // fork: collab
-  const ownerMenuItems = useMemo<MenuAction[]>(() => {
-    const bots = threadOwnerChoices(thread);
-    if (bots.length === 0) return [];
-    return [
-      {
-        id: "bots",
-        title: gt`Bots`,
-        image: "person.2",
-        subactions: [
-          { id: "bot:collaborators", title: gt`Collaborators`, attributes: { disabled: true } },
-          ...bots.map((bot) => ({
-            id: forkOwnerMenuId(bot.id),
-            title: bot.title,
-            state: bot.owns ? ("on" as const) : ("off" as const),
-          })),
-          { id: "bot:make", title: gt`Make this thread a bot…`, image: "plus" },
-        ],
-      },
-    ];
-  }, [gt, thread]);
+  const ownerMenuItems = useForkOwnerMenu(thread); // fork: collab
   const secondaryMetaItems = useMemo<MenuAction[]>(
     () => [
       ...ownerMenuItems, // fork: collab
@@ -2150,7 +2134,6 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         return;
       }
       if (nativeEvent.event === "new-thread-on-branch") onNewThreadOnBranch(thread);
-      if (editThreadOwner(thread, nativeEvent.event)) return; // fork: collab
       if (nativeEvent.event === "group:new") addThreadToNewGroup(thread, m);
       if (nativeEvent.event === "group:remove") removeThreadFromGroup(thread, m);
       if (nativeEvent.event.startsWith("group:join:")) {
@@ -2167,6 +2150,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       if (nativeEvent.event === "arrange") appAtomRegistry.set(threadArrangementOpenAtom, true);
       if (nativeEvent.event === "move-up") handleMoveUp();
       if (nativeEvent.event === "move-down") handleMoveDown();
+      editThreadOwner(thread, nativeEvent.event); // fork: collab
       if (nativeEvent.event === "archive") handleArchive();
       if (nativeEvent.event === "rename") handleRename();
       if (nativeEvent.event === "regenerate-title") handleRegenerateTitle();
@@ -2386,11 +2370,6 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     : muteTitle
       ? rowAppearance.mutedForegroundClassName
       : rowAppearance.foregroundClassName;
-  // fork: bots. A bot's own icon takes the project's place, so its row never shows two.
-  const botIconInPlace =
-    Boolean(thread.botId) &&
-    Boolean(forkShownProject(props.project, selectionMode && !grouped)) &&
-    VISIBLE_ROW_LINES.some((line) => rowLayout[line].some((token) => token.id === "projectIcon"));
   const rowItemContent: ThreadRowItemContent = {
     environmentId: thread.environmentId,
     botId: botIconInPlace ? null : thread.botId, // fork: bots
@@ -2449,11 +2428,10 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   };
   const showsError =
     (rawStatus === "failed" || rawStatus === "limited") && Boolean(thread.runtime?.lastError);
+  const showsPin = pinnedRow && !grouped; // fork: pin-chip. A pinned group's heading has the pin.
   // fork: inbox
   const inboxBadge = props.inboxCount ? <ForkInboxCount count={props.inboxCount} /> : null;
-  const hasTopTrailing = Boolean(
-    inboxBadge || props.hasQueuedMessages || pinnedRow || hostPressure,
-  );
+  const hasTopTrailing = Boolean(inboxBadge || props.hasQueuedMessages || showsPin || hostPressure);
   const statusCompact = sidebarRowStatusCompact(rowLayout); // fork: compact-status
   const statusNode = pendingSync ? (
     <Text className={cn("text-xs", rowItemContent.tone.time)}>{pendingLabel}</Text>
@@ -2561,7 +2539,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
           <>
             {inboxBadge /* fork: inbox */}
             {props.hasQueuedMessages ? <QueuedMessageIcon selected={selected} /> : null}
-            {pinnedRow ? (
+            {showsPin ? ( // fork: pin-chip
               <SymbolView
                 name="pin"
                 size={11}
@@ -2787,7 +2765,6 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
               {selectionCheckbox}
               {!inFolder &&
               props.project &&
-              forkShownProject(props.project) && // fork: no-project-label
               !rowLayout.hidden.some((token) => token.id === "projectIcon") ? (
                 <View className={selected && snoozedRow ? undefined : "opacity-40"}>
                   <ProjectFavicon
@@ -2838,7 +2815,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
               />
             ) : null}
           </View>
-          {pinnedRow ? (
+          {showsPin ? ( // fork: pin-chip
             <SymbolView
               name="pin"
               size={11}
@@ -3072,28 +3049,25 @@ export function threadRowItemNode(
   content: ThreadRowItemContent,
   m: M = mSource,
 ): ReactNode {
-  const { metrics, tone, project, pr, agents } = content;
+  const { metrics, tone, pr, agents } = content;
+  const project = forkContentProject(content.project); // fork: no-project-label
   switch (token.id) {
-    case "title": {
-      const title = (
+    case "title":
+      // fork: bots
+      if (content.botId) {
+        const { environmentId, botId } = content;
+        const title = threadRowItemNode(token, forkUnmarkedTitle(content), m);
+        return <ForkBotTitle {...{ environmentId, botId }}>{title}</ForkBotTitle>;
+      }
+      return (
         <Text
-          className={cn(content.titleClassName, content.botId && "shrink")} // fork: bots
+          className={content.titleClassName}
           numberOfLines={token.form === "truncate" ? 1 : 2}
           onTextLayout={metrics.onTitleTextLayout}
         >
           {content.title}
         </Text>
       );
-      // fork: bots
-      return content.botId ? (
-        <View className="flex-row items-center gap-2">
-          <ForkThreadBotMark environmentId={content.environmentId} botId={content.botId} />
-          {title}
-        </View>
-      ) : (
-        title
-      );
-    }
     case "projectIcon":
       return project ? (
         <ProjectFavicon
@@ -3361,7 +3335,7 @@ export function ThreadRowLines(props: {
       0,
       layout[titleLine].findIndex((token) => token.id === "title"),
     )
-    .some((token) => token.id === "projectIcon" && content.project)
+    .some((token) => token.id === "projectIcon" && itemNode(token) !== null) // fork: no-project-label
     ? metrics.projectIconSize + 8
     : 0;
   const renderItems = (tokens: ReadonlyArray<SidebarRowToken>, onTitleLine: boolean) =>

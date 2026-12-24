@@ -24,3 +24,19 @@ export const SPROUT_ASSETS = {
   androidNotificationIcon: "../../assets/sprout/android-notification.png",
   androidNotificationColor: "#221C37",
 } as const;
+
+const SPROUT_WORDS = [
+  ["Allow T3 Code to use your", "Allow SproutCode to use your"],
+  ["./assets/splash/welcome-", "./assets/sprout/splash-"],
+] as const;
+
+/** fork: branding. The permission prompts and the splash, named where upstream keeps editing. */
+export function withSproutBrand<T>(value: T): T {
+  if (typeof value === "string")
+    return SPROUT_WORDS.reduce((text, [from, to]) => text.replace(from, to), value as string) as T;
+  if (Array.isArray(value)) return value.map(withSproutBrand) as T;
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, entry]) => [key, withSproutBrand(entry)]),
+  ) as T;
+}

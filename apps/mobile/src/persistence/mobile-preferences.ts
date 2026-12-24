@@ -200,6 +200,8 @@ export interface Preferences {
   readonly labsWarningAccepted?: boolean;
   /** The kind of question the Workflows tab's Needs you list was last narrowed to. */
   readonly workflowQuestionKind?: string;
+  readonly forkKeptBots?: readonly string[]; // fork: bots. Suggestions the user kept.
+  readonly forkDismissedBots?: readonly string[];
   readonly useLastProjectForNewThreads?: boolean;
   readonly lastThreadProject?: typeof ThreadProject.Type;
   readonly forkScratchEnvironmentId?: string; // fork: scratch-machine
@@ -211,8 +213,6 @@ export interface Preferences {
   readonly threadListSnoozedShelfExpanded?: boolean;
   readonly threadListWorkingShelfExpanded?: boolean;
   readonly threadListCollapsedProjectFolders?: readonly string[];
-  readonly forkKeptBots?: readonly string[]; // fork: bot suggestions
-  readonly forkDismissedBots?: readonly string[];
   /** Thread groups collapsed or expanded away from how their section starts. */
   readonly threadListToggledGroups?: readonly string[];
   readonly threadListFilters?: ThreadListFilters;
@@ -323,6 +323,8 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     boringSidebarEnabled?: boolean;
     labsWarningAccepted?: boolean;
     workflowQuestionKind?: string;
+    forkKeptBots?: readonly string[]; // fork: bots. Suggestions the user kept.
+    forkDismissedBots?: readonly string[];
     useLastProjectForNewThreads?: boolean;
     lastThreadProject?: typeof ThreadProject.Type;
     forkScratchEnvironmentId?: string; // fork: scratch-machine
@@ -331,8 +333,6 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     threadListSnoozedShelfExpanded?: boolean;
     threadListWorkingShelfExpanded?: boolean;
     threadListCollapsedProjectFolders?: readonly string[];
-    forkKeptBots?: readonly string[]; // fork: bot suggestions
-    forkDismissedBots?: readonly string[];
     threadListToggledGroups?: readonly string[];
     threadListFilters?: ThreadListFilters;
     threadSearchHistory?: ReadonlyArray<string>;
@@ -589,11 +589,6 @@ function sanitizePreferences(parsed: Preferences): Preferences {
       parsed.threadListCollapsedProjectFolders,
     );
   }
-  // fork: bot suggestions
-  if (Array.isArray(parsed.forkKeptBots))
-    preferences.forkKeptBots = uniqueKeys(parsed.forkKeptBots);
-  if (Array.isArray(parsed.forkDismissedBots))
-    preferences.forkDismissedBots = uniqueKeys(parsed.forkDismissedBots);
   if (Array.isArray(parsed.threadListToggledGroups)) {
     preferences.threadListToggledGroups = uniqueKeys(parsed.threadListToggledGroups);
   }
@@ -606,6 +601,11 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   if (isPullRequestListPreferences(parsed.pullRequestListFilters)) {
     preferences.pullRequestListFilters = parsed.pullRequestListFilters;
   }
+  // fork: bots
+  if (Array.isArray(parsed.forkKeptBots))
+    preferences.forkKeptBots = uniqueKeys(parsed.forkKeptBots);
+  if (Array.isArray(parsed.forkDismissedBots))
+    preferences.forkDismissedBots = uniqueKeys(parsed.forkDismissedBots);
   if (isWorkspaceSelections(parsed.workspaceSelections)) {
     preferences.workspaceSelections = parsed.workspaceSelections;
   }

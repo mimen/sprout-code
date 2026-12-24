@@ -1,13 +1,3 @@
-import { ForkInboxLink } from "../inbox/ForkInboxLink"; // fork: inbox
-import { useForkInboxCounts } from "../../state/fork-inbox-list"; // fork: inbox
-import { useForkBotsTabProps } from "./forkBotsTab"; // fork: bots-tab
-import { ForkNeedsYouHeader, type ForkNeedsYouItem, useForkNeedsYou } from "./ForkNeedsYou"; // fork: bots
-import {
-  type ForkBotsTabItem,
-  forkBotsTabItemsEqual,
-  isForkBotsTabItem,
-  useForkBotsTab,
-} from "./ForkBotsTabList"; // fork: bots-tab
 import { createListedThreadGroupsCache } from "@t3tools/client-runtime/state/thread-groups";
 import {
   THREAD_LIST_SETTLED_INITIAL_COUNT,
@@ -19,6 +9,16 @@ import { useGT, useMessages } from "gt-react-native";
 
 import { useContentTopInset } from "../../components/ui/useBarInset";
 import { usePaneRole } from "../../components/ui/Pane";
+import { ForkInboxLink } from "../inbox/ForkInboxLink"; // fork: inbox
+import { useForkInboxCounts } from "../../state/fork-inbox-list"; // fork: inbox
+import { useForkBotsTabProps } from "./forkBotsTab"; // fork: bots-tab
+import { ForkNeedsYouHeader, type ForkNeedsYouItem, useForkNeedsYou } from "./ForkNeedsYou"; // fork: bots
+import {
+  type ForkBotsTabItem,
+  forkBotsTabItemsEqual,
+  isForkBotsTabItem,
+  useForkBotsTab,
+} from "./ForkBotsTabList"; // fork: bots-tab
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { RecentSearchList } from "./RecentSearchList";
 import { useActiveNewTask } from "../../state/active-new-task";
@@ -889,9 +889,9 @@ export function HomeScreen(homeProps: HomeScreenProps) {
     return forkBots.frame(
       item,
       <ThreadListRow
-        inboxCount={inboxCount(thread)} // fork: inbox
         threadSwipes={threadSwipes}
         rowLayout={rowLayout}
+        inboxCount={inboxCount(thread)} // fork: inbox
         pane={sidebarSurface ? "sidebar" : "screen"}
         selected={threadKey === selectedThreadKey}
         selectionMode={selectionMode}
@@ -973,6 +973,8 @@ export function HomeScreen(homeProps: HomeScreenProps) {
     listedThreadGroups,
     snoozeMenuLocale,
     activeNewTask,
+    inboxCount, // fork: inbox
+    forkBots: forkBots.extraData, // fork: bots-tab
     projectByKey,
     projectIconFallbacksByKey,
     projectTitleByProjectKey: projectTitleByProjectKey,
@@ -995,8 +997,6 @@ export function HomeScreen(homeProps: HomeScreenProps) {
     threadSearchMatchByKey,
     rowLayout,
     threadSwipes,
-    inboxCount, // fork: inbox
-    forkBots: forkBots.extraData, // fork: bots-tab
   };
 
   // A hidden list gets no layout, so it never reports its rows as laid out.
