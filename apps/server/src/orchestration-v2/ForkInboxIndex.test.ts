@@ -65,7 +65,7 @@ it.layer(SqlitePersistence.layerMemory)("ForkInboxIndex", (it) => {
           sql`INSERT INTO orchestration_v2_projection_turn_items (
               turn_item_id, thread_id, node_id, ordinal, type, status, updated_at, payload_json
             ) VALUES (${`item:${id}`}, ${threadId}, ${`node:${id}`}, 1, 'user_input_request',
-              'waiting', ${AT}, ${JSON.stringify({
+              ${closed ? "completed" : "waiting"}, ${AT}, ${JSON.stringify({
                 id: `item:${id}`,
                 threadId,
                 runId: null,
@@ -139,12 +139,35 @@ it.layer(SqlitePersistence.layerMemory)("ForkInboxIndex", (it) => {
         forkThreadId: ThreadId.make("started"),
       });
       yield* request("mine", "fork:inbox:mine:0", {});
+      const link = (key: string) => ({ threadId: ThreadId.make("talent"), key });
+      yield* thread(
+        "chief",
+        { botId: "chief" },
+        {
+          today: {
+            day: "1970-01-01",
+            timeZone: "UTC",
+            at: "1970-01-01T00:00:00.000Z",
+            headline: "Book the show",
+            lines: [
+              {
+                id: "decide",
+                title: "Set the price",
+                why: "Doors open soon",
+                section: "focus",
+                links: [link("held"), link("paid"), link("unknown")],
+              },
+            ],
+          },
+        },
+      );
       const over = { status: "completed", completedAt: AT };
       yield* request("talent", "fork:inbox:item:paid", { forkReportItemId: "paid" }, over);
       yield* request("talent", "fork:inbox:direct:0", { forkFacts: { title: "Rent it" } }, over);
 
       const index = yield* makeForkInboxIndex;
       const list = yield* index.list();
+      assert.deepStrictEqual(list.today?.closed, [link("paid")]);
       assert.deepStrictEqual(
         list.rows.map(({ title, itemId, reported, due, waiting, startedThreadId }) => ({
           title,

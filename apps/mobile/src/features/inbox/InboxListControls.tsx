@@ -17,7 +17,10 @@ const GROUP_ICON = "square.3.layers.3d";
 const PILL = "min-h-8 flex-row items-center gap-1.5 rounded-full px-3";
 const Glass = withUniwind(GlassView, { style: { fromClassName: "className" } });
 
-function Pill(props: { readonly selected?: boolean; readonly children: ReactNode }) {
+export function InboxFilterPill(props: {
+  readonly selected?: boolean;
+  readonly children: ReactNode;
+}) {
   const { colorScheme } = useControlTheme();
   if (props.selected || !NATIVE_LIQUID_GLASS_SUPPORTED)
     return (
@@ -77,7 +80,7 @@ export function InboxListControls(props: {
       hitSlop={6}
       onPress={() => props.onFilter(id)}
     >
-      <Pill selected={filter === id}>
+      <InboxFilterPill selected={filter === id}>
         {icon}
         <AppText textRole="footnote" className={label(filter === id)}>
           {name}
@@ -85,7 +88,7 @@ export function InboxListControls(props: {
         <AppText textRole="footnote" className="tabular-nums text-foreground-muted">
           {String(count)}
         </AppText>
-      </Pill>
+      </InboxFilterPill>
     </Pressable>
   );
   return (
@@ -140,7 +143,7 @@ export function InboxListControls(props: {
               accessibilityValue={{ text: grouped }}
               hitSlop={6}
             >
-              <Pill>
+              <InboxFilterPill>
                 <SymbolView
                   name={GROUP_ICON}
                   size={16}
@@ -158,7 +161,7 @@ export function InboxListControls(props: {
                   weight="semibold"
                   tintColorClassName="accent-foreground-muted"
                 />
-              </Pill>
+              </InboxFilterPill>
             </Pressable>
           </Menu>
         )}

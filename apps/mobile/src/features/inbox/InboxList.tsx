@@ -43,6 +43,7 @@ import { inboxActions, inboxAtoms, useForkInbox, useInboxBots } from "../../stat
 import { useAtomCommand } from "../../state/use-atom-command";
 import { SwipeableScrollGateProvider, useSwipeableScrollGate } from "../home/thread-swipe-actions";
 import { CustomSnoozeSheet } from "../threads/CustomSnoozeSheet";
+import { TodayLink } from "./ForkInboxLink";
 import { InboxReportIcon, useInboxKinds, useInboxTime } from "./InboxFacts";
 import { type InboxFilter, InboxListControls } from "./InboxListControls";
 import {
@@ -361,6 +362,7 @@ export function InboxList(props: {
   return (
     <View className="flex-1 bg-screen">
       <View style={{ paddingTop: props.topInset }}>
+        {search === "" ? <TodayLink /> : null}
         {controls ? (
           <InboxListControls
             total={inbox.open.length}

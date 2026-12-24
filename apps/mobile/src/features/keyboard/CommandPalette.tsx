@@ -113,6 +113,7 @@ const ACTION_ICONS: Record<string, AppSymbolName> = {
   toggleBoringSidebar: "folder",
   environments: "desktopcomputer",
   usage: "chart.bar.xaxis",
+  today: "sun.max", // fork: today
   archive: "archivebox",
   files: "doc.text",
   agents: "person.2",
@@ -359,6 +360,14 @@ export function CommandPalette(props: {
         title: gt`Add project`,
         searchTerms: ["folder", "clone", "repository", "git"],
         run: () => navigation.navigate("AddProject"),
+      },
+      {
+        // fork: today
+        key: "today",
+        kind: "action",
+        title: gt`Open Today`,
+        searchTerms: ["daily", "briefing", "priorities"],
+        run: () => navigation.navigate("ForkInboxToday"),
       },
       {
         key: "settings",

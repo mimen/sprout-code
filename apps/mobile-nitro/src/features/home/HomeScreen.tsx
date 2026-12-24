@@ -817,6 +817,14 @@ function ChatsContent() {
     () => selectSplitDetail<DetailRoutes, "ForkInbox">(stackNavigation, splitRole, "ForkInbox"),
     [stackNavigation, splitRole],
   );
+  // fork: today
+  const openToday = useCallback(
+    () =>
+      selectSplitDetail<DetailRoutes, "ForkToday">(stackNavigation, splitRole, "ForkToday", {
+        view: "overview",
+      }),
+    [stackNavigation, splitRole],
+  );
   // fork: bots
   const openForkThread = useCallback(
     (thread: EnvironmentThreadShell) =>
@@ -841,6 +849,7 @@ function ChatsContent() {
     sidebarPane: inSidebar,
     onOpen: openForkThread,
     onOpenInbox: openInbox,
+    onOpenToday: openToday, // fork: today
   });
 
   const listChips: ReadonlyArray<FilterGroup | ChipButton> = chipGroups;

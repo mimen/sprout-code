@@ -1,9 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { ForkInboxSubject } from "@t3tools/client-runtime/state/fork-inbox-actions";
-import {
-  type ForkInboxEntry,
-  forkInboxVersionId,
-} from "@t3tools/client-runtime/state/fork-inbox-list";
+import { forkInboxVersionId } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { forkInboxReply } from "@t3tools/contracts/forkBots";
 import { msg } from "gt-i18n";
@@ -199,7 +196,7 @@ export function InboxNote(props: { readonly children: string }) {
   );
 }
 
-export function InboxItemError({ entry }: { readonly entry: ForkInboxEntry }) {
+export function InboxItemError({ entry }: { readonly entry: ForkInboxSubject }) {
   const theme = useTheme();
   const error = useAtomValue(inboxSession.stateAtom, (state) =>
     state.errors.get(forkInboxVersionId(entry)),

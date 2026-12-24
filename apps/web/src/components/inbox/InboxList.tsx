@@ -100,7 +100,7 @@ export function InboxLine(props: {
   );
 }
 
-function InboxEntryLine(props: {
+export function InboxEntryLine(props: {
   entry: ForkInboxEntry;
   bots: Bots;
   nowMs: number;

@@ -147,6 +147,17 @@ const decodeReported = Schema.decodeUnknownResult(ForkBotReportedItems);
 const decodeStored = Schema.decodeUnknownSync(ForkBotItems);
 
 describe("briefings", () => {
+  it("keeps Today through other reports, off thread updates, and retracts it explicitly", () => {
+    const status = { asks: 0, due: false, status: "Running" };
+    const today = { day: "2026-12-03", timeZone: "UTC", headline: "Clear morning", lines: [] };
+    const sent = forkBotReport({ ...status, today }, NOW);
+    const later = forkBotReport(status, DateTime.add(NOW, { hours: 2 }), sent);
+    expect(later.today).toEqual({ ...today, at: DateTime.formatIso(NOW) });
+    expect(forkBotShellReport(later)).not.toHaveProperty("today");
+    expect(forkBotWireReport(later)).not.toHaveProperty("today");
+    expect(forkBotReport({ ...status, today: null }, NOW, later)).not.toHaveProperty("today");
+  });
+
   const at = (day: number) => DateTime.makeUnsafe(Date.UTC(2026, 11, day));
   const issue = (page: string, report = "AI plan usage") => ({
     report,

@@ -408,6 +408,14 @@ export function openAppLink(link: AppLink): void {
     case "chats":
       container.navigate("Tabs", { screen: hasTab("Chats") ? "Chats" : "SettingsTab" });
       return;
+    // fork: today
+    case "today":
+      return showDetailInTab(
+        hasTab("Chats") ? "Chats" : "SettingsTab",
+        { name: "ForkToday", params: { view: link.view } },
+        [],
+        (route) => route.name === "ForkToday" && routeParams(route).view === link.view,
+      );
     // fork: inbox
     case "inbox": {
       const tab = hasTab("Chats") ? "Chats" : "SettingsTab";

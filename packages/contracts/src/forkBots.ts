@@ -25,6 +25,7 @@ import {
   ForkInboxTaskFactFields,
   forkReplyLink,
 } from "./forkInboxFacts.ts";
+import { ForkTodayIssue, type ForkTodayInput } from "./forkToday.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import type {
   OrchestrationV2AppThread,
@@ -518,6 +519,7 @@ export const ForkBotReport = Schema.Struct({
   ratedUpdates: Schema.optional(Schema.Array(ForkRatedUpdate)),
   /** How many updates are unread, which is all a shell carries of them. */
   updateCount: Schema.optional(NonNegativeInt),
+  today: Schema.optional(ForkTodayIssue),
   /** The reports it wrote for the user, read ones too, oldest first. */
   briefings: Schema.optional(Schema.Array(ForkBriefing)),
   /** Items a briefing names that the bot dropped unanswered, so it can still show them. */
@@ -598,6 +600,7 @@ function forkBotItemCounts(items: ReadonlyArray<ForkBotItem>, nowMs: number) {
 export function forkBotReport(
   input: Pick<ForkBotReport, "asks" | "owed" | "status" | "due" | "items"> & {
     readonly updates?: ReadonlyArray<typeof ForkBotUpdateInput.Type> | undefined;
+    readonly today?: ForkTodayInput | null | undefined;
     readonly briefings?: ReadonlyArray<ForkBriefingIssue> | undefined;
   },
   now: DateTime.Utc,
@@ -650,6 +653,10 @@ export function forkBotReport(
       ? { asks: input.asks, ...(input.owed ? { owed: input.owed } : {}), due: input.due }
       : forkBotItemCounts(items, nowMs);
   const briefings = addForkBriefings(previous?.briefings ?? [], input.briefings ?? [], now);
+  const today =
+    input.today === undefined
+      ? previous?.today
+      : input.today && { ...input.today, at: DateTime.formatIso(now) };
   const withdrawnItems = forkBotWithdrawnItems(items, briefings, now, previous);
   return {
     ...counts,
@@ -663,6 +670,7 @@ export function forkBotReport(
         : line.join(""),
     ...(items === undefined ? {} : { items }),
     ...forkBotUpdates(input.updates ?? [], now, previous),
+    ...(today ? { today } : {}),
     ...(briefings.length ? { briefings } : {}),
     ...(withdrawnItems.length ? { withdrawnItems } : {}),
     reportedAt: DateTime.formatIso(now),
@@ -848,8 +856,8 @@ export function forkBotSnoozeItem(
 
 /** A report as a client gets it with its thread. The Inbox reads the briefings on their own. */
 export function forkBotWireReport(report: ForkBotReport): ForkBotReport {
-  if (!report.briefings) return report;
-  const { briefings, withdrawnItems: _withdrawn, ...rest } = report;
+  if (!report.briefings && !report.today) return report;
+  const { briefings, today: _today, withdrawnItems: _withdrawn, ...rest } = report;
   const briefingCount = unreadForkBriefings(briefings).length;
   return briefingCount ? { ...rest, briefingCount } : rest;
 }

@@ -85,6 +85,7 @@ import {
   PinOffIcon,
   PlugIcon,
   SquarePenIcon,
+  SunIcon, // fork: today
   TextSearchIcon,
   UserPlusIcon,
   WorkflowIcon,
@@ -1612,6 +1613,17 @@ function OpenCommandPaletteDialog(props: {
   };
 
   const actionItems: Array<CommandPaletteActionItem | CommandPaletteSubmenuItem> = [];
+  // fork: today
+  actionItems.push({
+    kind: "action",
+    value: "action:today",
+    searchTerms: ["today", "briefing", "priorities", "day"],
+    title: gt`Today`,
+    icon: <SunIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      await navigate({ to: "/bots/today" });
+    },
+  });
   // fork: inbox
   actionItems.push({
     kind: "action",

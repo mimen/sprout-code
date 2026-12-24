@@ -1,4 +1,5 @@
 import { promptLinkSearchFromQuery } from "../features/prompt-links/prompt-link-model.ts";
+import { isTodayTab, type TodayTab } from "@t3tools/client-runtime/state/fork-today"; // fork: today
 import type { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 
 import type { ServerSettingsPage, SettingsRoutes } from "../routes.ts";
@@ -9,6 +10,7 @@ import type { ServerSettingsPage, SettingsRoutes } from "../routes.ts";
  */
 export type AppLink =
   | { readonly kind: "chats" }
+  | { readonly kind: "today"; readonly view: TodayTab } // fork: today
   | { readonly kind: "inbox"; readonly item?: string } // fork: inbox
   | { readonly kind: "usage" }
   | { readonly kind: "workflows" }
@@ -242,6 +244,11 @@ export function parseAppLink(href: string): AppLink | null {
     }
     // fork: inbox
     case "bots": {
+      // fork: today
+      if (segments[1] === "today" && segments.length === 2) {
+        const view = query.get("view");
+        return { kind: "today", view: isTodayTab(view) ? view : "overview" };
+      }
       if (segments[1] !== "questions" || segments.length !== 2) return null;
       const item = query.get("item");
       return item ? { kind: "inbox", item } : { kind: "inbox" };

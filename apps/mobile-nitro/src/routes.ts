@@ -1,4 +1,5 @@
 import type { ScheduledTaskTemplate } from "@t3tools/client-runtime/scheduled-task-templates";
+import type { TodayTab } from "@t3tools/client-runtime/state/fork-today"; // fork: today
 import type { IssueCandidatesTarget } from "@t3tools/client-runtime/state/issues";
 import type { DefaultBranchConfirmableAction } from "@t3tools/client-runtime/state/vcs";
 import type { AssetResource } from "@t3tools/contracts/assets";
@@ -68,12 +69,14 @@ export type DetailRoutes = AddProjectRoutes & {
   NewChatRepositories: undefined;
   NewChatProject: undefined;
   NewChatEnvironment: undefined;
+  ForkToday: { readonly view: TodayTab }; // fork: today
   /** fork: inbox. Everything bots need the user for, one entry, the news, and what closed. */
   ForkInbox: undefined;
   ForkInboxItem: {
     readonly item: string;
     /** It is in the history rather than in the list. */
     readonly past?: boolean;
+    readonly fromToday?: true; // fork: today
   };
   /** `only` is one update; without it, every one but what the list shows. */
   ForkInboxUpdates: { readonly only?: string };

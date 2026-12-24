@@ -9,11 +9,17 @@ export function forkBotThreadForWire<Thread extends Pick<OrchestrationV2AppThrea
   thread: Thread,
 ): Thread {
   const report = thread.botReport;
-  return report?.briefings ? { ...thread, botReport: forkBotWireReport(report) } : thread;
+  return report?.briefings || report?.today
+    ? { ...thread, botReport: forkBotWireReport(report) }
+    : thread;
 }
 
 export function forkBotEventForWire(event: OrchestrationV2DomainEvent): OrchestrationV2DomainEvent {
-  if (!("botReport" in event.payload) || !event.payload.botReport?.briefings) return event;
+  if (
+    !("botReport" in event.payload) ||
+    (!event.payload.botReport?.briefings && !event.payload.botReport?.today)
+  )
+    return event;
   return {
     ...event,
     payload: forkBotThreadForWire(event.payload),

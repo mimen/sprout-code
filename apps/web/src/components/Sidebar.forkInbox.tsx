@@ -2,7 +2,7 @@ import { countInboxByThread } from "@t3tools/client-runtime/state/fork-bots-sect
 import { forkBotItemDueMs } from "@t3tools/contracts/forkBots";
 import { Link, useLocation } from "@tanstack/react-router";
 import { useGT } from "gt-react";
-import { InboxIcon } from "lucide-react";
+import { InboxIcon, SunIcon } from "lucide-react";
 import { useForkInbox } from "../state/forkInbox";
 import { Badge } from "./ui/badge";
 import { SidebarMenuButton, useSidebarMobile } from "./ui/sidebar";
@@ -23,19 +23,22 @@ export function useForkInboxCounts() {
 export function SidebarInbox({ count }: { count: number }) {
   const gt = useGT();
   const { isMobile, setOpenMobile } = useSidebarMobile();
-  const active = useLocation({ select: (location) => location.pathname === "/bots/questions" });
+  const path = useLocation({ select: (location) => location.pathname });
+  const closeMobile = () => {
+    if (isMobile) setOpenMobile(false);
+  };
   return (
     <div className="mt-1">
       <SidebarMenuButton
-        isActive={active}
-        render={
-          <Link
-            to="/bots/questions"
-            onClick={() => {
-              if (isMobile) setOpenMobile(false);
-            }}
-          />
-        }
+        isActive={path === "/bots/today"}
+        render={<Link to="/bots/today" onClick={closeMobile} />}
+      >
+        <SunIcon aria-hidden />
+        <span className="min-w-0 flex-1 truncate">{gt`Today`}</span>
+      </SidebarMenuButton>
+      <SidebarMenuButton
+        isActive={path === "/bots/questions"}
+        render={<Link to="/bots/questions" onClick={closeMobile} />}
       >
         <InboxIcon aria-hidden />
         <span className="min-w-0 flex-1 truncate">{gt({

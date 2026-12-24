@@ -1,6 +1,7 @@
 // oxlint-disable effecttsgo/global-timers -- The watch belongs to a screen, outside an Effect runtime.
 
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ForkTodayRow } from "@t3tools/contracts/forkToday";
 import type { ForkBot } from "@t3tools/contracts/forkBots";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -58,12 +59,15 @@ export function createForkInboxListAtoms(input: {
     const entries: ForkInboxEntry[] = [];
     const updates: ForkInboxUpdateEntry[] = [];
     const briefings: ForkInboxBriefingEntry[] = [];
+    const issues: (ForkTodayRow & { readonly environmentId: EnvironmentId })[] = [];
     let more = 0;
     const machines = get(input.machinesAtom).flatMap((machine) => {
       if (!machine.isEnabled) return [];
       const { environmentId } = machine;
       const result = get(listAtom(environmentId));
       const value = AsyncResult.getOrElse(result, () => null);
+      if (value?.today && machine.connectionState === "connected" && result._tag === "Success")
+        issues.push({ ...value.today, environmentId });
       for (const row of value?.rows ?? []) entries.push({ ...row, environmentId });
       for (const update of value?.updates ?? []) updates.push({ ...update, environmentId });
       for (const row of value?.briefings ?? []) briefings.push({ ...row, environmentId });
@@ -104,6 +108,7 @@ export function createForkInboxListAtoms(input: {
     }
     return {
       entries,
+      ...(issues.length ? { issues: issues.sort(byNewest) } : {}),
       updates: updates.sort(newestUpdateFirst),
       briefings: briefings.sort(byNewest),
       more,
@@ -278,7 +283,7 @@ export function forkInboxUpdatesPage(
 
 /** The Inbox as this client shows it: without what it has already closed. */
 export function viewForkInbox(
-  { entries, updates, briefings, more, reach }: ForkInboxData,
+  { entries, updates, briefings, more, reach, issues }: ForkInboxData,
   closed: ReadonlySet<string>,
   nowMs: number,
   held?: ForkInboxHeld,
@@ -288,6 +293,7 @@ export function viewForkInbox(
     : entries;
   return {
     ...splitForkInbox(kept, nowMs, held),
+    ...(issues ? { issues } : {}),
     updates: closed.size
       ? updates.filter((update) => !closed.has(forkInboxUpdateId(update)))
       : updates,

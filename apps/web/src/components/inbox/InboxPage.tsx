@@ -94,7 +94,7 @@ type PastReports = {
 };
 
 /** ⌘Z takes back the last answer, and leaving the page sends the ones still waiting. */
-function useInboxUndoKeys() {
+export function useInboxUndoKeys() {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window listeners for undo and page exit, tied to the shared submission buffer while mounted
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -115,7 +115,7 @@ function useInboxUndoKeys() {
   }, []);
 }
 
-function UndoStatus({ reading }: { reading: ForkInboxBriefingEntry | null }) {
+export function UndoStatus({ reading }: { reading: ForkInboxBriefingEntry | null }) {
   const gt = useGT();
   const latest = useAtomValue(inboxSession.stateAtom, (state) => state.pending.at(-1));
   // The report that is open says it itself, beside the question.

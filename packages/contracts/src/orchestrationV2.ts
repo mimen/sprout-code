@@ -6,6 +6,7 @@ import {
   ForkInboxWork,
 } from "./forkInbox.ts"; // fork: inbox
 import { ForkInboxLand, ForkInboxLanding } from "./forkInboxFacts.ts"; // fork: inbox
+import { ForkTodayInput } from "./forkToday.ts"; // fork: today
 import { ForkCalendar, ForkOffered, ForkOfferTimes } from "./forkCalendar.ts"; // fork: inbox
 import { OrchestrationMessageContext } from "./composerContext.ts";
 import { ForkCommaDraftFields, ForkCommaDraftRecordCommand } from "./forkCommaDrafts.ts"; // fork: comma-drafts
@@ -3898,6 +3899,7 @@ export const OrchestrationV2Command = Schema.Union([
     items: Schema.optional(ForkBotReportInputItems),
     updates: Schema.optional(ForkBotUpdateInputs),
     briefings: Schema.optional(Schema.Array(ForkBriefingIssue)),
+    today: Schema.optional(Schema.NullOr(ForkTodayInput)), // fork: today
     preserveItems: Schema.optional(Schema.Boolean),
     clearItems: Schema.optional(Schema.Boolean),
     session: Schema.optional(TrimmedNonEmptyString),

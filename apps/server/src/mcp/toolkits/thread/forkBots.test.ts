@@ -69,7 +69,22 @@ const bots = (listing: ForkBotsListResult) =>
     list: Effect.succeed(listing),
     readBrief: () => Effect.undefined,
     readCharter: Effect.undefined,
-    readReports: () => Effect.succeed(["AI plan usage"]),
+    readReports: (id) => Effect.succeed(id === "chief" ? ["Today"] : ["AI plan usage"]),
+    todaySources: Effect.succeed({
+      rows: [
+        {
+          key: "request-1",
+          itemId: "hold",
+          threadId: ThreadId.make("bookings"),
+          botId: "bookings",
+          type: "question",
+          title: "Choose a hold",
+          category: "decision",
+          createdAt: "1970-01-01T00:00:00Z",
+        },
+      ],
+      threads: new Map([["bookings", "bookings"]]),
+    }),
     findRender: (owner, attachmentId) =>
       Effect.succeed(
         owner === threadId && attachmentId === "own-html"
@@ -377,6 +392,45 @@ it.effect(
     }).pipe(Effect.provide(withServer(dispatched, "needs-you")));
   },
 );
+
+it.effect("only the Today publisher can link real Inbox items and it cannot answer them", () => {
+  const dispatched: Array<OrchestrationV2ServerCommand> = [];
+  const publish = (botId: string, key: string) =>
+    reportStatus({
+      status: "Briefing ready",
+      today: {
+        day: "1970-01-01",
+        timeZone: "UTC",
+        headline: "Free afternoon",
+        lines: [
+          {
+            id: "concert",
+            section: "focus",
+            title: "Book the hall",
+            why: "The hold ends tonight.",
+            links: [{ threadId: "bookings", key }],
+          },
+        ],
+      },
+    }).pipe(Effect.provide(withServer(dispatched, botId)));
+  return Effect.gen(function* () {
+    expect(declaredFailure(yield* publish("other", "request-1"))).toMatchObject({
+      message: expect.stringContaining("not assigned"),
+    });
+    expect(declaredFailure(yield* publish("chief", "unknown"))).toMatchObject({
+      message: expect.stringContaining("Recheck"),
+    });
+    expect(dispatched).toEqual([]);
+    expect((yield* publish("chief", "request-1")).isError).toBe(false);
+    expect(dispatched).toMatchObject([
+      {
+        type: "thread.bot.report",
+        preserveItems: true,
+        today: { lines: [{ links: [{ threadId: "bookings", key: "hold" }] }] },
+      },
+    ]);
+  });
+});
 
 it.effect("t3_bot_status sends only a signed-up report with a page from its own thread", () => {
   const dispatched: Array<OrchestrationV2ServerCommand> = [];
