@@ -20,7 +20,7 @@ import * as Command from "effect/cli/Command";
 import { proveLostEdits } from "./lostEdits.ts";
 import ts from "typescript-legacy";
 
-import { assertClean, runTests, withFiles, withoutEdits } from "./checkout.ts";
+import { assertClean, isAssertion, runTests, withFiles, withoutEdits } from "./checkout.ts";
 import { forkEdits, git } from "./edits.ts";
 import { FEATURES, featureOfEdits, forkReasons } from "./features.ts";
 import { resumeOnce } from "./resumeOnce.ts";
@@ -57,7 +57,8 @@ function lostFeatures(only: ReadonlyArray<string>): boolean {
   console.log(
     `Nothing removed: ${intact.passed.size} passed, ${intact.failed.length} failed, ${intact.seconds} s`,
   );
-  for (const name of [...intact.failed, ...intact.errors]) console.log(`  FAIL ${name}`);
+  for (const name of intact.failed) console.log(`  FAIL ${name}: ${intact.reasons.get(name)}`);
+  for (const error of intact.errors) console.log(`  FAIL ${error}`);
 
   if (intact.failed.length || intact.errors.length || !intact.passed.size) return false;
 
@@ -84,8 +85,10 @@ function lostFeatures(only: ReadonlyArray<string>): boolean {
       tests.length === 0 || edits.length === 0
         ? undefined
         : withFiles(root, withoutEdits(root, "HEAD", edits), () => runTests(root, tests));
-    const evidence = run?.failed.find((name) => intact.passed.has(name));
-    const noticed = evidence !== undefined && run?.errors.length === 0;
+    const broken = run?.failed.filter((name) => intact.passed.has(name)) ?? [];
+    const said = (name: string) => `${name}\n      ${run?.reasons.get(name)?.slice(0, 300)}`;
+    const evidence = broken.filter((name) => isAssertion(run?.reasons.get(name) ?? ""));
+    const noticed = evidence.length > 0 && run?.errors.length === 0;
     if (!noticed) missed += 1;
     const why =
       tests.length === 0
@@ -93,9 +96,14 @@ function lostFeatures(only: ReadonlyArray<string>): boolean {
         : edits.length === 0
           ? "no edit"
           : noticed
-            ? evidence
-            : (run?.errors[0] ?? `No previously passing test failed (${run?.passed.size} passed)`);
+            ? `${evidence.length} of ${broken.length} failures are assertions, ${run?.passed.size} passed`
+            : (run?.errors[0] ??
+              (broken.length > 0
+                ? "Tests broke without an assertion failing"
+                : `No previously passing test failed (${run?.passed.size} passed)`));
     console.log(`${noticed ? "NOTICED" : "MISSED "} ${feature.id} (${edits.length} edits): ${why}`);
+    for (const name of [...evidence, ...broken.filter((name) => !evidence.includes(name))])
+      console.log(`    ${said(name)}`);
   }
   console.log(`${features.length - missed} of ${features.length} lost features noticed`);
   return missed === 0;
