@@ -33,6 +33,7 @@ Agents can draft a message in Comma, a messaging app. You edit, send or discard 
 
 ## Threads
 
+- **Settled threads** appear as individual rows. Unsettle a thread and it returns to its group. <!-- features: flat-settled -->
 - **`/settle`** settles the current thread from the composer. <!-- features: settle-command -->
 - **One-shot threads** settle themselves when the agent finishes. <!-- features: one-shot -->
 - **A `/q` button** in the composer asks the agent to work through your open questions. It needs your own `/q` skill. <!-- features: questions-button -->
