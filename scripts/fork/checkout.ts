@@ -5,7 +5,68 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
+import ts from "typescript-legacy";
+
 import { git, readFiles, type Edit } from "./edits.ts";
+import type { Feature, featureOfEdits } from "./features.ts";
+
+const plain = (line: string) => line.replace(/\s*\/\/ ?fork:.*$/, "").trim();
+
+/**
+ * Whether an edit only makes names available: imports, exported declarations, a package's export
+ * map. Without them every file that uses the names stops loading, which the type check reports and
+ * which says nothing about the feature. The hooks that use them are what has to be missed. An
+ * import for its side effects is such a hook.
+ */
+function namesOnly({ path, added, removed }: Edit): boolean {
+  if (removed.length > 0)
+    return (
+      added.some((line) => line.startsWith("export ")) &&
+      added
+        .filter((line) => !/^\s*\/\//.test(line))
+        .map((line) => plain(line).replace(/^export /, ""))
+        .join("\n") === removed.map(plain).join("\n")
+    );
+  if (path.endsWith("/package.json"))
+    return added.every((line) => /^\s*"\.\/[^"]+": "\.\/[^"]+",?$/.test(line));
+  if (!added.some((line) => /^(import|export) /.test(line))) return false;
+  const { statements } = ts.createSourceFile("edit.tsx", added.join("\n"), ts.ScriptTarget.Latest);
+  return (
+    statements.length > 0 &&
+    statements.every((node) =>
+      ts.isImportDeclaration(node)
+        ? node.importClause !== undefined
+        : ts.isExportDeclaration(node) ||
+          (ts.canHaveModifiers(node) &&
+            node.modifiers?.some(({ kind }) => kind === ts.SyntaxKind.ExportKeyword) === true),
+    )
+  );
+}
+
+/** A marked field or `case` that can go by itself and leave code that still parses. */
+const MARKED_LINE = /^\s*(?:\w+: .+,|case .+:)\s*\/\/ fork: ([a-z][a-z0-9-]*)\s*$/;
+
+/** The edits to take out for one feature. */
+export function editsOf(
+  feature: Feature,
+  owners: ReturnType<typeof featureOfEdits>,
+): ReadonlyArray<Edit> {
+  return [...owners].flatMap(([edit, owner]) => {
+    // A test file is evidence, so losing an edit in one is not losing the feature.
+    if (/\.(test|story)\.tsx?$/.test(edit.path) || namesOnly(edit)) return [];
+    if (Array.isArray(owner) && owner.includes(feature)) return [edit];
+
+    // Git groups adjacent additions, so a hunk can hold lines of a feature other than its owner.
+    // Never splice out a replacement.
+    if (edit.removed.length || (feature.paths && !feature.paths.test(edit.path))) return [];
+    return edit.added.flatMap((line, index) => {
+      const label = MARKED_LINE.exec(line)?.[1];
+      return label && feature.labels.includes(label)
+        ? [{ ...edit, line: edit.line + index, added: [line] }]
+        : [];
+    });
+  });
+}
 
 /** Each file with the given edits taken out, the way a bad merge would lose them. */
 export function withoutEdits(
