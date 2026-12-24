@@ -1499,6 +1499,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
             bottomInset={bottomInset}
             workspaceMissing={missingWorkspace !== null}
             run={composerRun}
+            {...(reply ? { placeholder: m(msg("Type your reply")) } : {})} // fork: inbox
             accessory={composerAccessory}
           />
         )}
