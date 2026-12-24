@@ -81,6 +81,12 @@ const harness = (
   const dispatched: Array<OrchestrationV2ServerCommand> = [];
   const steered: Array<string> = [];
   const messages: Parameters<Threads.ThreadManagementService["Service"]["sendToThread"]>[0][] = [];
+  const sent: Array<{
+    readonly mode: string;
+    readonly commandId: string;
+    readonly messageId: string;
+    readonly text: string;
+  }> = [];
   const cards = items as Array<OrchestrationV2TurnItem>;
   const drafts = () => cards.flatMap((item) => (item.type === "comma_draft" ? [item] : []));
   /** Commands are applied once per id, as command receipts do. */
@@ -113,9 +119,16 @@ const harness = (
     hasReceipt: (id) => Effect.sync(() => seen.has(id)),
     sendToThread: (input) =>
       Effect.sync(() => {
+        if (seen.has(input.commandId)) return;
         seen.add(input.commandId);
         messages.push(input);
         steered.push(input.text);
+        sent.push({
+          mode: input.mode,
+          commandId: input.commandId,
+          messageId: input.messageId,
+          text: input.text,
+        });
       }) as never,
   });
   const layer = Layer.effect(
@@ -155,7 +168,7 @@ const harness = (
       ),
     ),
   );
-  return { layer, dispatched, steered, messages, drafts };
+  return { layer, dispatched, steered, messages, sent, drafts, seen };
 };
 
 it.effect("a confirmed reply queues one recheck for its bot, even without a draft", () => {
@@ -770,6 +783,14 @@ const newComma = () => {
         };
       case "send":
         return send(body);
+      case "discard":
+        if (!state.draft) {
+          return state.delivery
+            ? { status: "existing", delivery: state.delivery }
+            : { status: "gone" };
+        }
+        state.draft = null;
+        return { status: "discarded" };
       case "update":
         if (!state.draft) {
           return state.delivery
@@ -1180,4 +1201,147 @@ it.effect("distinguishes 409 agent_draft conflicts (with existingNote) from user
     );
     expect(userConflict.reason).toBe("user_draft");
   }).pipe(Effect.provide(layer));
+});
+
+it.effect(
+  "wakeOnSend queues one run with the edited sent text and conversation id, never interrupts, and survives restarts",
+  () => {
+    const comma = newComma();
+    const sharedCards: Array<OrchestrationV2TurnItem> = [];
+    const world1 = harness(sharedCards, active, botThread);
+    const runWith = <A, E>(
+      world: ReturnType<typeof harness>,
+      effect: Effect.Effect<A, E, CommaDrafts.CommaDrafts>,
+    ) =>
+      effect.pipe(
+        Effect.provide(world.layer),
+        Effect.provideService(FetchHttpClient.Fetch, comma.fetch),
+      );
+    return Effect.gen(function* () {
+      yield* runWith(
+        world1,
+        CommaDrafts.CommaDrafts.use((drafts) =>
+          drafts.prepare(
+            { to: "conv1", text: "See you at 2", context: "Move call", wakeOnSend: true },
+            { threadId },
+          ),
+        ),
+      );
+      const prepared = world1.drafts()[0]!;
+      expect(prepared.wakeOnSend).toBe(true);
+
+      // Edit and send while a run is active on the bot thread; pending delivery must not wake yet.
+      expect(
+        (yield* runWith(
+          world1,
+          CommaDrafts.CommaDrafts.use((drafts) =>
+            drafts.act({
+              threadId,
+              turnItemId: prepared.id,
+              expected: { draftId: prepared.draftId, draftUpdatedAt: prepared.draftUpdatedAt },
+              action: { type: "send", text: "See you at 3", seenMovedAt: null },
+            }),
+          ),
+        )).outcome,
+      ).toBe("sent");
+      expect(world1.sent).toEqual([]);
+      expect(notes(world1.dispatched)).toEqual([]);
+
+      // Simulate a server restart before confirmation: persisted card still carries wakeOnSend.
+      const world2 = harness(sharedCards, active, botThread);
+      comma.state.delivery = { state: "sent", at: 5, attempt: 1 };
+      yield* runWith(
+        world2,
+        CommaDrafts.CommaDrafts.use((drafts) => drafts.sync(undefined)),
+      );
+      expect(world2.sent).toHaveLength(1);
+      expect(world2.sent[0]).toMatchObject({
+        mode: "queue",
+        text: expect.stringContaining("conversation conv1"),
+      });
+      expect(world2.sent[0]!.text).toContain(
+        "after editing it. Sent text follows.]\n\nSee you at 3",
+      );
+      expect(notes(world2.dispatched)).toEqual([]);
+
+      // Subsequent delivery transition and another restart must not wake a second time.
+      const world3 = harness(sharedCards, null, botThread);
+      for (const id of world2.seen) world3.seen.add(id);
+      comma.state.delivery = { state: "delivered", at: 9, attempt: 1 };
+      yield* runWith(
+        world3,
+        CommaDrafts.CommaDrafts.use((drafts) => drafts.sync(undefined)),
+      );
+      expect(world3.sent).toEqual([]);
+
+      // Even if a crash happened after waking and before recording `sent`, the same commandId deduplicates it.
+      const unrecordedCard = {
+        ...sharedCards[0]!,
+        draftDelivery: { state: "sending", at: 1, attempt: 1 },
+      } as OrchestrationV2TurnItem;
+      const world4 = harness([unrecordedCard], null, botThread);
+      for (const id of world2.seen) world4.seen.add(id);
+      yield* runWith(
+        world4,
+        CommaDrafts.CommaDrafts.use((drafts) => drafts.sync(undefined)),
+      );
+      expect(world4.sent).toEqual([]);
+      expect(world4.drafts()[0]!.draftDelivery?.state).toBe("delivered");
+    });
+  },
+);
+
+it.effect(
+  "wakeOnSend does not wake on failed or unknown sends, and wakes once when a retry confirms",
+  () => {
+    const wakeCard = { ...fresh, wakeOnSend: true } as OrchestrationV2TurnItem;
+    const { comma, dispatched, sent, act, sync, run } = scene(wakeCard);
+    return run(
+      Effect.gen(function* () {
+        yield* act({ ...sendUnseen, text: "First try" });
+        comma.state.delivery = { state: "failed", at: 0, attempt: 1, reason: "invalid_auth" };
+        yield* sync;
+        expect(sent).toEqual([]);
+
+        // Failure note after 11 minutes goes to the passive inbox, never waking as sent.
+        yield* TestClock.adjust("11 minutes");
+        yield* sync;
+        expect(sent).toEqual([]);
+        expect(notes(dispatched)).toEqual([expect.stringContaining("did not go out")]);
+
+        // Retry goes unknown first: still must not wake.
+        yield* act({ ...sendUnseen, text: "Second try" });
+        comma.state.delivery = { state: "unknown", at: 2, attempt: 2 };
+        yield* sync;
+        expect(sent).toEqual([]);
+
+        // Confirmed on attempt 2: wakes once with the retried text and attempt-2 commandId.
+        comma.state.delivery = { state: "sent", at: 9, attempt: 2 };
+        yield* sync;
+        expect(sent).toHaveLength(1);
+        expect(sent[0]).toMatchObject({
+          mode: "queue",
+          commandId: expect.stringContaining("comma-draft-sent-2:"),
+          text: expect.stringContaining("Second try"),
+        });
+        expect(sent[0]!.text).toContain("conversation conv1");
+      }),
+    );
+  },
+);
+
+it.effect("discarding a wakeOnSend draft wakes nothing, and restoring preserves wakeOnSend", () => {
+  const wakeCard = { ...fresh, wakeOnSend: true } as OrchestrationV2TurnItem;
+  const { comma, sent, now, act, run } = scene(wakeCard);
+  comma.state.draft = { updatedAt: 100, source: "agent" };
+  return run(
+    Effect.gen(function* () {
+      expect((yield* act({ type: "discard" })).outcome).toBe("discarded");
+      expect(sent).toEqual([]);
+
+      expect((yield* act({ type: "restore" })).outcome).toBe("restored");
+      expect(now().wakeOnSend).toBe(true);
+      expect(sent).toEqual([]);
+    }),
+  );
 });
