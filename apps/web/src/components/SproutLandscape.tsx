@@ -62,8 +62,8 @@ function Landscape({ variant }: { variant: "day" | "night" }) {
       <svg
         className="size-full"
         style={{
-          // Crop at most 2.75rem of trees so the sun or moon always stays in view.
-          minWidth: `min(100% + 2.75rem, var(--workspace-titlebar-content-left) + ${isElectron ? "16.25rem" : "13rem"})`,
+          // Let the horizon crop at the right edge before the sun or moon reaches the controls.
+          minWidth: `min(100% + 3.375rem, var(--workspace-titlebar-content-left) + ${isElectron ? "15.5rem" : "12rem"})`,
         }}
         data-stage-art={variant}
         preserveAspectRatio="xMaxYMin slice"

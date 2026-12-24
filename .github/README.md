@@ -1,63 +1,111 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/sprout/logo-dark.svg">
-  <img alt="SproutCode" width="320" src="../assets/sprout/logo-light.svg">
+  <img alt="SproutCode" width="275" src="../assets/sprout/logo-light.svg">
 </picture>
 
-**SproutCode is an unofficial fork of [T3 Code](https://github.com/pingdotgg/t3code).** <!-- features: branding -->
+I want to leave six agents running, come back an hour later and see the two decisions that still need me.
 
-I'm [Milad](https://github.com/mimen). I use SproutCode every day to run coding agents. This is my personal build. T3 Tools, Inc. does not maintain, endorse or sponsor it.
+I'm [Milad](https://github.com/mimen). **SproutCode is my unofficial fork of [T3 Code](https://github.com/pingdotgg/t3code).** I use it every day, from reviewing pull requests to getting a show ready for doors. <!-- features: branding -->
 
-I try changes here on real projects and share the ones that might help other people. This fork follows my setup and comes without support. For the original app, see [downloads](https://t3.codes/download) and [the upstream README](../README.md).
+T3 Tools, Inc. has no affiliation with SproutCode and does not maintain, endorse or sponsor it.
 
-[Download SproutCode for Apple silicon](https://github.com/mimen/sproutcode/releases) from the newest release. Choose the arm64 disk image.
+[Download for Apple silicon](https://github.com/mimen/sproutcode/releases) · [What changed](UPSTREAM.md) · [How I keep up with T3 Code](UPGRADES.md)
 
-**For T3 Code maintainers**
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="readme/sprout-inbox-dark.png">
+  <img alt="The SproutCode Inbox. Ticketing found 14 repeated ticket codes and recommends keeping guests who share a name but have different tickets." src="readme/sprout-inbox.png">
+</picture>
 
-Start with [`/settle`](UPSTREAM.md#settle-from-the-composer). It calls the same action as the Settle button. You can take that commit on its own, without the bots or Inbox below.
+_The screenshots use sample data for Lantern, a fictional show._
 
-[Browse the feature log and patches](UPSTREAM.md) or [see how I bring in nightly updates](UPGRADES.md).
+## How I work
 
-## Bots
+**Give recurring work a home.** A bot is a thread I keep around for a standing job. Each has a Markdown brief I can change as I learn what makes a good handoff. Here's what I'd give Ticketing.
 
-A bot is a long-lived thread with a standing job, written as a Markdown file in a folder you choose. <!-- features: bots bot-rails bots-tab -->
+> Check the guest list against the ticket export before each show. If something looks wrong, bring me the rows in question, explain who it affects and recommend what to do. Wait for my answer before changing the list.
 
-- **A place of their own.** Bots get a sidebar section on web and desktop, and a tab in the mobile app. They can be grouped and nested under a parent bot.
-- **A map** of every bot and which bots hand work to each other.
-- **Collaborators.** Open **Bots** in a thread's menu and check the bots you want to work with. Choose **Make this thread a bot…** to create a bot instead. Their icons appear together on the thread. When several bots share a thread, activity leaves each one a single note to read on its next run. The note won't wake the bot. <!-- features: owner-item collab -->
-- **Messages that wait.** An agent can leave a bot a message without waking it.
-- **Limits.** When a bot's subscription hits its limit, it can move to another one.
+**Put the decision in the Inbox.** In the example above, 14 ticket codes appear twice. Six guests also share names. If I merged the list by name, people with valid tickets would get turned away. I can choose to skip the extra copies, ask to see the rows or open the thread for the full story. I can answer from my phone while the other work continues.
 
-## Inbox
+<details>
+<summary><strong>See another example</strong> · Finding time for soundcheck</summary>
 
-One place to answer everything your agents need from you, on web, desktop and mobile. <!-- features: inbox -->
+The stage manager suggests two windows against my calendar. Thursday leaves time to check the monitors before rehearsal. I can adjust the windows and ask for a draft. Picking times doesn't book the room or send a message.
 
-- **Questions that don't block.** An agent can ask and keep working. Answer from the Inbox or inside the conversation.
-- **Replies outside SproutCode.** When a bot links a question to Messages or Slack, replying there prompts it to check what you settled. An unclear reply leaves the question open. Sending still needs your approval.
-- **Meeting times.** See suggested times alongside your calendar. A circle marks today. Adjust the times and ask the bot to draft a message. Picking times sends nothing to the other person.
-- **Tasks, sign-ins and pull requests** are handled in the item itself, including reviewing and merging a pull request.
-- **Updates and reports** from bots, with ratings that teach them what is worth sending.
-- **Snooze, history and undo.**
-- **Fewer interruptions.** Most question pickers stay off your phone's notifications. On a bot's thread, one left unanswered for an hour stops holding up its other work. <!-- features: urgent-picker-push stale-picker -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="readme/sprout-soundcheck-dark.png">
+  <img alt="Soundcheck proposals for Thursday morning and Friday afternoon shown alongside load-in, rehearsal and doors." src="readme/sprout-soundcheck.png">
+</picture>
 
-## Message drafts
+</details>
 
-Agents can draft a message in Comma, a messaging app. You edit, send or discard it from a card in the thread. Only you can send. <!-- features: comma-drafts -->
+**Give the work an ending.** Ticketing imported 846 tickets and saved the skipped rows for review. I can type `/settle` to move the thread out of my active list without sending another message to the agent. For a one-off job, I can have it settle itself after a successful run. An open question keeps it around.
 
-## Threads
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="readme/sprout-settle-dark.png">
+  <img alt="The completed guest list import with the skipped rows in duplicates.csv. The composer offers Settle this thread." src="readme/sprout-settle.png">
+</picture>
 
-- **Settled threads** appear as individual rows. Unsettle a thread and it returns to its group. <!-- features: flat-settled -->
-- **`/settle`** settles the current thread from the composer. Pick it from the slash menu or send it as the whole message. <!-- features: settle-command -->
-- **One-shot threads** settle after a successful run. They stay open if pinned, still busy or waiting for an answer. <!-- features: one-shot -->
-- **Composer shortcuts.** Use `/q` for open questions and the droplet (`/squeeze`) to find work still worth pursuing. Codex receives `$q` and `$squeeze` automatically. Nitro offers Squeeze thread under +. Install the matching personal skills first. <!-- features: questions-button -->
-- **Threads without a project** can start on a machine you choose, and can move into a project later. <!-- features: scratch-machine thread-project-move -->
-- **Thread rows** can show the pin as its own item and the status as an icon, and leave out the project when there is none. <!-- features: pin-chip compact-status no-project-label -->
-- **Audio attachments** have a seek bar in chat. Playing another preview pauses the first and keeps its place. <!-- features: audio-seek single-audio -->
+## How it is maintained
 
-## Sidebar header
+I follow T3 Code's nightly releases. I try to keep each addition in its own files, with a small call from the upstream code that needs it. For example, the server starts [one extra worker](../apps/server/src/orchestration-v2/ForkOneShotSettleReactor.ts) for one-shot threads. That worker owns the rules for when a thread is safe to settle. If upstream moves server startup, I have one call to reconnect.
 
-On desktop and web, the SproutCode logo scales with your interface font size and makes room for the artwork when you narrow the sidebar. The pixel forest shows the sun from 6 AM to 6 PM and the moon at night, in your local time. In **Settings → Appearance → Advanced → Sidebar header**, choose **Day** or **Night** to keep one scene, or **Automatic** to switch with the clock. <!-- features: branding -->
+I merge new releases in order on a separate branch and [run the checks](../scripts/fork/check.sh) before moving `main` forward. [FORK.md](../FORK.md) records why I touched each upstream file. [How updates work](UPGRADES.md) covers a real merge, how builds reach devices and the work still ahead to catch features that quietly disappear in a clean merge.
 
-## Tools for agents
+**For T3 Code maintainers** · I'd start with [`/settle`](UPSTREAM.md#settle-from-the-composer). It calls the existing Settle action. You can cherry-pick it independently of the bots and Inbox. The [feature log](UPSTREAM.md) has the commits, test commands, upstream revisions I tried and the changes I'd keep specific to this fork.
+
+## What else is in the fork
+
+<details>
+<summary><strong>Bots and Inbox</strong> · Collaborators, handoffs, drafts and notifications</summary>
+
+### Bots
+
+A bot's brief lives in a folder you choose. Find bots in the sidebar on desktop and web or in the Bots tab on mobile. <!-- features: bots bot-rails bots-tab -->
+
+- Group bots under a parent and open the map to see which bots hand work to each other.
+- Open **Bots** in a thread's menu to choose collaborators, or choose **Make this thread a bot…** to give it a standing job. Collaborators share a thread. Each gets one note about new activity on its next run. <!-- features: owner-item collab -->
+- An agent can leave a bot a message without waking it. A bot that hits a subscription limit can move to another subscription.
+
+### Inbox
+
+Answer in the Inbox or in the conversation on desktop, web and mobile. The agent can keep working on anything independent of your answer. <!-- features: inbox -->
+
+- Switch to **Quick** for short decisions. Snooze an item, revisit it in History or undo an answer.
+- Complete tasks and sign-ins, or review and merge a pull request, from the item itself.
+- Rate a bot's reports to help it decide what to send next.
+- When a bot links a question to Messages or Slack, replying there prompts it to check what you settled. An unclear reply leaves the question open.
+- Most questions stay out of phone notifications. On a bot's thread, a question left unanswered for an hour stops holding up its other work. <!-- features: urgent-picker-push stale-picker -->
+
+### Message drafts
+
+My setup uses Comma, a messaging app. Agents can prepare a draft. I edit, send or discard it from the thread. Only I can send it. <!-- features: comma-drafts -->
+
+</details>
+
+<details>
+<summary><strong>Threads and appearance</strong> · Shortcuts, playback, tabs and the pixel forest</summary>
+
+### Threads
+
+- Pick `/settle` from the slash menu or send it as the whole message. Settled threads appear as individual rows. Unsettle one to return it to its group. <!-- features: settle-command flat-settled -->
+- A one-shot thread stays open if it's pinned, still busy or waiting for an answer. <!-- features: one-shot -->
+- Use `/q` for open questions and the droplet (`/squeeze`) to look for unfinished work. Codex receives `$q` and `$squeeze` automatically. Nitro offers **Squeeze thread** under **+**. These shortcuts need my matching personal skills installed. <!-- features: questions-button -->
+- Start a thread on a machine you choose and move it into a project later. <!-- features: scratch-machine thread-project-move -->
+- Thread rows can show a separate pin, display status as an icon and omit the project label when there's no project. <!-- features: pin-chip compact-status no-project-label -->
+- Seek through an audio attachment in chat. Playing another preview pauses the first and keeps its place. <!-- features: audio-seek single-audio -->
+
+### Sidebar header
+
+The pixel forest follows your local clock on desktop and web. The sun comes up at 6 AM and the moon at 6 PM. Choose **Automatic**, **Day** or **Night** in **Settings → Appearance → Advanced → Sidebar header**. The SproutCode name uses the same type size as the project in the breadcrumb. <!-- features: branding -->
+
+An underline marks the active view in groups of tabs, including **Queue** and **History** in the Inbox. <!-- features: flat-tabs -->
+
+</details>
+
+<details>
+<summary><strong>Tools for agents</strong> · Search, scheduling and work across projects</summary>
+
+### Tools for agents
 
 - **Thread search** also covers archived threads, messages from other agents and the answers you gave to questions. <!-- features: fleet-search -->
 - **Delegation** can target another project on the same machine. <!-- features: cross-project-delegate -->
@@ -65,17 +113,19 @@ On desktop and web, the SproutCode logo scales with your interface font size and
 - **New thread notices** can go to one thread you pick. <!-- features: new-thread-notify -->
 - **Sender device.** Agents can tell which of your devices a message came from. <!-- features: device-sender -->
 - **`t3 thread send --mode`** chooses how a message is delivered to a busy thread. <!-- features: cli-send-mode -->
-- **Safer tools.** A thread tool called with a field it doesn't know is refused, instead of quietly acting on the thread that called it. <!-- features: strict-thread-target -->
+- **Safer tools.** Thread tools reject unknown fields so a typo can't direct work to the wrong thread. <!-- features: strict-thread-target -->
 
-## How it is maintained
+</details>
 
-The fork follows upstream nightly tags. [How updates work](UPGRADES.md) walks through a merge, the release checks and the work underway to catch features lost in a merge. [FORK.md](../FORK.md) records why each upstream file changed.
+## Installation and support
 
-The [feature log](UPSTREAM.md) links each change to its code and explains what it would take to bring it upstream. The [release history](https://github.com/mimen/sproutcode/releases) tracks what shipped in each build.
+For a new install on an Apple silicon Mac, choose the **arm64 disk image** in the [newest release](https://github.com/mimen/sproutcode/releases).
 
-## Updating an existing install
+### Updating an existing install
 
-If you already use my fork, let the desktop updater install SproutCode when you quit. The name and icon change. Your threads, settings and paired devices stay in the same profile. On iPhone, use the next TestFlight build to get the new app icon.
+The desktop updater installs SproutCode when you quit. The new name and icon use the same profile, so your threads, settings and paired devices stay in place. If you already use the iPhone build, update through TestFlight for the new icon.
+
+I maintain this for my own use and don't offer support. For the original app, see [T3 Code downloads](https://t3.codes/download) and the [upstream README](../README.md).
 
 ## License
 

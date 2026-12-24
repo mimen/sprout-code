@@ -33,15 +33,7 @@ import {
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Schema from "effect/Schema";
 import { useGT } from "gt-react";
-import {
-  CheckIcon,
-  HistoryIcon,
-  InboxIcon,
-  SearchIcon,
-  ServerOffIcon,
-  Undo2Icon,
-  XIcon,
-} from "lucide-react";
+import { CheckIcon, InboxIcon, SearchIcon, ServerOffIcon, Undo2Icon, XIcon } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 
 import { environmentCatalog } from "../../connection/catalog";
@@ -521,8 +513,6 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
           )}
           <ToggleGroup
             aria-label={gt`Inbox view`}
-            variant="default"
-            size="segmented"
             value={[view]}
             onValueChange={([next]) => {
               if (next !== "queue" && next !== "history") return;
@@ -530,14 +520,10 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
               setPastReports(null);
             }}
           >
-            <ToggleGroupItem value="queue" variant="segmented">
-              <InboxIcon />
+            <ToggleGroupItem value="queue">
               {gt({ context: "open inbox items" })`Queue`}
             </ToggleGroupItem>
-            <ToggleGroupItem value="history" variant="segmented">
-              <HistoryIcon />
-              {gt`History`}
-            </ToggleGroupItem>
+            <ToggleGroupItem value="history">{gt`History`}</ToggleGroupItem>
           </ToggleGroup>
           <div className="flex min-w-0 flex-1 items-center justify-end gap-2 [-webkit-app-region:no-drag]">
             <UndoStatus reading={reading} />
