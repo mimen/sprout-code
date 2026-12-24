@@ -2,6 +2,7 @@
 # The gate every fork change and upstream sync must pass before landing.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
+scripts/fork/readme-check.sh
 vp install
 # Electron 44 has no install script; without this, desktop test files race to extract it in a fresh checkout.
 vp run --filter @t3tools/desktop ensure:electron
