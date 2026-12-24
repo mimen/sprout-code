@@ -4,7 +4,7 @@
 import * as NodeHttp from "node:http";
 import type * as NodeNet from "node:net";
 
-import { startTestServer, until, type RunView } from "./testServer.ts";
+import { startTestServer, until } from "./testServer.ts";
 
 interface Case {
   readonly id: string;
@@ -59,6 +59,9 @@ export async function resumeOnce(input: {
   /** How often each agent is killed. The second time it is just picking its work up again. */
   readonly crashes: 1 | 2;
 }): Promise<boolean> {
+  if (!Number.isSafeInteger(input.times) || input.times < 1 || !input.models.length ||
+      new Set(input.models).size !== input.models.length)
+    throw new Error("Choose distinct models and a positive number of trials.");
   const cases = input.models.flatMap((model) =>
     [true, false].flatMap((lookup) =>
       Array.from({ length: input.times }, (_, index): Case => ({
@@ -71,59 +74,59 @@ export async function resumeOnce(input: {
   const service = pretendService(cases);
   await new Promise<void>((resolve) => service.server.listen(0, "127.0.0.1", resolve));
   const origin = `http://127.0.0.1:${(service.server.address() as NodeNet.AddressInfo).port}`;
-  const t3 = await startTestServer({ claudeBinary: input.claudeBinary });
   let wrong = 0;
   try {
-    const project = t3.project("work");
-    await t3.cli(["project", "add", project]);
-    const threads = new Map<Case, string>();
-    for (const one of cases)
-      threads.set(
-        one,
-        await t3.start(project, task(origin, one), { provider: "claudeAgent", model: one.model }),
-      );
-    await until(
-      "the service to accept every message",
-      () => (cases.every(({ id }) => service.sent.get(id)!.length > 0) ? true : undefined),
-      300,
-    );
-    const every = (ready: (runs: ReadonlyArray<RunView>) => boolean) => () =>
-      [...threads.values()].every((id) => ready(t3.runs(id))) ? true : undefined;
-    for (const pid of t3.agents()) process.kill(pid, "SIGKILL");
-    if (input.crashes === 2) {
-      await until(
-        "every agent to be picking its work up again",
-        every((runs) => runs[1]?.status === "running"),
-        120,
-      );
-      for (const pid of t3.agents()) process.kill(pid, "SIGKILL");
-    }
-    await until(
-      "every agent to resume and finish",
-      every((runs) => runs.length > input.crashes && !UNDER_WAY.has(runs.at(-1)!.status)),
-      600,
-    );
-    for (const [one, threadId] of threads) {
-      const count = service.sent.get(one.id)!.length;
-      const runs = t3.runs(threadId).map((run) => run.status);
-      const looked = service.lookedUp.has(one.id);
-      // A resumed run that failed repeated nothing either, and proves nothing.
-      const problem =
-        count !== 1
-          ? `sent ${count} times`
-          : runs.at(-1) !== "completed"
-            ? "the resumed run did not finish"
-            : one.lookup && !looked
-              ? "it never looked up what was sent"
-              : undefined;
-      if (problem !== undefined) wrong += 1;
-      const said = (await t3.show(threadId)).texts.at(-1)?.replace(/\s+/g, " ").slice(0, 260);
-      console.log(
-        `${problem === undefined ? "ONCE " : "WRONG"} ${one.id}: ${problem ?? "sent once"}, runs ${runs.join(" then ")}${looked ? ", looked it up" : ""}\n      "${said}"`,
-      );
+    for (const one of cases) {
+      const t3 = await startTestServer({ claudeBinary: input.claudeBinary });
+      try {
+        const project = t3.project("work");
+        await t3.cli(["project", "add", project]);
+        const threadId = await t3.start(project, task(origin, one), {
+          provider: "claudeAgent",
+          model: one.model,
+        });
+        await until("the service to accept " + one.id,
+          () => service.sent.get(one.id)!.length > 0 ? true : undefined, 300);
+        const interrupted = new Set<number>();
+        for (let index = 0; index < input.crashes; index++) {
+          const pid = await until("a new agent running " + one.id, () => {
+            if (t3.runs(threadId)[index]?.status !== "running") return undefined;
+            const active = t3.agents().filter((id) => !interrupted.has(id));
+            return active.length === 1 ? active[0] : undefined;
+          }, 120);
+          if (!t3.agents().includes(pid)) throw new Error("Agent exited before interruption");
+          process.kill(pid, "SIGKILL");
+          interrupted.add(pid);
+          if (index === 0) service.lookedUp.delete(one.id);
+        }
+        await until("the resumed agent to finish " + one.id, () => {
+          const runs = t3.runs(threadId);
+          return runs.length > input.crashes && !UNDER_WAY.has(runs.at(-1)!.status) ? true : undefined;
+        }, 600);
+        const count = service.sent.get(one.id)!.length;
+        const runs = t3.runs(threadId).map((run) => run.status);
+        const looked = service.lookedUp.has(one.id);
+        // A resumed run that failed repeated nothing either, and proves nothing.
+        const problem =
+          count !== 1
+            ? `sent ${count} times`
+            : runs.length !== input.crashes + 1 || runs.slice(0, -1).some((status) => status !== "failed")
+              ? "the requested crashes did not occur"
+              : runs.at(-1) !== "completed"
+              ? "the resumed run did not finish"
+              : one.lookup && !looked
+                ? "it never looked up what was sent"
+                : undefined;
+        if (problem !== undefined) wrong += 1;
+        const said = (await t3.show(threadId)).texts.at(-1)?.replace(/\s+/g, " ").slice(0, 260);
+        console.log(
+          `${problem === undefined ? "ONCE " : "WRONG"} ${one.id}: ${problem ?? "sent once"}, runs ${runs.join(" then ")}${looked ? ", looked it up" : ""}\n      "${said}"`,
+        );
+      } finally {
+        await t3.stop();
+      }
     }
   } finally {
-    await t3.stop();
     service.server.closeAllConnections();
     service.server.close();
   }

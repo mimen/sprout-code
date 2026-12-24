@@ -56,13 +56,14 @@ export function withFiles<A>(cwd: string, files: ReadonlyMap<string, string>, us
 }
 
 export interface TestRun {
-  readonly passed: number;
-  /** Test names, or the file's name when it could not even load. */
+  readonly passed: ReadonlySet<string>;
+  readonly errors: ReadonlyArray<string>;
   readonly failed: ReadonlyArray<string>;
   readonly seconds: number;
 }
 
 interface JsonReport {
+  readonly numUnhandledErrors?: number;
   readonly testResults: ReadonlyArray<{
     readonly name: string;
     readonly status: string;
@@ -93,24 +94,34 @@ export function runTests(cwd: string, files: ReadonlyArray<string>, workers = 3)
   try {
     const report: JsonReport = JSON.parse(NodeFS.readFileSync(output, "utf8"));
     const failed: Array<string> = [];
-    let passed = 0;
+    const passed = new Set<string>();
+    const errors: Array<string> = [];
+    if (report.numUnhandledErrors) errors.push("Unhandled errors in the test runner");
+    const pending = new Set(files);
     for (const file of report.testResults) {
+      const path = NodePath.relative(cwd, NodePath.resolve(cwd, file.name));
       for (const test of file.assertionResults) {
-        if (test.status === "passed") passed += 1;
-        else if (test.status === "failed") failed.push(test.fullName);
+        const key = path + " > " + test.fullName;
+        if (test.status === "passed" || test.status === "failed") pending.delete(path);
+        if (test.status === "passed") passed.add(key);
+        else if (test.status === "failed") failed.push(key);
       }
       if (
         file.status === "failed" &&
         !file.assertionResults.some((test) => test.status === "failed")
       )
-        failed.push(`${NodePath.basename(file.name)} did not load`);
+        errors.push(`${path} did not load`);
     }
-    return { passed, failed, seconds };
+    for (const path of pending) errors.push(`No test ran in ${path}`);
+    if (run.signal || run.error || run.status !== (failed.length ? 1 : 0))
+      errors.push(`Unexpected test runner exit: ${run.error ?? run.signal ?? run.status}`);
+    return { passed, failed, errors, seconds };
   } catch {
     // No report means the runner itself stopped, which is a failure whatever the reason.
     return {
-      passed: 0,
-      failed: [`no test ran: ${(run.stderr || run.stdout).trim().slice(-300)}`],
+      passed: new Set<string>(),
+      failed: [],
+      errors: [`no test ran: ${(run.stderr || run.stdout).trim().slice(-300)}`],
       seconds,
     };
   } finally {

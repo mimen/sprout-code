@@ -12,6 +12,28 @@ Milad's fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3code), rebuilt
 
 Releases are built from `main` on the Mac Mini; installed fork apps download each one in the background and install it the next time the app quits; the in-app update button restarts into it sooner. The desktop app ships as "T3 Code (Fork)": its own bundle id, profile, `~/.t3-fork` state directory, and update feed (prereleases on mimen/t3code, built and signed on the Mac Mini by `scripts/fork/release.sh`). The hourly hub Updates job merges each new upstream nightly tag once a night. Every push to `main` runs `.github/workflows/fork-release.yml` on the Mini's self-hosted runner, which releases it after `scripts/fork/check.sh` passes, so merging to `main` is the whole ship step. Upstream's own workflows are disabled on this repo. Nothing restarts the app on its own. Rules for changing anything here: the `fork` skill.
 
+## Contents
+
+| Section | What it covers |
+| --- | --- |
+| [How to add to this fork](#how-to-add-to-this-fork) | Where to put code and how to prove it survived an update |
+| [Upstream files](#upstream-files) | Why each shared file differs |
+
+## How to add to this fork
+
+1. Put behavior in a fork-owned file beside the caller. Keep shared client logic in `packages/client-runtime`. Give new settings, channels and migrations their own fork namespace. Keep upstream translation catalogs unchanged.
+2. Add the smallest call or import upstream needs. Mark each separate edit with `// fork: <feature>` and add the path and reason below. Use a label from [features.ts](scripts/fork/features.ts).
+3. Register what the user can do and the test that would fail if it disappeared. Commit the change, then run `node scripts/fork/prove.ts lost-features <id>` in a clean worktree. It runs the tests, removes the hooks temporarily and runs the tests again. Check which assertion failed.
+4. When moving or retiring an edit, explain it on its own line in the commit message. For example, `Fork-Dropped: apps/server/src/server.ts moved the job registrations into forkServer.ts`. Prefer the reported edit ID over a whole path when other hooks share the file.
+
+For example, [server.ts](apps/server/src/server.ts) calls `ForkServer.reactors.pipe(Layer.provide(layerPullRequestService))`. Add the next job in [forkServer.ts](apps/server/src/forkServer.ts). Registering every job separately in the upstream startup chain would make each change to that chain another merge to review.
+
+If a hook needs more than six significant lines in one edit, move the branching and argument preparation behind a function or component. If the caller owns state you need, pass it through a narrow interface. Do not split one change into several edits to get past the limit.
+
+Run `vp run check:changed` before pushing. On a rejected update, restore the missing behavior and rerun its test before explaining any intentional removal.
+
+## Upstream files
+
 <!-- prettier-ignore-start -->
 <!-- The formatter would pad this table to six times its size. -->
 
@@ -87,6 +109,7 @@ Releases are built from `main` on the Mac Mini; installed fork apps download eac
 | `apps/desktop/src/updates/updatesTestHarness.ts` | auto-update: harness records setAutoDownload so tests can assert it |
 | `apps/desktop/src/app/DesktopEnvironment.test.ts` | identity: expects the fork's paths and name |
 | `apps/desktop/src/app/DesktopUserData.test.ts` | identity: expects the fork's profile directory |
+| `scripts/check-changed.ts` | fork-rules: check hooks and feature coverage before a push |
 | `scripts/i18n-check.ts` | upstream-catalogs: checks only desktop's catalogs; web and mobile stay identical to upstream's, and fork copy renders its English source |
 | `scripts/build-desktop-artifact.ts` | bundle id and nightly product name from `FORK_IDENTITY`; apple-speech-skip: skipped on a pre-26 SDK |
 | `scripts/build-desktop-artifact.test.ts` | identity: expects the fork's bundle id |
@@ -255,6 +278,7 @@ Releases are built from `main` on the Mac Mini; installed fork apps download eac
 | `apps/server/src/orchestration-v2/ProviderAdapterRegistry.ts` | live-turn-guard: blocks non-replay provider `openSession` calls when `--disable-providers` is set |
 | `apps/web/src/components/sidebar/SidebarDraftBlock.tsx` | no-project-label: no icon for a draft without a project |
 | `apps/web/src/components/ui/badge.tsx` | inbox: the `input` variant, in the color of a thread that waits on an answer |
+| `apps/web/src/components/pullRequest/PullRequestDetailPanel.permissions.browser.test.tsx` | inbox: check approval of the displayed commit when a bot merges |
 | `apps/web/src/components/pullRequest/PullRequestDetailPanel.tsx` | inbox: `startCondensed` opens the header the way scrolling leaves it, for the pull request inside an Inbox item; inbox: `landing` puts Approve to land in place of every way to merge |
 | `apps/mobile-nitro/src/features/home/PendingTaskRow.tsx` | no-project-label: no icon for a pending task without a project |
 | `apps/mobile-nitro/src/App.tsx` | inbox: `installForkInbox` sends saved answers and shows their Undo |

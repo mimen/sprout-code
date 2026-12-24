@@ -22,18 +22,25 @@ function lostFeatures(only: ReadonlyArray<string>): boolean {
   const upstream = git(root, "merge-base", "HEAD", "upstream/main").trim();
   const owners = featureOfEdits(forkEdits(root, upstream, "HEAD"), forkReasons(root));
   const features = FEATURES.filter((feature) => only.length === 0 || only.includes(feature.id));
+  for (const id of only)
+    if (!features.some((feature) => feature.id === id)) throw new Error("Unknown feature: " + id);
+  if (!features.length) throw new Error("No features selected");
   const exists = (path: string) => NodeFS.existsSync(NodePath.join(root, path));
 
-  const files = [...new Set(features.flatMap((feature) => feature.tests))].filter(exists);
+  const files = [...new Set(features.flatMap((feature) => feature.tests))];
+  for (const path of files) if (!exists(path)) throw new Error("Missing test: " + path);
+  if (!files.length) throw new Error("No tests selected");
   const intact = runTests(root, files);
   console.log(
-    `Nothing removed: ${intact.passed} passed, ${intact.failed.length} failed, ${intact.seconds} s`,
+    `Nothing removed: ${intact.passed.size} passed, ${intact.failed.length} failed, ${intact.seconds} s`,
   );
-  for (const name of intact.failed) console.log(`  FAIL ${name}`);
+  for (const name of [...intact.failed, ...intact.errors]) console.log(`  FAIL ${name}`);
+
+  if (intact.failed.length || intact.errors.length || !intact.passed.size) return false;
 
   let missed = 0;
   for (const feature of features) {
-    const tests = feature.tests.filter(exists);
+    const tests = feature.tests;
     // A test file is evidence, so losing an edit in one is not losing the feature.
     const edits = [...owners]
       .filter(
@@ -47,7 +54,8 @@ function lostFeatures(only: ReadonlyArray<string>): boolean {
       tests.length === 0 || edits.length === 0
         ? undefined
         : withFiles(root, withoutEdits(root, "HEAD", edits), () => runTests(root, tests));
-    const noticed = run !== undefined && run.failed.length > 0;
+    const evidence = run?.failed.find((name) => intact.passed.has(name));
+    const noticed = evidence !== undefined && run?.errors.length === 0;
     if (!noticed) missed += 1;
     const why =
       tests.length === 0
@@ -55,19 +63,27 @@ function lostFeatures(only: ReadonlyArray<string>): boolean {
         : edits.length === 0
           ? "no edit"
           : noticed
-            ? run.failed[0]
-            : `${run!.passed} tests still passed`;
+            ? evidence
+             : run?.errors[0] ?? `No previously passing test failed (${run?.passed.size} passed)`;
     console.log(`${noticed ? "NOTICED" : "MISSED "} ${feature.id} (${edits.length} edits): ${why}`);
   }
   console.log(`${features.length - missed} of ${features.length} lost features noticed`);
-  return missed === 0 && intact.failed.length === 0;
+  return missed === 0;
 }
 
 const [command, ...rest] = process.argv.slice(2);
 const tests: Record<string, (args: ReadonlyArray<string>) => boolean | Promise<boolean>> = {
   "lost-features": lostFeatures,
+  "feature-tests": () => {
+    const files = [...new Set(FEATURES.flatMap((feature) => feature.tests))];
+    if (files.length === 0) return false;
+    const result = runTests(root, files, 1);
+    for (const error of [...result.errors, ...result.failed]) console.error(error);
+    console.log(`${result.passed.size} fork tests passed`);
+    return result.passed.size > 0 && result.errors.length === 0 && result.failed.length === 0;
+  },
   "resume-once": ([crashes = "1", times = "1", ...models]) =>
-    resumeOnce({
+    crashes !== "1" && crashes !== "2" ? false : resumeOnce({
       crashes: crashes === "2" ? 2 : 1,
       claudeBinary: NodePath.join(NodeOS.homedir(), ".local/bin/claude"),
       times: Number(times),

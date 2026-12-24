@@ -18,6 +18,8 @@ import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { readPendingWorkspaceDefault } from "~/lib/draftWorkspaceDefaults";
 import { act, render } from "../../../test/render";
 
+import { testInboxLanding } from "./forkInboxLanding.testkit"; // fork: inbox
+
 const { command, executeQuery, newThread, permissions, prepareThread, reads, shown } = vi.hoisted(
   () => ({
     command: vi.fn(),
@@ -194,6 +196,8 @@ function setup() {
   useComposerDraftStore.setState({ draftsByThreadKey: {} });
   useGuideRunStore.setState(useGuideRunStore.getInitialState());
 }
+
+testInboxLanding(setup, panel, shown, detail); // fork: inbox
 
 it.each([AuthSourceControlWriteScope, AuthOrchestrationOperateScope])(
   "disables conflict checkout when the connection loses %s",

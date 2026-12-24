@@ -43,7 +43,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     shared: ["server"],
     tests: [
       `${v2}/ForkInboxPullRequestReactor.test.ts`,
-      `${web}/pullRequest/ForkInboxPullRequest.browser.test.tsx`,
+      `${web}/pullRequest/PullRequestDetailPanel.permissions.browser.test.tsx`,
     ],
   },
   {
@@ -365,6 +365,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
 
 /** Edits that only the build or the tests use, so Milad would never notice them. */
 export const BUILD_LABELS: ReadonlySet<string> = new Set([
+  "fork-rules",
   "apple-speech-skip",
   "mock-allowlist",
   "upstream-catalogs",

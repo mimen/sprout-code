@@ -111,6 +111,17 @@ export async function startTestServer(
   const { claudeBinary } = options;
   const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "fork-server-"));
   const base = NodePath.join(home, "t3");
+  const launcher = NodePath.join(home, "claude");
+  const launches = NodePath.join(home, "launched-pids");
+  if (claudeBinary !== undefined) {
+    // Record the PID at spawn. exec preserves it, even when the binary is a symlink.
+    NodeFS.symlinkSync(claudeBinary, launcher + "-real");
+    NodeFS.writeFileSync(
+      launcher,
+      '#!/bin/sh\necho "$$" >> "${0%/*}/launched-pids" || exit 1\nexec "$0-real" "$@"\n',
+      { mode: 0o700 },
+    );
+  }
   const settingsPath = NodePath.join(base, "userdata/settings.json");
   NodeFS.mkdirSync(NodePath.dirname(settingsPath), { recursive: true });
   NodeFS.writeFileSync(
@@ -121,7 +132,7 @@ export async function startTestServer(
         REAL_PROVIDERS.map((driver) => [
           driver,
           driver === "claudeAgent" && claudeBinary !== undefined
-            ? { driver, enabled: true, config: { binaryPath: claudeBinary } }
+            ? { driver, enabled: true, config: { binaryPath: launcher } }
             : { driver, enabled: false },
         ]),
       ),
@@ -257,13 +268,13 @@ export async function startTestServer(
       >;
       NodeFS.writeFileSync(settingsPath, JSON.stringify({ ...current, ...patch }));
     },
-    agents: () =>
-      descendants(serverPid)
-        .filter(
-          ({ command }) =>
-            command.includes("dev-replay-agent") ||
-            (claudeBinary !== undefined && command.startsWith(`${claudeBinary} `)),
-        )
-        .map(({ pid }) => pid),
+    agents: () => {
+      const children = descendants(serverPid);
+      if (claudeBinary === undefined)
+        return children.filter(({ command }) => command.includes("dev-replay-agent")).map(({ pid }) => pid);
+      if (!NodeFS.existsSync(launches)) return [];
+      const started = new Set(NodeFS.readFileSync(launches, "utf8").trim().split("\n").map(Number));
+      return children.filter(({ pid }) => started.has(pid)).map(({ pid }) => pid);
+    },
   };
 }
