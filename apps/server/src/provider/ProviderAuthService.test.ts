@@ -17,6 +17,8 @@ import type {
   OrchestrationV2ProviderSession,
 } from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ProviderAuthStartInput } from "@t3tools/contracts/providerSetup"; // fork: inbox
+import * as Schema from "effect/Schema"; // fork: inbox
 import { ProviderSetupError, type ProviderAuthState } from "@t3tools/contracts/providerSetup";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import * as Clock from "effect/Clock";
@@ -40,6 +42,7 @@ import * as ProviderAuthService from "./ProviderAuthService.ts";
 import * as ProviderInstanceRegistry from "./ProviderInstanceRegistry.ts";
 import { makeProviderSession, makeThread } from "../../testkit/PersistenceFixtures.ts";
 
+const decodeInboxStart = Schema.decodeUnknownEffect(ProviderAuthStartInput); // fork: inbox
 const instanceId = ProviderInstanceId.make("antigravity-personal");
 const otherInstanceId = ProviderInstanceId.make("antigravity-work");
 const unsupportedInstanceId = ProviderInstanceId.make("codex");
@@ -473,11 +476,15 @@ describe("ProviderAuthService", () => {
     "only the matching owner flow can answer and no authorization data reaches the thread",
     () =>
       Effect.gen(function* () {
-        const target = {
-          threadId: ThreadId.make("inbox"),
-          requestId: RuntimeRequestId.make("fork:inbox:test:0"),
-          questionId: "decision-3",
-        };
+        const { forkInbox: target } = yield* decodeInboxStart({
+          instanceId,
+          forkInbox: {
+            threadId: "inbox",
+            requestId: "fork:inbox:test:0",
+            questionId: "decision-3",
+          },
+        });
+        assert.isDefined(target);
         const started = { ...waitingAuthState, expiresAt: null };
         const owner = AuthSessionId.make("owner");
         const allowed = {
