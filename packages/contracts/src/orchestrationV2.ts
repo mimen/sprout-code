@@ -708,6 +708,8 @@ export const OrchestrationV2AppThread = Schema.Struct({
   botLimit: Schema.optional(Schema.NullOr(ForkBotLimit)), // fork: bots
   /** fork: bots. The bot thread that owns this one and keeps following it. */
   ownerBotThreadId: Schema.optional(Schema.NullOr(ThreadId)),
+  /** fork: collab. The other bot threads that own this one, equal to the first. */
+  coOwnerBotThreadIds: Schema.optional(Schema.Array(ThreadId)),
   botInbox: Schema.optional(Schema.Array(ForkBotInboxMessage)), // fork: bots
   lastVisitedAt: Schema.NullOr(Schema.DateTimeUtc).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
@@ -2946,6 +2948,8 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   botLimit: Schema.optional(Schema.NullOr(ForkBotLimit)), // fork: bots
   /** fork: bots. The bot thread that owns this one and keeps following it. */
   ownerBotThreadId: Schema.optional(Schema.NullOr(ThreadId)),
+  /** fork: collab. The other bot threads that own this one, equal to the first. */
+  coOwnerBotThreadIds: Schema.optional(Schema.Array(ThreadId)),
   lastVisitedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   opens: Schema.optional(LenientThreadOpens),
   titleRegeneration: Schema.optional(
@@ -3043,6 +3047,7 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   botChatAt: OrchestrationV2ThreadShell.fields.botChatAt, // fork: bots
   botLimit: OrchestrationV2ThreadShell.fields.botLimit, // fork: bots
   ownerBotThreadId: OrchestrationV2ThreadShell.fields.ownerBotThreadId, // fork: bots
+  coOwnerBotThreadIds: OrchestrationV2ThreadShell.fields.coOwnerBotThreadIds, // fork: collab
   lastVisitedAt: OrchestrationV2ThreadShell.fields.lastVisitedAt,
   opens: OrchestrationV2ThreadShell.fields.opens,
   titleRegeneration: OrchestrationV2ThreadShell.fields.titleRegeneration,
@@ -3894,6 +3899,14 @@ export const OrchestrationV2Command = Schema.Union([
     commandId: CommandId,
     threadId: ThreadId,
     ownerBotThreadId: Schema.NullOr(ThreadId),
+  }),
+  // fork: collab. Adds or removes one owner and leaves the rest.
+  Schema.Struct({
+    type: Schema.Literal("thread.owner.edit"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    change: Schema.Literals(["add", "remove"]),
+    ownerBotThreadId: ThreadId,
   }),
   // fork: bots. Leaves a message for the bot's next run, and drops the ones a run took.
   Schema.Struct({

@@ -33,14 +33,14 @@ export const forkOwnLaunchedThreads = Effect.fn("mcp.forkOwnLaunchedThreads")(fu
   }
 });
 
-/** fork: bots. The owner `set_owner` names, once it is confirmed to be a live bot thread. */
+/** fork: bots. The owner an owner action names, once it is confirmed to be a live bot thread. */
 export const forkOwnerToSet = Effect.fn("mcp.forkOwnerToSet")(function* (
   ownerThreadId: ThreadId | undefined,
 ) {
   if (ownerThreadId === undefined) {
     return yield* new OrchestratorMcpFailure({
       code: "invalid_request",
-      message: "set_owner requires ownerThreadId, the id of the bot thread that owns this one.",
+      message: "Changing owners requires ownerThreadId, the id of a bot thread.",
     });
   }
   const { threads } = yield* loadCaller();
@@ -83,7 +83,13 @@ export const layer = Layer.effect(
         SELECT thread_id AS "threadId", archived_at IS NOT NULL AS archived
         FROM orchestration_v2_projection_threads
         WHERE deleted_at IS NULL
-          AND json_extract(payload_json, '$.ownerBotThreadId') = ${ownerThreadId}
+          AND (
+            json_extract(payload_json, '$.ownerBotThreadId') = ${ownerThreadId}
+            OR EXISTS (
+              SELECT 1 FROM json_each(payload_json, '$.coOwnerBotThreadIds')
+              WHERE value = ${ownerThreadId}
+            )
+          )
           AND json_extract(payload_json, '$.botId') IS NULL
           AND json_extract(payload_json, '$.lineage.relationshipToParent') IS NOT 'subagent'
       `,

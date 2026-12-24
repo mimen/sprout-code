@@ -1,7 +1,9 @@
 import {
   CommandId,
   FORK_BOT_INBOX_AUTO_WAKE_THRESHOLD,
+  isForkCollabNote,
   MessageId,
+  type OrchestrationV2AppThread,
   ThreadId,
   type OrchestrationV2Run,
 } from "@t3tools/contracts";
@@ -33,6 +35,9 @@ type InboxTask =
 const BUSY_RUN_STATUSES = new Set(["preparing", "starting", "running", "waiting", "queued"]);
 const ENDED_UNREAD_RUN_STATUSES = new Set(["failed", "cancelled", "interrupted"]);
 const AUTO_WAKE_FAILURE_COOLDOWN_MS = 5 * 60_000;
+
+const countedInbox = (inbox: OrchestrationV2AppThread["botInbox"]) =>
+  (inbox ?? []).filter((message) => !isForkCollabNote(message.messageId));
 
 /**
  * Fork: steers waiting inbox messages into each newly running non-retry turn, re-queues any
@@ -172,7 +177,8 @@ const make = Effect.gen(function* () {
       ) {
         return;
       }
-      const waiting = thread.botInbox ?? [];
+      // fork: collab. Notes about shared threads wait for the bot's own next run.
+      const waiting = countedInbox(thread.botInbox);
       if (waiting.length < FORK_BOT_INBOX_AUTO_WAKE_THRESHOLD) return;
       if (runs.some((run) => BUSY_RUN_STATUSES.has(run.status))) return;
       const latestRun = runs.reduce<OrchestrationV2Run | undefined>(
@@ -268,7 +274,7 @@ const make = Effect.gen(function* () {
           event.payload.botId != null &&
           event.payload.archivedAt === null &&
           event.payload.lineage.relationshipToParent !== "subagent" &&
-          (event.payload.botInbox?.length ?? 0) >= FORK_BOT_INBOX_AUTO_WAKE_THRESHOLD
+          countedInbox(event.payload.botInbox).length >= FORK_BOT_INBOX_AUTO_WAKE_THRESHOLD
         ) {
           return worker.enqueue({ kind: "auto-wake", threadId: event.threadId });
         }

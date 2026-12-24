@@ -1,6 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
+  forkOwnerChoices,
+  forkOwnerMenuEdit,
+  forkThreadOwnerIds,
+} from "@t3tools/client-runtime/thread-row-layout"; // fork: collab
+import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
@@ -290,6 +295,17 @@ export function readForkBotMenuState(
 ): ForkBotMenuState {
   const owned =
     current === null || threadId === undefined ? [] : forkOwnedThreads(environmentId, threadId);
+  // fork: collab
+  const target =
+    current === null && threadId !== undefined
+      ? appAtomRegistry.get(
+          environmentThreadShells.quietThreadShellAtom(scopeThreadRef(environmentId, threadId)),
+        )
+      : null;
+  const owners =
+    target === null
+      ? []
+      : forkOwnerChoices(appAtomRegistry.get(environmentThreadShells.threadShellsAtom), target);
   const selected =
     current && threadId
       ? appAtomRegistry.get(
@@ -299,9 +315,9 @@ export function readForkBotMenuState(
   const hereDisabled = selected != null && !availableForCheckIn(selected, new Date().toISOString());
   const settings = appAtomRegistry.get(serverEnvironment.settingsValueAtom(environmentId));
   if (!settings?.forkBotsDirectory)
-    return { current, list: { directory: null, bots: [] }, owned, hereDisabled };
+    return { current, list: { directory: null, bots: [] }, owned, owners, hereDisabled };
   const list = AsyncResult.getOrElse(appAtomRegistry.get(botsListAtom(environmentId)), () => null);
-  return { current, list, owned, hereDisabled };
+  return { current, list, owned, owners, hereDisabled };
 }
 
 /** The open threads a bot thread owns, newest first: what its Threads submenu lists. */
@@ -311,7 +327,7 @@ function forkOwnedThreads(environmentId: EnvironmentId, threadId: ThreadId) {
     .filter(
       (thread) =>
         thread.environmentId === environmentId &&
-        thread.ownerBotThreadId === threadId &&
+        forkThreadOwnerIds(thread).includes(threadId) &&
         thread.archivedAt === null,
     )
     .toSorted((left, right) => right.updatedAt.localeCompare(left.updatedAt))
@@ -416,11 +432,22 @@ export function useForkBotMenuHandler() {
   const navigate = useNavigate();
   const setBot = useOrchestrationCommand(threadEnvironment.setBot, { reportFailure: false });
   const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
+  const editOwner = useOrchestrationCommand(threadEnvironment.editOwner); // fork: collab
   return async (
     target: ScopedThreadRef,
     thread: Pick<EnvironmentThreadShell, "runtimeMode" | "interactionMode" | "botId">,
     menuId: string,
   ) => {
+    // fork: collab
+    const shell = appAtomRegistry.get(environmentThreadShells.threadShellAtom(target));
+    const ownerEdit = shell === null ? null : forkOwnerMenuEdit(menuId, shell);
+    if (ownerEdit !== null) {
+      await editOwner({
+        environmentId: target.environmentId,
+        input: { threadId: target.threadId, ...ownerEdit },
+      });
+      return true;
+    }
     const action = forkBotMenuAction(menuId, thread.botId);
     if (action === undefined) return false;
     if (action.kind === "ignore") return true;

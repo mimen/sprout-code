@@ -71,6 +71,7 @@ export function makeSubagentChildThread(input: {
     botChatAt: _botChatAt,
     botLimit: _botLimit,
     ownerBotThreadId: _ownerBotThreadId,
+    coOwnerBotThreadIds: _coOwnerBotThreadIds, // fork: collab
     botInbox: _botInbox,
     ...inherited
   } = input.parentThread;

@@ -47,6 +47,7 @@ import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ForkBots from "./ForkBots.ts"; // fork: bots
+import { forkCollabInstructions } from "./ForkCollabReactor.ts"; // fork: collab
 import * as CheckpointService from "./CheckpointService.ts";
 import { ThreadViewers } from "./ThreadViewers.ts";
 import { makeTurnUsageCheckpoints } from "./turnUsageCheckpoints.ts";
@@ -2713,10 +2714,9 @@ export const layer: Layer.Layer<
         if (prepared === null) return;
         const { providerEventFiber, appContext, shouldStart } = prepared;
         // fork: bots
-        const botInstructions = yield* ForkBots.forkBotInstructions(
-          forkBots,
-          input.appThread.botId,
-        );
+        const botInstructions =
+          (yield* ForkBots.forkBotInstructions(forkBots, input.appThread.botId)) ??
+          forkCollabInstructions(input.appThread); // fork: collab
         const turnInput = {
           appThread: input.appThread,
           threadId: input.run.threadId,

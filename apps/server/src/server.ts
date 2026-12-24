@@ -21,6 +21,7 @@ import * as ForkInboxWakeReactor from "./orchestration-v2/ForkInboxWakeReactor.t
 import * as ForkInboxTalkReactor from "./orchestration-v2/ForkInboxTalkReactor.ts"; // fork: inbox
 import * as ForkInboxExpiryReactor from "./orchestration-v2/ForkInboxExpiryReactor.ts"; // fork: inbox
 import * as ForkInboxPullRequestReactor from "./orchestration-v2/ForkInboxPullRequestReactor.ts"; // fork: inbox
+import * as ForkCollabReactor from "./orchestration-v2/ForkCollabReactor.ts"; // fork: collab
 import * as ForkNewThreadReactor from "./orchestration-v2/ForkNewThreadReactor.ts"; // fork: new-thread-notify
 import * as ForkBots from "./orchestration-v2/ForkBots.ts"; // fork: bots
 import * as ForkThreadOwners from "./mcp/forkThreadOwners.ts"; // fork: bots
@@ -899,6 +900,10 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   ).pipe(Layer.provide(ForkInboxPullRequestReactor.layer), Layer.provide(layerPullRequestService)),
   // fork: comma-drafts
   Layer.effectDiscard(CommaDrafts.CommaDrafts.pipe(Effect.flatMap((service) => service.start()))),
+  // fork: collab
+  Layer.effectDiscard(
+    ForkCollabReactor.ForkCollabReactor.pipe(Effect.flatMap((service) => service.start())),
+  ).pipe(Layer.provide(ForkCollabReactor.layer), Layer.provide(ProjectionStoreV2.layer)),
   // fork: new-thread-notify
   Layer.effectDiscard(
     ForkNewThreadReactor.ForkNewThreadReactor.pipe(Effect.flatMap((service) => service.start())),

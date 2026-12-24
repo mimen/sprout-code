@@ -501,11 +501,16 @@ it.effect("set_owner hands a thread to a live bot thread, and clear_owner takes 
     });
     const missing = yield* organize({ action: "set_owner" }, listing);
     expect(declaredFailure(missing)).toMatchObject({
-      message: expect.stringContaining("set_owner requires ownerThreadId"),
+      message: expect.stringContaining("requires ownerThreadId"),
     });
+    // fork: collab. A bot that is gone can still be taken off.
+    yield* organize({ action: "add_owner", ownerThreadId: "bot:cfo" }, listing);
+    yield* organize({ action: "remove_owner", ownerThreadId: "bot:gone" }, listing);
     expect(dispatched).toMatchObject([
       { type: "thread.owner.set", threadId, ownerBotThreadId: "bot:cfo" },
       { type: "thread.owner.set", threadId, ownerBotThreadId: null },
+      { type: "thread.owner.edit", threadId, change: "add", ownerBotThreadId: "bot:cfo" },
+      { type: "thread.owner.edit", threadId, change: "remove", ownerBotThreadId: "bot:gone" },
     ]);
   }).pipe(Effect.provide(withServer(dispatched)));
 });

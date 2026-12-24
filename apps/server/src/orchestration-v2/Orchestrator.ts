@@ -27,7 +27,9 @@ import {
 } from "@t3tools/shared/orchestrationV2ThreadError";
 import { isListedThreadLineage, sameThreadGroup, threadIssueKeysEqual } from "@t3tools/contracts";
 import {
+  editForkOwners, // fork: collab
   endForkBotChat,
+  forkOwnerFields, // fork: collab
   forkBotInbox,
   forkBotSnoozeItem,
   isForkBotChatMessage,
@@ -838,6 +840,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "thread.bot.item.snooze": // fork: bots
     case "thread.bot.inbox": // fork: bots
     case "thread.owner.set": // fork: bots
+    case "thread.owner.edit": // fork: collab
     case "thread.bot.reply": // fork: bots
     case "thread.visit":
     case "thread.mark-unread":
@@ -5484,6 +5487,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           | "thread.bot.item.snooze" // fork: bots
           | "thread.bot.inbox" // fork: bots
           | "thread.owner.set" // fork: bots
+          | "thread.owner.edit" // fork: collab
           | "thread.bot.reply" // fork: bots
           | "thread.active.reorder"
           | "thread.mark-unread"
@@ -6418,7 +6422,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             botId: command.botId,
             botReport: command.botId === thread.botId ? thread.botReport : null,
             botChatAt: command.botId === thread.botId ? thread.botChatAt : null,
-            ...(command.botId === null ? {} : { ownerBotThreadId: null }),
+            ...(command.botId === null ? {} : forkOwnerFields([])),
           };
         case "thread.bot.report":
           return { ...thread, botReport: report };
@@ -6429,7 +6433,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         case "thread.bot.inbox": // fork: bots
           return { ...thread, botInbox: forkBotInbox(thread.botInbox, command, now) };
         case "thread.owner.set": // fork: bots
-          return { ...thread, ownerBotThreadId: command.ownerBotThreadId };
+          return {
+            ...thread,
+            ...forkOwnerFields(command.ownerBotThreadId === null ? [] : [command.ownerBotThreadId]),
+          };
+        case "thread.owner.edit": // fork: collab
+          return thread.botId ? thread : { ...thread, ...editForkOwners(thread, command) };
         case "thread.bot.reply": // fork: bots
           return { ...thread, botReply: command.reply };
         case "thread.mark-unread": {
@@ -6962,6 +6971,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         case "thread.bot.item.snooze": // fork: bots
         case "thread.bot.inbox": // fork: bots
         case "thread.owner.set": // fork: bots
+        case "thread.owner.edit": // fork: collab
         case "thread.bot.reply": // fork: bots
           return "thread.bot-set" as const;
         case "thread.mark-unread":
@@ -19426,6 +19436,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       case "thread.bot.item.snooze": // fork: bots
       case "thread.bot.inbox": // fork: bots
       case "thread.owner.set": // fork: bots
+      case "thread.owner.edit": // fork: collab
       case "thread.bot.reply": // fork: bots
       case "thread.mark-unread":
       case "thread.pull-request.link":

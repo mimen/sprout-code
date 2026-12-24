@@ -1,5 +1,6 @@
 import { ForkInboxCount } from "./ForkInboxCount.tsx"; // fork: inbox
 import { ForkThreadBotMark, ForkThreadOwners } from "./ForkBotIcon.tsx"; // fork: bots, owner-item
+import { editThreadOwner, threadOwnerChoices } from "./forkThreadOwnersMenu.ts"; // fork: collab
 import { ThreadGroupTint } from "./ThreadGroupEditSheet.tsx";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import { issueChoiceLabels } from "@t3tools/client-runtime/issue-presentation";
@@ -51,6 +52,7 @@ import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import {
   forkNoProjectLayout, // fork: no-project-label
   forkShownProject, // fork: no-project-label
+  forkOwnerMenuId, // fork: collab
   forkThreadOwnerIds, // fork: owner-item
   isDefaultSidebarRowLayout,
   MOBILE_DEFAULT_STORED_LAYOUT,
@@ -1478,6 +1480,7 @@ function ThreadListRowView(props: ThreadRowData) {
           snoozedUntil === undefined ? false : Actions.snoozeThread(thread, snoozedUntil),
         );
     }
+    if (editThreadOwner(thread, id)) return; // fork: collab
     if (id.startsWith("group:join:")) {
       const groupId = id.slice("group:join:".length);
       const group = appAtomRegistry
@@ -2126,7 +2129,23 @@ function threadRowMenu(input: {
         },
       ]
     : [];
+  const owners = threadOwnerChoices(thread); // fork: collab
   const secondaryMeta: RowMenuAction[] = [
+    // fork: collab
+    ...(owners.length === 0
+      ? []
+      : [
+          {
+            id: "owners",
+            title: m(msg({ context: "submenu: the bots that own a thread" })`Owners`),
+            image: "person.2",
+            subactions: owners.map((bot) => ({
+              id: forkOwnerMenuId(bot.id),
+              title: bot.title,
+              on: bot.owns,
+            })),
+          },
+        ]),
     ...(canMarkThreadUnread(thread)
       ? [{ id: "mark-unread", title: m(msg("Mark unread")), image: "envelope.badge" }]
       : []),

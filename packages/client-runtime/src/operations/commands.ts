@@ -713,6 +713,23 @@ export const setThreadBot = Effect.fn("EnvironmentCommands.setThreadBot")(functi
   });
 });
 
+// fork: collab
+export interface EditThreadOwnerInput extends ThreadCommandInput {
+  readonly change: "add" | "remove";
+  readonly ownerBotThreadId: ThreadId;
+}
+export const editThreadOwner = Effect.fn("EnvironmentCommands.editThreadOwner")(function* (
+  input: EditThreadOwnerInput,
+) {
+  return yield* dispatch({
+    type: "thread.owner.edit",
+    commandId: yield* allocateCommandId(input),
+    threadId: input.threadId,
+    change: input.change,
+    ownerBotThreadId: input.ownerBotThreadId,
+  });
+});
+
 // fork: bots
 export interface SnoozeThreadBotItemInput extends ThreadCommandInput {
   readonly itemId: string;

@@ -121,6 +121,7 @@ export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
         botChatAt: _botChatAt,
         botLimit: _botLimit,
         ownerBotThreadId: _ownerBotThreadId,
+        coOwnerBotThreadIds: _coOwnerBotThreadIds, // fork: collab
         botInbox: _botInbox,
         ...inherited
       } = input.sourceProjection.thread;

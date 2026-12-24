@@ -1,4 +1,5 @@
 import type { ContextMenuItem, ForkBotsListResult } from "@t3tools/contracts";
+import { forkOwnerMenuId } from "@t3tools/client-runtime/thread-row-layout";
 import { forkBotTeam } from "@t3tools/client-runtime/state/fork-bots-section";
 import { mSource, msg } from "gt-react";
 
@@ -12,7 +13,9 @@ export type ForkBotMenuId =
   | "bot:here-group"
   | `bot:set:${string}`
   | "bot-threads"
-  | `bot-thread:${string}`;
+  | `bot-thread:${string}`
+  | "fork-owners"
+  | `fork-owner:${string}`;
 
 /** The Claude Code skill that turns a thread into a bot, sent like the composer's `/q`. */
 export const FORK_MAKE_BOT_PROMPT = "/make-bot";
@@ -24,6 +27,12 @@ export interface ForkBotMenuState {
   readonly list: ForkBotsListResult | null;
   /** The open threads this bot thread owns, newest first. */
   readonly owned?: ReadonlyArray<{ readonly id: string; readonly title: string }>;
+  /** fork: collab. The bots that own this thread, then those that could. */
+  readonly owners?: ReadonlyArray<{
+    readonly id: string;
+    readonly title: string;
+    readonly owns: boolean;
+  }>;
 }
 
 export function forkBotMenuItems(
@@ -87,6 +96,22 @@ export function forkBotMenuItems(
           }
         : { disabled: true, detail: hint }),
     },
+    // fork: collab
+    ...(state.owners && state.owners.length > 0
+      ? [
+          {
+            id: "fork-owners" as const,
+            label: resolve(msg({ context: "submenu: the bots that own a thread" })`Owners`),
+            icon: "bot",
+            children: state.owners.map((bot, index, all) => ({
+              id: forkOwnerMenuId(bot.id),
+              label: bot.title,
+              checked: bot.owns,
+              separatorBefore: index > 0 && !bot.owns && all[index - 1]!.owns,
+            })),
+          },
+        ]
+      : []),
     ...(state.owned && state.owned.length > 0
       ? [
           {

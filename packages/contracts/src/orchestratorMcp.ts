@@ -531,6 +531,7 @@ export const OrchestratorMcpThreadListItem = Schema.Struct({
   delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
   // fork: bots
   ownerBotThreadId: Schema.optional(ThreadId),
+  coOwnerBotThreadIds: Schema.optional(Schema.Array(ThreadId)), // fork: collab
   /** Set on archived threads only. */
   archivedAt: Schema.optional(IsoDateTime),
   itemCount: NonNegativeInt,

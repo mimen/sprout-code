@@ -1,4 +1,9 @@
-import type { ForkBot, ThreadId } from "@t3tools/contracts";
+import {
+  type EnvironmentId,
+  type ForkBot,
+  forkOwnerThreadIds,
+  type ThreadId,
+} from "@t3tools/contracts";
 
 import type { StoredSidebarRowLayout } from "./threadRowLayout.ts";
 
@@ -6,6 +11,7 @@ type OwnedThread = {
   readonly id: ThreadId;
   readonly botId?: string | null | undefined;
   readonly ownerBotThreadId?: ThreadId | null | undefined;
+  readonly coOwnerBotThreadIds?: ReadonlyArray<ThreadId> | undefined;
 };
 
 type OwnerBot = Pick<ForkBot, "name" | "icon" | "color">;
@@ -30,8 +36,54 @@ const NO_OWNERS: readonly ThreadId[] = [];
 /** The bot threads that own a thread. A bot's own thread has none: its owner only launched it. */
 export function forkThreadOwnerIds(thread: OwnedThread): readonly ThreadId[] {
   if (thread.botId) return NO_OWNERS;
-  if (thread.ownerBotThreadId) return [thread.ownerBotThreadId];
+  const owners = forkOwnerThreadIds(thread);
+  if (owners.length > 0) return owners;
   return SAMPLE_THREAD_OWNERS.get(thread.id) ?? NO_OWNERS;
+}
+
+type OwnerCandidate = {
+  readonly environmentId: EnvironmentId;
+  readonly id: ThreadId;
+  readonly title: string;
+  readonly botId: string | null;
+  readonly archivedAt: string | null;
+};
+
+// Every row builds this menu, so the fleet is sorted once for each version of the thread list.
+const botsByName = new WeakMap<readonly OwnerCandidate[], readonly OwnerCandidate[]>();
+function namedBots(threads: readonly OwnerCandidate[]) {
+  let bots = botsByName.get(threads);
+  if (bots === undefined) {
+    bots = threads
+      .filter((thread) => thread.botId !== null)
+      .sort((left, right) => left.title.localeCompare(right.title));
+    botsByName.set(threads, bots);
+  }
+  return bots;
+}
+
+/** What a thread's Owners menu lists: its owners first, then every other live bot, by name. */
+export function forkOwnerChoices(
+  threads: readonly OwnerCandidate[],
+  thread: OwnedThread & { readonly environmentId: EnvironmentId },
+) {
+  if (thread.botId) return [];
+  const owners = new Set(forkThreadOwnerIds(thread));
+  const choices = namedBots(threads)
+    .filter((bot) => bot.environmentId === thread.environmentId)
+    .filter((bot) => bot.archivedAt === null || owners.has(bot.id))
+    .map((bot) => ({ id: bot.id, title: bot.title, owns: owners.has(bot.id) }));
+  return [...choices.filter((bot) => bot.owns), ...choices.filter((bot) => !bot.owns)];
+}
+
+const OWNER_MENU = "fork-owner:";
+export const forkOwnerMenuId = (threadId: string) => `${OWNER_MENU}${threadId}` as const;
+/** The change picking this Owners menu id makes, or null for any other id. */
+export function forkOwnerMenuEdit(id: string, thread: OwnedThread) {
+  if (!id.startsWith(OWNER_MENU)) return null;
+  const ownerBotThreadId = id.slice(OWNER_MENU.length) as ThreadId;
+  const change = forkThreadOwnerIds(thread).includes(ownerBotThreadId) ? "remove" : "add";
+  return { change, ownerBotThreadId } as const;
 }
 
 /** In older layouts, put owners before the other items on the bottom line. */

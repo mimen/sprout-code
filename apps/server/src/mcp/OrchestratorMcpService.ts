@@ -1139,6 +1139,7 @@ function listItemFromShell(
     ...orchestratorMcpThreadMovedTo(shell),
     ...(shell.delegatedFrom == null ? {} : { delegatedFrom: shell.delegatedFrom }),
     ...(shell.ownerBotThreadId ? { ownerBotThreadId: shell.ownerBotThreadId } : {}), // fork: bots
+    ...(shell.coOwnerBotThreadIds ? { coOwnerBotThreadIds: shell.coOwnerBotThreadIds } : {}), // fork: collab
     ...(shell.archivedAt == null ? {} : { archivedAt: DateTime.formatIso(shell.archivedAt) }),
     itemCount: shell.visibleItemCount,
     createdAt: DateTime.formatIso(shell.createdAt),

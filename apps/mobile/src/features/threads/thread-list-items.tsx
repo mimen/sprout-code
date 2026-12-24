@@ -1,5 +1,6 @@
 import { ForkInboxCount } from "../home/ForkInboxCount"; // fork: inbox
 import { ForkThreadBotMark, ForkThreadOwners } from "./forkBotIcon"; // fork: bots, owner-item
+import { editThreadOwner, threadOwnerChoices } from "./forkThreadOwnersMenu"; // fork: collab
 import type { ThreadGroupRow } from "@t3tools/client-runtime/state/thread-groups";
 import { useAtomValue } from "@effect/atom-react";
 import * as Dialog from "../../components/ui/Dialog";
@@ -179,6 +180,7 @@ import { pullRequestStatus } from "../pull-requests/pullRequestStatus";
 import {
   forkNoProjectLayout, // fork: no-project-label
   forkShownProject, // fork: no-project-label
+  forkOwnerMenuId, // fork: collab
   forkThreadOwnerIds, // fork: owner-item
   resolveSidebarRowLines,
   sidebarRowStatusCompact, // fork: compact-status
@@ -1936,8 +1938,26 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     ];
   }, [gt, props.canGroupThreads, props.threadGroups, thread.group]);
   const canMarkUnread = canMarkThreadUnread(thread);
+  // fork: collab
+  const ownerMenuItems = useMemo<MenuAction[]>(() => {
+    const bots = threadOwnerChoices(thread);
+    if (bots.length === 0) return [];
+    return [
+      {
+        id: "owners",
+        title: gt({ context: "submenu: the bots that own a thread" })`Owners`,
+        image: "person.2",
+        subactions: bots.map((bot) => ({
+          id: forkOwnerMenuId(bot.id),
+          title: bot.title,
+          state: bot.owns ? "on" : "off",
+        })),
+      },
+    ];
+  }, [gt, thread]);
   const secondaryMetaItems = useMemo<MenuAction[]>(
     () => [
+      ...ownerMenuItems, // fork: collab
       ...(canMarkUnread
         ? [{ id: "mark-unread", title: gt`Mark unread`, image: "envelope.badge" }]
         : []),
@@ -1949,7 +1969,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         m,
       ),
     ],
-    [canMarkUnread, gt, m, props.titleRegenerationSupported, isRegeneratingTitle],
+    [canMarkUnread, gt, m, props.titleRegenerationSupported, isRegeneratingTitle, ownerMenuItems],
   );
   const menuActions = useMemo<MenuAction[]>(() => {
     const localized = (action: UnresolvedMenuAction): MenuAction => ({
@@ -2126,6 +2146,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         return;
       }
       if (nativeEvent.event === "new-thread-on-branch") onNewThreadOnBranch(thread);
+      if (editThreadOwner(thread, nativeEvent.event)) return; // fork: collab
       if (nativeEvent.event === "group:new") addThreadToNewGroup(thread, m);
       if (nativeEvent.event === "group:remove") removeThreadFromGroup(thread, m);
       if (nativeEvent.event.startsWith("group:join:")) {
