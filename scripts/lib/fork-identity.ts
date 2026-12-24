@@ -2,7 +2,7 @@
 // install side by side and never share a profile, state directory, or update feed.
 export const FORK_IDENTITY = {
   appId: "com.mimen.t3code.fork",
-  productName: "Sprout Code",
+  productName: "SproutCode",
   homeDirName: ".t3-fork",
   userDataDirName: "t3code-fork",
   updateRepository: "mimen/sprout-code",

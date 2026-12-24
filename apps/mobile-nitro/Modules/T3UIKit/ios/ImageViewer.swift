@@ -10,7 +10,7 @@ internal import UniformTypeIdentifiers
 @MainActor private var viewerText = ImageViewerLabels(
   loadFailed: "This image could not be loaded.", tryAgain: "Try Again", save: "Save image",
   saved: "Saved to Photos", saveFailed: "Could not save image", saveFailedDetail: "Try again.",
-  photosDenied: "Allow Sprout Code to add photos in Settings.", ok: "OK", counter: "{position} of {total}") // fork: branding
+  photosDenied: "Allow SproutCode to add photos in Settings.", ok: "OK", counter: "{position} of {total}") // fork: branding
 
 extension HybridT3UIKit {
   @MainActor private static var imageViewer: T3NativeImageViewer?

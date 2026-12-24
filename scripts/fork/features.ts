@@ -296,7 +296,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
   },
   {
     id: "identity",
-    does: "The app is Sprout Code, with its own data, icon and update feed.",
+    does: "The app is SproutCode, with its own data, icon and update feed.",
     labels: ["identity", "branding"],
     tests: [
       "apps/desktop/src/app/DesktopAppIdentity.test.ts",

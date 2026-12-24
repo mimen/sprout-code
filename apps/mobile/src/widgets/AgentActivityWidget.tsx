@@ -96,7 +96,7 @@ export function AgentActivityWidget(
   const summaryTint = rows[0] ? phaseTint(rows[0].phase) : secondaryForeground;
   const emptyMessage = loaded
     ? (props.subtitle ?? text?.noActiveAgents ?? "No active agents")
-    : "Open Sprout Code to load agent activity";
+    : "Open SproutCode to load agent activity";
 
   // Widget taps open the containing app, and every build accepts the prod
   // scheme as a link prefix, so dev and preview builds route this too.
@@ -180,8 +180,7 @@ export function AgentActivityWidget(
             lineLimit(1),
           ]}
         >
-          {/* oxlint-disable-next-line t3code/no-untranslated-copy -- product name in the widget extension */}
-          {summary || (accessory ? "Sprout Code" : "")}
+          {summary || (accessory ? "SproutCode" : "")}
         </Text>
         <Spacer minLength={0} />
       </HStack>

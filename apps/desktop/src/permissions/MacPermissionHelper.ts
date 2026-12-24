@@ -66,7 +66,7 @@ export class MacPermissionHelper {
     const appIcon = iconPaths
       .map((iconPath) => Electron.nativeImage.createFromPath(iconPath))
       .find((image) => !image.isEmpty());
-    if (!appIcon) throw new Error("The packaged Sprout Code icon is missing."); // fork: branding
+    if (!appIcon) throw new Error("The packaged SproutCode icon is missing."); // fork: branding
     const icon = appIcon.resize({ width: 64, height: 64 });
     const window = new Electron.BrowserWindow({
       width: 560,

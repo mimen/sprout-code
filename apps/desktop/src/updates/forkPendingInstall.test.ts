@@ -59,18 +59,18 @@ describe("stepAsideForPendingInstall", () => {
   it("steps aside and leaves something behind to reopen the app", () => {
     expect(launch()).toBe(true);
     expect(spawnedArgs).toHaveLength(1);
-    expect(spawnedArgs[0]).toEqual(expect.arrayContaining([LABEL, APP, "Sprout Code"]));
+    expect(spawnedArgs[0]).toEqual(expect.arrayContaining([LABEL, APP, "SproutCode"]));
   });
 
   it("reopens the installed bundle even when its new executable and folder names differ", () => {
-    expect(launch({ execPath: `${APP}/Contents/MacOS/Sprout Code` })).toBe(true);
-    expect(spawnedArgs[0]).toEqual(expect.arrayContaining([LABEL, APP, "Sprout Code"]));
-    writeRequest('{"targetBundleURL":"file:///Applications/Sprout%20Code.app/"}');
-    expect(launch({ execPath: "/Applications/Sprout Code.app/Contents/MacOS/Sprout Code" })).toBe(
+    expect(launch({ execPath: `${APP}/Contents/MacOS/SproutCode` })).toBe(true);
+    expect(spawnedArgs[0]).toEqual(expect.arrayContaining([LABEL, APP, "SproutCode"]));
+    writeRequest('{"targetBundleURL":"file:///Applications/SproutCode.app/"}');
+    expect(launch({ execPath: "/Applications/SproutCode.app/Contents/MacOS/SproutCode" })).toBe(
       true,
     );
     expect(spawnedArgs[1]).toEqual(
-      expect.arrayContaining([LABEL, "/Applications/Sprout Code.app", "Sprout Code"]),
+      expect.arrayContaining([LABEL, "/Applications/SproutCode.app", "SproutCode"]),
     );
   });
 

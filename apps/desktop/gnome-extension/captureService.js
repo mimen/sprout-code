@@ -42,7 +42,7 @@ export class CaptureService {
           break;
         }
       }
-      if (!allowed) throw new Error("Only Sprout Code may request a snapshot."); // fork: branding
+      if (!allowed) throw new Error("Only SproutCode may request a snapshot."); // fork: branding
       const pid = options ? await this._getProcessId(sender) : undefined;
       this._checkSession();
       const snapshot = await this._takeSnapshot(options?.animate ?? false);

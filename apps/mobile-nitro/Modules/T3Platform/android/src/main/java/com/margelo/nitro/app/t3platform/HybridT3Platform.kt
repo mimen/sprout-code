@@ -321,7 +321,7 @@ class HybridT3Platform : HybridT3PlatformSpec() {
   override fun copyText(text: String) {
     mainHandler.post {
       val manager = AndroidHost.context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-      manager?.setPrimaryClip(ClipData.newPlainText("Sprout Code", text)) // fork: branding
+      manager?.setPrimaryClip(ClipData.newPlainText("SproutCode", text)) // fork: branding
     }
   }
 

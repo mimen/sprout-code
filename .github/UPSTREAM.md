@@ -1,4 +1,4 @@
-# Sprout Code feature log and patches
+# SproutCode feature log and patches
 
 [Fork overview](README.md) / [How updates work](UPGRADES.md) / [Release history](https://github.com/mimen/sprout-code/releases)
 
@@ -88,7 +88,7 @@ Each link points to an example from 2026. These changes still need to be separat
 
 ## What stays in this fork
 
-- **Sprout Code.** The [Pixel icon and wordmark](../assets/sprout), [pixel landscapes](../apps/web/src/components/SproutLandscape.tsx), [app identity](../scripts/lib/fork-identity.ts) and [build-time labels](../scripts/fork/brand.cjs) distinguish this unofficial fork from T3 Code. Leave them out when taking patches upstream. <!-- features: branding -->
+- **SproutCode.** The [Pixel icon and wordmark](../assets/sprout), [pixel landscapes](../apps/web/src/components/SproutLandscape.tsx), [app identity](../scripts/lib/fork-identity.ts) and [build-time labels](../scripts/fork/brand.cjs) distinguish this unofficial fork from T3 Code. Leave them out when taking patches upstream. <!-- features: branding -->
 - **Bots.** [Standing instructions](https://github.com/mimen/sprout-code/commit/e4eeecb9d55), [grouping](https://github.com/mimen/sprout-code/commit/de0febc4cef), [ownership](https://github.com/mimen/sprout-code/commit/27f8be2ec42), [mobile navigation](https://github.com/mimen/sprout-code/commit/505c5befd41) and [subscription switching](https://github.com/mimen/sprout-code/commit/14aefb187f1) share a long-lived bot model. <!-- features: bots bot-rails bots-tab owner-item -->
 - **Shared threads.** [Bot collaborators](https://github.com/mimen/sprout-code/commit/e6323ee444c) use the fork's bot inbox to collect activity without waking the owners. <!-- features: collab -->
 - **Personal workflows.** The [Squeeze shortcut](../apps/web/src/components/chat/ForkQuestionsButton.tsx) needs a personal `/squeeze` skill. The [question shortcut](https://github.com/mimen/sprout-code/commit/285da28faa2), [new thread notices](https://github.com/mimen/sprout-code/commit/c0150a73c36), [push rules](https://github.com/mimen/sprout-code/commit/4a970fc35c7) and [timeouts](https://github.com/mimen/sprout-code/commit/5e46320b7f6) reflect how I route work. [Message drafts](https://github.com/mimen/sprout-code/commit/08a85411e83) depend on Comma. <!-- features: questions-button new-thread-notify urgent-picker-push stale-picker comma-drafts -->

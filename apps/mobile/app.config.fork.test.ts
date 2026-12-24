@@ -12,7 +12,7 @@ it("builds the fork's iPhone app under its own name, team and update feed", asyn
   const { default: config } = await import("./app.config.ts");
   // Literals, so a merge that takes upstream's identity on both sides still fails.
   expect(config).toMatchObject({
-    name: "Sprout Code",
+    name: "SproutCode",
     slug: "t3code-fork",
     scheme: "t3code-fork",
     owner: "mimen1994",

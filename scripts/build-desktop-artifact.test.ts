@@ -369,8 +369,8 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         ),
       );
       assert.equal(nightly.appId, "com.mimen.t3code.fork");
-      assert.equal(nightly.productName, "Sprout Code");
-      assert.equal(nightly.artifactName, "Sprout-Code-${version}-${arch}.${ext}");
+      assert.equal(nightly.productName, "SproutCode");
+      assert.equal(nightly.artifactName, "SproutCode-${version}-${arch}.${ext}");
       assert.deepStrictEqual(nightly.publish, [
         {
           provider: "github",

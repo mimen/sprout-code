@@ -3,14 +3,14 @@
   <id>com.mimen.t3code.fork</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
-  <name>Sprout Code</name>
+  <name>SproutCode</name>
   <summary>Desktop GUI for coding agents</summary>
   <developer id="com.mimen">
     <name>Milad Imen</name>
   </developer>
   <description>
     <p>
-      Sprout Code is an unofficial fork of T3 Code for coding agents. Work with your
+      SproutCode is an unofficial fork of T3 Code for coding agents. Work with your
       existing agent subscriptions, review code changes, and run commands in
       your projects.
     </p>

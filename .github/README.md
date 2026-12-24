@@ -1,15 +1,15 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/sprout/logo-dark.svg">
-  <img alt="Sprout Code" width="320" src="../assets/sprout/logo-light.svg">
+  <img alt="SproutCode" width="320" src="../assets/sprout/logo-light.svg">
 </picture>
 
-**Sprout Code is an unofficial fork of [T3 Code](https://github.com/pingdotgg/t3code).** <!-- features: branding -->
+**SproutCode is an unofficial fork of [T3 Code](https://github.com/pingdotgg/t3code).** <!-- features: branding -->
 
-I'm [Milad](https://github.com/mimen). I use Sprout Code every day to run coding agents. This is my personal build. T3 Tools, Inc. does not maintain, endorse or sponsor it.
+I'm [Milad](https://github.com/mimen). I use SproutCode every day to run coding agents. This is my personal build. T3 Tools, Inc. does not maintain, endorse or sponsor it.
 
 I try changes here on real projects and share the ones that might help other people. This fork follows my setup and comes without support. For the original app, see [downloads](https://t3.codes/download) and [the upstream README](../README.md).
 
-[Download Sprout Code for Apple silicon](https://github.com/mimen/sprout-code/releases) from the newest release. Choose the arm64 disk image.
+[Download SproutCode for Apple silicon](https://github.com/mimen/sprout-code/releases) from the newest release. Choose the arm64 disk image.
 
 **For T3 Code maintainers**
 
@@ -74,7 +74,7 @@ The [feature log](UPSTREAM.md) links each change to its code and explains what i
 
 ## Updating an existing install
 
-If you already use my fork, let the desktop updater install Sprout Code when you quit. The name and icon change. Your threads, settings and paired devices stay in the same profile. On iPhone, use the next TestFlight build to get the new app icon.
+If you already use my fork, let the desktop updater install SproutCode when you quit. The name and icon change. Your threads, settings and paired devices stay in the same profile. On iPhone, use the next TestFlight build to get the new app icon.
 
 ## License
 

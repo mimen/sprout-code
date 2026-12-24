@@ -175,11 +175,11 @@ describe("DesktopAppIdentity", () => {
 
         const runtimeName = calls.setName[0];
         assert.isDefined(runtimeName);
-        assert.equal(runtimeName, stage === "Nightly" ? "Sprout Code" : "Sprout Code Beta");
+        assert.equal(runtimeName, stage === "Nightly" ? "SproutCode" : "SproutCode Beta");
         assert.match(runtimeName.replaceAll(" ", ""), /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/);
         assert.equal(
           calls.setAboutPanelOptions[0]?.applicationName,
-          stage === "Nightly" ? "Sprout Code" : "Sprout Code (Beta)",
+          stage === "Nightly" ? "SproutCode" : "SproutCode (Beta)",
         );
         assert.include(
           calls.setAboutPanelOptions[0]?.copyright ?? "",

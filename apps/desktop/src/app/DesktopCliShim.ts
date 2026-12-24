@@ -20,7 +20,7 @@ const cmdText = (value: string) => value.replaceAll("%", "%%");
 const cmdWord = (value: string) => `"${cmdText(value)}"`;
 
 // fork: branding. Keep the ownership marker above so existing shims still update.
-const MOVED = "Sprout Code has moved or been removed. Open the app once to update this command.";
+const MOVED = "SproutCode has moved or been removed. Open the app once to update this command.";
 
 export type CliShimTarget =
   | { readonly kind: "appimage"; readonly appImage: string; readonly executableName: string }
