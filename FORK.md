@@ -475,5 +475,9 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/orchestration-v2/Adapters/AntigravityAdapter.test.ts` | live-turn-guard: verify idle-exit `background_work.lost`, steer acceptance/step-1 tool boundary, and deferred outcome checks |
 | `apps/server/src/scheduledTasks/ScheduledTaskService.ts` | live-turn-guard: retry failed `once` scheduled tasks within a bounded window via `forkOnceRetry.ts` when no command receipt exists |
 | `apps/server/src/scheduledTasks/ScheduledTaskService.test.ts` | live-turn-guard: verify transient failed `once` scheduled tasks schedule a bounded retry |
+| `apps/server/src/persistence/AuthSessions.ts` | live-turn-guard: exclude the caller's own proof-key thumbprint chain when revoking other sessions so renewed DPoP sockets stay alive |
+| `apps/server/src/requestUrl.ts` | live-turn-guard: parse comma-separated and mixed-case `x-forwarded-proto` headers |
+| `apps/mobile-nitro/src/state/threadOutbox.ts` | live-turn-guard: mint a fresh `commandId` on chat retry and set `resendAfterSocketLoss: false` on outbox sends |
+| `apps/mobile/src/state/threadOutboxDelivery.ts` | live-turn-guard: set `resendAfterSocketLoss: false` on outbox new-thread sends |
 
 <!-- prettier-ignore-end -->

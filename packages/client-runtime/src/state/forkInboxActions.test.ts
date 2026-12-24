@@ -117,6 +117,7 @@ function app(holds: boolean) {
   });
   return {
     actions: createForkInboxActions(client, session),
+    recreate: () => createForkInboxActions(client, session),
     state: () => registry.get(session.stateAtom),
     sent,
     results,
@@ -524,4 +525,32 @@ it("shows how a pull request ended, with nothing to take back", () => {
     ending: { by: "You", text: "Approved #42 to land. It has merged" },
     canTakeBack: false,
   });
+});
+
+it("sets resendAfterSocketLoss false on held phone messages, surfaces interrupted web submits, and keeps ratings across recreated actions (J2, J3, J6)", async () => {
+  // J2: held phone message jobs fail fast on socket loss instead of hanging nextSession.
+  const phone = app(true);
+  phone.actions.reply(entry, { text: "Check the status", attachments: [] });
+  await vi.advanceTimersByTimeAsync(1_000);
+  const startTurnCall = phone.sent.find((call) => call.name === "startTurn");
+  expect(startTurnCall?.input).toMatchObject({ resendAfterSocketLoss: false });
+
+  // J3: interrupted web RPC reopens the item with an error instead of silently finishing.
+  const web = app(false);
+  web.results.respond = [AsyncResult.failure(Cause.interrupt(1))];
+  web.actions.answer(entry, RuntimeRequestId.make("fork:inbox:q:1"), {
+    answers: { "decision-1": "Yes" },
+  });
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(web.notify).toHaveBeenCalledWith(expect.objectContaining({ type: "error" }));
+
+  // J6: recreating actions against the same session preserves server-confirmed ratings.
+  const web2 = app(false);
+  const update = { environmentId, threadId, botId: "bot", id: "u1", text: "Merged #1", at: "2027" };
+  web2.actions.rate(update, "more");
+  await vi.advanceTimersByTimeAsync(1_000);
+  const recreated = web2.recreate();
+  expect(await recreated.unrate(update)).toBe(true);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(web2.sent.filter((call) => call.name === "actOnInbox")).toHaveLength(2);
 });

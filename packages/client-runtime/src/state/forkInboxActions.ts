@@ -225,7 +225,7 @@ function forkInboxOutcomeOf(
   explain: (failure: unknown) => string,
 ): ForkInboxOutcome {
   if (result._tag === "Success") return SENT;
-  if (isAtomCommandInterrupted(result)) return { type: "unknown", error: null };
+  if (isAtomCommandInterrupted(result)) return { type: "unknown", error: explain(null) };
   const failure = squashAtomCommandFailure(result);
   const error = explain(failure);
   if (isAtomCommandOutcomeUnknown(result)) return { type: "unknown", error };
@@ -280,6 +280,7 @@ async function runForkInboxJob(
             runtimeMode: job.runtimeMode,
             interactionMode: job.interactionMode,
             ...(job.talk ? { forkInboxTalk: job.talk } : {}),
+            ...(client.holds ? { resendAfterSocketLoss: false } : {}),
             dispatchMode: "auto",
           },
         }),
@@ -375,8 +376,17 @@ export type ForkInboxSubject = Pick<
   "environmentId" | "threadId" | "key" | "version" | "title"
 >;
 
-/** Requests this app closed for their pull request, which a page sees end from several reads. */
-const settled = new Set<string>();
+/** Per-session sets so React re-renders keep server-confirmed ratings without leaking across sessions. */
+const settledBySession = new WeakMap<object, Set<string>>();
+const ratedBySession = new WeakMap<object, Set<string>>();
+const sessionSet = (map: WeakMap<object, Set<string>>, session: object) => {
+  let set = map.get(session);
+  if (set === undefined) {
+    set = new Set<string>();
+    map.set(session, set);
+  }
+  return set;
+};
 
 type OpenItem = ForkInboxQuestionItem | ForkInboxDraftItem | ForkInboxSecretItem;
 
@@ -402,8 +412,9 @@ export function createForkInboxActions(
       ),
     );
   const failureOf = (outcome: ForkInboxOutcome) => (outcome.type === "sent" ? null : outcome.error);
+  const settled = sessionSet(settledBySession, session);
   /** Updates whose rating the server has, so taking back a later change of it is not enough. */
-  const rated = new Set<string>();
+  const rated = sessionSet(ratedBySession, session);
 
   const submit = (
     subject: { readonly label: string; readonly closes: readonly string[] },
