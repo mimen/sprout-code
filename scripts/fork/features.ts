@@ -342,7 +342,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     does: "A message sent from the phone while the connection drops arrives once.",
     labels: ["live-turn-guard"],
     paths: /threadOutbox/,
-    tests: ["apps/mobile/src/state/threadOutboxDelivery.test.ts"],
+    tests: ["apps/mobile/src/state/threadOutboxDelivery.permissions.test.ts"],
   },
   {
     id: "terminal-history",

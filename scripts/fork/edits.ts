@@ -18,7 +18,7 @@ export interface LostEdit {
   readonly edit: Edit;
   /** The fork lines that are gone, or upstream's old lines that came back. */
   readonly lost: ReadonlyArray<string>;
-  readonly reason: "gone" | "file-gone" | "old-lines-back" | "displaced" | "twice";
+  readonly reason: "gone" | "file-gone" | "old-lines-back" | "displaced" | "twice" | "changed";
 }
 
 /** Written by a generator that has its own check, so a merge rebuilds them. */
@@ -338,7 +338,12 @@ function outOfPlace(
   at: Versions,
   layouts: { readonly before: Layout; readonly newUpstream: Layout; readonly after: Layout },
   isFork: (line: number) => boolean,
-): { readonly reason: "displaced" | "twice"; readonly lost: ReadonlyArray<string> } | undefined {
+):
+  | {
+      readonly reason: "displaced" | "twice" | "changed";
+      readonly lost: ReadonlyArray<string>;
+    }
+  | undefined {
   const { before, newUpstream, after } = layouts;
   const own = forkLines(edit);
   if (own.every((line) => /^\s*(import|export) /.test(line.text))) return undefined;
@@ -372,7 +377,11 @@ function outOfPlace(
   const end =
     indexesOf(after.text, below, start)[indexesOf(added, below).length] ??
     (added.includes(below[0]!) ? undefined : indexesOf(after.text, below.slice(0, 1), start)[0]);
-  if (end === undefined) return undefined;
+  // Upstream still has the code below the edit, and the merge doesn't.
+  if (end === undefined)
+    return added.includes(below[0]!)
+      ? undefined
+      : { reason: "changed", lost: own.map((line) => line.text) };
   const spot = after.text.slice(start, end);
   const spotText = spot.join("\n");
 
@@ -396,7 +405,25 @@ function outOfPlace(
     .filter((line) => times(added, plain(line.text)) === 1 && times(spot, plain(line.text)) === 1)
     .map((line) => ({ line, row: spot.indexOf(plain(line.text)) }));
   const swapped = placed.find(({ row }, index) => index > 0 && row < placed[index - 1]!.row);
-  return swapped === undefined ? undefined : { reason: "displaced", lost: [swapped.line.text] };
+  if (swapped !== undefined) return { reason: "displaced", lost: [swapped.line.text] };
+
+  // Upstream gave this spot no reason to change, so the code has to be the same, tidied or not.
+  const [was, now] = [at.before.script, at.after.script];
+  if (was === undefined || now === undefined) return undefined;
+  const locals = was.locals.union(now.locals);
+  const shape = (version: Script, from: number, to: number) => {
+    const tokens: Array<Token> = [];
+    for (let line = from; line <= to; line += 1)
+      tokens.push(...(version.tokensByLine.get(line) ?? []));
+    return shapeOf(tokens, locals);
+  };
+  const last = edit.line + edit.added.length - 1;
+  const same =
+    spot.length > 0 &&
+    shape(was, edit.line, last) === shape(now, after.number[start]!, after.number[end - 1]!);
+  if (same) return undefined;
+  const missing = own.filter((line) => !spot.includes(plain(line.text)));
+  return { reason: "changed", lost: (missing.length > 0 ? missing : own).map((line) => line.text) };
 }
 
 export interface Merge {
