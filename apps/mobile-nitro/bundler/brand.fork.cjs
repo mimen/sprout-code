@@ -37,6 +37,10 @@ const swaps = {
   "apps/mobile/src/widgets/AgentActivity.tsx": [square],
   "apps/mobile/src/widgets/AgentActivityWidget.tsx": [square],
 };
+// A component the fork has its own of. The module hands out the fork's in upstream's place.
+const modules = {
+  "apps/mobile/src/components/T3Wordmark.tsx": 'export { T3Wordmark } from "./ForkWordmark";\n',
+};
 const swapped = (code, file) =>
   (swaps[file] ?? []).reduce((text, [from, to]) => {
     if (!text.includes(from))
@@ -52,6 +56,7 @@ function brandSource(code, filename) {
     return brandCatalog(code, mobileAliases);
   }
   if (!source.test(relative) || relative.endsWith("/licenses.ts")) return code;
+  if (Object.hasOwn(modules, relative)) return modules[relative];
   return brandModule(swapped(widget.test(relative) ? brandWidget(code) : code, relative), filename);
 }
 
@@ -66,3 +71,4 @@ module.exports = function sproutBrand() {
 };
 module.exports.brandSource = brandSource;
 module.exports.brandSwaps = swaps;
+module.exports.brandModules = modules;
