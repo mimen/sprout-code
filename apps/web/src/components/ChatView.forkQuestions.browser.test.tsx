@@ -169,7 +169,9 @@ it("a reply outlives a revision and a lost race without going anywhere by itself
         : [],
     );
   const editor = page.getByTestId("composer-editor");
-  await expect.element(page.getByText("Reply to Fee")).toBeVisible();
+  await expect.element(page.getByText(`Answer 0 for ${name}.`)).toBeVisible();
+  // The question is a card in the conversation, and the composer says it answers that one.
+  await expect.element(page.getByText("Reply to Fee"), { timeout: 5_000 }).toBeVisible();
   await userEvent.click(editor);
   await userEvent.keyboard("No cabin");
 
