@@ -1,6 +1,7 @@
 import { phoneChatRest } from "@t3tools/client-runtime/state/fork-bots-phone";
 import { mSource } from "gt-react-native";
 import { describe, expect, it } from "vite-plus/test";
+import { filterCommandPaletteItems } from "../keyboard/commandPaletteItems";
 import { resolveForkBotsTab } from "./forkBotsTabTree";
 const ran = {
   status: "completed",
@@ -38,12 +39,14 @@ const threads = [
   thread("Draft", { ownerBotThreadId: "Email" }),
 ];
 
+const files = new Map([
+  ["env\nemail", { id: "email", name: "Email", group: "Office", path: "email.md" }],
+  ["env\nnotes", { id: "notes", name: "Notes", group: "Office", path: "notes.md" }],
+]);
+
 const resolve = (options: Partial<Parameters<typeof resolveForkBotsTab>[1]> = {}) =>
   resolveForkBotsTab(threads, {
-    files: new Map([
-      ["env\nemail", { id: "email", name: "Email", group: "Office", path: "email.md" }],
-      ["env\nnotes", { id: "notes", name: "Notes", group: "Office", path: "notes.md" }],
-    ]),
+    files,
     inboxCount: (each) => (each.title === "Chief" ? 2 : 0),
     open: new Set(),
     teams: new Set(),
@@ -111,6 +114,21 @@ describe("resolveForkBotsTab", () => {
     expect(phoneChatRest(candidates, ran.completedAt, false)).toEqual([later]);
     expect(phoneChatRest(candidates, ran.completedAt, true)).toBe(candidates);
     expect(outline(resolve({ waitingElsewhere: [threads[0]!] }))).not.toContain("Chief");
+  });
+  it("finds the same team in the phone palette and excludes ordinary chats", () => {
+    const rows = threads.map((thread) => ({
+      key: thread.title,
+      title: thread.title,
+      kind: "thread" as const,
+      searchTerms: [],
+      run: () => {},
+      ...(thread.botId ? { bot: files.get("env\n" + thread.botId) ?? null } : {}),
+    }));
+    expect(filterCommandPaletteItems(rows, "@office", []).map((row) => row.title)).toEqual([
+      "Email",
+      "Notes",
+    ]);
+    expect(filterCommandPaletteItems(rows, "@Reply", [])).toEqual([]);
   });
   it("opens teams and searches across closed teams", () => {
     expect(outline(resolve({ directory: true }))).toEqual(["Teams", "Other bots", "Office"]);
