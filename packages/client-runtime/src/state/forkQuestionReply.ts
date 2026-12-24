@@ -101,7 +101,11 @@ function reconcile(
       (request) => takesReply(request) && !passed.includes(request.requestId),
     );
     if (holds.message) passed = [...passed, ...waiting.map((request) => request.requestId)];
-    else if (!event.composerTaken) attached = waiting[0] ?? null;
+    else if (!event.composerTaken) {
+      // A chat message cannot approve a commit. Only attach feedback after an explicit Reply.
+      attached =
+        waiting.find((request) => !request.questions[0]?.forkFacts?.pullRequest?.botLands) ?? null;
+    }
   }
   const at =
     attached && attached !== state.attached && attached.requestId !== state.attached?.requestId

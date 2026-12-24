@@ -2,11 +2,14 @@ import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-li
 import {
   type ForkInboxPullRequestTarget,
   forkInboxPullRequestTarget,
+  threadLandingApproval,
+  type ThreadLandingProps,
   isForkInboxPullRequestUnreadable,
 } from "@t3tools/client-runtime/state/fork-inbox-pull-request";
 import type { ForkInboxQuestionItem } from "@t3tools/client-runtime/state/fork-inbox-text";
 import { pullRequestHostAnswer } from "@t3tools/client-runtime/state/pull-requests";
 import type { ForkPullRequestState } from "@t3tools/contracts";
+import { useGT } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { isElectron } from "../../env";
@@ -15,12 +18,13 @@ import { inboxThreadRef } from "../../state/forkInbox";
 import { pullRequestEnvironment } from "../../state/pullRequests";
 import { useEnvironmentQuery } from "../../state/query";
 import { PullRequestDetailPanel } from "../pullRequest/PullRequestDetailPanel";
-import type { InboxActions } from "./useInboxActions";
+import { InboxApproveToLand } from "./InboxApproveToLand";
+import { useInboxActions, type InboxActions } from "./useInboxActions";
 
 /** The pull request an entry is about, or null where nothing here can read it. */
 export function useInboxPullRequest(
   entry: Pick<ForkInboxEntry, "environmentId" | "threadId" | "category">,
-  item: ForkInboxQuestionItem,
+  item: Pick<ForkInboxQuestionItem, "questions">,
 ) {
   const serverConfigs = useServerConfigs();
   const target = forkInboxPullRequestTarget({
@@ -52,6 +56,8 @@ export function useInboxPullRequest(
   return {
     target,
     // A stored answer paints first, and a closed one may have been reopened since.
+    failed: !!query.failure,
+    refresh: query.refresh,
     current: query.isSuccess && !query.isPending ? query.data : null,
   };
 }
@@ -115,4 +121,35 @@ export function useSettleInboxPullRequest(props: {
     if (state !== undefined && state !== "open") settleCurrent();
   }, [state]);
   return settle;
+}
+
+/** Only mounted for an explicit request to approve a particular PR in the thread. */
+export function ThreadLanding(props: ThreadLandingProps) {
+  const review = useInboxPullRequest({ ...props.thread, category: "code" }, props.request);
+  const inboxActions = useInboxActions();
+  const gt = useGT();
+  if (!review?.target.landing || !review.current)
+    return (
+      <span className="text-xs text-muted-foreground">
+        {review && !review.failed ? gt`Checking pull request…` : gt`Pull request unavailable`}
+      </span>
+    );
+  const approve = threadLandingApproval(props, review.target, inboxActions);
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      <a
+        className="text-xs text-muted-foreground underline"
+        href={review.target.url}
+        target="_blank"
+        rel="noreferrer"
+      >
+        #{review.current.number} {review.current.headSha?.slice(0, 7)}
+      </a>
+      <InboxApproveToLand
+        shown={review.current}
+        approve={approve}
+        showNewest={async () => review.refresh()}
+      />
+    </div>
+  );
 }

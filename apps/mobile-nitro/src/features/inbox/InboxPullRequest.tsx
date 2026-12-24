@@ -2,6 +2,8 @@ import { useAtomValue } from "@effect/atom-react";
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
 import {
   forkInboxPullRequestTarget,
+  threadLandingApproval,
+  type ThreadLandingProps,
   isForkInboxPullRequestUnreadable,
 } from "@t3tools/client-runtime/state/fork-inbox-pull-request";
 import type { ForkInboxQuestionItem } from "@t3tools/client-runtime/state/fork-inbox-text";
@@ -50,7 +52,7 @@ const NO_DETAIL = Atom.make(AsyncResult.initial<PullRequestDetail, never>(false)
 /** The pull request an entry is about, or null where nothing here can read it. */
 export function useInboxPullRequest(
   entry: Pick<ForkInboxEntry, "environmentId" | "threadId" | "category">,
-  item: ForkInboxQuestionItem,
+  item: Pick<ForkInboxQuestionItem, "questions">,
 ) {
   const { environmentId, threadId } = entry;
   const serverConfigs = useAtomValue(environmentPresentations.serverConfigsAtom);
@@ -267,4 +269,21 @@ function MergeRow(props: { readonly pr: PullRequestDetail; readonly params: Pull
       <MergeControls pr={pr} />
     </OverviewContext.Provider>
   );
+}
+
+/** Only mounted for an explicit request to approve a particular PR in the thread. */
+export function ThreadLanding(props: ThreadLandingProps) {
+  const review = useInboxPullRequest({ ...props.thread, category: "code" }, props.request);
+  const m = useMessages();
+  const theme = useTheme();
+  if (!review?.target.landing || !review.current)
+    return (
+      <Text fontSize={14} color={theme.muted}>
+        {review && !review.error
+          ? m(msg("Checking pull request…"))
+          : m(msg("Pull request unavailable"))}
+      </Text>
+    );
+  const approve = threadLandingApproval(props, review.target, inboxActions);
+  return <InboxApproveToLand pr={review.current} approve={approve} showNewest={review.refresh} />;
 }
