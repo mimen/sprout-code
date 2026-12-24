@@ -1,3 +1,4 @@
+import { OrchestrationV2MessageSender } from "./forkMessageSender.ts"; // fork: device-sender
 import {
   ForkPreparedAction,
   ForkInboxAct,
@@ -28,7 +29,6 @@ import {
   CheckpointId,
   CheckpointRef,
   CheckpointScopeId,
-  ClientSurface,
   CommandId,
   ContextHandoffId,
   ContextTransferId,
@@ -60,7 +60,7 @@ import {
   TrimmedNonEmptyString,
   TurnItemId,
 } from "./baseSchemas.ts";
-import { AuthClientMetadataDeviceType, AuthMcpClientAccess } from "./auth.ts";
+import { AuthMcpClientAccess } from "./auth.ts";
 import { AssetImageDimensions } from "./assets.ts";
 import { ChatAttachment } from "./chatAttachment.ts";
 import { ThreadGuestShare } from "./guestShare.ts";
@@ -1795,17 +1795,7 @@ export const OrchestrationV2Notification = Schema.Struct({
 });
 export type OrchestrationV2Notification = typeof OrchestrationV2Notification.Type;
 
-// fork: device-sender. The device a user typed a message from, stamped by the server from the sending socket's
-// session. The agent runs on the server's machine, which may not be the user's.
-export const OrchestrationV2MessageSender = Schema.Struct({
-  label: Schema.optional(TrimmedNonEmptyString),
-  deviceType: AuthClientMetadataDeviceType,
-  os: Schema.optional(TrimmedNonEmptyString),
-  surface: Schema.optional(ClientSurface),
-  sameMachine: Schema.Boolean,
-  hostName: Schema.optional(TrimmedNonEmptyString),
-});
-export type OrchestrationV2MessageSender = typeof OrchestrationV2MessageSender.Type;
+export { OrchestrationV2MessageSender }; // fork: device-sender
 
 /** Why T3 Code compacted a thread on its own, on the `/compact` it sent. */
 export const OrchestrationV2IdleCompaction = Schema.Literals(["beforeCacheExpires", "onReturn"]);
