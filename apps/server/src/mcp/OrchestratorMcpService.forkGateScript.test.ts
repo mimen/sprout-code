@@ -361,6 +361,14 @@ it.effect("setting gateScript requires full-access/default within server ceiling
       code: "runtime_mode_escalation_denied",
     });
 
+    const autoClearDenied = yield* callWith(threadScopeFor(autoThreadId), {
+      scheduledTaskId: autoTask.id,
+      gateScript: null,
+    });
+    expect(declaredFailure(autoClearDenied)).toMatchObject({
+      code: "runtime_mode_escalation_denied",
+    });
+
     const autoToggle = yield* callWith(threadScopeFor(autoThreadId), {
       scheduledTaskId: autoTask.id,
       enabled: false,

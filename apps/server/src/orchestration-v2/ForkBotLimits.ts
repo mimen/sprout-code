@@ -72,7 +72,13 @@ export function forkBotRetrySource(
   return { originRunId: RunId.make(match[1]!), attempt };
 }
 
-/** The run whose message started this work, behind any retries and takeovers of it. */
+const CRASH_RESUME_MESSAGE_ID = /^message:fork-crash-resume:\d+:(.+)$/;
+export function forkCrashResumeOrigin(messageId: string): RunId | null {
+  const match = CRASH_RESUME_MESSAGE_ID.exec(messageId);
+  return match === null ? null : RunId.make(match[1]!);
+}
+
+/** The run whose message started this work, behind any retries, crash resumes, continuations, and takeovers of it. */
 export function forkBotOriginRun(
   run: OrchestrationV2Run,
   runs: ReadonlyArray<OrchestrationV2Run>,
@@ -81,7 +87,9 @@ export function forkBotOriginRun(
   for (const _ of runs) {
     const source =
       forkBotTakeoverSource(origin.userMessageId) ??
-      forkBotRetrySource(origin.userMessageId)?.originRunId;
+      forkBotRetrySource(origin.userMessageId)?.originRunId ??
+      forkCrashResumeOrigin(origin.userMessageId) ??
+      origin.restartContinuationOfRunId;
     const previous = runs.find((candidate) => candidate.id === source);
     if (previous === undefined) return origin;
     origin = previous;
@@ -347,14 +355,26 @@ const make = Effect.gen(function* () {
         AND run.provider_instance_id IN ${sql.in(instances)}
     `;
     if (rows.length === 0) return { gate: OPEN, provider, instances };
-    const failures = rows.map((row) => ({
-      at: Date.parse(row.at),
-      resetAt: row.resetAt === null ? null : Date.parse(row.resetAt) || null,
-      model: row.model,
-    }));
+    const failures = rows
+      .map((row) => ({
+        at: Date.parse(row.at),
+        resetAt: row.resetAt === null ? null : Date.parse(row.resetAt) || null,
+        model: row.model,
+      }))
+      .filter(
+        (failure) =>
+          failure.model === selection.model ||
+          !exhaustedUsageWindow(provider, now, failure.model) ||
+          exhaustedUsageWindow(provider, now, selection.model) !== undefined,
+      );
+    if (failures.length === 0) return { gate: OPEN, provider, instances };
     const latestAt = iso(Math.max(...failures.map(({ at }) => at)));
-    const [accepted] = yield* sql<{ readonly startedAt: string | null }>`
-      SELECT min(json_extract(payload_json, '$.startedAt')) AS "startedAt"
+    const acceptedRows = yield* sql<{
+      readonly model: string | null;
+      readonly startedAt: string | null;
+    }>`
+      SELECT json_extract(payload_json, '$.modelSelection.model') AS model,
+        min(json_extract(payload_json, '$.startedAt')) AS "startedAt"
       FROM orchestration_v2_projection_runs
       WHERE provider_instance_id IN ${sql.in(instances)}
         AND (completed_at IS NULL OR completed_at > ${latestAt})
@@ -364,7 +384,20 @@ const make = Effect.gen(function* () {
           OR (status IN ('running', 'waiting')
             AND json_extract(payload_json, '$.startedAt') <= ${iso(now - ACCEPTED_AFTER_MS)})
         )
+      GROUP BY model
     `;
+    const modelSpecificFailure = failures.some((failure) => failure.model === selection.model);
+    const matchingStarts = acceptedRows
+      .filter((row) => {
+        if (row.startedAt === null) return false;
+        if (row.model === selection.model) return true;
+        if (modelSpecificFailure) return false;
+        return row.model !== null && exhaustedUsageWindow(provider, now, row.model) === undefined;
+      })
+      .map((row) => Date.parse(row.startedAt!))
+      .filter(Number.isFinite);
+    const accepted =
+      matchingStarts.length === 0 ? undefined : { startedAt: iso(Math.min(...matchingStarts)) };
     return {
       gate: subscriptionGate({
         failures,
@@ -554,9 +587,12 @@ const make = Effect.gen(function* () {
               retryAt,
             );
       }
-      return options?.idle === true
-        ? result(home, null, null)
-        : result(home, { ...names, on: null }, retryAt ?? now + ACCEPTED_AFTER_MS);
+      if (options?.idle === true) {
+        return previous?.on != null
+          ? result(thread.modelSelection, previous, retryAt ?? now + ACCEPTED_AFTER_MS)
+          : result(home, null, null);
+      }
+      return result(home, { ...names, on: null }, retryAt ?? now + ACCEPTED_AFTER_MS);
     },
   );
 

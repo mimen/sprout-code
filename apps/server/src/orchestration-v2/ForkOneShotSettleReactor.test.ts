@@ -107,6 +107,11 @@ const settleCommandsAfter = (input: {
   readonly messages: ReadonlyArray<OrchestrationV2ConversationMessage>;
   readonly events: ReadonlyArray<OrchestrationV2DomainEvent>;
   readonly thread?: OrchestrationV2AppThread;
+  readonly subagents?: ReadonlyArray<{ readonly status: string }>;
+  readonly providerThreads?: ReadonlyArray<{
+    readonly pendingBackgroundTasks?: ReadonlyArray<unknown>;
+  }>;
+  readonly turnItems?: ReadonlyArray<{ readonly type: string; readonly status: string }>;
 }) =>
   Effect.gen(function* () {
     const commands = yield* Ref.make<ReadonlyArray<OrchestrationV2ServerCommand>>([]);
@@ -129,6 +134,9 @@ const settleCommandsAfter = (input: {
                   thread: input.thread ?? thread,
                   runs: input.runs,
                   runtimeRequests: [],
+                  subagents: input.subagents ?? [],
+                  providerThreads: input.providerThreads ?? [],
+                  turnItems: input.turnItems ?? [],
                   messages: input.messages.filter(
                     (message) =>
                       filter?.messageIds === undefined || filter.messageIds.includes(message.id),
@@ -232,5 +240,43 @@ describe("ForkOneShotSettleReactor", () => {
       });
       assert.deepStrictEqual(commands, []);
     }),
+  );
+
+  it.effect(
+    "does not settle while a PR watch, subagent, secret request, or newer failed run exists (H3)",
+    () =>
+      Effect.gen(function* () {
+        const run = makeRun(1, "completed");
+        const withWatch = yield* settleCommandsAfter({
+          runs: [run],
+          messages: [makeMessage(1, true)],
+          events: [runUpdated(run)],
+          providerThreads: [{ pendingBackgroundTasks: [{ taskId: "pull-request-watch:1" }] }],
+        });
+        assert.deepStrictEqual(withWatch, []);
+
+        const withSubagent = yield* settleCommandsAfter({
+          runs: [run],
+          messages: [makeMessage(1, true)],
+          events: [runUpdated(run)],
+          subagents: [{ status: "running" }],
+        });
+        assert.deepStrictEqual(withSubagent, []);
+
+        const withSecret = yield* settleCommandsAfter({
+          runs: [run],
+          messages: [makeMessage(1, true)],
+          events: [runUpdated(run)],
+          turnItems: [{ type: "secret_request", status: "pending" }],
+        });
+        assert.deepStrictEqual(withSecret, []);
+
+        const withNewerFailed = yield* settleCommandsAfter({
+          runs: [run, makeRun(2, "failed")],
+          messages: [makeMessage(1, true), makeMessage(2, false)],
+          events: [runUpdated(run)],
+        });
+        assert.deepStrictEqual(withNewerFailed, []);
+      }),
   );
 });

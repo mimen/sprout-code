@@ -77,15 +77,20 @@ export interface ForkBotRunPost {
 /** The hub row for one bot run: `started_at` is the run's own start, so start and finish pair up. */
 export function forkBotRunPost(input: {
   readonly botId: string;
-  readonly run: Pick<OrchestrationV2Run, "id" | "status" | "startedAt" | "completedAt">;
+  readonly run: Pick<
+    OrchestrationV2Run,
+    "id" | "status" | "requestedAt" | "startedAt" | "completedAt"
+  >;
   readonly trigger: ForkBotRunTrigger;
   readonly finished: boolean;
 }): ForkBotRunPost | null {
   const { run } = input;
-  if (run.startedAt === null) return null;
+  const startedAt =
+    run.startedAt ?? (input.finished && run.status === "failed" ? run.requestedAt : null);
+  if (startedAt === null) return null;
   const base = {
     job_id: `t3.bot.${input.botId}`,
-    started_at: DateTime.toEpochMillis(run.startedAt),
+    started_at: DateTime.toEpochMillis(startedAt),
     reporter: "t3" as const,
   };
   if (!input.finished) return { ...base, detail: `started · ${input.trigger} · ${run.id}` };
@@ -93,7 +98,7 @@ export function forkBotRunPost(input: {
   if (finished === undefined) return null;
   return {
     ...base,
-    finished_at: DateTime.toEpochMillis(run.completedAt ?? run.startedAt),
+    finished_at: DateTime.toEpochMillis(run.completedAt ?? startedAt),
     exit: finished.exit,
     detail: `${finished.word} · ${input.trigger} · ${run.id}`,
   };
@@ -143,12 +148,8 @@ const make = Effect.gen(function* () {
     return token;
   });
 
-  const post = Effect.fn("ForkBotHubReporter.post")(function* (body: ForkBotRunPost) {
-    const settings = yield* serverSettings.getSettings;
-    const base = settings.forkBotHubUrl.replace(/\/+$/, "");
-    if (base === "" || settings.forkBotHubBearer === "") return;
-    const token = yield* readBearer(settings.forkBotHubBearer);
-    const response = yield* http
+  const sendPost = (base: string, token: string, body: ForkBotRunPost) =>
+    http
       .execute(
         HttpClientRequest.post(`${base}/ingest/run`).pipe(
           HttpClientRequest.setHeader("Authorization", `Bearer ${token}`),
@@ -156,7 +157,18 @@ const make = Effect.gen(function* () {
         ),
       )
       .pipe(Effect.timeout("15 seconds"));
-    if (response.status === 401 || response.status === 403) yield* Ref.set(bearer, null);
+
+  const post = Effect.fn("ForkBotHubReporter.post")(function* (body: ForkBotRunPost) {
+    const settings = yield* serverSettings.getSettings;
+    const base = settings.forkBotHubUrl.replace(/\/+$/, "");
+    if (base === "" || settings.forkBotHubBearer === "") return;
+    let response = yield* sendPost(base, yield* readBearer(settings.forkBotHubBearer), body);
+    if (response.status === 401 || response.status === 403) {
+      yield* Ref.set(bearer, null);
+      if (settings.forkBotHubBearer.startsWith("op://")) {
+        response = yield* sendPost(base, yield* readBearer(settings.forkBotHubBearer), body);
+      }
+    }
     yield* HttpClientResponse.filterStatusOk(response);
   });
 

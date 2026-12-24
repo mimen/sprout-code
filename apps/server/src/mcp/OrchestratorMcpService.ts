@@ -2926,7 +2926,7 @@ const make = Effect.gen(function* () {
       function* (scope, input) {
         const { parent, limits } = yield* loadCaller(scope, ["runs"]);
         // fork: scheduled-task-gate-script
-        if (input.gateScript != null) yield* requireGateScriptAccess(scope, limits);
+        if (input.gateScript !== undefined) yield* requireGateScriptAccess(scope, limits);
         const existing = yield* loadScheduledTask(input.scheduledTaskId, limits);
         yield* assertLiveCallerForOtherProject(scope, parent, existing.projectId);
         if (

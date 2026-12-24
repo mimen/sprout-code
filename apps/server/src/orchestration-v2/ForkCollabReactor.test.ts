@@ -193,4 +193,31 @@ it.layer(layerTest)("ForkCollabReactor", (it) => {
       assert.deepStrictEqual(thread.coOwnerBotThreadIds, []);
     }),
   );
+
+  it.effect("replaces an unread activity note when the collab thread settles (H9)", () =>
+    Effect.gen(function* () {
+      const ads = yield* create("bot:ads-4", { botId: "ads" });
+      const events = yield* create("bot:events-4", { botId: "events" });
+      const shared = yield* create("thread:settling-collab");
+      yield* editOwner(shared, "add", ads);
+      yield* editOwner(shared, "add", events);
+      yield* react([yield* runEnds(shared)]);
+      assert.equal((yield* inboxOf(ads)).notes.length, 1);
+      assert.include((yield* inboxOf(ads)).notes[0]!.text, "new activity");
+
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const { thread: sharedThread } = yield* orchestrator.getThreadRecords(shared, []);
+      yield* react([
+        {
+          type: "thread.settled",
+          threadId: shared,
+          occurredAt: yield* DateTime.now,
+          payload: sharedThread,
+        } as OrchestrationV2DomainEvent,
+      ]);
+      const { notes } = yield* inboxOf(ads);
+      assert.equal(notes.length, 1);
+      assert.include(notes[0]!.text, "was settled");
+    }),
+  );
 });

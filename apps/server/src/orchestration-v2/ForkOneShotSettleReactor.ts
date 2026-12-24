@@ -10,6 +10,7 @@ import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
 import { forkParked } from "../serverActivation.ts";
+import { forkBotOriginRun } from "./ForkBotLimits.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 
@@ -36,18 +37,45 @@ const make = Effect.gen(function* () {
 
   const settleIfOneShot = Effect.fn("ForkOneShotSettleReactor.settleIfOneShot")(
     function* (input: { readonly threadId: ThreadId; readonly run: OrchestrationV2Run }) {
-      const { thread, runs, runtimeRequests, messages } = yield* projections.getThreadRecords(
-        input.threadId,
-        ["runs", "runtimeRequests", "messages"],
-        { messageIds: [input.run.userMessageId] },
-      );
-      const message = messages.find((candidate) => candidate.id === input.run.userMessageId);
-      if (!messageIsOneShot(message?.context)) return;
+      const { thread, runs, runtimeRequests, messages, subagents, providerThreads, turnItems } =
+        yield* projections.getThreadRecords(
+          input.threadId,
+          ["runs", "runtimeRequests", "messages", "subagents", "providerThreads", "turnItems"],
+          { messageIds: [input.run.userMessageId], turnItemTypes: ["secret_request"] },
+        );
+      let message = messages.find((candidate) => candidate.id === input.run.userMessageId);
+      if (!messageIsOneShot(message?.context)) {
+        const origin = forkBotOriginRun(input.run, runs);
+        if (origin.id === input.run.id) return;
+        const originRecords = yield* projections.getThreadRecords(input.threadId, ["messages"], {
+          messageIds: [origin.userMessageId],
+        });
+        message = originRecords.messages.find((candidate) => candidate.id === origin.userMessageId);
+        if (!messageIsOneShot(message?.context)) return;
+      }
       // A pinned thread is one the user is keeping in view; settling would unpin it.
       if (thread.archivedAt !== null || thread.pinnedAt != null) return;
       if (thread.settledOverride === "settled") return;
-      if (runs.some((run) => ACTIVE_RUN_STATUSES.has(run.status))) return;
+      if (
+        runs.some((run) => run.ordinal > input.run.ordinal || ACTIVE_RUN_STATUSES.has(run.status))
+      )
+        return;
       if (runtimeRequests.some((request) => request.status === "pending")) return;
+      if (
+        (subagents ?? []).some(
+          (task) =>
+            task.status === "pending" || task.status === "running" || task.status === "waiting",
+        )
+      )
+        return;
+      if ((providerThreads ?? []).some((pt) => (pt.pendingBackgroundTasks ?? []).length > 0))
+        return;
+      if (
+        (turnItems ?? []).some(
+          (item) => item.type === "secret_request" && item.status === "pending",
+        )
+      )
+        return;
       yield* orchestrator.dispatch({
         type: "thread.settle",
         // Deterministic, so a replayed completion cannot settle the thread a second time.

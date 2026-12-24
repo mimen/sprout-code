@@ -29,7 +29,11 @@ import * as ServerSettings from "../serverSettings.ts";
 import { isNativeMaintenanceCommand } from "./CommandPolicy.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
-import { restartContinuationBlockReason } from "./RestartBackgroundNote.ts";
+import {
+  continuationFailedBeforePrompt,
+  restartContinuationBlockReason,
+} from "./RestartBackgroundNote.ts";
+import { forkBotRetrySource, forkBotTakeoverSource } from "./ForkBotLimits.ts";
 import { restartStopRequested } from "./RestartContinuation.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 
@@ -46,14 +50,41 @@ const resumeMessageId = (originRunId: RunId, attempt: number) =>
   MessageId.make(`${MESSAGE_PREFIX}${attempt}:${originRunId}`);
 
 /** Which run crashed first, and how often its work has been resumed since. */
-function crashResumeSource(run: Pick<OrchestrationV2Run, "id" | "userMessageId">): {
+function crashResumeSource(
+  run: Pick<OrchestrationV2Run, "id" | "userMessageId" | "restartContinuationOfRunId">,
+  runs: ReadonlyArray<
+    Pick<OrchestrationV2Run, "id" | "userMessageId" | "restartContinuationOfRunId">
+  > = [],
+): {
   readonly originRunId: RunId;
   readonly resumes: number;
 } {
-  const match = RESUME_MESSAGE.exec(run.userMessageId);
-  return match === null
-    ? { originRunId: run.id, resumes: 0 }
-    : { originRunId: RunId.make(match[2]!), resumes: Number(match[1]) };
+  let cursor = run;
+  let resumes = 0;
+  const visited = new Set<RunId>();
+  while (!visited.has(cursor.id)) {
+    visited.add(cursor.id);
+    const match = RESUME_MESSAGE.exec(cursor.userMessageId);
+    if (match !== null) {
+      const originRunId = RunId.make(match[2]!);
+      const count = Number(match[1]);
+      if (runs.length === 0) return { originRunId, resumes: count };
+      resumes += count;
+      const parent = runs.find((candidate) => candidate.id === originRunId);
+      if (parent === undefined) return { originRunId, resumes };
+      cursor = parent;
+      continue;
+    }
+    const previousId =
+      forkBotTakeoverSource(cursor.userMessageId) ??
+      forkBotRetrySource(cursor.userMessageId)?.originRunId ??
+      cursor.restartContinuationOfRunId;
+    if (previousId === undefined) return { originRunId: cursor.id, resumes };
+    const previous = runs.find((candidate) => candidate.id === previousId);
+    if (previous === undefined) return { originRunId: cursor.id, resumes };
+    cursor = previous;
+  }
+  return { originRunId: cursor.id, resumes };
 }
 
 /**
@@ -250,12 +281,12 @@ export const layer = Layer.effect(
       if (thread.providerInstanceId !== run.providerInstanceId) return "provider-changed";
       if (runs.some((other) => other.ordinal > run.ordinal || isUnderWay(other)))
         return "newer-run";
-      const { originRunId, resumes } = crashResumeSource(run);
+      const { originRunId, resumes } = crashResumeSource(run, runs);
       if (resumes >= MAX_RESUMES) return "limit";
 
       // A resumed run that dies early may never have read what the runs before it left unfinished.
       const chain = runs.filter(
-        (candidate) => crashResumeSource(candidate).originRunId === originRunId,
+        (candidate) => crashResumeSource(candidate, runs).originRunId === originRunId,
       );
       const origin = chain.find((candidate) => candidate.id === originRunId);
       const { turnItems, runtimeRequests, providerTurns, messages } =
@@ -276,6 +307,10 @@ export const layer = Layer.effect(
         );
       const crash = agentCrash(turnItems, runId);
       if (crash === "no") return "not-a-crash";
+      // Let ForkBotRetryReactor own ambiguous code-less bot failures with its backoff schedule.
+      if (thread.botId != null && crash === "if-session-died") return "bot-retry";
+      // Let upstream's continuation retry preserve restart background-work notes and linkage.
+      if (continuationFailedBeforePrompt(run, providerTurns)) return "continuation-retry";
       // The session's end is recorded just after the run's, so it is only asked for at the end.
       if (crash === "if-session-died" && when === "at-resume") {
         const sessionId = providerThreads.find(
