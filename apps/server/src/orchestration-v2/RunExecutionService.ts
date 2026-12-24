@@ -50,6 +50,7 @@ import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ForkBots from "./ForkBots.ts"; // fork: bots
 import { forkCollabInstructions } from "./ForkCollabReactor.ts"; // fork: collab
+import { forkRetryFinalRunWrite } from "./forkFinalizationRetry.ts"; // fork: live-turn-guard
 import * as CheckpointService from "./CheckpointService.ts";
 import { ThreadViewers } from "./ThreadViewers.ts";
 import { makeTurnUsageCheckpoints } from "./turnUsageCheckpoints.ts";
@@ -1364,27 +1365,36 @@ export const layer: Layer.Layer<
                 runId: input.run.id,
                 cause,
               });
-              yield* writeFinalRunEvents({
-                run: input.run,
-                rootNode: input.rootNode,
-                checkpointScope: input.checkpointScope,
-                providerThread: input.providerThread,
-                attempt: input.attempt,
-                terminal: makeFailedTerminalEvent(
-                  makeProviderFailure({
-                    cause: Cause.squash(cause),
-                    message: "Run preparation failed.",
-                    class: "unknown",
-                  }),
-                  input.providerTurnOrdinal * 100 + 1,
-                ),
-                failureItemPersisted: false,
-                refreshAfterTurn,
-                writeIfRunCurrent: {
-                  activeAttemptId: input.attemptId,
-                  expectedStatus: "running",
+              yield* forkRetryFinalRunWrite(
+                // fork: live-turn-guard
+                writeFinalRunEvents({
+                  run: input.run,
+                  rootNode: input.rootNode,
+                  checkpointScope: input.checkpointScope,
+                  providerThread: input.providerThread,
+                  attempt: input.attempt,
+                  terminal: makeFailedTerminalEvent(
+                    makeProviderFailure({
+                      cause: Cause.squash(cause),
+                      message: "Run preparation failed.",
+                      class: "unknown",
+                    }),
+                    input.providerTurnOrdinal * 100 + 1,
+                  ),
+                  failureItemPersisted: false,
+                  refreshAfterTurn,
+                  writeIfRunCurrent: {
+                    activeAttemptId: input.attemptId,
+                    expectedStatus: "running",
+                  },
+                }),
+                {
+                  scope,
+                  runId: input.run.id,
+                  attemptId: input.attemptId,
+                  isPermanent: hasUniqueViolation,
                 },
-              });
+              );
               return null;
             }),
           ),
@@ -2823,27 +2833,36 @@ export const layer: Layer.Layer<
                   Effect.flatMap((latestItemOrdinal) =>
                     Ref.get(openRunOwnedSubagents).pipe(
                       Effect.flatMap((openSubagents) =>
-                        writeFinalRunEvents({
-                          run: input.run,
-                          rootNode: input.rootNode,
-                          checkpointScope: input.checkpointScope,
-                          providerThread,
-                          attempt: input.attempt,
-                          writeIfRunCurrent: {
-                            activeAttemptId: input.attempt.id,
-                            expectedStatus: "running",
+                        forkRetryFinalRunWrite(
+                          // fork: live-turn-guard
+                          writeFinalRunEvents({
+                            run: input.run,
+                            rootNode: input.rootNode,
+                            checkpointScope: input.checkpointScope,
+                            providerThread,
+                            attempt: input.attempt,
+                            writeIfRunCurrent: {
+                              activeAttemptId: input.attempt.id,
+                              expectedStatus: "running",
+                            },
+                            openRunOwnedSubagents: openSubagents,
+                            terminal: makeFailedTerminalEvent(
+                              makeProviderFailure({
+                                cause: Cause.squash(cause),
+                                class: Exit.isFailure(shouldStart) ? "unknown" : "provider_error",
+                              }),
+                              latestItemOrdinal + 1,
+                            ),
+                            failureItemPersisted: false,
+                            refreshAfterTurn,
+                          }),
+                          {
+                            scope,
+                            runId: input.run.id,
+                            attemptId: input.attempt.id,
+                            isPermanent: hasUniqueViolation,
                           },
-                          openRunOwnedSubagents: openSubagents,
-                          terminal: makeFailedTerminalEvent(
-                            makeProviderFailure({
-                              cause: Cause.squash(cause),
-                              class: Exit.isFailure(shouldStart) ? "unknown" : "provider_error",
-                            }),
-                            latestItemOrdinal + 1,
-                          ),
-                          failureItemPersisted: false,
-                          refreshAfterTurn,
-                        }),
+                        ),
                       ),
                     ),
                   ),
