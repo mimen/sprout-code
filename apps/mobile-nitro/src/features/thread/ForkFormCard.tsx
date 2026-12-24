@@ -25,6 +25,9 @@ export function forkFormQuestions(
   }));
 }
 
+export const forkSignsIn = (request: ThreadPendingUserInput) =>
+  request.questions[0]?.forkSignInInstanceId !== undefined;
+
 /** What a question adds under its text: its context, a prepared action, a sign-in. */
 export function ForkFormExtras(props: {
   readonly threadRef: ScopedThreadRef;

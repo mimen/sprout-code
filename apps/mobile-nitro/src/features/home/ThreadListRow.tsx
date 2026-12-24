@@ -1319,22 +1319,13 @@ export function threadRowsEqual(left: ThreadRowData, right: ThreadRowData): bool
   );
 }
 
-/** fork: no-project-label. A slim row without a project hides the icon it would draw for one. */
-function forkRowContext({ item, context }: ThreadRowData): ThreadRowContext {
-  if (item.item.variant === "card" || forkShownProject(context.project)) return context;
-  const { rowLayout } = context;
-  const icon = { id: "projectIcon", form: null, key: "projectIcon" } as const;
-  return { ...context, rowLayout: { ...rowLayout, hidden: [...rowLayout.hidden, icon] } };
-}
-
 function ThreadListRowView(props: ThreadRowData) {
   const theme = useTheme();
   const rowStyles = themeRowStyles(theme);
   const m = useMessages();
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
   const splitRole = useSplitRole();
-  const { item } = props;
-  const context = forkRowContext(props); // fork: no-project-label
+  const { item, context } = props;
   const { thread, variant } = item.item;
   const snoozedRow = item.item.snoozed;
   const project = context.project;
@@ -1733,9 +1724,9 @@ function ThreadListRowView(props: ThreadRowData) {
     variant !== "card" &&
     firstIssue !== undefined &&
     !context.rowLayout.hidden.some((token) => token.id === "issues");
-  const showsSlimProjectIcon = !context.rowLayout.hidden.some(
-    (token) => token.id === "projectIcon",
-  );
+  const showsSlimProjectIcon =
+    forkShownProject(project) !== null && // fork: no-project-label
+    !context.rowLayout.hidden.some((token) => token.id === "projectIcon");
   const grouped = outline !== undefined;
   const replacesProjectIcon =
     selectionMode &&

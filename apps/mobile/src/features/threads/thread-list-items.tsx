@@ -1,8 +1,7 @@
 import { ForkInboxCount } from "../home/ForkInboxCount"; // fork: inbox
 import { ForkBotTitle, ForkThreadBotMark, ForkThreadOwners } from "./forkBotIcon"; // fork: bots, owner-item
-import { editThreadOwner, useForkOwnerMenu } from "./forkThreadOwnersMenu"; // fork: collab
+import { editThreadOwner, forkOwnerMenu } from "./forkThreadOwnersMenu"; // fork: collab
 import { forkBotIconInPlace, forkRowContent, forkUnmarkedTitle } from "./forkThreadRow"; // fork: bots
-import { forkContentProject, forkRowLayout } from "./forkThreadRow"; // fork: no-project-label
 import { ForkNoWords, ForkWords } from "./forkThreadRow"; // fork: compact-status
 import {
   threadGroupRowLayout,
@@ -182,6 +181,7 @@ import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { pullRequestStatus } from "../pull-requests/pullRequestStatus";
 import {
   forkNoProjectLayout, // fork: no-project-label
+  forkShownProject, // fork: no-project-label
   resolveSidebarRowLines,
   sidebarRowStatusCompact, // fork: compact-status
   type SidebarRowLayout,
@@ -1314,7 +1314,7 @@ export const ThreadListPendingRow = memo(function ThreadListPendingRow(props: {
       "text-base font-t3-medium",
       selected ? selectedThreadRowColors.foregroundClassName : rowAppearance.foregroundClassName,
     ),
-    project: props.project,
+    project: forkShownProject(props.project), // fork: no-project-label
     projectIconFallbacks: props.projectIconFallbacks,
     branch: branch ?? null,
     isWorktree: false,
@@ -1548,6 +1548,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   const {
     thread,
     variant,
+    rowLayout,
     onSelectThread,
     onOpenThreadPullRequests,
     onDeleteThread,
@@ -1566,10 +1567,8 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     onStartMultiSelect,
     onToggleMultiSelect,
   } = props;
-  const rowLayout = forkRowLayout(props); // fork: no-project-label
-  const botIconInPlace = forkBotIconInPlace(props); // fork: bots
   const snoozedRow = props.snoozed === true;
-  const pinnedRow = props.pinned === true;
+  const pinnedRow = props.pinned === true && !props.outline; // fork: pin-chip. A group's heading has it.
   const selectionMode = props.selectionMode === true;
   const multiSelected = selectionMode && props.multiSelected === true;
   const inFolder = variant === "folder";
@@ -1934,10 +1933,9 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     ];
   }, [gt, props.canGroupThreads, props.threadGroups, thread.group]);
   const canMarkUnread = canMarkThreadUnread(thread);
-  const ownerMenuItems = useForkOwnerMenu(thread); // fork: collab
   const secondaryMetaItems = useMemo<MenuAction[]>(
     () => [
-      ...ownerMenuItems, // fork: collab
+      ...forkOwnerMenu(thread, gt), // fork: collab
       ...(canMarkUnread
         ? [{ id: "mark-unread", title: gt`Mark unread`, image: "envelope.badge" }]
         : []),
@@ -1949,7 +1947,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         m,
       ),
     ],
-    [canMarkUnread, gt, m, props.titleRegenerationSupported, isRegeneratingTitle, ownerMenuItems],
+    [canMarkUnread, gt, m, props.titleRegenerationSupported, isRegeneratingTitle, thread],
   );
   const menuActions = useMemo<MenuAction[]>(() => {
     const localized = (action: UnresolvedMenuAction): MenuAction => ({
@@ -2415,10 +2413,11 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   };
   const showsError =
     (rawStatus === "failed" || rawStatus === "limited") && Boolean(thread.runtime?.lastError);
-  const showsPin = pinnedRow && !grouped; // fork: pin-chip. A pinned group's heading has the pin.
   // fork: inbox
   const inboxBadge = props.inboxCount ? <ForkInboxCount count={props.inboxCount} /> : null;
-  const hasTopTrailing = Boolean(inboxBadge || props.hasQueuedMessages || showsPin || hostPressure);
+  const hasTopTrailing = Boolean(
+    inboxBadge || props.hasQueuedMessages || pinnedRow || hostPressure,
+  );
   const statusCompact = sidebarRowStatusCompact(rowLayout); // fork: compact-status
   const statusNode = pendingSync ? (
     <Text className={cn("text-xs", rowItemContent.tone.time)}>{pendingLabel}</Text>
@@ -2503,7 +2502,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       projectIconReplacement={
         replacesProjectIcon ? (
           selectionCheckbox
-        ) : botIconInPlace && thread.botId ? ( // fork: bots
+        ) : thread.botId && forkBotIconInPlace(props) ? ( // fork: bots
           <View className="items-center" style={{ width: metrics.projectIconSize }}>
             <ForkThreadBotMark environmentId={thread.environmentId} botId={thread.botId} />
           </View>
@@ -2526,7 +2525,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
           <>
             {inboxBadge /* fork: inbox */}
             {props.hasQueuedMessages ? <QueuedMessageIcon selected={selected} /> : null}
-            {showsPin ? ( // fork: pin-chip
+            {pinnedRow ? (
               <SymbolView
                 name="pin"
                 size={11}
@@ -2752,6 +2751,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
               {selectionCheckbox}
               {!inFolder &&
               props.project &&
+              forkShownProject(props.project) && // fork: no-project-label
               !rowLayout.hidden.some((token) => token.id === "projectIcon") ? (
                 <View className={selected && snoozedRow ? undefined : "opacity-40"}>
                   <ProjectFavicon
@@ -2802,7 +2802,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
               />
             ) : null}
           </View>
-          {showsPin ? ( // fork: pin-chip
+          {pinnedRow ? (
             <SymbolView
               name="pin"
               size={11}
@@ -3036,8 +3036,7 @@ export function threadRowItemNode(
   content: ThreadRowItemContent,
   m: M = mSource,
 ): ReactNode {
-  const { metrics, tone, pr, agents } = content;
-  const project = forkContentProject(content.project); // fork: no-project-label
+  const { metrics, tone, project, pr, agents } = content;
   switch (token.id) {
     case "title":
       // fork: bots
@@ -3322,7 +3321,7 @@ export function ThreadRowLines(props: {
       0,
       layout[titleLine].findIndex((token) => token.id === "title"),
     )
-    .some((token) => token.id === "projectIcon" && itemNode(token) !== null) // fork: no-project-label
+    .some((token) => token.id === "projectIcon" && content.project)
     ? metrics.projectIconSize + 8
     : 0;
   const renderItems = (tokens: ReadonlyArray<SidebarRowToken>, onTitleLine: boolean) =>

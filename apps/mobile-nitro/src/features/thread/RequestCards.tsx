@@ -3,6 +3,7 @@ import {
   ForkFormAction,
   ForkFormExtras,
   forkFormQuestions,
+  forkSignsIn,
 } from "./ForkFormCard.tsx"; // fork: inbox
 import { useAtomValue } from "@effect/atom-react";
 import { isPendingUserInputOptionSelected } from "@t3tools/client-runtime/state/pending-user-input";
@@ -346,7 +347,6 @@ export function PendingUserInputCard(props: {
   const answers = buildPendingUserInputAnswers(request.questions, drafts);
   const canRespond = request.responseCapability !== "not_resumable";
   const disabled = !canRespond || responding;
-  const signIn = request.questions[0]?.forkSignInInstanceId; // fork: inbox
   const stop = props.onStop ? (
     <View
       layout={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
@@ -550,7 +550,7 @@ export function PendingUserInputCard(props: {
           />
         </View>
         <ForkFormAction
-          hidden={signIn !== undefined} // fork: inbox
+          hidden={forkSignsIn(request)} // fork: inbox
         >
           <Button
             label={m(msg("Submit answers"))}
@@ -572,7 +572,7 @@ export function PendingUserInputCard(props: {
           onPress={() => void dismissUserInput(props.threadRef, request)}
         />
       ) : null}
-      {signIn || props.canOperate ? null : ( // fork: inbox
+      {forkSignsIn(request) || props.canOperate ? null : ( // fork: inbox
         <Text fontSize={12} color={theme.tertiary}>
           {m(msg("This connection cannot submit answers."))}
         </Text>

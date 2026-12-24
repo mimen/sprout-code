@@ -87,8 +87,7 @@ import { GuestBubbleTint, GuestMessageName } from "./guestMessageStyle";
 import { ThreadGuestPendingMessage, useThreadGuestShare } from "./ThreadGuestShareBar";
 import { LinkRequestCard } from "./LinkRequestCard";
 import { FeedbackRequestCard } from "./FeedbackRequestCard";
-import { CommaDraftCard } from "./CommaDraftCard"; // fork: comma-drafts
-import { ForkQuestionMark, ForkQuestionRow } from "./ForkQuestionCard"; // fork: inbox
+import { renderForkFeedRow } from "./forkFeedRow"; // fork: inbox, comma-drafts
 import { useForkQuestionPlaces } from "./forkQuestionPlaces"; // fork: inbox
 import { HandoffRequestCard } from "./HandoffRequestCard";
 import { SecretRequestCard } from "./SecretRequestCard";
@@ -309,7 +308,6 @@ import {
   isContextHandoffActivityGroup,
   isLinkRequestActivityGroup,
   isFeedbackRequestActivityGroup,
-  isCommaDraftActivityGroup, // fork: comma-drafts
   isForkQuestionItem, // fork: inbox
   isHandoffRequestActivityGroup,
   isSecretRequestActivityGroup,
@@ -2655,17 +2653,6 @@ function renderFeedEntry(
     );
   }
 
-  if (entry.type === "activity-group" && isCommaDraftActivityGroup(entry)) {
-    // fork: comma-drafts
-    return (
-      <CommaDraftCard
-        threadId={props.threadId} // fork: inbox
-        environmentId={props.environmentId}
-        projectedItem={entry.activities[0]!.projectedItem}
-      />
-    );
-  }
-
   if (entry.type === "activity-group" && isHandoffRequestActivityGroup(entry)) {
     return (
       <HandoffRequestCard
@@ -4614,6 +4601,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const settling = props.feed.length > 0 && landedListKey !== feedThreadKey;
   const landingFallback = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reportMetrics = (ready: boolean) => {
+    measureForkQuestions(); // fork: inbox
     const state = listRef.current?.getState();
     if (!state) return;
     // Opening at the last user message lands when that scroll does, not at the end it starts from.
@@ -4979,7 +4967,6 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   });
   const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { nativeEvent } = event;
-    measureForkQuestions(); // fork: inbox
     reportHeaderMaterialVisibility(
       nativeEvent.contentOffset.y + (usesNativeAutomaticInsets ? barInset : 0) > 6,
     );
@@ -5003,7 +4990,6 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   };
   const handleTotalSizeChange = () => {
     handleMetricsChange();
-    measureForkQuestions(); // fork: inbox
     scheduleHistoryAutoLoadSettle();
   };
   const handleHeaderSizeChange = (size: number) => {
@@ -5479,68 +5465,61 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
               iconColor={iconSubtleColor}
             />
           ) : null}
-          {/* fork: inbox */}
-          <ForkQuestionMark passages={forkPassages} rowId={info.item.id} />
-          <ForkQuestionRow
-            row={info.item}
-            explained={forkPassages.explained}
-            workspaceRoot={props.workspaceRoot ?? null}
-          >
-            {renderFeedEntry(info, {
-              m,
-              detailRef: props.detailRef,
-              formatMessageTime,
-              environmentId: props.environmentId,
-              dispatchingMessageId: props.dispatchingMessageId,
-              pendingFoldMessageId,
-              setupFoldRowId,
-              worktreeSetup: props.worktreeSetup,
-              setupDetailsOpen,
-              onOpenSetupDetails: openSetupDetails,
-              onEditPendingMessage: props.onEditPendingMessage,
-              onOpenAgents: props.onOpenAgents,
-              onUseArtifactTemplate: props.onUseArtifactTemplate,
-              onCiteAssistantText: props.onCiteAssistantText,
-              threadId: props.threadId,
-              copiedRowId,
-              expandedWorkRows,
-              workRowSizing,
-              workGroupScrollPositions,
-              unsettledTurnId,
-              runlessWorkActive,
-              compactionLabelsByEntryId,
-              locale,
-              onCancelPendingWorkRowCopy: cancelPendingWorkRowCopy,
-              onCopyWorkRow,
-              onToggleWorkGroup,
-              onToggleWorkRow,
-              onToggleToolRow,
-              onToggleUserMessage,
-              onToggleTurnFold,
-              onPressPreview,
-              onPlaybackStart: onInlinePlaybackStart,
-              markdownLinkHandlers,
-              renderMarkdownImage,
-              renderViewedImage,
-              renderReasoning,
-              iconSubtleColor,
-              replyActionSize,
-              screenColor,
-              userBubbleColor,
-              markdownStyles,
-              reviewCommentColors,
-              reviewCommentBubbleWidth,
-              themeAppearance,
-              duoColumns,
-              userBubbleMaxWidth,
-              markdownContentWidth,
-              contentWidth,
-              threadTitle: props.threadTitle,
-              skills: props.skills,
-              workspaceRoot: props.workspaceRoot,
-              workflowOpening,
-            })}
-          </ForkQuestionRow>
+          {renderForkFeedRow(forkPassages, renderFeedEntry)(info, {
+            // fork: inbox
+            m,
+            detailRef: props.detailRef,
+            formatMessageTime,
+            environmentId: props.environmentId,
+            dispatchingMessageId: props.dispatchingMessageId,
+            pendingFoldMessageId,
+            setupFoldRowId,
+            worktreeSetup: props.worktreeSetup,
+            setupDetailsOpen,
+            onOpenSetupDetails: openSetupDetails,
+            onEditPendingMessage: props.onEditPendingMessage,
+            onOpenAgents: props.onOpenAgents,
+            onUseArtifactTemplate: props.onUseArtifactTemplate,
+            onCiteAssistantText: props.onCiteAssistantText,
+            threadId: props.threadId,
+            copiedRowId,
+            expandedWorkRows,
+            workRowSizing,
+            workGroupScrollPositions,
+            unsettledTurnId,
+            runlessWorkActive,
+            compactionLabelsByEntryId,
+            locale,
+            onCancelPendingWorkRowCopy: cancelPendingWorkRowCopy,
+            onCopyWorkRow,
+            onToggleWorkGroup,
+            onToggleWorkRow,
+            onToggleToolRow,
+            onToggleUserMessage,
+            onToggleTurnFold,
+            onPressPreview,
+            onPlaybackStart: onInlinePlaybackStart,
+            markdownLinkHandlers,
+            renderMarkdownImage,
+            renderViewedImage,
+            renderReasoning,
+            iconSubtleColor,
+            replyActionSize,
+            screenColor,
+            userBubbleColor,
+            markdownStyles,
+            reviewCommentColors,
+            reviewCommentBubbleWidth,
+            themeAppearance,
+            duoColumns,
+            userBubbleMaxWidth,
+            markdownContentWidth,
+            contentWidth,
+            threadTitle: props.threadTitle,
+            skills: props.skills,
+            workspaceRoot: props.workspaceRoot,
+            workflowOpening,
+          })}
           {props.worktreeSetup && info.index === setupAnchorIndex ? (
             <WorktreeSetupCard
               key={props.threadId}

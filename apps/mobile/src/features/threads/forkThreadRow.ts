@@ -14,26 +14,6 @@ import { AppText } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
 import type { ThreadRowItemContent } from "./thread-list-items";
 
-type Titled = { readonly title: string; readonly isScratch?: true };
-
-/** A project with a blank title only holds the icon's place, for a checkbox. */
-export const forkContentProject = <Project extends Titled>(project: Project | null) =>
-  project?.title ? forkShownProject(project) : project;
-
-/** The row's layout. A slim row without a project hides the icon it would draw for one. */
-export function forkRowLayout(row: {
-  readonly rowLayout: SidebarRowLayout;
-  readonly variant: string;
-  readonly project: EnvironmentProject | null;
-}): SidebarRowLayout {
-  const { rowLayout } = row;
-  if (row.variant === "card" || forkShownProject(row.project)) return rowLayout;
-  return {
-    ...rowLayout,
-    hidden: [...rowLayout.hidden, { id: "projectIcon", form: null, key: "projectIcon" }],
-  };
-}
-
 /** A bot's own icon takes the project's place on a card, so its row never shows two. */
 export function forkBotIconInPlace(row: {
   readonly thread: EnvironmentThreadShell;

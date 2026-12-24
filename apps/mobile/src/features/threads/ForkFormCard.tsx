@@ -20,13 +20,15 @@ export function forkFormQuestions(
   const signIn = questions[0]?.forkSignInInstanceId !== undefined;
   return questions.map((question) => ({
     ...question,
-    ...(question.forkContext ? { header: "" } : {}),
+    ...(question.forkContext
+      ? { header: "", question: `${question.question}\n\n${question.forkContext}` }
+      : {}),
     ...(signIn ? { options: [], allowCustomAnswer: false } : {}),
   }));
 }
 
-export const forkQuestionText = ({ question, forkContext }: ThreadUserInputQuestion) =>
-  forkContext ? `${question}\n\n${forkContext}` : question;
+export const forkSignsIn = (request: ThreadPendingUserInput) =>
+  request.questions[0]?.forkSignInInstanceId !== undefined;
 
 /** What a question adds under its text: a prepared action or a sign-in. */
 export function ForkFormExtras(props: {

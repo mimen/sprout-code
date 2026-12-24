@@ -27,7 +27,7 @@ import { Chip } from "../../components/ui/Chip";
 import { useControlTheme } from "../../components/ui/useControlTheme";
 import { ControlPill } from "../../components/ui/ControlPill";
 import { ForkPlainSection as ListSection } from "./ForkFormCard"; // fork: inbox
-import { FORK_OPTION_ROW, forkQuestionText } from "./ForkFormCard"; // fork: inbox
+import { FORK_OPTION_ROW, forkSignsIn } from "./ForkFormCard"; // fork: inbox
 import { cn } from "../../lib/cn";
 import { resolveMarkdownLinkPresentation } from "../../lib/markdownLinks";
 import { SelectableMarkdownText } from "../../native/SelectableMarkdownText";
@@ -142,7 +142,6 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
   const count = props.pendingUserInput.questions.length;
   const canRespond = props.pendingUserInput.responseCapability !== "not_resumable";
   const isResponding = props.respondingUserInputId === props.pendingUserInput.requestId;
-  const signIn = props.pendingUserInput.questions[0]?.forkSignInInstanceId; // fork: inbox
   const responseDisabled = !canRespond || isResponding;
   const setDirection = markdownFieldsDirection(
     props.pendingUserInput.questions.flatMap((question) => [
@@ -267,7 +266,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
           return (
             <View key={question.id} className="gap-2 pt-1">
               <QuestionText
-                markdown={forkQuestionText(question)} // fork: inbox
+                markdown={question.question}
                 environmentId={props.environmentId}
                 threadId={props.threadId}
                 workspaceRoot={props.workspaceRoot}
@@ -392,7 +391,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
           onPress={props.onToggleCollapsed}
         />
         <ForkFormAction
-          hidden={signIn !== undefined} // fork: inbox
+          hidden={forkSignsIn(props.pendingUserInput)} // fork: inbox
         >
           <Button
             label={gt`Submit answers`}
@@ -413,7 +412,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
           onPress={() => void props.onDismiss()}
         />
       ) : null}
-      {!signIn && !props.canOperateThread ? ( // fork: inbox
+      {!forkSignsIn(props.pendingUserInput) && !props.canOperateThread ? ( // fork: inbox
         <Text className="font-sans text-xs text-foreground-tertiary">
           <T>This connection cannot submit answers.</T>
         </Text>

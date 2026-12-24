@@ -2,7 +2,6 @@ import { ForkReplyComposer } from "./ForkReplyComposer"; // fork: inbox
 import { ForkThreadInbox } from "./ForkThreadInbox"; // fork: inbox
 import { useForkQuestionJump } from "./forkQuestionPlaces"; // fork: inbox
 import { typingCardAtom } from "../../state/fork-card-typing"; // fork: inbox
-import { PendingUserInputCard } from "./PendingUserInputCard";
 import type { ForkQuestions } from "../../state/use-fork-questions"; // fork: inbox
 import { ChildThreadApprovals } from "./ChildThreadApprovals";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
@@ -109,7 +108,6 @@ import {
   formatModelSelectionEffort,
   type ProviderSubagentStatus,
 } from "@t3tools/client-runtime/state/thread-execution";
-import { threadTakesListActions } from "@t3tools/client-runtime/state/thread-list"; // fork: settle-command
 import { formatModelSlugName, resolveSelectableModel } from "@t3tools/shared/model";
 import { getQueuedRunEdit, type QueuedRunEdit } from "../../state/queued-run-edit";
 import type { FollowUpBehavior } from "../../lib/followUpBehavior";
@@ -166,7 +164,6 @@ import {
 import { useNativeWorkspaceColumnsSupported } from "../../native/NativeWorkspaceColumns";
 import { useDeviceType, useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
-import { useThreadListActions } from "../home/useThreadListActions";
 import { collectProviderUsageLimits } from "@t3tools/shared/usageLimits";
 import type { ComposerEditorHandle } from "../../components/ComposerEditor";
 import type { StatusTone } from "../../components/StatusPill";
@@ -180,8 +177,7 @@ import { assistantCitationDraftWithinLimit } from "../../lib/composerContext";
 import type { AttachPreviewFile } from "../../lib/mediaActionsSource";
 import type { ComposerMediaSource } from "../../lib/composerImages";
 import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
-import { RenderFailureView } from "../../components/RenderErrorBoundary";
-import { ForkFeedBoundary } from "./ForkFeedBoundary"; // fork: inbox
+import { ForkFeedBoundary as RenderErrorBoundary, RenderFailureView } from "./ForkFeedBoundary"; // fork: inbox
 import {
   ANDROID_READING_MAX_WIDTH,
   CHAT_CONTENT_MAX_WIDTH,
@@ -243,6 +239,7 @@ import { ManagedRuntimeModeNotice } from "./ManagedRuntimeModeNotice";
 import { FreshSessionNotice } from "./FreshSessionNotice";
 import { ComposerFeedback } from "./ComposerFeedback";
 import { ComposerUsageLimits } from "./ComposerUsageLimits";
+import { PendingUserInputCard } from "./PendingUserInputCard";
 import { ProviderSubagentBar } from "./ProviderSubagentBar";
 import { ThreadCreationFailedCard } from "./ThreadCreationFailedCard";
 import {
@@ -1218,9 +1215,6 @@ function ThreadDetailBody(
     canRunThreadCommand &&
     props.selectedThread.latestRun != null &&
     props.serverConfig?.environment.capabilities.freshContext === true;
-  // fork: settle-command
-  const { settleThread } = useThreadListActions();
-  const settleAvailable = canRunThreadCommand && threadTakesListActions(props.selectedThread);
   const rowsHaveCompactableMessage = useQuietVisibleTurnItemsValue(
     rowsRef,
     selectHasCompactableMessage,
@@ -1936,7 +1930,7 @@ function ThreadDetailBody(
                 : "absolute inset-0 bg-screen"
             }
           />
-          <ForkFeedBoundary
+          <RenderErrorBoundary
             questions={props.forkQuestions} // fork: inbox
             key={selectedThreadKey}
             resetKeys={[props.threadCwd]}
@@ -1962,8 +1956,7 @@ function ThreadDetailBody(
                 </McpServerIconsProvider>
               </ColumnWidth>
             </WorkspaceMutationIdProvider>
-            {/* fork: inbox */}
-          </ForkFeedBoundary>
+          </RenderErrorBoundary>
         </View>
       ) : (
         <View className="flex-1" />
@@ -2329,6 +2322,7 @@ function ThreadDetailBody(
                       {/* fork: inbox */}
                       <ForkReplyComposer
                         questions={props.draftMode ? undefined : props.forkQuestions}
+                        canRunThreadCommand={canRunThreadCommand} // fork: settle-command
                         isDraft={Boolean(props.draftMode)}
                         canOperateThread={props.canOperateThread}
                         reportedModelSelection={reportedModelSelection}
@@ -2355,12 +2349,6 @@ function ThreadDetailBody(
                         environmentLabel={props.environmentLabel}
                         selectedThread={props.selectedThread}
                         compactBeforeSend={props.compactBeforeSend ?? null}
-                        // fork: settle-command
-                        onSettleThread={
-                          settleAvailable
-                            ? () => void settleThread(props.selectedThread)
-                            : undefined
-                        }
                         hasCompactableConversation={
                           hasCompactableConversation && !props.isCompacting
                         }
