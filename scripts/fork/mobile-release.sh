@@ -47,7 +47,7 @@ else
   }
   # Pass EXPO_TOKEN over stdin rather than argv so it never appears in process listings.
   printf '%s\n' "$EXPO_TOKEN" | ssh -o BatchMode=yes "$build_host" \
-    "zsh -l -c 'set -euo pipefail; IFS= read -r EXPO_TOKEN; export EXPO_TOKEN; cache=\$HOME/Library/Caches/t3code-fork-mobile-build; repo=\$cache/repo; mkdir -p \$cache; [[ -d \$repo/.git ]] || git clone -q git@github.com:mimen/sprout-code.git \$repo; git -C \$repo remote set-url origin git@github.com:mimen/sprout-code.git; git -C \$repo fetch -q origin ${sha} || git -C \$repo fetch -q origin; git -C \$repo checkout -q --detach --force ${sha}; git -C \$repo clean -fd; exec \$repo/scripts/fork/mobile-build-local.sh ${remote_ipa}'"
+    "zsh -l -c 'set -euo pipefail; IFS= read -r EXPO_TOKEN; export EXPO_TOKEN; cache=\$HOME/Library/Caches/t3code-fork-mobile-build; repo=\$cache/repo; mkdir -p \$cache; [[ -d \$repo/.git ]] || git clone -q git@github.com:mimen/sproutcode.git \$repo; git -C \$repo remote set-url origin git@github.com:mimen/sproutcode.git; git -C \$repo fetch -q origin ${sha} || git -C \$repo fetch -q origin; git -C \$repo checkout -q --detach --force ${sha}; git -C \$repo clean -fd; exec \$repo/scripts/fork/mobile-build-local.sh ${remote_ipa}'"
   scp -q -o BatchMode=yes "${build_host}:${remote_ipa}" "$ipa_path"
   ssh -o BatchMode=yes "$build_host" rm -f "$remote_ipa"
 fi

@@ -361,7 +361,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
             ConfigProvider.fromEnv({
               env: {
                 GITHUB_REPOSITORY: "pingdotgg/t3code",
-                T3CODE_DESKTOP_UPDATE_REPOSITORY: "mimen/sprout-code",
+                T3CODE_DESKTOP_UPDATE_REPOSITORY: "mimen/sproutcode",
               },
             }),
           ),
@@ -374,7 +374,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         {
           provider: "github",
           owner: "mimen",
-          repo: "sprout-code",
+          repo: "sproutcode",
           releaseType: "prerelease",
           channel: "nightly",
         },

@@ -9,7 +9,7 @@ I'm [Milad](https://github.com/mimen). I use SproutCode every day to run coding 
 
 I try changes here on real projects and share the ones that might help other people. This fork follows my setup and comes without support. For the original app, see [downloads](https://t3.codes/download) and [the upstream README](../README.md).
 
-[Download SproutCode for Apple silicon](https://github.com/mimen/sprout-code/releases) from the newest release. Choose the arm64 disk image.
+[Download SproutCode for Apple silicon](https://github.com/mimen/sproutcode/releases) from the newest release. Choose the arm64 disk image.
 
 **For T3 Code maintainers**
 
@@ -71,7 +71,7 @@ On desktop and web, the SproutCode logo scales with your interface font size and
 
 The fork follows upstream nightly tags. [How updates work](UPGRADES.md) walks through a merge, the release checks and the work underway to catch features lost in a merge. [FORK.md](../FORK.md) records why each upstream file changed.
 
-The [feature log](UPSTREAM.md) links each change to its code and explains what it would take to bring it upstream. The [release history](https://github.com/mimen/sprout-code/releases) tracks what shipped in each build.
+The [feature log](UPSTREAM.md) links each change to its code and explains what it would take to bring it upstream. The [release history](https://github.com/mimen/sproutcode/releases) tracks what shipped in each build.
 
 ## Updating an existing install
 

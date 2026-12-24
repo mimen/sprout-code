@@ -2,7 +2,7 @@ import type { Rolldown } from "vite-plus/pack";
 import { brandModule } from "../../../scripts/fork/brand.cjs";
 
 export const desktopBrand: Rolldown.Plugin = {
-  name: "sprout-code:desktop",
+  name: "sproutcode:desktop",
   transform(source, id) {
     const file = id.replaceAll("\\", "/");
     if (!file.includes("/apps/desktop/src/") || !source.includes("T3 Code")) return null;

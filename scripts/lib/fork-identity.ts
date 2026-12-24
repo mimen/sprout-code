@@ -5,5 +5,5 @@ export const FORK_IDENTITY = {
   productName: "SproutCode",
   homeDirName: ".t3-fork",
   userDataDirName: "t3code-fork",
-  updateRepository: "mimen/sprout-code",
+  updateRepository: "mimen/sproutcode",
 } as const;

@@ -4,7 +4,7 @@ import { brandModule } from "./brand.cjs";
 // Only presentation modules in the bundled CLI. Peer prefixes, Git identities,
 // provider prompts, policy identifiers and gateway protocols must stay stable.
 export const serverBrand: Rolldown.Plugin = {
-  name: "sprout-code:server",
+  name: "sproutcode:server",
   transform: {
     filter: {
       id: [
