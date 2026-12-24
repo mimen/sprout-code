@@ -712,9 +712,9 @@ it.effect("search names the calling thread, so an agent can tell its own match a
   });
   return Effect.gen(function* () {
     const server = yield* McpServer.McpServer;
-    const search = (invocation: McpInvocationContext.McpInvocationScope) =>
+    const search = (invocation: McpInvocationContext.McpInvocationScope, within: object = {}) =>
       server
-        .callTool({ name: "t3_thread_search", arguments: { query: "release notes" } })
+        .callTool({ name: "t3_thread_search", arguments: { query: "release notes", ...within } })
         .pipe(
           Effect.provideService(McpInvocationContext.McpInvocationContext, invocation),
           Effect.provideService(McpSchema.McpServerClient, client),
@@ -733,6 +733,12 @@ it.effect("search names the calling thread, so an agent can tell its own match a
 
     const fromClient = yield* search(clientScope("auto"));
     expect(fromClient.structuredContent).toMatchObject({ currentThreadId: null });
+
+    // fork: fleet-search. One thread is searched wherever it is, not only in the caller's project.
+    const inThread = yield* search(scope, { threadId: "thread-of-another-project" });
+    expect(inThread.structuredContent).toMatchObject({
+      matches: [{ threadId: "thread-of-another-project", projectId: "project:elsewhere" }],
+    });
   }).pipe(
     Effect.provide(
       McpHttpServer.layerThreadToolkit.pipe(
@@ -743,28 +749,39 @@ it.effect("search names the calling thread, so an agent can tell its own match a
             Effect.map(ThreadSearch.ThreadSearch, (real) =>
               ThreadSearch.ThreadSearch.of({
                 ...real,
-                searchThreads: () =>
+                searchThreads: (input) =>
                   Effect.succeed({
-                    matches: [
-                      ...[threadId, ThreadId.make("earlier-thread")].map((id) => ({
-                        threadId: id,
-                        projectId: ProjectId.make("project:mcp-test"),
-                        title: "Release notes",
-                        source: "title" as const,
-                        snippet: "",
-                        messageCreatedAt: null,
-                      })),
-                      // fork: fleet-search
-                      {
-                        threadId: ThreadId.make("picker-thread"),
-                        projectId: ProjectId.make("project:mcp-test"),
-                        title: "Release bot",
-                        source: "picker" as const,
-                        author: "user" as const,
-                        snippet: "Ship the release notes? Yes",
-                        messageCreatedAt: "2026-11-27T00:09:00.000Z",
-                      },
-                    ],
+                    matches: input.threadId
+                      ? [
+                          {
+                            threadId: input.threadId,
+                            projectId: ProjectId.make("project:elsewhere"),
+                            title: "Release notes",
+                            source: "title" as const,
+                            snippet: "",
+                            messageCreatedAt: null,
+                          },
+                        ].filter(({ projectId }) => (input.projectId ?? projectId) === projectId)
+                      : [
+                          ...[threadId, ThreadId.make("earlier-thread")].map((id) => ({
+                            threadId: id,
+                            projectId: ProjectId.make("project:mcp-test"),
+                            title: "Release notes",
+                            source: "title" as const,
+                            snippet: "",
+                            messageCreatedAt: null,
+                          })),
+                          // fork: fleet-search
+                          {
+                            threadId: ThreadId.make("picker-thread"),
+                            projectId: ProjectId.make("project:mcp-test"),
+                            title: "Release bot",
+                            source: "picker" as const,
+                            author: "user" as const,
+                            snippet: "Ship the release notes? Yes",
+                            messageCreatedAt: "2026-11-27T00:09:00.000Z",
+                          },
+                        ],
                   }),
               }),
             ),

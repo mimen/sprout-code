@@ -8,6 +8,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 import { AppRoot } from "~/AppRoot";
 import "~/components/ChatView";
 import "~/index.css";
+import { openCommandPalette } from "~/commandPaletteBus";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { getRouter } from "~/router";
 import {
@@ -115,6 +116,21 @@ it("snoozes a row until a time typed in words", async () => {
       dispatchedCommands().filter((command) => command.type === "thread.snooze"),
     ).toMatchObject([{ threadId: "later", snoozedUntil: expect.any(String) }]),
   );
+});
+
+it("goes to Today and to the Inbox from the command palette", async () => {
+  await using _app = await openApp([thread("current", "Open conversation")]);
+  await expect.element(page.getByText("Open conversation").first()).toBeVisible();
+  for (const [query, title, seen] of [
+    ["briefing", "Today", page.getByRole("heading", { name: "Today", exact: true })],
+    ["decisions", "Inbox", page.getByRole("heading", { name: "Inbox", exact: true })],
+  ] as const) {
+    openCommandPalette({ query });
+    const choice = page.getByRole("option", { name: title, exact: true });
+    await expect.element(choice, { timeout: 3_000 }).toBeVisible();
+    await userEvent.click(choice);
+    await expect.element(seen, { timeout: 3_000 }).toBeVisible();
+  }
 });
 
 it("names no project on a thread that has none", async () => {

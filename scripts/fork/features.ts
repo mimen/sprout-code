@@ -43,6 +43,8 @@ export const FEATURES: ReadonlyArray<Feature> = [
       "packages/contracts/src/forkBots.test.ts",
       `${runtime}/state/forkInboxAtoms.test.ts`,
       `${server}/mcp/toolkits/thread/forkBots.test.ts`,
+      "apps/mobile-nitro/src/navigation/appLinks.test.ts",
+      `${web}/ChatView.forkQuestions.browser.test.tsx`,
     ],
   },
   {
@@ -223,7 +225,11 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "fleet-search",
     does: "An agent's search covers every thread, archived ones and answers included.",
     labels: ["fleet-search"],
-    tests: [`${v2}/ForkFleetSearch.test.ts`, `${v2}/ThreadSearch.test.ts`],
+    tests: [
+      `${v2}/ForkFleetSearch.test.ts`,
+      `${v2}/ThreadSearch.test.ts`,
+      `${server}/mcp/toolkits/core.test.ts`,
+    ],
   },
   {
     id: "comma-drafts",
