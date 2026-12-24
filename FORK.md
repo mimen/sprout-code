@@ -492,5 +492,10 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/desktop/src/ssh/DesktopSshPasswordPrompts.ts` | live-turn-guard: cancel pending SSH password prompts on renderer reload or crash via `forkSshPromptDisconnect.ts` |
 | `apps/desktop/src/window/DesktopWindow.ts` | live-turn-guard: mark connecting splash window `{ auxiliary: true }` so `currentMainOrFirst` skips it |
 | `apps/desktop/src/app/DesktopApp.ts` | live-turn-guard: provide `ensureMainWindow` opener for provider OAuth return links via `forkProviderAuthReturn.ts` |
+| `packages/source-control-github/src/server/gitHubRepositoryResolution.ts` | fork-default-origin: ignore non-GitHub remotes instead of returning null from `selectGitHubBaseRepository` |
+| `packages/source-control-github/src/server/gitHubAgentEnvironment.ts` | fork-default-origin: default unmarked `FORK.md` checkouts to `origin` when selecting `GH_TOKEN` |
+| `apps/server/src/project/RepositoryIdentityResolver.ts` | fork-default-origin: default unmarked `FORK.md` checkouts to `origin` via `forkDefaultOriginIdentity.ts` |
+| `apps/server/src/pullRequest/PullRequestService.ts` | inbox: bound `serveHeld` and `summary` stale fallbacks to `STALE_DETAIL_WINDOW` and publish `stateChanges` after `runAction` via `forkPullRequestReliability.ts` |
+| `apps/server/src/terminal/Manager.ts` | live-turn-guard: interruptibly flush unpersisted history on shutdown via `forkTerminalReliability.ts` and advance `snapshotFloor` on `cleared` |
 
 <!-- prettier-ignore-end -->

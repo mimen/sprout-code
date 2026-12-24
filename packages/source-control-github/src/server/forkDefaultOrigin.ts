@@ -1,7 +1,8 @@
 import * as Effect from "effect/Effect";
-import type * as FileSystem from "effect/FileSystem";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 
-import { parseFetchRemotes } from "./gitHubRepositoryResolution.ts";
+import { parseFetchRemotes, resolveGitHubRepository } from "./gitHubRepositoryResolution.ts";
 
 function joinSegment(dir: string, segment: string): string {
   const sep = dir.includes("\\") && !dir.includes("/") ? "\\" : "/";
@@ -18,6 +19,8 @@ function parentDir(dir: string): string | null {
   return next === trimmed ? null : next;
 }
 
+const GH_RESOLVED_LINE = /^remote\.[^ ]+\.gh-resolved\s+\S+/u;
+
 // Fork repos (marked by FORK.md at the checkout root) default to `origin` instead of `upstream`
 // unless `gh repo set-default` wrote a `remote.<name>.gh-resolved` mark.
 export const resolveForkDefaultOrigin = Effect.fn("GitHubSourceControlProvider.forkDefaultOrigin")(
@@ -27,14 +30,15 @@ export const resolveForkDefaultOrigin = Effect.fn("GitHubSourceControlProvider.f
     readonly resolved: string;
     readonly fileSystem: FileSystem.FileSystem;
   }) {
-    if (input.resolved.trim().length > 0) return input.resolved;
-    const remoteNames = new Set(
-      parseFetchRemotes(input.remotes).map((remote) => remote.name.toLowerCase()),
-    );
-    if (
-      !remoteNames.has("origin") ||
-      (!remoteNames.has("upstream") && !remoteNames.has("github"))
-    ) {
+    const hasMark = input.resolved.split("\n").some((line) => GH_RESOLVED_LINE.test(line.trim()));
+    if (hasMark) return input.resolved;
+    const fetchRemotes = parseFetchRemotes(input.remotes);
+    const origin = fetchRemotes.find((remote) => remote.name.toLowerCase() === "origin");
+    const hasUpstreamOrGithub = fetchRemotes.some((remote) => {
+      const lower = remote.name.toLowerCase();
+      return lower === "upstream" || lower === "github";
+    });
+    if (!origin || !hasUpstreamOrGithub) {
       return input.resolved;
     }
     let current: string | null = input.cwd;
@@ -42,7 +46,10 @@ export const resolveForkDefaultOrigin = Effect.fn("GitHubSourceControlProvider.f
       const hasForkDoc = yield* input.fileSystem
         .exists(joinSegment(current, "FORK.md"))
         .pipe(Effect.orElseSucceed(() => false));
-      if (hasForkDoc) return "remote.origin.gh-resolved base";
+      if (hasForkDoc) {
+        const mark = `remote.${origin.name}.gh-resolved base`;
+        return input.resolved.trim().length > 0 ? `${input.resolved}\n${mark}` : mark;
+      }
       const hasGit = yield* input.fileSystem
         .exists(joinSegment(current, ".git"))
         .pipe(Effect.orElseSucceed(() => false));
@@ -52,3 +59,21 @@ export const resolveForkDefaultOrigin = Effect.fn("GitHubSourceControlProvider.f
     return input.resolved;
   },
 );
+
+export const resolveForkGitHubRepository = Effect.fnUntraced(function* (
+  cwd: string,
+  remotes: string,
+  resolved: string,
+  defaultHost: string,
+) {
+  const fs = yield* Effect.serviceOption(FileSystem.FileSystem);
+  const effective = Option.isSome(fs)
+    ? yield* resolveForkDefaultOrigin({ cwd, remotes, resolved, fileSystem: fs.value })
+    : resolved;
+  return resolveGitHubRepository({
+    remotes,
+    resolved: effective,
+    hostHint: undefined,
+    defaultHost,
+  });
+});

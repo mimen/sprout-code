@@ -11,10 +11,9 @@ import * as Redacted from "effect/Redacted";
 
 import * as GitHubClient from "../shared/definition.ts";
 import * as GitHubCredentials from "./GitHubCredentials.ts";
-import {
-  parseGitHubRepositorySelector,
-  resolveGitHubRepository,
-} from "./gitHubRepositoryResolution.ts";
+import { parseGitHubRepositorySelector } from "./gitHubRepositoryResolution.ts";
+// fork: fork-default-origin
+import { resolveForkGitHubRepository } from "./forkDefaultOrigin.ts";
 
 const NONE: Readonly<Record<string, Redacted.Redacted<string>>> = {};
 
@@ -60,7 +59,8 @@ export const make = Effect.gen(function* () {
       ],
       { concurrency: 2 },
     );
-    return resolveGitHubRepository({ remotes, resolved, hostHint: undefined, defaultHost }).locator;
+    // fork: fork-default-origin
+    return (yield* resolveForkGitHubRepository(cwd, remotes, resolved, defaultHost)).locator;
   });
 
   return Effect.fn("GitHubAgentEnvironment.forCheckout")(function* (cwd: string) {

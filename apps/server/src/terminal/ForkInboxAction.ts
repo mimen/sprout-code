@@ -14,8 +14,8 @@ type Terminals = Pick<TerminalManager["Service"], "writeAuthorized" | "listMetad
 type Owner = Pick<ThreadManagementServiceShape, "getTurnItem">;
 const launches = new WeakMap<Terminals, Map<string, { terminalId: string; pid: number }>>();
 
-function shellLine(action: ForkPreparedAction) {
-  const arg = (value: string) => "'" + value.replaceAll("'", "'\\''") + "'";
+function shellLine(action: ForkPreparedAction, shellPath?: string) {
+  const shellName = shellPath?.split(/[/\\]/u).pop()?.toLowerCase();
   const script = 'cd "$1" && /bin/sh -c "$2"' + (action.verify ? ' && /bin/sh -c "$3"' : "");
   const args = [
     script,
@@ -24,6 +24,20 @@ function shellLine(action: ForkPreparedAction) {
     action.command,
     ...(action.verify ? [action.verify] : []),
   ];
+  if (shellName === "fish") {
+    const fishArg = (value: string) =>
+      "'" + value.replaceAll("\\", "\\\\").replaceAll("'", "\\'") + "'";
+    return "exec /bin/sh -c " + args.map(fishArg).join(" ") + "\r";
+  }
+  if (shellName === "nu") {
+    const nuArg = (value: string) => {
+      let hashes = "#";
+      while (value.includes(`'${hashes}`)) hashes += "#";
+      return `r${hashes}'${value}'${hashes}`;
+    };
+    return "exec /bin/sh -c " + args.map(nuArg).join(" ") + "\r";
+  }
+  const arg = (value: string) => "'" + value.replaceAll("'", "'\\''") + "'";
   return "exec /bin/sh -c " + args.map(arg).join(" ") + "\r";
 }
 
@@ -107,9 +121,10 @@ export const writeInboxAction = Effect.fn("ForkInboxAction.write")(function* (
   const key = threadId.length + ":" + threadId + target.requestId;
   if (active.has(key)) return yield* stale();
   active.set(key, { terminalId, pid: expectedPid });
+  const env = yield* HostProcess.Environment;
   const written = yield* terminals
     .writeAuthorized(
-      { threadId, terminalId, expectedPid, data: shellLine(action) },
+      { threadId, terminalId, expectedPid, data: shellLine(action, env.SHELL) },
       read.pipe(Effect.map(Boolean)),
     )
     .pipe(
