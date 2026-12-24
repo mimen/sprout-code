@@ -1003,6 +1003,12 @@ export const forkBotInstructions = Effect.fn("ForkBots.instructions")(function* 
   return `<bot id="${botId}">\n${body}\n</bot>`;
 });
 
+export function forkCodexShortcut(text: string) {
+  if (text === "/q") return "$q";
+  if (text === "/squeeze") return "$squeeze";
+  return text;
+}
+
 /** Codex `turn/start` entries for the bot block, split at line breaks to fit the per-entry cap. */
 export function forkBotCodexContext(botInstructions: string | undefined) {
   if (!botInstructions) return undefined;

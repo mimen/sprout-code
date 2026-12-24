@@ -48,7 +48,7 @@ Agents can draft a message in Comma, a messaging app. You edit, send or discard 
 - **Settled threads** appear as individual rows. Unsettle a thread and it returns to its group. <!-- features: flat-settled -->
 - **`/settle`** settles the current thread from the composer. Pick it from the slash menu or send it as the whole message. <!-- features: settle-command -->
 - **One-shot threads** settle after a successful run. They stay open if pinned, still busy or waiting for an answer. <!-- features: one-shot -->
-- **Composer shortcuts.** Use `/q` for open questions and the droplet (`/squeeze`) to find work still worth pursuing. Nitro offers Squeeze thread under +. Install the matching personal skills first. <!-- features: questions-button -->
+- **Composer shortcuts.** Use `/q` for open questions and the droplet (`/squeeze`) to find work still worth pursuing. Codex receives `$q` and `$squeeze` automatically. Nitro offers Squeeze thread under +. Install the matching personal skills first. <!-- features: questions-button -->
 - **Threads without a project** can start on a machine you choose, and can move into a project later. <!-- features: scratch-machine thread-project-move -->
 - **Thread rows** can show the pin as its own item and the status as an icon, and leave out the project when there is none. <!-- features: pin-chip compact-status no-project-label -->
 - **Audio attachments** have a seek bar in chat. Playing another preview pauses the first and keeps its place. <!-- features: audio-seek single-audio -->

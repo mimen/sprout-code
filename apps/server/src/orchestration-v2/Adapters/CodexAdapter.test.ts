@@ -1567,6 +1567,26 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
     }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 
+  // fork: questions-button
+  it.effect.each([
+    { prompt: "/q", expected: "$q" },
+    { prompt: "/squeeze", expected: "$squeeze" },
+    { prompt: "/here", expected: "/here" },
+    { prompt: "Explain /q and /squeeze", expected: "Explain /q and /squeeze" },
+  ])("sends $prompt to Codex as $expected", ({ prompt, expected }) =>
+    Effect.gen(function* () {
+      const { thread, controller } = yield* openCodexHarness();
+      const turn = yield* thread.startTurn(prompt);
+      yield* turn.awaitTerminal();
+      const start = controller.requests().find((request) => request.method === "turn/start");
+      const params = start?.params as { readonly input: ReadonlyArray<{ readonly text?: string }> };
+      assert.include(
+        params.input.map((item) => item.text),
+        expected,
+      );
+    }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
   it.effect("a skill mentioned in a steer is not sent to Codex as plain text", () =>
     Effect.gen(function* () {
       const release = yield* Deferred.make<void>();
