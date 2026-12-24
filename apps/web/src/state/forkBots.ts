@@ -1,6 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
+  FORK_MAKE_BOT_PROMPT,
+  forkMakeBotInput,
   forkOwnerChoices,
   forkOwnerMenuEdit,
   forkThreadOwnerIds,
@@ -32,11 +34,7 @@ import { Atom, AsyncResult } from "effect/reactivity";
 import { getMessages, msg } from "gt-react";
 import { useEffect, useState } from "react";
 
-import {
-  FORK_MAKE_BOT_PROMPT,
-  forkBotMenuAction,
-  type ForkBotMenuState,
-} from "../components/threadActionMenu.forkBots";
+import { forkBotMenuAction, type ForkBotMenuState } from "../components/threadActionMenu.forkBots";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { getLocalStorageItem, setLocalStorageItem } from "../hooks/useLocalStorage";
@@ -481,18 +479,7 @@ export function useForkBotMenuHandler() {
         ? await setBot({ environmentId, input: { threadId, botId: action.botId } })
         : await startTurn({
             environmentId,
-            input: {
-              threadId,
-              message: {
-                messageId: newMessageId(),
-                role: "user",
-                text: FORK_MAKE_BOT_PROMPT,
-                attachments: [],
-              },
-              runtimeMode: thread.runtimeMode,
-              interactionMode: thread.interactionMode,
-              dispatchMode: "queue",
-            },
+            input: forkMakeBotInput(threadId, thread, newMessageId()),
           });
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       const m = await getMessages();

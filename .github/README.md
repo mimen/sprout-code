@@ -16,7 +16,7 @@ A bot is a long-lived thread with a standing job, written as a Markdown file in 
 
 - **A place of their own.** Bots get a sidebar section on web and desktop, and a tab in the mobile app. They can be grouped and nested under a parent bot.
 - **A map** of every bot and which bots hand work to each other.
-- **Ownership.** Choose **Owners** in a thread's menu to add or remove bots. Their icons appear together on the thread. When several bots share a thread, activity leaves each one a single note to read on its next run. The note won't wake the bot. <!-- features: owner-item collab -->
+- **Collaborators.** Open **Bots** in a thread's menu and check the bots you want to work with. Choose **Make this thread a bot…** to create a bot instead. Their icons appear together on the thread. When several bots share a thread, activity leaves each one a single note to read on its next run. The note won't wake the bot. <!-- features: owner-item collab -->
 - **Messages that wait.** An agent can leave a bot a message without waking it.
 - **Limits.** When a bot's subscription hits its limit, it can move to another one.
 

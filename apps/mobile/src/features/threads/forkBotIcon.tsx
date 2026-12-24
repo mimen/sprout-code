@@ -78,7 +78,7 @@ export function ForkThreadOwners(props: {
   const { environmentId, ownerIds } = props;
   return (
     <Pressable
-      accessibilityLabel={gt`Show owners`}
+      accessibilityLabel={gt`Show collaborators`}
       accessibilityRole="button"
       className="min-w-0 flex-row items-center gap-1.5"
       disabled={!props.interactive || props.names}

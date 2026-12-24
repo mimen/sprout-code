@@ -36,12 +36,20 @@ const botItem = (overrides: Partial<ThreadActionMenuState>) =>
   buildThreadActionMenuItems({ ...state, ...overrides }).find((item) => item.id === "bot");
 
 describe("Bot menu item", () => {
-  it("lists every bot and, for a thread with no bot, offers to make it one", () => {
-    expect(botItem({})?.children).toEqual([
-      { id: "bot:set:needs-you", label: "Needs you" },
-      { id: "bot:set:coordinator", label: "Coordinator" },
-      { id: "bot:make", label: "Make this thread a bot…", separatorBefore: true },
-    ]);
+  it("lists collaborators once and keeps making a bot separate", () => {
+    const owners = [
+      { id: "ads", title: "Ads", owns: true },
+      { id: "uw", title: "Umbrella Weekend", owns: false },
+    ];
+    expect(botItem({ forkBots: { current: null, list, owners } })).toMatchObject({
+      label: "Bots",
+      children: [
+        { id: "bot:collaborators", label: "Collaborators", disabled: true },
+        { id: "fork-owner:ads", label: "Ads", checked: true },
+        { id: "fork-owner:uw", label: "Umbrella Weekend", checked: false },
+        { id: "bot:make", label: "Make this thread a bot…", separatorBefore: true },
+      ],
+    });
   });
 
   it("keeps /here on the selected bot and only offers a wider check-in on the lead", () => {
@@ -102,11 +110,8 @@ describe("Bot menu item", () => {
 });
 
 describe("forkBotMenuAction", () => {
-  it("reads a bot, No bot, make a bot, or nothing", () => {
-    expect(forkBotMenuAction("bot:set:needs-you", null)).toEqual({
-      kind: "set",
-      botId: "needs-you",
-    });
+  it("ignores old bot assignments and still handles detaching and creating bots", () => {
+    expect(forkBotMenuAction("bot:set:needs-you", null)).toEqual({ kind: "ignore" });
     expect(forkBotMenuAction("bot:none", "ops-watch")).toEqual({ kind: "set", botId: null });
     expect(forkBotMenuAction("bot:make", null)).toEqual({ kind: "make" });
     expect(forkBotMenuAction("snooze:custom", null)).toBeUndefined();

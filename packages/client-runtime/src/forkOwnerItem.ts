@@ -1,6 +1,8 @@
 import {
   type EnvironmentId,
   type ForkBot,
+  type MessageId,
+  type OrchestrationV2ThreadShell,
   forkOwnerThreadIds,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -62,7 +64,7 @@ function namedBots(threads: readonly OwnerCandidate[]) {
   return bots;
 }
 
-/** What a thread's Owners menu lists: its owners first, then every other live bot, by name. */
+/** What a thread's Bots menu lists: its owners first, then every other live bot, by name. */
 export function forkOwnerChoices(
   threads: readonly OwnerCandidate[],
   thread: OwnedThread & { readonly environmentId: EnvironmentId },
@@ -78,7 +80,7 @@ export function forkOwnerChoices(
 
 const OWNER_MENU = "fork-owner:";
 export const forkOwnerMenuId = (threadId: string) => `${OWNER_MENU}${threadId}` as const;
-/** The change picking this Owners menu id makes, or null for any other id. */
+/** The change picking this Bots menu id makes, or null for any other id. */
 export function forkOwnerMenuEdit(id: string, thread: OwnedThread) {
   if (!id.startsWith(OWNER_MENU)) return null;
   const ownerBotThreadId = id.slice(OWNER_MENU.length) as ThreadId;
@@ -108,4 +110,19 @@ export function forkOwnerStoredLayout(
     }
   }
   return { ...stored, bottom: ["owner:compact", ...(stored.bottom ?? [])] };
+}
+
+export const FORK_MAKE_BOT_PROMPT = "/make-bot";
+export function forkMakeBotInput(
+  threadId: ThreadId,
+  thread: Pick<OrchestrationV2ThreadShell, "runtimeMode" | "interactionMode">,
+  messageId: MessageId,
+) {
+  return {
+    threadId,
+    message: { messageId, role: "user" as const, text: FORK_MAKE_BOT_PROMPT, attachments: [] },
+    runtimeMode: thread.runtimeMode,
+    interactionMode: thread.interactionMode,
+    dispatchMode: "queue" as const,
+  };
 }

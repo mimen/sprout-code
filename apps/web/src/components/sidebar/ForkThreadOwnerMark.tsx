@@ -25,7 +25,7 @@ function OwnerChip(props: OwnerProps) {
   const gt = useGT();
   const owner = useOwner(props.environmentId, props.ownerId);
   if (owner === null) return null;
-  const label = gt`Owned by ${{ bot: owner.name }}`;
+  const label = gt`Collaborating with ${{ bot: owner.name }}`;
   return (
     <Tooltip>
       <TooltipTrigger

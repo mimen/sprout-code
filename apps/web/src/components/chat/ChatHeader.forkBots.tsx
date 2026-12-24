@@ -93,7 +93,7 @@ function OwnerBotLink(props: { readonly ownerRef: ScopedThreadRef; readonly icon
         render={
           <button
             type="button"
-            aria-label={gt`Owned by ${{ bot: name }}. Open its thread`}
+            aria-label={gt`Open the thread for collaborator ${{ bot: name }}`}
             onClick={() =>
               void navigate({
                 to: "/$environmentId/$threadId",

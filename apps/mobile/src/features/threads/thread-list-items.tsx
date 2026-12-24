@@ -1944,14 +1944,18 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     if (bots.length === 0) return [];
     return [
       {
-        id: "owners",
-        title: gt({ context: "submenu: the bots that own a thread" })`Owners`,
+        id: "bots",
+        title: gt`Bots`,
         image: "person.2",
-        subactions: bots.map((bot) => ({
-          id: forkOwnerMenuId(bot.id),
-          title: bot.title,
-          state: bot.owns ? "on" : "off",
-        })),
+        subactions: [
+          { id: "bot:collaborators", title: gt`Collaborators`, attributes: { disabled: true } },
+          ...bots.map((bot) => ({
+            id: forkOwnerMenuId(bot.id),
+            title: bot.title,
+            state: bot.owns ? ("on" as const) : ("off" as const),
+          })),
+          { id: "bot:make", title: gt`Make this thread a bot…`, image: "plus" },
+        ],
       },
     ];
   }, [gt, thread]);

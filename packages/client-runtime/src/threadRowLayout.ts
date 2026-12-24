@@ -67,7 +67,7 @@ export const SIDEBAR_ROW_ITEMS = [
   },
   { id: "spacer", label: msg({ context: "flexible empty space in a layout" })`Spacer` },
   { id: "pin", label: msg({ context: "the mark on a pinned thread" })`Pin` }, // fork: pin-chip
-  { id: "owner", label: msg({ context: "the bots that own a thread" })`Owner` }, // fork: owner-item
+  { id: "owner", label: msg("Collaborators") }, // fork: owner-item
 ] as const satisfies ReadonlyArray<{ readonly id: SidebarRowItemId; readonly label: unknown }>;
 
 /** The forms an item can take, in their default-first order; empty for items with one look. */

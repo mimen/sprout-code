@@ -14,11 +14,8 @@ export type ForkBotMenuId =
   | `bot:set:${string}`
   | "bot-threads"
   | `bot-thread:${string}`
-  | "fork-owners"
+  | "bot:collaborators"
   | `fork-owner:${string}`;
-
-/** The Claude Code skill that turns a thread into a bot, sent like the composer's `/q`. */
-export const FORK_MAKE_BOT_PROMPT = "/make-bot";
 
 export interface ForkBotMenuState {
   readonly current: string | null;
@@ -43,6 +40,7 @@ export function forkBotMenuItems(
   const bots = state.list?.bots ?? [];
   const current = bots.find((bot) => bot.id === state.current);
   const leadsGroup = current !== undefined && forkBotTeam(bots, current.id).size > 1;
+  const collaborators = state.owners ?? [];
   const hint =
     state.list === null
       ? resolve(msg("Loading bots…"))
@@ -64,18 +62,33 @@ export function forkBotMenuItems(
       : []),
     {
       id: "bot",
-      label: resolve(msg({ context: "submenu: the standing job a thread runs" })`Bot`),
+      label: state.current
+        ? resolve(msg({ context: "submenu: the standing job a thread runs" })`Bot`)
+        : resolve(msg("Bots")),
       icon: "bot",
-      ...(hint === undefined
+      ...(hint === undefined || collaborators.length > 0
         ? {
             children:
               state.current === null
                 ? [
-                    ...bots.map((bot) => ({ id: `bot:set:${bot.id}` as const, label: bot.name })),
+                    ...(collaborators.length
+                      ? [
+                          {
+                            id: "bot:collaborators" as const,
+                            label: resolve(msg("Collaborators")),
+                            disabled: true,
+                          },
+                        ]
+                      : []),
+                    ...collaborators.map((bot) => ({
+                      id: forkOwnerMenuId(bot.id),
+                      label: bot.title,
+                      checked: bot.owns,
+                    })),
                     {
-                      id: "bot:make" as const,
+                      id: "bot:make",
                       label: resolve(msg("Make this thread a bot…")),
-                      separatorBefore: bots.length > 0,
+                      separatorBefore: collaborators.length > 0,
                     },
                   ]
                 : // A bot thread names its bot but offers only No bot: one stray click on a
@@ -96,22 +109,6 @@ export function forkBotMenuItems(
           }
         : { disabled: true, detail: hint }),
     },
-    // fork: collab
-    ...(state.owners && state.owners.length > 0
-      ? [
-          {
-            id: "fork-owners" as const,
-            label: resolve(msg({ context: "submenu: the bots that own a thread" })`Owners`),
-            icon: "bot",
-            children: state.owners.map((bot, index, all) => ({
-              id: forkOwnerMenuId(bot.id),
-              label: bot.title,
-              checked: bot.owns,
-              separatorBefore: index > 0 && !bot.owns && all[index - 1]!.owns,
-            })),
-          },
-        ]
-      : []),
     ...(state.owned && state.owned.length > 0
       ? [
           {
@@ -129,7 +126,7 @@ export function forkBotMenuItems(
 }
 
 export type ForkBotMenuAction =
-  | { readonly kind: "set"; readonly botId: string | null }
+  | { readonly kind: "set"; readonly botId: null }
   | { readonly kind: "make" }
   | { readonly kind: "here"; readonly group: boolean }
   /** Opens a thread this bot owns. */
@@ -148,7 +145,5 @@ export function forkBotMenuAction(
   if (id.startsWith("bot-thread:"))
     return { kind: "open", threadId: id.slice("bot-thread:".length) };
   if (id === "bot:none") return { kind: "set", botId: null };
-  if (!id.startsWith("bot:set:")) return undefined;
-  // A bot thread only clears its bot; moving it to another takes No bot, then the new one.
-  return current ? { kind: "ignore" } : { kind: "set", botId: id.slice("bot:set:".length) };
+  return id.startsWith("bot:set:") ? { kind: "ignore" } : undefined;
 }

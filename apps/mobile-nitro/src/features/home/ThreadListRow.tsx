@@ -2136,14 +2136,18 @@ function threadRowMenu(input: {
       ? []
       : [
           {
-            id: "owners",
-            title: m(msg({ context: "submenu: the bots that own a thread" })`Owners`),
+            id: "bots",
+            title: m(msg("Bots")),
             image: "person.2",
-            subactions: owners.map((bot) => ({
-              id: forkOwnerMenuId(bot.id),
-              title: bot.title,
-              on: bot.owns,
-            })),
+            subactions: [
+              { id: "bot:collaborators", title: m(msg("Collaborators")), disabled: true },
+              ...owners.map((bot) => ({
+                id: forkOwnerMenuId(bot.id),
+                title: bot.title,
+                on: bot.owns,
+              })),
+              { id: "bot:make", title: m(msg("Make this thread a bot…")), image: "plus" },
+            ],
           },
         ]),
     ...(canMarkThreadUnread(thread)
