@@ -2,16 +2,18 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@t3tools/contracts/settings";
 import * as DateTime from "effect/DateTime";
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { AppRoot } from "~/AppRoot";
 import "~/components/ChatView";
 import "~/index.css";
+import { openCommandPalette } from "~/commandPaletteBus";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { getRouter } from "~/router";
 import {
   ENVIRONMENT_ID,
+  dispatchedCommands,
   installFakeEnvironment,
   threadWithHistory,
   type FakeThread,
@@ -109,6 +111,43 @@ it("shows a pin where the row layout puts it", async () => {
   expect(
     rowOf("Pay the band").querySelector('[aria-label="Unpin thread"], [aria-label="Pinned"]'),
   ).not.toBeNull();
+});
+
+it("snoozes a row until a time typed in words", async () => {
+  await using _app = await openApp([
+    thread("current", "Open conversation"),
+    thread("later", "Chase the invoice"),
+  ]);
+  await expect.element(page.getByText("Chase the invoice").first()).toBeVisible();
+  await userEvent.hover(rowOf("Chase the invoice"));
+  await userEvent.click(
+    page.elementLocator(rowOf("Chase the invoice")).getByRole("button", { name: "Snooze thread" }),
+  );
+  await expect.element(page.getByRole("menuitem", { name: /Custom/ })).toBeVisible();
+  const field = page.getByRole("textbox", { name: "Snooze until" });
+  await expect.element(field, { timeout: 5_000 }).toBeVisible();
+  await userEvent.fill(field, "in 3 days");
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() =>
+    expect(
+      dispatchedCommands().filter((command) => command.type === "thread.snooze"),
+    ).toMatchObject([{ threadId: "later", snoozedUntil: expect.any(String) }]),
+  );
+});
+
+it("goes to Today and to the Inbox from the command palette", async () => {
+  await using _app = await openApp([thread("current", "Open conversation")]);
+  await expect.element(page.getByText("Open conversation").first()).toBeVisible();
+  for (const [query, title, seen] of [
+    ["briefing", "Today", page.getByRole("heading", { name: "Today", exact: true })],
+    ["decisions", "Inbox", page.getByRole("heading", { name: "Inbox", exact: true })],
+  ] as const) {
+    openCommandPalette({ query });
+    const choice = page.getByRole("option", { name: title, exact: true });
+    await expect.element(choice, { timeout: 3_000 }).toBeVisible();
+    await userEvent.click(choice);
+    await expect.element(seen, { timeout: 3_000 }).toBeVisible();
+  }
 });
 
 it("names no project on a thread that has none", async () => {

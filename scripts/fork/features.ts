@@ -32,7 +32,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     does: "Collaborators can work together in a shared thread.",
     labels: ["collab"],
     shared: ["server"],
-    tests: [`${v2}/ForkCollabReactor.test.ts`],
+    tests: [`${v2}/ForkCollabReactor.test.ts`, `${server}/mcp/toolkits/thread/forkBots.test.ts`],
   },
   // Inbox
   {
@@ -43,6 +43,8 @@ export const FEATURES: ReadonlyArray<Feature> = [
       "packages/contracts/src/forkBots.test.ts",
       `${runtime}/state/forkInboxAtoms.test.ts`,
       `${server}/mcp/toolkits/thread/forkBots.test.ts`,
+      "apps/mobile-nitro/src/navigation/appLinks.test.ts",
+      `${web}/ChatView.forkQuestions.browser.test.tsx`,
     ],
   },
   {
@@ -223,7 +225,11 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "fleet-search",
     does: "An agent's search covers every thread, archived ones and answers included.",
     labels: ["fleet-search"],
-    tests: [`${v2}/ForkFleetSearch.test.ts`, `${v2}/ThreadSearch.test.ts`],
+    tests: [
+      `${v2}/ForkFleetSearch.test.ts`,
+      `${v2}/ThreadSearch.test.ts`,
+      `${server}/mcp/toolkits/core.test.ts`,
+    ],
   },
   {
     id: "comma-drafts",
@@ -316,7 +322,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "scheduled-task-model",
     does: "A scheduled task keeps the model it was given.",
     labels: ["scheduled-task-model"],
-    tests: [`${server}/mcp/OrchestratorMcpService.test.ts`],
+    tests: [`${server}/mcp/OrchestratorMcpService.forkGateScript.test.ts`],
   },
   {
     id: "pin-chip",
@@ -384,7 +390,10 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "natural-snooze",
     does: "Snooze takes a time typed in words, such as tomorrow 9am.",
     labels: ["natural-snooze"],
-    tests: [`${web}/ForkSnoozeField.browser.test.tsx`],
+    tests: [
+      `${web}/ForkSnoozeField.browser.test.tsx`,
+      `${web}/ChatView.forkQuestions.browser.test.tsx`,
+    ],
   },
   {
     id: "text-generation-fallbacks",

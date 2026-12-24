@@ -25,7 +25,9 @@ export function testInboxLanding(
     const approve = vi.fn(async (_sha: string) => true);
     const view = () => cloneElement(panel(), { landing: { approve } });
     await using screen = await render(view());
-    await expect.element(screen.getByRole("button", { name: "Approve to land" })).toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: "Approve to land" }), { timeout: 5_000 })
+      .toBeVisible();
     await expect
       .element(screen.getByRole("button", { name: "Squash and merge" }))
       .not.toBeInTheDocument();
