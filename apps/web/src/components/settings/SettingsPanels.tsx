@@ -74,6 +74,7 @@ import { useOptionalSettingsScope, useSettingsScope } from "./SettingsScopeConte
 import { localSidebarRowLayoutSetAt } from "../../hooks/useDefaultTheme";
 import { scopedIdleCompaction } from "./scopedSettings";
 import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
+import { ForkTextGenerationFallbacksRow } from "./ForkTextGenerationFallbacks"; // fork: text-generation-fallbacks
 import { ThreadTitleInstructionsSettings } from "./ThreadTitleInstructionsSettings";
 import { SnoozePresetsRow, sameSnoozePresets } from "./SnoozePresetsSettings";
 import { useDesktopUpdateState } from "../../state/desktopUpdate";
@@ -2513,6 +2514,7 @@ export function ThreadsSettingsPanel() {
             )
           }
         />
+        <ForkTextGenerationFallbacksRow /> {/* fork: text-generation-fallbacks */}
         <PromptSuggestionsRow />
         <AdvancedSettings
           targetIds={[setting("thread-title-instructions").id, setting("response-streaming").id]}

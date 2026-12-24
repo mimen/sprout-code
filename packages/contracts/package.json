@@ -48,6 +48,7 @@
     "./forkInboxPullRequest": "./src/forkInboxPullRequest.ts",
     "./forkInboxTalk": "./src/forkInboxTalk.ts",
     "./forkPreparedAction": "./src/forkPreparedAction.ts",
+    "./forkTextGeneration": "./src/forkTextGeneration.ts",
     "./git": "./src/git.ts",
     "./guestShare": "./src/guestShare.ts",
     "./guestStream": "./src/guestStream.ts",
