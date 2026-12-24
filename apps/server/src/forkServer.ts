@@ -3,7 +3,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as Scope from "effect/Scope";
 
-import * as ForkEnvironmentName from "./environment/forkEnvironmentName.ts";
 import * as CommaDrafts from "./forkCommaDrafts/CommaDrafts.ts";
 import * as ForkThreadOwners from "./mcp/forkThreadOwners.ts";
 import * as ForkUpdateRatings from "./mcp/forkUpdateRatings.ts";
@@ -67,7 +66,6 @@ export const reactors = Layer.mergeAll(
     Layer.provide(ForkNewThreadReactor.layer),
   ),
   started(CommaDrafts.CommaDrafts),
-  Layer.effectDiscard(ForkEnvironmentName.migrateForkEnvironmentName),
 ).pipe(Layer.provide(ProjectionStore.layer));
 
 /** What the fork's tools and commands need wherever upstream's handlers run. */

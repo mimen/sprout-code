@@ -1,25 +1,14 @@
-import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
+import { EnvironmentName, type ServerSettings } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 
-import * as ServerConfig from "../config.ts";
-import * as ServerSettings from "../serverSettings.ts";
+const isEnvironmentName = Schema.is(EnvironmentName);
 
-const decodeLegacyName = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(Schema.Struct({ forkEnvironmentName: Schema.optional(Schema.String) })),
-);
-
-/**
- * The fork named environments with `forkEnvironmentName` until upstream shipped `environmentName`.
- * Copies a set name across once; the settings write then drops the old key, so it never runs again.
- */
-export const migrateForkEnvironmentName = Effect.gen(function* () {
-  const { settingsPath } = yield* ServerConfig.ServerConfig;
-  const raw = yield* (yield* FileSystem.FileSystem).readFileString(settingsPath);
-  const legacy = (yield* decodeLegacyName(raw)).forkEnvironmentName?.trim() ?? "";
-  if (legacy === "") return;
-  const settings = yield* ServerSettings.ServerSettingsService;
-  if ((yield* settings.getSettings).environmentName !== "") return;
-  yield* settings.updateSettings({ environmentName: legacy });
-  yield* Effect.logInfo("fork: moved forkEnvironmentName to environmentName");
-}).pipe(Effect.ignore);
+// The settings writer drops unknown fields. Carry the old name over in that same write.
+export function migrateForkEnvironmentName(
+  settings: ServerSettings,
+  legacy: unknown,
+): ServerSettings {
+  if (settings.environmentName !== "" || typeof legacy !== "string") return settings;
+  const name = legacy.trim();
+  return name && isEnvironmentName(name) ? { ...settings, environmentName: name } : settings;
+}

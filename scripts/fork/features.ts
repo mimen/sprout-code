@@ -358,8 +358,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "env-name",
     does: "This Mac keeps the name it was given.",
     labels: ["env-name"],
-    shared: ["server"],
-    tests: [`${server}/environment/forkEnvironmentName.test.ts`],
+    tests: [`${server}/environment/forkEnvironmentName.test.ts`, realServer],
   },
   {
     id: "pairing-hash",

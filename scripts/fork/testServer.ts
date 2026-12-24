@@ -41,6 +41,7 @@ export interface TestServer {
   readonly show: (threadId: string) => Promise<ThreadView>;
   readonly cli: (args: ReadonlyArray<string>) => Promise<string>;
   readonly updateSettings: (patch: Record<string, unknown>) => void;
+  readonly settings: () => Readonly<Record<string, unknown>>;
   /** Process ids of the agents this server started. */
   readonly agents: () => ReadonlyArray<number>;
   readonly stop: () => Promise<void>;
@@ -102,7 +103,7 @@ function descendants(parent: number): ReadonlyArray<{ readonly pid: number }> {
 }
 
 export async function startTestServer(
-  options: { readonly claudeBinary?: string } = {},
+  options: { readonly claudeBinary?: string; readonly legacyName?: string } = {},
 ): Promise<TestServer> {
   const { claudeBinary } = options;
   const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "fork-server-"));
@@ -123,6 +124,7 @@ export async function startTestServer(
   NodeFS.writeFileSync(
     settingsPath,
     JSON.stringify({
+      forkEnvironmentName: options.legacyName,
       defaultModelSelection: { instanceId: "forkReplay", model: "multi-turn" },
       providerInstances: {
         forkReplay: {
@@ -211,8 +213,11 @@ export async function startTestServer(
     throw new Error(`${String(error)}\n${tail}`, { cause: error });
   }
 
+  const settings = () =>
+    JSON.parse(NodeFS.readFileSync(settingsPath, "utf8")) as Readonly<Record<string, unknown>>;
   return {
     stop,
+    settings,
     cli,
     runs: (threadId) => {
       const db = new NodeSqlite.DatabaseSync(NodePath.join(base, "userdata/statev2.sqlite"), {
@@ -270,11 +275,7 @@ export async function startTestServer(
       };
     },
     updateSettings: (patch) => {
-      const current = JSON.parse(NodeFS.readFileSync(settingsPath, "utf8")) as Record<
-        string,
-        unknown
-      >;
-      NodeFS.writeFileSync(settingsPath, JSON.stringify({ ...current, ...patch }));
+      NodeFS.writeFileSync(settingsPath, JSON.stringify({ ...settings(), ...patch }));
     },
     agents: () => {
       const children = descendants(serverPid);

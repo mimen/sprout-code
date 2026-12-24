@@ -8,11 +8,16 @@ describe("the fork's jobs run in a real server", () => {
   let server: TestServer;
   let project: string;
   beforeAll(async () => {
-    server = await startTestServer();
+    server = await startTestServer({ legacyName: "  Studio Mac  " });
     project = server.project("work");
     await server.cli(["project", "add", project]);
   }, 90_000);
   afterAll(() => server?.stop());
+
+  it("migrates the saved name on startup before the first settings edit", () => {
+    expect(server.settings().environmentName).toBe("Studio Mac");
+    expect(server.settings()).not.toHaveProperty("forkEnvironmentName");
+  });
 
   it("tells the assigner's thread about a new thread", async () => {
     const assigner = await server.start(project, "Assign threads");
