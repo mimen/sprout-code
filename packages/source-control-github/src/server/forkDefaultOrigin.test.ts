@@ -8,8 +8,8 @@ import { resolveForkDefaultOrigin } from "./forkDefaultOrigin.ts";
 import { resolveGitHubRepository } from "./gitHubRepositoryResolution.ts";
 
 const forkRemotes = [
-  "origin\tgit@github.com:mimen/t3code.git (fetch)",
-  "origin\tgit@github.com:mimen/t3code.git (push)",
+  "origin\tgit@github.com:mimen/sprout-code.git (fetch)",
+  "origin\tgit@github.com:mimen/sprout-code.git (push)",
   "upstream\thttps://github.com/pingdotgg/t3code.git (fetch)",
   "upstream\thttps://github.com/pingdotgg/t3code.git (push)",
 ].join("\n");
@@ -45,7 +45,7 @@ it.layer(NodeServices.layer)("resolveForkDefaultOrigin", (it) => {
           hostHint: undefined,
           defaultHost: "github.com",
         }).locator,
-        { host: "github.com", owner: "mimen", name: "t3code" },
+        { host: "github.com", owner: "mimen", name: "sprout-code" },
       );
       assert.strictEqual(resolvedNested, "remote.origin.gh-resolved base");
     }),

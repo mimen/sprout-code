@@ -30,7 +30,10 @@ vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (i
   return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
 });
 
-it("the questions button sends /q, and waits while a draft is typed", async () => {
+it.each([
+  ["/q", "Work through my questions (/q)"],
+  ["/squeeze", "Find what’s still worth pursuing (/squeeze)"],
+])("the %s shortcut waits for an empty draft and sends once", async (command, name) => {
   const thread = threadWithHistory("questions-button", 1);
   using _environment = installFakeEnvironment([thread], { acceptCommands: true });
   __setClientSettingsForTests({
@@ -44,7 +47,7 @@ it("the questions button sends /q, and waits while a draft is typed", async () =
   await using _app = await render(<AppRoot router={router} />, { router: false });
   await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
 
-  const button = page.getByRole("button", { name: "Work through my questions (/q)" });
+  const button = page.getByRole("button", { name });
   const editor = page.getByTestId("composer-editor");
   await userEvent.click(editor);
   await userEvent.keyboard("half-typed");
@@ -55,7 +58,7 @@ it("the questions button sends /q, and waits while a draft is typed", async () =
   await vi.waitFor(() =>
     expect(
       dispatchedCommands().filter((command) => command.type === "message.dispatch"),
-    ).toMatchObject([{ text: "/q" }]),
+    ).toMatchObject([{ text: command }]),
   );
 });
 

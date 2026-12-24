@@ -296,9 +296,10 @@ export const FEATURES: ReadonlyArray<Feature> = [
   },
   {
     id: "identity",
-    does: "The app is T3 Code (Fork), with its own data, icon and update feed.",
-    labels: ["identity"],
+    does: "The app is Sprout Code, with its own data, icon and update feed.",
+    labels: ["identity", "branding"],
     tests: [
+      "apps/desktop/src/app/DesktopAppIdentity.test.ts",
       "scripts/build-desktop-artifact.test.ts",
       "apps/desktop/src/app/DesktopEnvironment.test.ts",
       "apps/desktop/src/app/DesktopUserData.test.ts",

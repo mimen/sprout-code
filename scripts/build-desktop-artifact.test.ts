@@ -347,6 +347,39 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         undefined,
       );
 
+      // fork: branding. The dedicated release target overrides the checkout's GitHub repository.
+      const nightly = yield* createBuildConfig(
+        "mac",
+        "dmg",
+        "0.1.17-nightly.20261223.1",
+        false,
+        false,
+        undefined,
+        undefined,
+      ).pipe(
+        Effect.provide(
+          ConfigProvider.layer(
+            ConfigProvider.fromEnv({
+              env: {
+                GITHUB_REPOSITORY: "pingdotgg/t3code",
+                T3CODE_DESKTOP_UPDATE_REPOSITORY: "mimen/sprout-code",
+              },
+            }),
+          ),
+        ),
+      );
+      assert.equal(nightly.appId, "com.mimen.t3code.fork");
+      assert.equal(nightly.productName, "Sprout Code");
+      assert.equal(nightly.artifactName, "Sprout-Code-${version}-${arch}.${ext}");
+      assert.deepStrictEqual(nightly.publish, [
+        {
+          provider: "github",
+          owner: "mimen",
+          repo: "sprout-code",
+          releaseType: "prerelease",
+          channel: "nightly",
+        },
+      ]);
       assert.isNull(preview.publish);
       assert.isNull(previewChannel.publish);
       assert.deepStrictEqual(release.publish, [

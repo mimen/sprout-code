@@ -6,11 +6,11 @@ release: scripts/fork/release.sh
 release_on: push
 ---
 
-# T3 Code fork
+# Sprout Code
 
-Milad's fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3code), rebuilt from upstream `v0.0.46-nightly.20261010.2908` on 2026-10-10. The pre-reset fork is archived on the `archive/fork-pre-reset-2026-10-10` branch.
+Milad's unofficial fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3code), rebuilt from upstream `v0.0.46-nightly.20261010.2908` on 2026-10-10. The pre-reset fork is archived on the `archive/fork-pre-reset-2026-10-10` branch.
 
-Releases are built from `main` on the Mac Mini; installed fork apps download each one in the background and install it the next time the app quits; the in-app update button restarts into it sooner. The desktop app ships as "T3 Code (Fork)": its own bundle id, profile, `~/.t3-fork` state directory, and update feed (prereleases on mimen/t3code, built and signed on the Mac Mini by `scripts/fork/release.sh`). The hourly hub Updates job merges each new upstream nightly tag once a night. Every push to `main` runs `.github/workflows/fork-release.yml` on the Mini's self-hosted runner, which releases it after `scripts/fork/check.sh` passes, so merging to `main` is the whole ship step. Upstream's own workflows are disabled on this repo. Nothing restarts the app on its own. Rules for changing anything here: the `fork` skill.
+Releases are built from `main` on the Mac Mini; installed fork apps download each one in the background and install it the next time the app quits; the in-app update button restarts into it sooner. The desktop app ships as "Sprout Code": its own bundle id, profile, `~/.t3-fork` state directory, and update feed (prereleases on mimen/sprout-code, built and signed on the Mac Mini by `scripts/fork/release.sh`). The hourly hub Updates job merges each new upstream nightly tag once a night. Every push to `main` runs `.github/workflows/fork-release.yml` on the Mini's self-hosted runner, which releases it after `scripts/fork/check.sh` passes, so merging to `main` is the whole ship step. Upstream's own workflows are disabled on this repo. Nothing restarts the app on its own. Rules for changing anything here: the `fork` skill.
 
 GitHub shows [the fork's README](.github/README.md) in place of upstream's untouched `README.md`. Update it and the [feature log](.github/UPSTREAM.md) in the same commit as any user-visible change. In the log, link the source, say what depends on the fork and date any test against upstream. Keep `features:` comments next to current entries on both pages. The [release check](scripts/fork/readme-check.sh) compares their tags with the table below. It cannot detect a stale description or prove a patch still applies. [How updates work](.github/UPGRADES.md) explains the merge and release process.
 
@@ -61,10 +61,30 @@ Run `vp run check:changed` before pushing. On a rejected update, restore the mis
 | `apps/mobile/src/native/T3ComposerEditor.native.tsx` | bots: resolve bot references in native composer chips |
 | `apps/mobile-nitro/src/state/preferences.logic.test.ts` | bots: verify persistence of kept and dismissed suggestions |
 | `apps/mobile/src/components/ComposerEditor.ios.test.tsx` | bots: isolate native editor fixtures from the bot lookup |
+| `apps/mobile-nitro/src/features/keyboard/CommandPalette.tsx` | bots: show bot identity and filter the palette to bots |
+| `apps/mobile-nitro/src/features/keyboard/commandPaletteItems.ts` | bots: match bots by name, team and parent |
+| `apps/mobile-nitro/src/features/thread/ComposerCommandMenu.tsx` | bots: show bot icons on @ results |
+| `apps/mobile-nitro/src/state/preferences.logic.ts` | bots: keep or dismiss bot suggestions on the device |
+| `apps/mobile/src/features/keyboard/CommandPalette.tsx` | bots: show bot identity and filter the palette to bots |
+| `apps/mobile/src/features/keyboard/commandPaletteItems.ts` | bots: match bots by name, team and parent |
+| `apps/mobile/src/features/threads/ComposerCommandPopover.tsx` | bots: show bot icons on @ results |
+| `apps/web/src/components/CommandPalette.logic.ts` | bots: search bot names and teams, with @ for bots only |
+| `apps/web/src/components/CommandPaletteThreadItems.tsx` | bots: compose bot search results from the connected fleet |
+| `apps/web/src/components/ThreadContextChip.tsx` | bots: render bot references with their own icon and label |
+| `apps/web/src/components/chat/CollapsedComposerPromptPreview.tsx` | bots: preserve bot identity in a collapsed draft |
+| `apps/web/src/components/chat/ComposerCommandMenu.tsx` | bots: show bot icons on @ results |
+| `apps/web/src/components/composerContextPresentation.tsx` | bots: distinguish composer mentions from references in messages |
+| `packages/client-runtime/src/composerThreadItems.ts` | bots: identify bot matches in the thread picker |
+| `apps/mobile-nitro/src/features/thread/composerChips.ts` | bots: resolve bot references in native composer chips |
+| `apps/mobile/modules/t3-composer-editor/ios/T3ComposerEditorView.swift` | bots: resolve bot references in native composer chips |
+| `apps/mobile/src/native/T3ComposerEditor.ios.tsx` | bots: resolve bot references in native composer chips |
+| `apps/mobile/src/native/T3ComposerEditor.native.tsx` | bots: resolve bot references in native composer chips |
+| `apps/mobile-nitro/src/state/preferences.logic.test.ts` | bots: verify persistence of kept and dismissed suggestions |
+| `apps/mobile/src/components/ComposerEditor.ios.test.tsx` | bots: isolate native editor fixtures from the bot lookup |
 | `evals/mcp-tool-use/run.ts` | comma-drafts: exercise the Comma toolkit in MCP tool use evals; inbox: grade fields inside a list; the Opus 5.6 model row |
 | `apps/mobile/src/features/threads/QuestionAttachments.tsx` | inbox: scope answers and attachments to the displayed request, including reported tasks |
 | `apps/mobile/src/features/threads/thread-work-log.tsx` | inbox: show decision context, authors and revision times |
-| `apps/mobile/src/components/ui/AppSymbol.android.tsx` | inbox: map task, sign-in, mail and reply symbols for Android, and those in `forkInboxSymbols.ts` |
+| `apps/mobile/src/components/ui/AppSymbol.android.tsx` | questions-button: squeeze droplet; inbox: map task, sign-in, mail and reply symbols for Android, and those in `forkInboxSymbols.ts` |
 | `apps/mobile-nitro/src/routes.ts` | inbox: the Inbox's routes, the choice a picture gallery is for, and the decision a search result opens at; inbox: `forkLands` on the pull request route |
 | `packages/client-runtime/src/work-log/threadFeed.test.ts` | inbox: verify a previously collapsed decision remains reachable after paging |
 | `apps/mobile-nitro/src/ui/ScrollPage.tsx` | inbox: a footer above the keyboard, and moving a lazy page to one of its blocks |
@@ -121,7 +141,8 @@ Run `vp run check:changed` before pushing. On a rejected update, restore the mis
 | `apps/mobile/src/features/threads/PendingUserInputCard.tsx` | inbox: render the decision context; inbox: option pictures |
 | `apps/mobile-nitro/src/features/thread/ThreadScreen.tsx` | inbox: questions are cards in the conversation; the pill above the composer goes to one off screen; position the list at a decision; bots: the header says when a bot waits for a subscription |
 | `apps/mobile-nitro/src/features/thread/RequestCards.tsx` | inbox: display question context, sign-ins and option pictures in a form of several questions |
-| `apps/mobile-nitro/src/features/thread/Composer.tsx` | inbox: `run.reply` makes the draft, its dictation and its files an answer to a question; settle-command: runs `/settle` |
+| `apps/mobile-nitro/src/features/thread/AttachmentStrip.tsx` | questions-button: offer Squeeze in the composer menu |
+| `apps/mobile-nitro/src/features/thread/Composer.tsx` | questions-button: send /squeeze on empty drafts; inbox: `run.reply` makes the draft, its dictation and its files an answer to a question; settle-command: runs `/settle` |
 | `apps/mobile-nitro/src/features/thread/composerLocalCommands.ts` | inbox: a question in the conversation does not block `/fork`; settle-command: runs `/settle` |
 | `apps/desktop/src/app/DesktopStatePaths.ts` | identity: default state directory from `FORK_IDENTITY` |
 | `apps/desktop/src/app/DesktopUserData.ts` | identity: Electron profile directory from `FORK_IDENTITY` |
@@ -191,7 +212,7 @@ Run `vp run check:changed` before pushing. On a rejected update, restore the mis
 | `apps/web/src/components/ComposerPromptEditorTiptap.tsx` | inbox: share prompt typography between chat and request editors |
 | `apps/web/src/components/chat/ComposerAttachmentStrip.tsx` | inbox: allow attachment previews without snapshot or annotation actions |
 | `apps/web/src/components/chat/ComposerPrimaryActions.tsx` | inbox: use the shared reply and completion actions for human tasks |
-| `apps/web/src/components/chat/ChatComposer.tsx` | questions-button: renders the `/q` button beside attach, `/here` in a bot's thread, and sends it through the composer's submit path; inbox: name the question being answered, hold a reply that cannot be sent, and show what waits on the thread; settle-command: runs `/settle` |
+| `apps/web/src/components/chat/ChatComposer.tsx` | questions-button: renders `/q` and `/squeeze` beside attach, `/here` in a bot's thread, and sends it through the composer's submit path; inbox: name the question being answered, hold a reply that cannot be sent, and show what waits on the thread; settle-command: runs `/settle` |
 | `packages/contracts/src/index.ts` | bots: exports `forkBots.ts` and `forkBotQuestions.ts`; fleet-search: exports `forkFleetSearch.ts`; comma-drafts: exports `forkCommaDrafts.ts`; inbox: shared async decision schemas, `forkInboxFacts.ts` and `forkInboxList.ts`; collab: exports `forkCollab.ts` |
 | `packages/contracts/src/rpc.ts` | bots: `fork.bots.list`, `fork.bots.queue` and `fork.bots.questions` RPCs; inbox: `fork.inbox.*` RPCs; comma-drafts: `fork.commaDrafts.act` and `fork.commaDrafts.history` |
 | `packages/contracts/src/settings.ts` | bots: `forkBotsDirectory`, `forkBotHubUrl` and `forkBotHubBearer` server settings, `forkBotRowLayoutV2` client setting; new-thread-notify: `forkNewThreadNotifyThreadId` server setting; bots: `forkBotFallbacks` server setting |
@@ -268,7 +289,7 @@ Run `vp run check:changed` before pushing. On a rejected update, restore the mis
 | `apps/mobile-nitro/src/features/thread/AgentRequestCards.tsx` | comma-drafts: draws `CommaDraftCard`; inbox: `SecretRequestCard` is exported and takes the header of an Inbox page |
 | `apps/server/src/orchestration-v2/ForkNewThreadReactor.ts` | new-thread-notify: fork-owned. A new top-level thread with no bot queues `New thread: <id> · <title>` to the thread named by `forkNewThreadNotifyThreadId`, once per thread |
 | `apps/server/src/orchestration-v2/ForkNewThreadReactor.test.ts` | new-thread-notify: fork-owned. Which threads are announced, and that a replayed event log sends nothing more |
-| `apps/mobile/src/features/threads/ThreadComposer.tsx` | questions-button: draws `ForkQuestionsButton` beside the attachment button; inbox: `forkReply` makes the draft an answer to a question; settle-command: runs `/settle` |
+| `apps/mobile/src/features/threads/ThreadComposer.tsx` | questions-button: shows question and squeeze shortcuts beside attach; inbox: `forkReply` makes the draft an answer to a question; settle-command: runs `/settle` |
 | `apps/mobile/src/features/threads/NewTaskDraftScreen.tsx` | one-shot: draws `ForkOneShotToggle` and adds its record to the first message |
 | `apps/mobile/src/features/threads/ThreadInlineFilePreview.tsx` | audio-seek: the progress bar is `ForkAudioSeek`, draggable to seek |
 | `apps/mobile/src/features/threads/NewTaskRouteScreen.tsx` | scratch-machine: a thread without a project starts on the remembered machine |
@@ -348,6 +369,95 @@ Run `vp run check:changed` before pushing. On a rejected update, restore the mis
 | `apps/mobile/src/features/threads/threadList.test.ts` | flat-settled: verify settled paging and preserved membership |
 | `packages/client-runtime/src/state/threadList.ts` | flat-settled: preserve settlement order across groups |
 | `apps/desktop/src/app/DesktopClerk.ts` | auto-update: a launch during an install closes again and is reopened afterwards, instead of cancelling the update |
+| `apps/desktop/gnome-extension/captureFeedback.js` | branding: identify Sprout Code in GNOME screenshot errors |
+| `apps/desktop/gnome-extension/captureService.js` | branding: name the authorized app in capture errors |
+| `apps/desktop/gnome-extension/captureService.test.js` | branding: check the capture refusal identifies the fork |
+| `apps/desktop/gnome-extension/metadata.json` | branding: give the GNOME extension a matching display name |
+| `apps/desktop/package.json` | branding: name the desktop app in package metadata |
+| `apps/desktop/resources/installer.nsh` | branding: recognize both app names during a Windows upgrade |
+| `apps/desktop/scripts/dev-app-cleanup.ts` | branding: recognize the development app during cleanup |
+| `apps/desktop/scripts/dev-electron.mjs` | branding: brand the macOS development bundle |
+| `apps/desktop/scripts/electron-launcher.mjs` | branding: launch the renamed development bundle |
+| `apps/desktop/src/app/DesktopAppIdentity.ts` | branding: credit upstream in the About panel |
+| `apps/desktop/src/app/DesktopAssets.ts` | branding: resolve the Pixel app icon |
+| `apps/desktop/src/app/DesktopCliShim.ts` | branding: keep CLI ownership and report a moved install under its new name |
+| `apps/desktop/src/app/DesktopPreReadyPlatform.test.ts` | branding: check the desktop name before launch |
+| `apps/desktop/src/app/DesktopStartupRecovery.ts` | branding: identify the app on the recovery screen |
+| `apps/desktop/src/i18n/messages.ts` | branding: apply the fork name to translated desktop messages |
+| `apps/desktop/src/permissions/MacPermissionHelper.ts` | branding: name the requesting desktop app |
+| `apps/desktop/src/preview/BrowserSession.test.ts` | branding: expect the new desktop name in browser sessions |
+| `apps/desktop/vite.config.ts` | branding: apply the name to packaged interface copy |
+| `apps/mobile-nitro/Modules/T3Platform/android/src/main/java/com/margelo/nitro/app/t3platform/HybridT3Platform.kt` | branding: use the fork name in native Android controls and prompts |
+| `apps/mobile-nitro/Modules/T3Platform/android/src/main/java/com/margelo/nitro/app/t3platform/T3AndroidOSIntegrations.kt` | branding: use the fork name in native Android controls and prompts |
+| `apps/mobile-nitro/Modules/T3Platform/android/src/main/java/com/margelo/nitro/app/t3platform/T3FirebaseMessagingService.kt` | branding: use the fork name in native Android controls and prompts |
+| `apps/mobile-nitro/Modules/T3UIKit/android/src/main/java/com/margelo/nitro/app/t3uikit/HybridNavigationBarItems.kt` | branding: use the fork name in native Android controls and prompts |
+| `apps/mobile-nitro/Modules/T3UIKit/android/src/main/java/com/margelo/nitro/app/t3uikit/HybridT3UIKit.kt` | branding: use the fork name in native Android controls and prompts |
+| `apps/mobile-nitro/Modules/T3UIKit/ios/HybridNavigationBarItems.swift` | branding: use the fork name in native iOS controls and prompts |
+| `apps/mobile-nitro/Modules/T3UIKit/ios/ImageViewer.swift` | branding: use the fork name in native iOS controls and prompts |
+| `apps/mobile-nitro/android/app/src/main/java/com/t3tools/nitrotrial/AgentActivityWidgetProvider.kt` | branding: show the fork name and mark in the activity widget |
+| `apps/mobile-nitro/android/app/src/main/java/com/t3tools/nitrotrial/SubscriptionUsageWidgetProvider.kt` | branding: show the fork name and mark in the usage widget |
+| `apps/mobile-nitro/android/app/src/main/res/drawable-nodpi/ic_launcher_foreground.png` | branding: use the Pixel sprout on Android launchers |
+| `apps/mobile-nitro/android/app/src/main/res/drawable/agent_activity_mark.xml` | branding: draw the sprout on the Android activity widget |
+| `apps/mobile-nitro/android/app/src/main/res/drawable/ic_t3_wordmark.xml` | branding: use the fork wordmark on Android |
+| `apps/mobile-nitro/android/app/src/main/res/layout/widget_agent_activity.xml` | branding: show the fork name and mark in the activity widget |
+| `apps/mobile-nitro/android/app/src/main/res/layout/widget_subscription_usage.xml` | branding: show the fork name and mark in the usage widget |
+| `apps/mobile-nitro/android/app/src/main/res/values/colors.xml` | branding: use the Pixel icon background on Android |
+| `apps/mobile-nitro/android/app/src/main/res/values/strings.xml` | branding: show Sprout Code in launcher and widget labels |
+| `apps/mobile-nitro/app.json` | branding: name the Nitro mobile app |
+| `apps/mobile-nitro/ios/ReactNitro.xcodeproj/project.pbxproj` | branding: use the fork name in the iOS app and widget targets |
+| `apps/mobile-nitro/ios/ReactNitro/AppIcon.icon/icon.json` | branding: build the iOS Pixel app icon |
+| `apps/mobile-nitro/ios/ReactNitro/Assets.xcassets/T3Wordmark.imageset/Contents.json` | branding: configure the iOS wordmark asset |
+| `apps/mobile-nitro/ios/ReactNitro/Assets.xcassets/T3Wordmark.imageset/wordmark.svg` | branding: use the Sprout Code wordmark on iOS |
+| `apps/mobile-nitro/ios/ReactNitro/Info.plist` | branding: identify the fork in iOS permissions and app labels |
+| `apps/mobile-nitro/ios/ReactNitroWidgets/AgentActivityWidget.swift` | branding: show the fork name and mark in the activity widget |
+| `apps/mobile-nitro/ios/ReactNitroWidgets/Assets.xcassets/T3Mark.imageset/T3Mark.svg` | branding: draw the sprout in the iOS widget |
+| `apps/mobile-nitro/ios/ReactNitroWidgets/HomeWidget.swift` | branding: show the fork name and mark in the activity widget |
+| `apps/mobile-nitro/ios/ReactNitroWidgets/SubscriptionUsageWidget.swift` | branding: show the fork name and mark in the usage widget |
+| `apps/mobile-nitro/ios/ReactNitroWidgets/WidgetModels.swift` | branding: show the fork name and mark in the activity widget |
+| `apps/mobile-nitro/ios/T3Intents/T3IntentDispatch.swift` | branding: name the app when opening a shortcut |
+| `apps/mobile-nitro/ios/T3Intents/T3Intents.swift` | branding: label App Shortcuts with the new name |
+| `apps/mobile-nitro/src/features/connection/WelcomeIntro.tsx` | branding: show the sprout and wordmark at first launch |
+| `apps/mobile-nitro/src/features/settings/AboutScreens.tsx` | branding: link to the fork and credit upstream in About |
+| `apps/mobile-nitro/src/widgets/subscriptionUsageSnapshot.ts` | branding: show the fork name and mark in the usage widget |
+| `apps/mobile/metro.config.js` | branding: apply fork copy and translation keys during mobile builds |
+| `apps/mobile/modules/t3-agent-notifications/android/src/main/res/drawable/agent_activity_mark.xml` | branding: draw the sprout on the Android activity widget |
+| `apps/mobile/modules/t3-composer-editor/android/src/main/java/expo/modules/t3composereditor/T3ComposerEditorModule.kt` | branding: use the fork name in native Android controls and prompts |
+| `apps/mobile/modules/t3-native-controls/android/src/main/java/expo/modules/t3nativecontrols/T3NativeControlsModule.kt` | branding: use the fork name in native Android controls and prompts |
+| `apps/mobile/plugins/withWidgetLogoAsset.cjs` | branding: supply the Pixel sprout to the widget extension |
+| `apps/mobile/src/components/CompactBrandTitle.tsx` | branding: use the fork wordmark in compact headers |
+| `apps/mobile/src/components/T3Wordmark.tsx` | branding: render the fork wordmark at the existing component boundary |
+| `apps/mobile/src/components/brandAssets.ts` | branding: route mobile art to the Pixel assets |
+| `apps/mobile/src/components/ui/WelcomeIntro.tsx` | branding: show the sprout and wordmark at first launch |
+| `apps/mobile/src/features/settings/SettingsAboutRouteScreen.tsx` | branding: link to the fork and credit upstream in About |
+| `apps/mobile/src/widgets/AgentActivity.tsx` | branding: show the fork name and mark in the activity widget |
+| `apps/mobile/src/widgets/AgentActivityWidget.tsx` | branding: show the fork name and mark in the activity widget |
+| `apps/mobile/src/widgets/SubscriptionUsage.android.tsx` | branding: show the fork name and mark in the usage widget |
+| `apps/mobile/src/widgets/SubscriptionUsage.tsx` | branding: show the fork name and mark in the usage widget |
+| `apps/mobile/src/widgets/subscriptionUsageSnapshot.ts` | branding: show the fork name and mark in the usage widget |
+| `apps/server/src/provider/codexAuthCallback.raw.html` | branding: identify the app on the Codex sign-in page |
+| `apps/server/src/speech/signIn.raw.html` | branding: identify the app on speech sign-in |
+| `apps/server/src/startup.raw.html` | branding: identify the app during startup |
+| `apps/server/vite.config.ts` | branding: apply the name to packaged interface copy |
+| `apps/web/src/branding.ts` | branding: use the fork name in web titles |
+| `apps/web/src/components/SidebarStageBackdrop.tsx` | branding: draw pixel landscapes in the development and nightly sidebar headers |
+| `apps/web/src/components/T3Wordmark.tsx` | branding: render the fork wordmark at the existing component boundary |
+| `apps/web/src/components/chat/TimelineToolActivityIcon.tsx` | branding: show the Pixel sprout on tool activity |
+| `apps/web/src/components/chat/V2LifecycleRow.tsx` | branding: use the sprout for lifecycle events |
+| `apps/web/src/components/clerk/MobileClientsUserProfilePage.tsx` | branding: distinguish the official mobile downloads from the fork |
+| `apps/web/src/components/desktopUpdate.logic.ts` | branding: route desktop updates to the fork |
+| `apps/web/src/components/onboarding/WelcomePage.tsx` | branding: use the new mark on the welcome page |
+| `apps/web/src/components/settings/MobileAppSettingsRow.tsx` | branding: label upstream store links as official T3 Code downloads |
+| `apps/web/src/components/settings/SettingsPanels.tsx` | branding: show fork attribution and a source link in About |
+| `apps/web/src/components/sidebar/SidebarChrome.tsx` | branding: use the wordmark in the sidebar |
+| `apps/web/src/components/ui/standalone-page.tsx` | branding: show the complete wordmark once on standalone pages |
+| `apps/web/src/lib/bootError.ts` | branding: point startup recovery to the fork |
+| `apps/web/vite.config.ts` | branding: apply the name to packaged interface copy |
+| `knip.jsonc` | branding: pair the CommonJS build helpers with their declaration files |
+| `packages/client-runtime/src/githubStarPrompt.ts` | branding: point the source link at the fork |
+| `packages/shared/src/cliRelease.ts` | branding: link to the fork for desktop downloads |
+| `scripts/export-brand-icons.ts` | branding: keep upstream icon generation separate from the fork artwork |
+| `scripts/lib/brand-assets.ts` | branding: resolve every channel to the Pixel artwork |
+| `t3.json` | branding: show the Pixel icon in the project list |
 | `scripts/check-changed.ts` | fork-rules: check hooks and feature coverage before a push |
 | `apps/web/src/components/pullRequest/PullRequestDetailPanel.permissions.browser.test.tsx` | inbox: check approval of the displayed commit when a bot merges |
 | `packages/provider-core/src/server/failure.ts` | crash-resume: retain signal exits during Claude startup |

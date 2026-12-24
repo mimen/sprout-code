@@ -417,6 +417,8 @@ export function forkPriorDrafts(
     .sort((a, b) => b.revision - a.revision);
 }
 
+export const forkSqueezePrompt = "/squeeze";
+
 /** The composer's question button sends `/q`, a Claude Code skill; in a bot's thread, `/here` starts a session with the bot. */
 export function forkQuestionsPrompt(botId: string | null | undefined) {
   return botId ? "/here" : "/q";

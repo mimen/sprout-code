@@ -1,8 +1,15 @@
-# An unofficial fork of T3 Code
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/sprout/logo-dark.svg">
+  <img alt="Sprout Code" width="320" src="../assets/sprout/logo-light.svg">
+</picture>
 
-I'm [Milad](https://github.com/mimen). This is my personal fork of [T3 Code](https://github.com/pingdotgg/t3code), the app I use every day to run coding agents. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.
+**Sprout Code is an unofficial fork of [T3 Code](https://github.com/pingdotgg/t3code).** <!-- features: branding -->
+
+I'm [Milad](https://github.com/mimen). I use Sprout Code every day to run coding agents. This is my personal build. T3 Tools, Inc. does not maintain, endorse or sponsor it.
 
 I try changes here on real projects and share the ones that might help other people. This fork follows my setup and comes without support. For the original app, see [downloads](https://t3.codes/download) and [the upstream README](../README.md).
+
+[Download Sprout Code for Apple silicon](https://github.com/mimen/sprout-code/releases) from the newest release. Choose the arm64 disk image.
 
 **For T3 Code maintainers**
 
@@ -40,7 +47,7 @@ Agents can draft a message in Comma, a messaging app. You edit, send or discard 
 - **Settled threads** appear as individual rows. Unsettle a thread and it returns to its group. <!-- features: flat-settled -->
 - **`/settle`** settles the current thread from the composer. Pick it from the slash menu or send it as the whole message. <!-- features: settle-command -->
 - **One-shot threads** settle after a successful run. They stay open if pinned, still busy or waiting for an answer. <!-- features: one-shot -->
-- **A `/q` button** in the composer asks the agent to work through your open questions. It needs your own `/q` skill. <!-- features: questions-button -->
+- **Composer shortcuts.** Use `/q` for open questions and the droplet (`/squeeze`) to find work still worth pursuing. Nitro offers Squeeze thread under +. Install the matching personal skills first. <!-- features: questions-button -->
 - **Threads without a project** can start on a machine you choose, and can move into a project later. <!-- features: scratch-machine thread-project-move -->
 - **Thread rows** can show the pin as its own item and the status as an icon, and leave out the project when there is none. <!-- features: pin-chip compact-status no-project-label -->
 - **Audio attachments** have a seek bar in chat. Playing another preview pauses the first and keeps its place. <!-- features: audio-seek single-audio -->
@@ -63,7 +70,11 @@ The [contributor checks](../scripts/fork/rules.ts) protect the fork’s hooks. T
 
 The fork follows upstream nightly tags. [How updates work](UPGRADES.md) walks through a merge, the release checks and the work underway to catch features lost in a merge. [FORK.md](../FORK.md) records why each upstream file changed.
 
-The [feature log](UPSTREAM.md) links each change to its code and explains what it would take to bring it upstream. The [release history](https://github.com/mimen/t3code/releases) tracks what shipped in each build.
+The [feature log](UPSTREAM.md) links each change to its code and explains what it would take to bring it upstream. The [release history](https://github.com/mimen/sprout-code/releases) tracks what shipped in each build.
+
+## Updating an existing install
+
+If you already use my fork, let the desktop updater install Sprout Code when you quit. The name and icon change. Your threads, settings and paired devices stay in the same profile. On iPhone, use the next TestFlight build to get the new app icon.
 
 ## License
 

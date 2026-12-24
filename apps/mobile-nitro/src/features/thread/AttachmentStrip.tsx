@@ -54,6 +54,7 @@ export function AttachButton(props: {
   /** Without server config only photos can be offered. */
   readonly supportsFiles: boolean;
   readonly onPick: (source: "media" | "camera" | "files") => void;
+  readonly onSqueeze?: () => void; // fork: questions-button
   /** Present when the environment can keep a key out of chat. */
   readonly onAddSecret?: () => void;
 }) {
@@ -61,6 +62,17 @@ export function AttachButton(props: {
   const m = useMessages();
   const items = [
     ...MEDIA_MENU,
+    ...(props.onSqueeze
+      ? [
+          {
+            id: "squeeze",
+            title: msg("Squeeze thread"),
+            group: "thread",
+            on: false,
+            systemImage: "drop",
+          } as const,
+        ]
+      : []), // fork: questions-button
     ...(props.supportsFiles ? [FILES_MENU_ITEM] : []),
     ...(props.onAddSecret ? [SECRET_MENU_ITEM] : []),
   ];
@@ -85,7 +97,8 @@ export function AttachButton(props: {
           }))}
           onSelect={(id) => {
             const item = items.find((candidate) => candidate.id === id);
-            if (item?.id === "secret") props.onAddSecret?.();
+            if (item?.id === "squeeze") props.onSqueeze?.(); // fork: questions-button
+            else if (item?.id === "secret") props.onAddSecret?.();
             else if (item !== undefined) props.onPick(item.id);
           }}
         />
