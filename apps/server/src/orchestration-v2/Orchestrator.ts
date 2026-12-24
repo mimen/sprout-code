@@ -3082,7 +3082,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
 
   // fork: bots. Null when T3's own rules apply unchanged.
   const placeForkBot = Effect.fnUntraced(function* (
-    projection: Pick<OrchestrationV2ThreadProjection, "thread" | "runs" | "turnItems">,
+    projection: Pick<OrchestrationV2ThreadProjection, "thread" | "runs" | "turnItems" | "messages">,
     pick: ModelSelection | undefined,
     startsWork = true,
   ) {
@@ -9036,6 +9036,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const pick = ForkBotLimits.forkBotPick(projection.thread, command.modelSelection);
       if (pick !== command.modelSelection) command = { ...command, modelSelection: pick };
     } else if (
+      command.idleCompaction === undefined &&
       command.manualContinuationOfRunId === undefined &&
       command.restartContinuationOfRunId === undefined &&
       command.usageLimitContinuationOfRunId === undefined &&

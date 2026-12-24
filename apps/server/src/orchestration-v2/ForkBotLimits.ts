@@ -7,19 +7,26 @@ import {
 } from "@t3tools/contracts/settings";
 import { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type {
-  OrchestrationV2AppThread,
-  OrchestrationV2DomainEvent,
-  OrchestrationV2Run,
-  OrchestrationV2TurnItem,
+import {
+  idleCompactionOf,
+  type OrchestrationV2AppThread,
+  type OrchestrationV2ConversationMessage,
+  type OrchestrationV2DomainEvent,
+  type OrchestrationV2Run,
+  type OrchestrationV2TurnItem,
 } from "@t3tools/contracts/orchestrationV2";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import {
   latestExecutedRun,
   latestRootProviderFailure,
 } from "@t3tools/shared/orchestrationV2ThreadError";
-import { exhaustedUsageWindow } from "@t3tools/shared/usageLimits";
+import {
+  exhaustedUsageWindow,
+  planUsageWindows,
+  windowLimitsModel,
+} from "@t3tools/shared/usageLimits";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -119,13 +126,15 @@ function subscriptionGate(input: {
   readonly failures: ReadonlyArray<LimitFailure>;
   /** Start of the first run accepted after the latest failure. */
   readonly acceptedAt: number | null;
+  /** Start of the latest run accepted before or at the latest failure. */
+  readonly acceptedBeforeLatestAt?: number | null;
   readonly provider: ServerProvider | undefined;
   readonly model: string;
   readonly now: number;
 }): SubscriptionGate {
-  const { acceptedAt, provider, model, now } = input;
+  const { acceptedAt, acceptedBeforeLatestAt, provider, model, now } = input;
   // One model's own allowance leaves the subscription's other models usable.
-  const failures = input.failures
+  const matchingFailures = input.failures
     .filter(
       (failure) =>
         failure.model === model ||
@@ -133,8 +142,13 @@ function subscriptionGate(input: {
         exhaustedUsageWindow(provider, now, model) !== undefined,
     )
     .toSorted((left, right) => right.at - left.at);
-  const latest = failures[0];
+  const latest = matchingFailures[0];
   if (latest === undefined) return OPEN;
+  // Ignore historical failures from episodes that already healed before an intervening accepted run.
+  const failures =
+    acceptedBeforeLatestAt != null
+      ? matchingFailures.filter((failure) => failure.at >= acceptedBeforeLatestAt)
+      : matchingFailures;
   const returning = (since: number): SubscriptionGate =>
     now - since < RETURNING_FOR_MS ? { ...OPEN, startsPerMinute: RETURNING_BOTS } : OPEN;
   if (acceptedAt !== null) return returning(acceptedAt);
@@ -144,12 +158,22 @@ function subscriptionGate(input: {
     // A reset credit or a raised plan refills the allowance before the reported time.
     const usage = provider?.usageLimits;
     const checkedAt = Date.parse(usage?.checkedAt ?? "");
+    const planWindows =
+      usage === undefined ? [] : planUsageWindows(provider?.driver, usage.windows);
+    const hasClaudePlanWindows =
+      provider?.driver === "claudeAgent" &&
+      planWindows.some((window) => window.id === "five_hour" || window.id === "seven_day");
+    const relevantWindows = planWindows.filter(
+      (window) =>
+        !(hasClaudePlanWindows && window.id === "monthly_spend") &&
+        windowLimitsModel(window, model),
+    );
     const refilled =
       usage !== undefined &&
       usage.unavailable === undefined &&
       checkedAt > latest.at &&
-      usage.windows.length > 0 &&
-      usage.windows.every((window) => (window.usedPercent ?? 100) < 90);
+      relevantWindows.length > 0 &&
+      relevantWindows.every((window) => (window.usedPercent ?? 100) < 90);
     if (refilled) return returning(checkedAt);
     return reset > now
       ? { blockedUntil: reset, startsPerMinute: 0, unprovenUntil: null }
@@ -226,10 +250,21 @@ export function limitedForkBotRun(projection: {
     Pick<OrchestrationV2AppThread, "settledOverride" | "botLimit" | "modelSelection">;
   readonly runs: ReadonlyArray<OrchestrationV2Run>;
   readonly turnItems: ReadonlyArray<OrchestrationV2TurnItem>;
+  readonly messages?: ReadonlyArray<
+    Pick<
+      OrchestrationV2ConversationMessage,
+      "id" | "role" | "idleCompaction" | "createdBy" | "creationSource" | "text"
+    >
+  >;
 }): OrchestrationV2Run | null {
   if (!isRoutedForkBot(projection.thread) || projection.thread.settledOverride === "settled")
     return null;
   const run = latestExecutedRun(projection.runs);
+  if (run !== null && projection.messages !== undefined) {
+    const origin = forkBotOriginRun(run, projection.runs);
+    const message = projection.messages.find((candidate) => candidate.id === origin.userMessageId);
+    if (message !== undefined && idleCompactionOf(message) !== undefined) return null;
+  }
   if (run !== null && neverStarted(run)) {
     const limit = activeForkBotLimit(projection.thread);
     const home = limit?.home ?? projection.thread.modelSelection;
@@ -339,6 +374,7 @@ const make = Effect.gen(function* () {
         : providers
             .filter((other) => sharesSubscription(provider, other))
             .map(({ instanceId }) => instanceId);
+    const lookbackAt = iso(now - LOOKBACK_MS);
     const rows = yield* sql<{
       readonly at: string;
       readonly resetAt: string | null;
@@ -350,10 +386,10 @@ const make = Effect.gen(function* () {
       FROM orchestration_v2_projection_turn_items item
       JOIN orchestration_v2_projection_runs run ON run.run_id = item.run_id
       WHERE ${isLimitFailure}
-        AND item.updated_at > ${iso(now - LOOKBACK_MS)}
+        AND item.updated_at > ${lookbackAt}
         AND run.status = 'failed'
         AND run.provider_instance_id IN ${sql.in(instances)}
-    `;
+    `.pipe(NodeSqliteClient.readOnly);
     if (rows.length === 0) return { gate: OPEN, provider, instances };
     const failures = rows
       .map((row) => ({
@@ -369,39 +405,52 @@ const make = Effect.gen(function* () {
       );
     if (failures.length === 0) return { gate: OPEN, provider, instances };
     const latestAt = iso(Math.max(...failures.map(({ at }) => at)));
+    const acceptedCutoff = iso(now - ACCEPTED_AFTER_MS);
     const acceptedRows = yield* sql<{
       readonly model: string | null;
-      readonly startedAt: string | null;
+      readonly acceptedAfter: string | null;
+      readonly acceptedBefore: string | null;
     }>`
-      SELECT json_extract(payload_json, '$.modelSelection.model') AS model,
-        min(json_extract(payload_json, '$.startedAt')) AS "startedAt"
-      FROM orchestration_v2_projection_runs
-      WHERE provider_instance_id IN ${sql.in(instances)}
-        AND (completed_at IS NULL OR completed_at > ${latestAt})
-        AND json_extract(payload_json, '$.startedAt') > ${latestAt}
-        AND (
-          status = 'completed'
-          OR (status IN ('running', 'waiting')
-            AND json_extract(payload_json, '$.startedAt') <= ${iso(now - ACCEPTED_AFTER_MS)})
-        )
+      SELECT model,
+        min(CASE WHEN started_at > ${latestAt} THEN started_at END) AS "acceptedAfter",
+        max(CASE WHEN started_at <= ${latestAt} THEN started_at END) AS "acceptedBefore"
+      FROM (
+        SELECT json_extract(payload_json, '$.modelSelection.model') AS model,
+          json_extract(payload_json, '$.startedAt') AS started_at
+        FROM orchestration_v2_projection_runs
+        WHERE provider_instance_id IN ${sql.in(instances)}
+          AND status = 'completed'
+          AND completed_at > ${lookbackAt}
+          AND json_extract(payload_json, '$.startedAt') > ${lookbackAt}
+        UNION ALL
+        SELECT json_extract(payload_json, '$.modelSelection.model') AS model,
+          json_extract(payload_json, '$.startedAt') AS started_at
+        FROM orchestration_v2_projection_runs
+        WHERE status IN ('queued', 'preparing', 'starting', 'running', 'waiting')
+          AND status IN ('running', 'waiting')
+          AND provider_instance_id IN ${sql.in(instances)}
+          AND json_extract(payload_json, '$.startedAt') > ${lookbackAt}
+          AND json_extract(payload_json, '$.startedAt') <= ${acceptedCutoff}
+      )
       GROUP BY model
-    `;
+    `.pipe(NodeSqliteClient.readOnly);
     const modelSpecificFailure = failures.some((failure) => failure.model === selection.model);
-    const matchingStarts = acceptedRows
-      .filter((row) => {
-        if (row.startedAt === null) return false;
-        if (row.model === selection.model) return true;
-        if (modelSpecificFailure) return false;
-        return row.model !== null && exhaustedUsageWindow(provider, now, row.model) === undefined;
-      })
-      .map((row) => Date.parse(row.startedAt!))
+    const matchingRows = acceptedRows.filter((row) => {
+      if (row.model === selection.model) return true;
+      if (modelSpecificFailure) return false;
+      return row.model !== null && exhaustedUsageWindow(provider, now, row.model) === undefined;
+    });
+    const matchingAfter = matchingRows
+      .flatMap((row) => (row.acceptedAfter === null ? [] : [Date.parse(row.acceptedAfter)]))
       .filter(Number.isFinite);
-    const accepted =
-      matchingStarts.length === 0 ? undefined : { startedAt: iso(Math.min(...matchingStarts)) };
+    const matchingBefore = matchingRows
+      .flatMap((row) => (row.acceptedBefore === null ? [] : [Date.parse(row.acceptedBefore)]))
+      .filter(Number.isFinite);
     return {
       gate: subscriptionGate({
         failures,
-        acceptedAt: accepted?.startedAt ? Date.parse(accepted.startedAt) : null,
+        acceptedAt: matchingAfter.length === 0 ? null : Math.min(...matchingAfter),
+        acceptedBeforeLatestAt: matchingBefore.length === 0 ? null : Math.max(...matchingBefore),
         provider,
         model: selection.model,
         now,
@@ -418,14 +467,16 @@ const make = Effect.gen(function* () {
   ) {
     const [row] = yield* sql<{ readonly at: string | null }>`
       SELECT max(run.completed_at) AS at
-      FROM orchestration_v2_projection_runs run
-      JOIN orchestration_v2_projection_threads thread ON thread.thread_id = run.thread_id
-      WHERE run.status = 'failed'
-        AND run.completed_at > ${iso(now - MAX_COOLDOWN_MS)}
-        AND run.provider_instance_id IN ${sql.in(instances)}
-        AND json_extract(run.payload_json, '$.startedAt') IS NULL
+      FROM orchestration_v2_projection_threads thread
+      CROSS JOIN orchestration_v2_projection_runs run
+        ON run.thread_id = thread.thread_id AND run.provider_instance_id IN ${sql.in(instances)}
+      WHERE thread.archived_at IS NULL
+        AND thread.deleted_at IS NULL
         AND json_extract(thread.payload_json, '$.botId') IS NOT NULL
-    `;
+        AND run.status = 'failed'
+        AND run.completed_at > ${iso(now - MAX_COOLDOWN_MS)}
+        AND json_extract(run.payload_json, '$.startedAt') IS NULL
+    `.pipe(NodeSqliteClient.readOnly);
     return row?.at == null ? null : Date.parse(row.at) + MAX_COOLDOWN_MS;
   });
 
@@ -439,12 +490,13 @@ const make = Effect.gen(function* () {
       SELECT count(*) AS starts
       FROM orchestration_v2_projection_runs run
       JOIN orchestration_v2_projection_threads thread ON thread.thread_id = run.thread_id
-      WHERE run.status IN ('preparing', 'starting', 'running')
+      WHERE run.status IN ('queued', 'preparing', 'starting', 'running', 'waiting')
+        AND run.status IN ('preparing', 'starting', 'running')
         AND run.provider_instance_id IN ${sql.in(instances)}
         AND run.thread_id <> ${threadId}
         AND json_extract(thread.payload_json, '$.botId') IS NOT NULL
         AND coalesce(json_extract(run.payload_json, '$.startedAt') > ${iso(now - ACCEPTED_AFTER_MS)}, 1)
-    `;
+    `.pipe(NodeSqliteClient.readOnly);
     return row?.starts ?? 0;
   });
 
@@ -542,7 +594,11 @@ const make = Effect.gen(function* () {
         home,
         homeName: instanceName(settings, snapshot(home.instanceId), home.instanceId),
       };
-      for (const candidate of [home, ...staying, ...fallbacks]) {
+      for (const candidate of [
+        home,
+        ...staying,
+        ...fallbacks.filter((fallback) => !staying.includes(fallback)),
+      ]) {
         const { gate, instances } = yield* readGate(candidate, providers, now);
         if (gate.blockedUntil !== null) {
           sooner(gate.blockedUntil);
@@ -612,7 +668,7 @@ const make = Effect.gen(function* () {
         AND json_extract(thread.payload_json, '$.botId') IS NOT NULL
         AND (json_extract(thread.payload_json, '$.botLimit.since') IS NOT NULL OR limited.at IS NOT NULL)
       ORDER BY since, thread.thread_id
-    `;
+    `.pipe(NodeSqliteClient.readOnly);
     return rows.map((row) => ThreadId.make(row.threadId));
   }).pipe(Effect.withSpan("ForkBotLimits.affectedThreads"));
 
@@ -628,7 +684,7 @@ const make = Effect.gen(function* () {
         AND json_extract(thread.payload_json, '$.botId') IS NOT NULL
         AND run.completed_at > ${iso(now - UNMARKED_WORK_MS)}
       ORDER BY run.completed_at, run.run_id
-    `;
+    `.pipe(NodeSqliteClient.readOnly);
     return rows.map((row) => ({
       threadId: ThreadId.make(row.threadId),
       runId: RunId.make(row.runId),

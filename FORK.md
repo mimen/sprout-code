@@ -259,7 +259,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/orchestration-v2/ThreadSearch.ts` | fleet-search: an agent's search reads archived threads, sent-in messages, question-card answers, picker answers and the messages of title-matched threads, tags each hit's author, and ranks the user's words first; inbox: include Inbox decisions in thread search |
 | `apps/server/src/orchestration-v2/ThreadSearch.test.ts` | fleet-search: an agent's search also returns a title-matched thread's message |
 | `apps/server/src/orchestration-v2/messageSearchIndex.ts` | fleet-search: the index holds messages agents send in; exports foldedMessageSearchText; fleet-search: archived threads stay in the index, and `searchableThreadCondition` takes `includeArchived` |
-| `apps/server/src/persistence/Sqlite.ts` | fleet-search: one-time index upgrade after migrations |
+| `apps/server/src/persistence/Sqlite.ts` | fleet-search: one-time index upgrade after migrations; bots: ensure fork-owned projection indexes via `forkSqliteIndexes.ts` |
 | `apps/server/src/persistence/Migrations/069_ThreadMessageSearch.test.ts` | fleet-search: expects sent-in notices indexed |
 | `apps/server/src/mcp/McpHttpServer.ts` | comma-drafts: registers the `t3_comma_draft` toolkit |
 | `apps/server/src/orchestration-v2/runtimeLayer.ts` | comma-drafts: provides `CommaDrafts`; bots: provides `ForkBotLimits` to the orchestrator |
@@ -480,8 +480,8 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/mobile-nitro/src/state/threadOutbox.ts` | live-turn-guard: mint a fresh `commandId` on chat retry and set `resendAfterSocketLoss: false` on outbox sends |
 | `apps/mobile/src/state/threadOutboxDelivery.ts` | live-turn-guard: set `resendAfterSocketLoss: false` on outbox new-thread sends |
 | `apps/server/src/workspace/WorkspaceFileSystem.ts` | live-turn-guard: reject writes to server-internal state and secrets paths via `isServerInternalPath` |
-| `apps/server/src/workspace/TaskFolders.ts` | live-turn-guard: compare canonicalized paths in `removeWorktree` so symlinked worktree aliases clean up task folders |
-| `apps/server/src/storageCleanup.ts` | live-turn-guard: clean parent root-scope checkpoint refs inside Git submodules before erasing scope rows via `forkSubmoduleCheckpointCleanup.ts` |
+| `apps/server/src/workspace/TaskFolders.ts` | live-turn-guard: compare canonicalized paths in `removeWorktree` so symlinked worktree aliases clean up task folders; lease sibling repositories in `locked` via `forkTaskFolderWorkspaceLease.ts` |
+| `apps/server/src/storageCleanup.ts` | live-turn-guard: clean parent root-scope checkpoint refs inside Git submodules before erasing scope rows via `forkSubmoduleCheckpointCleanup.ts`; lease all sibling repositories in `removeTaskFolder` via `forkTaskFolderWorkspaceLease.ts` and record `taskFolder.root` when kept |
 | `apps/server/src/git/sharedCheckoutGuard.ts` | live-turn-guard: walk initialized Git submodules to enclosing superproject checkouts via `forkSubmoduleCheckoutGuard.ts` |
 | `apps/server/src/workspace/workspaceLease.ts` | live-turn-guard: expose `workspaceLeaseKeys` for canonicalized multi-repository rollback leasing |
 | `apps/server/src/orchestration-v2/CheckpointRollbackService.ts` | live-turn-guard: lease and reserve sibling tracked repositories in a `TaskFolder` during rollback via `forkRollbackWorkspaceLease.ts` |
@@ -497,5 +497,9 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/project/RepositoryIdentityResolver.ts` | fork-default-origin: default unmarked `FORK.md` checkouts to `origin` via `forkDefaultOriginIdentity.ts` |
 | `apps/server/src/pullRequest/PullRequestService.ts` | inbox: bound `serveHeld` and `summary` stale fallbacks to `STALE_DETAIL_WINDOW` and publish `stateChanges` after `runAction` via `forkPullRequestReliability.ts` |
 | `apps/server/src/terminal/Manager.ts` | live-turn-guard: interruptibly flush unpersisted history on shutdown via `forkTerminalReliability.ts` and advance `snapshotFloor` on `cleared` |
+| `apps/server/src/usage/UsageLimitSources.ts` | bots: exclude Claude `monthly_spend` and Codex `individual` from `hubPoolResetAt` and add optional origin-scoped `refreshOrigin` for `layerResetFallback` via `forkUsageLimitSources.ts` |
+| `apps/server/src/provider/ProviderRegistry.ts` | live-turn-guard: keep `refreshAll` claim-and-fork uninterruptible via `forkProviderRegistryRefresh.ts` |
+| `apps/server/src/orchestration-v2/StepRetention.ts` | live-turn-guard: track compacted output watermarks per `(thread_id, provider_thread_id)` with `(ordinal, turn_item_id)` pagination via `forkStepRetention.ts` |
+| `apps/server/src/orchestration-v2/ProjectionMaintenance.ts` | live-turn-guard: delete all per-provider-thread `expired-output` marks on purge via `forkDeleteExpiredOutputMarks` |
 
 <!-- prettier-ignore-end -->

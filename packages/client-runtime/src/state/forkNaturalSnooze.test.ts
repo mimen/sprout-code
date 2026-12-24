@@ -122,6 +122,55 @@ suite("parseNaturalSnooze", () => {
     expect(result.reading.label).toBe("Wed, Dec 23, 09:00");
   });
 
+  it("interprets bare colon times 01:00-06:59 using timestampFormat instead of locale default", () => {
+    const morning24 = parseNaturalSnooze("tomorrow 06:00", {
+      now: AFTERNOON_PST,
+      timeZone: PST,
+      locale: "en-US",
+      timestampFormat: "24-hour",
+    });
+    expect(morning24.kind).toBe("ok");
+    if (morning24.kind === "ok") {
+      expect(morning24.reading.snoozedUntil).toBe("2026-12-23T14:00:00.000Z");
+      expect(morning24.reading.label).toBe("Wed, Dec 23, 06:00");
+    }
+
+    const early24 = parseNaturalSnooze("tomorrow 02:30", {
+      now: AFTERNOON_PST,
+      timeZone: PST,
+      locale: "en-US",
+      timestampFormat: "24-hour",
+    });
+    expect(early24.kind).toBe("ok");
+    if (early24.kind === "ok") {
+      expect(early24.reading.snoozedUntil).toBe("2026-12-23T10:30:00.000Z");
+      expect(early24.reading.label).toBe("Wed, Dec 23, 02:30");
+    }
+
+    const evening12 = parseNaturalSnooze("tomorrow 6:00", {
+      now: AFTERNOON_PST,
+      timeZone: PST,
+      locale: "en-US",
+      timestampFormat: "12-hour",
+    });
+    expect(evening12.kind).toBe("ok");
+    if (evening12.kind === "ok") {
+      expect(evening12.reading.snoozedUntil).toBe("2026-12-24T02:00:00.000Z");
+      expect(evening12.reading.label).toBe("Wed, Dec 23, 6:00 PM");
+    }
+
+    const evening12On24Locale = parseNaturalSnooze("tomorrow 5:00", {
+      now: AFTERNOON_PST,
+      timeZone: PST,
+      locale: "en-GB",
+      timestampFormat: "12-hour",
+    });
+    expect(evening12On24Locale.kind).toBe("ok");
+    if (evening12On24Locale.kind === "ok") {
+      expect(evening12On24Locale.reading.snoozedUntil).toBe("2026-12-24T01:00:00.000Z");
+    }
+  });
+
   it("completes unambiguous half-typed words when partial is true and rejects ambiguous prefixes", () => {
     const nextF = parseNaturalSnooze("next f", {
       now: AFTERNOON_PST,

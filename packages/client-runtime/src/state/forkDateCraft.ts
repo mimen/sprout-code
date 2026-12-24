@@ -381,6 +381,7 @@ export interface DateCraftParseOptions {
   readonly now?: Date;
   readonly timeZone?: string;
   readonly locale?: string;
+  readonly hour12?: boolean;
   readonly prefer?: "future" | "past";
   readonly order?: string;
   readonly weekStartsOn?: number;
@@ -390,7 +391,8 @@ export interface DateCraftParseOptions {
 function ctxOf(opts: DateCraftParseOptions = {}): ParseContext {
   const tz = opts.timeZone ?? localZone();
   const now = opts.now ?? new Date();
-  const info = localeInfo(opts.locale);
+  const baseInfo = localeInfo(opts.locale);
+  const info = opts.hour12 === undefined ? baseInfo : { ...baseInfo, hour12: opts.hour12 };
   return {
     tz,
     now,

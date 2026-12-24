@@ -2,6 +2,7 @@ import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import type * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import type { HtmlRenderReference } from "@t3tools/shared/htmlRender";
 import { htmlRenderFromToolItem } from "@t3tools/shared/toolOutput";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -35,7 +36,7 @@ export const findForkBriefingRender =
       const rows = yield* sql<{ readonly payload: string }>`
         SELECT payload_json AS payload FROM orchestration_v2_projection_turn_items
         WHERE thread_id = ${threadId} AND type = 'dynamic_tool' AND inline_work_output = 1
-          AND instr(payload_json, ${attachmentId}) > 0`;
+          AND instr(payload_json, ${attachmentId}) > 0`.pipe(NodeSqliteClient.readOnly);
       for (const { payload } of rows) {
         const item = Option.getOrUndefined(decodeToolItem(payload));
         if (!item) continue;
