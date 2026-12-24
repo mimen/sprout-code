@@ -4,6 +4,8 @@ import type {
   OrchestrationV2PendingBackgroundTask,
 } from "@t3tools/contracts/orchestrationV2";
 import { isPullRequestWatchTask } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 
 export const BOT_HANDOFF_REFUSAL = "Bot threads stay on their machine and cannot be moved.";
 
@@ -45,3 +47,54 @@ export const forkFormatImportedMessageText = (
   const budget = Math.max(0, MAX_IMPORTED_MESSAGE_CHARS - note.length - 2);
   return `${text.slice(0, budget)}\n\n${note}`;
 };
+
+export const forkBackgroundBlockerMessage = (
+  tasks: ReadonlyArray<OrchestrationV2PendingBackgroundTask> | undefined,
+  subagentsMessage: string,
+): string | null => {
+  const blocker = forkBackgroundWorkBlocker(tasks);
+  return blocker === "subagents"
+    ? subagentsMessage
+    : blocker === "background"
+      ? BACKGROUND_WORK_STILL_RUNS
+      : null;
+};
+
+export const forkLinkGoneMessage = (label: string): string =>
+  `The link to ${label} is gone; a copy of this thread may already be running there. Re-link and try again, or dismiss to continue here.`;
+
+export const forkLinkGone = <Id, E>(
+  links: { readonly get: (id: Id) => Effect.Effect<Option.Option<unknown>, E> },
+  handoff: {
+    readonly confirmingImport?: boolean;
+    readonly environmentId: Id;
+    readonly label: string;
+  },
+  failureCode?: string,
+): Effect.Effect<string | undefined> =>
+  handoff.confirmingImport !== true
+    ? Effect.undefined
+    : failureCode === "capability_denied"
+      ? Effect.succeed(forkLinkGoneMessage(handoff.label))
+      : links.get(handoff.environmentId).pipe(
+          Effect.orElseSucceed(() => Option.none()),
+          Effect.map((found) =>
+            Option.isNone(found) ? forkLinkGoneMessage(handoff.label) : undefined,
+          ),
+        );
+
+export const forkRefusedHandoffOptions = <
+  Id,
+  L extends { readonly environmentId: Id; readonly label: string },
+>(
+  links: ReadonlyArray<L>,
+  reason: string,
+) => ({
+  options: links.map((link) => ({
+    environmentId: link.environmentId,
+    label: link.label,
+    projectId: null,
+    reason,
+  })),
+  scratch: false,
+});

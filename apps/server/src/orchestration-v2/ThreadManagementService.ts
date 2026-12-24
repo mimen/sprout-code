@@ -1762,12 +1762,10 @@ const make = Effect.gen(function* () {
   )(function* (input) {
     const requestedAt = yield* DateTime.now;
     const requestedSequence = yield* orchestrator.getThreadEventSequence(input.threadId);
-    const pendingAtRequest = new Set(
+    const pendingAtRequest = new Set( // fork: live-turn-guard
       (yield* getProjectThreadRecords(input, ["runs"])).runs
-        .filter(
-          (candidate) => candidate.id !== input.runId && !isTerminalRunStatus(candidate.status),
-        )
-        .map((candidate) => candidate.id),
+        .filter((c) => c.id !== input.runId && !isTerminalRunStatus(c.status))
+        .map((c) => c.id),
     );
     const { run } = yield* waitForThread({ ...input, timeoutMs: AFTER_RUN_WAIT_MS });
     if (run?.status !== "completed") return;
@@ -1818,6 +1816,7 @@ const make = Effect.gen(function* () {
       )
         return true;
       const later = records.runs.filter(
+        // fork: live-turn-guard
         (candidate) =>
           candidate.ordinal > run.ordinal ||
           (candidate.id !== run.id &&
@@ -1843,7 +1842,7 @@ const make = Effect.gen(function* () {
       );
       if (following.length > 0) {
         const { messages } = yield* getProjectThreadRecords(input, ["messages"], {
-          messageIds: following.map((candidate) => candidate.userMessageId),
+          messageIds: following.map((candidate) => candidate.userMessageId), // fork: live-turn-guard
           messageRoles: ["user"],
         });
         const automaticMessageIds = new Set(

@@ -17,7 +17,7 @@ import {
   MacUpdater,
 } from "electron-updater";
 
-import { createForkMacPrepareInstall } from "./forkMacPrepareInstall.ts"; // fork: auto-update
+import { enableForkMacPrepareInstall, runForkMacPrepareInstall } from "./forkMacPrepareInstall.ts"; // fork: auto-update
 
 type AutoUpdater = typeof autoUpdater;
 type SpawnLog = (cmd: string, args?: Array<string>, ...rest: Array<unknown>) => Promise<boolean>;
@@ -275,10 +275,6 @@ const prepareInstall = (() => {
   );
 })();
 
-let forkMacPrepareInstall:
-  | (() => Effect.Effect<void, ElectronUpdaterQuitAndInstallError>)
-  | undefined; // fork: auto-update
-
 /** @public */
 export const make = ElectronUpdater.of({
   setFeedURL: Effect.fn("ElectronUpdater.setFeedURL")(function (options) {
@@ -297,19 +293,11 @@ export const make = ElectronUpdater.of({
     return Effect.suspend(() => {
       autoUpdater.autoInstallOnAppQuit = value;
       // fork: auto-update -- MacUpdater stages on update-downloaded when autoInstallOnAppQuit is true.
-      if (value && autoUpdater instanceof MacUpdater && !forkMacPrepareInstall) {
-        forkMacPrepareInstall = createForkMacPrepareInstall({
-          autoUpdater,
-          native: Electron.autoUpdater,
-          failure: (cause) =>
-            new ElectronUpdaterQuitAndInstallError({
-              channel: autoUpdater.channel,
-              isSilent: true,
-              isForceRunAfter: true,
-              cause,
-            }),
-        });
-      }
+      enableForkMacPrepareInstall(value, autoUpdater instanceof MacUpdater, {
+        autoUpdater,
+        native: Electron.autoUpdater,
+        MakeError: ElectronUpdaterQuitAndInstallError,
+      });
       return Effect.void;
     });
   }),
@@ -379,7 +367,7 @@ export const make = ElectronUpdater.of({
     });
   }),
   // fork: auto-update -- delegate to forkMacPrepareInstall once autoInstallOnAppQuit is enabled on macOS.
-  prepareInstall: Effect.suspend(() => (forkMacPrepareInstall ?? prepareInstall)()),
+  prepareInstall: runForkMacPrepareInstall(prepareInstall),
   quitAndInstall: Effect.fn("ElectronUpdater.quitAndInstall")(function ({
     isSilent,
     isForceRunAfter,

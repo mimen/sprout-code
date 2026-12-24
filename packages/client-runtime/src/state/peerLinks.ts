@@ -5,7 +5,7 @@ import {
   linkOriginIsFenced,
   type OrchestrationV2ThreadShell,
 } from "@t3tools/contracts/orchestrationV2";
-import { isPullRequestWatchTask } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+import { isPullRequestWatchTask } from "@t3tools/shared/orchestrationV2PendingBackgroundWork"; // fork: bots
 import type { PeerLinkSummary, PeerLinkThreadInput } from "@t3tools/contracts/peerLink";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import type { ServerConfig } from "@t3tools/contracts/server";
@@ -316,7 +316,7 @@ export const threadCanMoveNow = (
   thread: Pick<
     EnvironmentThreadShell,
     "handoff" | "runtime" | "source" | "archivedAt" | "pendingBackgroundTasks"
-  > & { readonly botId?: string | null },
+  > & { readonly botId?: string | null }, // fork: bots
 ): boolean =>
   thread.archivedAt === null &&
   thread.botId == null && // fork: bots
@@ -324,7 +324,7 @@ export const threadCanMoveNow = (
   threadCanStartHandoff(thread.handoff) &&
   !threadRuntimeIsActive(thread.runtime) &&
   thread.source.handoffBlocked !== true &&
-  !thread.pendingBackgroundTasks.some((task) => !isPullRequestWatchTask(task));
+  !thread.pendingBackgroundTasks.some((task) => !isPullRequestWatchTask(task)); // fork: bots
 
 /**
  * The machine a move starts on before the user picks: `preferred` while it can take the thread,

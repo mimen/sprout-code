@@ -6,6 +6,7 @@ import {
   type OrchestrationV2Run,
 } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
+import { forkParentInterruptStoppedChild } from "./forkRestartContinuation.ts"; // fork: live-turn-guard
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option"; // fork: live-turn-guard
 import type {
@@ -57,7 +58,7 @@ export const restartStopRequested = Effect.fn("RestartContinuation.restartStopRe
       filter: ProjectionRecordFilter,
     ) => Effect.Effect<ProjectionRecords<K>, E>,
     thread: Pick<ProjectionRuntimeRecoveryState["thread"], "id" | "lineage" | "forkedFrom">,
-    source: Pick<OrchestrationV2Run, "id" | "delegatedTaskId" | "requestedAt">,
+    source: Pick<OrchestrationV2Run, "id" | "delegatedTaskId" | "requestedAt">, // fork: live-turn-guard
   ) {
     const { turnItems } = yield* getThreadRecords(thread.id, ["turnItems"], {
       turnItemRunIds: [source.id],
@@ -86,31 +87,13 @@ export const restartStopRequested = Effect.fn("RestartContinuation.restartStopRe
       !isOrchestrationV2WorkActive(task.status)
     )
       return false;
-    const parentInterrupts = (yield* getThreadRecords(lineage.parentThreadId, ["turnItems"], {
-      turnItemTypes: ["run_interrupt_request"],
-      turnItemStatuses: ["completed"],
-      turnItemRunIds: [task.runId],
-    })).turnItems;
-    if (parentInterrupts.length === 0) return false;
-    // If the child received work after the parent was interrupted, that interrupt did not stop it.
-    const latestParentInterruptAt = parentInterrupts.reduce<DateTime.Utc | undefined>(
-      (latest, item) => {
-        const at = item.completedAt ?? item.startedAt ?? item.updatedAt;
-        if (at === null) return latest;
-        return latest === undefined || DateTime.isGreaterThan(at, latest) ? at : latest;
-      },
-      undefined,
-    );
-    if (latestParentInterruptAt === undefined) return true;
-    if (DateTime.isGreaterThan(source.requestedAt, latestParentInterruptAt)) return false;
-    const childMessages = (yield* getThreadRecords(thread.id, ["turnItems"], {
-      turnItemRunIds: [source.id],
-      turnItemTypes: ["user_message"],
-    })).turnItems;
-    return !childMessages.some((item) => {
-      const at = item.completedAt ?? item.updatedAt ?? item.startedAt;
-      return at !== null && DateTime.isGreaterThan(at, latestParentInterruptAt);
-    });
+    return yield* forkParentInterruptStoppedChild(
+      getThreadRecords,
+      thread.id,
+      lineage.parentThreadId,
+      task.runId,
+      source,
+    ); // fork: live-turn-guard
   },
 );
 

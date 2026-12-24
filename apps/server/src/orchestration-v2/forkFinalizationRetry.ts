@@ -72,3 +72,13 @@ export const forkRetryFinalRunWrite = <A, E, R>(
       });
     }),
   );
+
+export const withForkFinalRunRetry =
+  <E>(options: {
+    readonly scope: Scope.Scope;
+    readonly runId: string;
+    readonly attemptId: string;
+    readonly isPermanent?: (cause: Cause.Cause<E>) => boolean;
+  }) =>
+  <A, R>(write: Effect.Effect<A, E, R>): Effect.Effect<void, never, R> =>
+    forkRetryFinalRunWrite(write, options);

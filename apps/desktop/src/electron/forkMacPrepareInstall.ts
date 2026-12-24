@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 export interface ForkMacPrepareInstallDeps<E> {
   readonly autoUpdater: {
     readonly autoInstallOnAppQuit: boolean;
+    readonly channel?: string | null;
     on: (event: "update-downloaded", listener: () => void) => unknown;
     once: (event: "update-downloaded", listener: () => void) => unknown;
     removeListener: (event: "update-downloaded", listener: () => void) => unknown;
@@ -23,6 +24,44 @@ export interface ForkMacPrepareInstallDeps<E> {
   };
   readonly failure: (cause: unknown) => E;
 }
+
+let activeMacPrepareInstall: (() => Effect.Effect<void, unknown>) | undefined;
+
+export const enableForkMacPrepareInstall = <E>(
+  enabled: boolean,
+  isMacUpdater: boolean,
+  deps: {
+    readonly autoUpdater: ForkMacPrepareInstallDeps<E>["autoUpdater"];
+    readonly native: ForkMacPrepareInstallDeps<E>["native"];
+    readonly MakeError: new (input: {
+      readonly channel: string | null;
+      readonly isSilent: boolean;
+      readonly isForceRunAfter: boolean;
+      readonly cause: unknown;
+    }) => E;
+  },
+): void => {
+  if (enabled && isMacUpdater && !activeMacPrepareInstall) {
+    activeMacPrepareInstall = createForkMacPrepareInstall({
+      autoUpdater: deps.autoUpdater,
+      native: deps.native,
+      failure: (cause) =>
+        new deps.MakeError({
+          channel: deps.autoUpdater.channel ?? null,
+          isSilent: true,
+          isForceRunAfter: true,
+          cause,
+        }),
+    });
+  }
+};
+
+export const runForkMacPrepareInstall = <E>(
+  fallback: () => Effect.Effect<void, E>,
+): Effect.Effect<void, E> =>
+  Effect.suspend(() =>
+    ((activeMacPrepareInstall as (() => Effect.Effect<void, E>) | undefined) ?? fallback)(),
+  );
 
 /**
  * Tracks macOS Squirrel staging alongside electron-updater's `autoInstallOnAppQuit`.

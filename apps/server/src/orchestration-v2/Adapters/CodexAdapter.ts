@@ -10562,9 +10562,8 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                 })
                 .pipe(
                   withAppServerDeadline("turn/steer"), // fork: live-turn-guard
-                  // fork: live-turn-guard -- keep rejected user steers pending so failed/stopped turns rescue them.
                   Effect.onError(() =>
-                    pendingSteers.delete(clientUserMessageId) && turnInput.requeuedIfUnread === true
+                    pendingSteers.delete(clientUserMessageId) && turnInput.requeuedIfUnread === true // fork: live-turn-guard
                       ? emitProviderEvent({ ...pendingSteer, status: "cancelled" })
                       : Effect.void,
                   ),
@@ -11668,42 +11667,41 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                 threadInput.targetThreadId,
                 threadInput.runtimePolicy?.cwd,
               );
-              const fork = client
-                .request("thread/fork", {
-                  threadId,
-                  excludeTurns: true,
-                  ...(boundary.lastTurnId === undefined ? {} : { lastTurnId: boundary.lastTurnId }),
-                  ...codexThreadRuntimeParams({
-                    backgroundCompaction: forkBackgroundCompaction,
-                    lateBackgroundCompaction: supportsCompactionThreshold,
-                    threadId: threadInput.targetThreadId,
-                    mcpSession,
-                    mcpServerNames,
-                    ...(threadInput.modelSelection === undefined
-                      ? {}
-                      : {
-                          modelSelection: threadInput.modelSelection,
-                          reasoningEffort: codexReasoningEffort(
-                            adapterOptions.models === undefined ? [] : yield* adapterOptions.models,
-                            threadInput.modelSelection,
-                          ),
-                        }),
-                    ...(threadInput.runtimePolicy === undefined
-                      ? {}
-                      : { runtimePolicy: threadInput.runtimePolicy }),
-                  }),
-                })
-                .pipe(withAppServerDeadline("thread/fork")); // fork: live-turn-guard
+              const fork = client.request("thread/fork", {
+                threadId,
+                excludeTurns: true,
+                ...(boundary.lastTurnId === undefined ? {} : { lastTurnId: boundary.lastTurnId }),
+                ...codexThreadRuntimeParams({
+                  backgroundCompaction: forkBackgroundCompaction,
+                  lateBackgroundCompaction: supportsCompactionThreshold,
+                  threadId: threadInput.targetThreadId,
+                  mcpSession,
+                  mcpServerNames,
+                  ...(threadInput.modelSelection === undefined
+                    ? {}
+                    : {
+                        modelSelection: threadInput.modelSelection,
+                        reasoningEffort: codexReasoningEffort(
+                          adapterOptions.models === undefined ? [] : yield* adapterOptions.models,
+                          threadInput.modelSelection,
+                        ),
+                      }),
+                  ...(threadInput.runtimePolicy === undefined
+                    ? {}
+                    : { runtimePolicy: threadInput.runtimePolicy }),
+                }),
+              });
               const response = yield* ensureInitialized.pipe(
                 Effect.andThen(
                   fork.pipe(
+                    withAppServerDeadline("thread/fork"), // fork: live-turn-guard
                     Effect.catchTags({
                       CodexAppServerRequestError: (cause) =>
                         /\bsession \S+ is archived\b|\bcodex unarchive\b/i.test(cause.errorMessage)
                           ? client.raw.request("thread/unarchive", { threadId }).pipe(
                               withAppServerDeadline("thread/unarchive"), // fork: live-turn-guard
                               Effect.tap(() => Effect.sync(() => archivedThreads.delete(threadId))),
-                              Effect.andThen(fork),
+                              Effect.andThen(fork.pipe(withAppServerDeadline("thread/fork"))), // fork: live-turn-guard
                             )
                           : Effect.fail(cause),
                     }),

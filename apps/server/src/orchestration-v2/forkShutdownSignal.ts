@@ -26,3 +26,12 @@ export const watchShutdownSignal: Effect.Effect<ShutdownSignal, never, Scope.Sco
     return signal;
   },
 );
+
+/** Delivery receipts that must still reach subscribers after SIGINT/SIGTERM so recovery does not resend. */
+export const isShutdownDeliveryReceipt = (event: {
+  readonly type: string;
+  readonly providerTurn?: { readonly status: string };
+  readonly status?: string;
+}): boolean =>
+  (event.type === "provider_turn.updated" && event.providerTurn?.status === "running") ||
+  (event.type === "steer.updated" && event.status === "completed");

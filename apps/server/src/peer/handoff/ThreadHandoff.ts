@@ -57,12 +57,7 @@ import * as PeerLinks from "../PeerLinks.ts";
 import * as HandoffGit from "./HandoffGit.ts";
 import { UPLOAD_OWNER_REFUSAL } from "./HandoffImport.ts";
 import * as HandoffScratch from "./HandoffScratch.ts";
-import {
-  BACKGROUND_WORK_STILL_RUNS,
-  forkBackgroundWorkBlocker,
-  forkFormatImportedMessageText,
-  forkRefuseThreadHandoff,
-} from "./forkThreadHandoffGuard.ts"; // fork: bots
+import * as ForkHandoffGuard from "./forkThreadHandoffGuard.ts"; // fork: bots
 
 /** What the thread there starts with, unless the move names its own. */
 const DEFAULT_CONTINUATION =
@@ -555,14 +550,17 @@ const make = Effect.gen(function* () {
                 if (
                   message.streaming ||
                   message.notification !== undefined ||
-                  message.delegatedCompletion !== undefined
+                  message.delegatedCompletion !== undefined // fork: bots
                 )
                   continue;
-                const formatted = forkFormatImportedMessageText(message.text, message.attachments); // fork: bots
+                const formatted = ForkHandoffGuard.forkFormatImportedMessageText(
+                  message.text,
+                  message.attachments,
+                ); // fork: bots
                 if (formatted === null) continue;
                 const imported = {
                   role: message.role === "user" ? ("user" as const) : ("assistant" as const),
-                  text: formatted,
+                  text: formatted, // fork: bots
                   createdAt: DateTime.formatIso(message.createdAt),
                 };
                 bytes += Buffer.byteLength(JSON.stringify(imported)) + 1;
@@ -688,17 +686,10 @@ const make = Effect.gen(function* () {
     const scope = scopeFor(thread);
     let replaceBundle = false;
     const attempt = Effect.gen(function* () {
-      if (
-        handoff.confirmingImport === true &&
-        Option.isNone(
-          yield* links.get(handoff.environmentId).pipe(Effect.orElseSucceed(() => Option.none())),
-        )
-      ) {
+      const linkGone = yield* ForkHandoffGuard.forkLinkGone(links, handoff); // fork: bots
+      if (linkGone !== undefined) {
         uncertain = false;
-        return yield* new ThreadHandoffError({
-          reason: "failed",
-          message: `The link to ${handoff.label} is gone; a copy of this thread may already be running there. Re-link and try again, or dismiss to continue here.`,
-        });
+        return yield* new ThreadHandoffError({ reason: "failed", message: linkGone });
       }
       const projectId =
         handoff.sentScratch !== undefined
@@ -1021,21 +1012,11 @@ const make = Effect.gen(function* () {
         return yield* fromRemote(reply.failure);
       }
       if (reply.failure.code !== "orchestration_error") {
-        // If the link was removed or revoked mid-confirmation, fail with a warning instead of retrying forever.
-        const linkGone =
-          handoff.confirmingImport === true &&
-          (reply.failure.code === "capability_denied" ||
-            Option.isNone(
-              yield* links
-                .get(handoff.environmentId)
-                .pipe(Effect.orElseSucceed(() => Option.none())),
-            ));
-        if (linkGone) {
+        // fork: bots -- fail instead of retrying forever if link is removed or revoked mid-confirm.
+        const gone = yield* ForkHandoffGuard.forkLinkGone(links, handoff, reply.failure.code);
+        if (gone) {
           uncertain = false;
-          return yield* new ThreadHandoffError({
-            reason: "failed",
-            message: `The link to ${handoff.label} is gone; a copy of this thread may already be running there. Re-link and try again, or dismiss to continue here.`,
-          });
+          return yield* new ThreadHandoffError({ reason: "failed", message: gone });
         }
         // On retry even a peer's invalid_request can precede the import lookup.
         uncertain =
@@ -1115,15 +1096,14 @@ const make = Effect.gen(function* () {
 
   /** Background subagents, commands and monitors outlive their turn and still change the checkout. */
   const backgroundWorkStillRuns = (threadId: ThreadId) =>
+    // fork: bots
     threads.getThreadShell(threadId).pipe(
-      Effect.map((shell) => {
-        const blocker = forkBackgroundWorkBlocker(shell?.pendingBackgroundTasks); // fork: bots
-        return blocker === "subagents"
-          ? SUBAGENTS_STILL_WORK
-          : blocker === "background"
-            ? BACKGROUND_WORK_STILL_RUNS
-            : null;
-      }),
+      Effect.map((shell) =>
+        ForkHandoffGuard.forkBackgroundBlockerMessage(
+          shell?.pendingBackgroundTasks,
+          SUBAGENTS_STILL_WORK,
+        ),
+      ), // fork: bots
       Effect.orElseSucceed(() => null),
     );
 
@@ -1144,18 +1124,9 @@ const make = Effect.gen(function* () {
           (cause) => new ThreadHandoffError({ reason: "failed", message: cause.message, cause }),
         ),
       );
-      const botRefusal = forkRefuseThreadHandoff(records.thread); // fork: bots
-      if (botRefusal !== undefined) {
-        return {
-          options: listed.map((link) => ({
-            environmentId: link.environmentId,
-            label: link.label,
-            projectId: null,
-            reason: botRefusal,
-          })),
-          scratch: false,
-        };
-      }
+      const botRefusal = ForkHandoffGuard.forkRefuseThreadHandoff(records.thread); // fork: bots
+      if (botRefusal !== undefined)
+        return ForkHandoffGuard.forkRefusedHandoffOptions(listed, botRefusal);
       const cwd =
         records.thread.worktreePath ??
         (yield* projects.getById(records.thread.projectId).pipe(
@@ -1287,7 +1258,7 @@ const make = Effect.gen(function* () {
         .getThreadRecords(threadId, ["runs"], { messageRoles: [] })
         .pipe(Effect.mapError(notFound));
       const thread = records.thread;
-      const botRefusal = forkRefuseThreadHandoff(thread); // fork: bots
+      const botRefusal = ForkHandoffGuard.forkRefuseThreadHandoff(thread); // fork: bots
       if (botRefusal !== undefined)
         return yield* new ThreadHandoffError({ reason: "refused", message: botRefusal });
       if (thread.archivedAt !== null) {
@@ -1361,7 +1332,7 @@ const make = Effect.gen(function* () {
         .getThreadRecords(input.threadId, ["runs"])
         .pipe(Effect.mapError(notFound));
       const thread = records.thread;
-      const botRefusal = forkRefuseThreadHandoff(thread); // fork: bots
+      const botRefusal = ForkHandoffGuard.forkRefuseThreadHandoff(thread); // fork: bots
       if (botRefusal !== undefined)
         return yield* new ThreadHandoffError({ reason: "refused", message: botRefusal });
       if (thread.archivedAt !== null) {
@@ -1456,11 +1427,11 @@ const make = Effect.gen(function* () {
           }
           return settled.thread.handoff;
         }
-        const backgroundBlocker = yield* backgroundWorkStillRuns(input.threadId);
+        const backgroundBlocker = yield* backgroundWorkStillRuns(input.threadId); // fork: bots
         if (backgroundBlocker !== null) {
           return yield* new ThreadHandoffError({
             reason: "refused",
-            message: backgroundBlocker,
+            message: backgroundBlocker, // fork: bots
           });
         }
         const moving: OrchestrationV2ThreadHandoff = { state: "departing", ...base };
@@ -1571,14 +1542,14 @@ const make = Effect.gen(function* () {
           yield* setHandoff(threadId, "pending", null, "cancel-by-user", handoff.handoffId);
           return;
         }
-        const botRefusal = forkRefuseThreadHandoff(records.thread); // fork: bots
+        const botRefusal = ForkHandoffGuard.forkRefuseThreadHandoff(records.thread); // fork: bots
         const backgroundBlocker = botRefusal ?? (yield* backgroundWorkStillRuns(threadId));
         if (backgroundBlocker !== null) {
           const { acceptedAt: _a, projectId: _p, continuationPrompt: _c, ...failed } = handoff;
           yield* failMove(threadId, "pending", {
             ...failed,
             state: "failed",
-            lastError: backgroundBlocker,
+            lastError: backgroundBlocker, // fork: bots
           });
           return;
         }

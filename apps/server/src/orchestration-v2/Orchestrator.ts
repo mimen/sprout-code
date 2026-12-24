@@ -15,8 +15,8 @@ import {
   startForkBotChat,
 } from "@t3tools/contracts/forkBots"; // fork: bots
 import { editForkOwners, forkOwnerFields } from "@t3tools/contracts/forkCollab"; // fork: collab
-import { isForkInboxAnswer } from "@t3tools/contracts/forkInbox"; // fork: inbox
 import { graphemeSegmenter } from "@t3tools/shared/graphemes";
+import { isForkInboxAnswer } from "@t3tools/contracts/forkInbox"; // fork: inbox
 
 import {
   type GuestShareId,
