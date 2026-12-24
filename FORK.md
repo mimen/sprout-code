@@ -163,7 +163,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/mcp/toolkits/project/handlers.ts` | one-shot: `t3_thread_launch` attaches the record; thread-project-move: `t3_thread_move_project` handler; bots: a bot thread owns the thread it launches |
 | `apps/server/src/mcp/toolkits/orchestrator/handlers.ts` | bots: a bot thread owns the threads `create_threads` starts; scheduled-task-model: forward `modelSelection` on `schedule_task` updates; scheduled-task-gate-script: forward `gateScript` on `schedule_task` |
 | `apps/web/src/components/chat/ComposerControlsBar.tsx` | one-shot: renders the draft toggle as the first resting block |
-| `apps/web/src/components/chat/useComposerSend.ts` | one-shot: send path adds the record to a first message; settle-command: runs `/settle` |
+| `apps/web/src/components/chat/useComposerSend.ts` | one-shot: send path adds the record to a first message; settle-command: runs `/settle`; live-turn-guard: offer Copy message when an attachment-only send fails after drafting new text |
 | `apps/server/src/auth/EnvironmentAuth.ts` | device-sender: carried upstream #20112, drop on merge |
 | `apps/server/src/auth/utils.ts` | device-sender: carried upstream #20112, drop on merge |
 | `apps/server/src/orchestration-v2/EffectWorker.ts` | device-sender: carried upstream #20112, drop on merge |
@@ -504,5 +504,13 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/workflows/WorkflowAgentThreads.ts` | live-turn-guard: treat deleted local workflow threads as stopped and follow moved local project IDs via `forkWorkflowReliability.ts` |
 | `apps/server/src/workflows/WorkflowEngine.ts` | live-turn-guard: honor `pruneTriggers` to preserve trigger watermarks across partial loads and return idempotent `202` for pruned skipped webhooks via `forkWorkflowReliability.ts` |
 | `apps/server/src/workflows/WorkflowRuntime.ts` | live-turn-guard: disable `pruneTriggers` when workflow files are broken, held, or transiently unreadable |
+| `packages/client-runtime/src/state/environmentThreads.ts` | live-turn-guard: force a full snapshot on warm reopens and reconnects with active subagents via `forkLiveSubagentReload.ts` |
+| `apps/web/src/lib/attachmentUploadQueue.ts` | live-turn-guard: re-upload or re-verify failed same-environment ready uploads on retry via `forkAttachmentUploadRetry.ts` |
+| `apps/web/src/previewStateStore.ts` | live-turn-guard: back `previewStateAtom` with a non-`keepAlive` sparse family and evict idle/cleared threads via `forkPreviewStateCleanup.ts` |
+| `apps/web/src/components/preview/usePreviewSession.ts` | live-turn-guard: evict idle empty preview threads when the session sync finalizer runs |
+| `apps/web/src/components/preview/agentOpenedPreviews.ts` | live-turn-guard: unsubscribe evicted threads from `followed` via `forkPruneUnfollowedPreviewThreads` |
+| `apps/web/src/browserHistoryStore.ts` | live-turn-guard: unsubscribe evicted threads from `followed` via `forkPruneUnfollowedPreviewThreads` |
+| `apps/web/src/components/chat/chatViewSend.ts` | live-turn-guard: back `draftFanoutSelectionsAtom` with a non-`keepAlive` sparse family and sweep idle `draftSendState` entries via `forkChatViewSendCache.ts` |
+| `apps/web/src/components/chat/QueuedRunsControl.tsx` | live-turn-guard: scope busy/steer/expand state per thread via `forkQueuedRunsThreadState.ts` across unkeyed thread switches |
 
 <!-- prettier-ignore-end -->

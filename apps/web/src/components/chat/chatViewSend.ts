@@ -6,7 +6,6 @@ import {
   wasBootstrapThreadDeleted,
   wasBootstrapThreadNotCreated,
 } from "@t3tools/client-runtime/errors";
-import * as Atom from "effect/reactivity/Atom";
 import { type M, getMessages, msg, plural, part } from "gt-react";
 import {
   squashAtomCommandFailure,
@@ -58,12 +57,16 @@ import {
 import type { TerminalContextDraft } from "../../lib/terminalContext";
 import type { ReviewCommentContext } from "../../reviewCommentContext";
 import { formatInlineContextReference } from "@t3tools/client-runtime/composer-editor/inline-context-references";
+// fork: live-turn-guard
+import {
+  forkCreateDraftFanoutSelectionsAtomFamily,
+  forkGetDraftSendState,
+} from "./forkChatViewSendCache";
 
 // Kept per route so a send in flight, and the multiple-model selections, survive
 // ChatView remounting while the user navigates.
-export const draftFanoutSelectionsAtom = Atom.family((_routeKey: string) =>
-  Atom.make<ReadonlyArray<ModelSelection> | null>(null).pipe(Atom.keepAlive),
-);
+// fork: live-turn-guard
+export const draftFanoutSelectionsAtom = forkCreateDraftFanoutSelectionsAtomFamily();
 const draftSendStateByRouteKey = new Map<
   string,
   {
@@ -72,12 +75,7 @@ const draftSendStateByRouteKey = new Map<
   }
 >();
 export function draftSendState(routeKey: string) {
-  let state = draftSendStateByRouteKey.get(routeKey);
-  if (!state) {
-    state = { sendInFlight: { current: false }, uncertainSubmissions: { current: new Map() } };
-    draftSendStateByRouteKey.set(routeKey, state);
-  }
-  return state;
+  return forkGetDraftSendState(draftSendStateByRouteKey, routeKey); // fork: live-turn-guard
 }
 
 /**
