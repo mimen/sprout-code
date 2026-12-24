@@ -155,7 +155,7 @@ const QueueTool = Tool.make("t3_queue", {
     OrchestrationV2DispatchCommandResult,
   ]),
 })
-  .annotate(Tool.Strict, true)
+  .annotate(Tool.Strict, true) // fork: strict-thread-target
   .annotate(Tool.Destructive, true);
 
 const question = Schema.Struct({
@@ -195,7 +195,7 @@ const PendingRequestTool = Tool.make("t3_pending_request", {
     OrchestrationV2DispatchCommandResult,
   ]),
 })
-  .annotate(Tool.Strict, true)
+  .annotate(Tool.Strict, true) // fork: strict-thread-target
   .annotate(Tool.Destructive, true)
   .annotate(Tool.OpenWorld, true);
 
@@ -217,7 +217,7 @@ const ThreadConfigureTool = Tool.make("t3_thread_configure", {
   success: Schema.Union([threadConfiguration, OrchestrationV2DispatchCommandResult]),
   dependencies: [...commandTool.dependencies, ProviderRegistry.ProviderRegistry],
 })
-  .annotate(Tool.Strict, true)
+  .annotate(Tool.Strict, true) // fork: strict-thread-target
   .annotate(Tool.Destructive, true);
 
 const ThreadTransferTool = Tool.make("t3_thread_transfer", {
@@ -246,7 +246,7 @@ const ThreadTransferTool = Tool.make("t3_thread_transfer", {
     }),
   ]),
 })
-  .annotate(Tool.Strict, true)
+  .annotate(Tool.Strict, true) // fork: strict-thread-target
   .annotate(Tool.Destructive, true);
 
 const ThreadSearchTool = Tool.make("t3_thread_search", {
