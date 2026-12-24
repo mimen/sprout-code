@@ -32,6 +32,7 @@ A bot is a long-lived thread with a standing job, written as a Markdown file in 
 One place to answer everything your agents need from you, on web, desktop and mobile. <!-- features: inbox -->
 
 - **Questions that don't block.** An agent can ask and keep working. Answer from the Inbox or inside the conversation.
+- **Replies outside SproutCode.** When a bot links a question to Messages or Slack, replying there prompts it to check what you settled. An unclear reply leaves the question open. Sending still needs your approval.
 - **Meeting times.** See suggested times alongside your calendar. A circle marks today. Adjust the times and ask the bot to draft a message. Picking times sends nothing to the other person.
 - **Tasks, sign-ins and pull requests** are handled in the item itself, including reviewing and merging a pull request.
 - **Updates and reports** from bots, with ratings that teach them what is worth sending.

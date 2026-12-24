@@ -23,6 +23,7 @@ import {
   ForkInboxPullRequestField,
   ForkInboxRequestFactFields,
   ForkInboxTaskFactFields,
+  forkReplyLink,
 } from "./forkInboxFacts.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import type {
@@ -616,24 +617,34 @@ export function forkBotReport(
         revision !== forkBotResolution(item).revision && revision !== closedDecision(item).revision
       );
     })
-    .map(({ snoozedUntil: _sent, since: _since, quiet, ...entry }) => {
-      const previousItem = previousById.get(entry.id);
-      const since = previousItem
-        ? (previousItem.since ?? previous!.reportedAt)
-        : DateTime.formatIso(now);
-      const item = {
-        ...entry,
-        since,
-        ...((previousItem?.kind === entry.kind ? previousItem.quiet : quiet)
-          ? { quiet: true as const }
-          : {}),
-      };
-      const until =
-        previousItem && isForkBotItemSnoozed(previousItem, nowMs)
-          ? previousItem.snoozedUntil
-          : undefined;
-      return until === undefined ? item : { ...item, snoozedUntil: until };
-    });
+    .map(
+      ({
+        snoozedUntil: _sent,
+        since: _since,
+        replySince: _start,
+        replyConversationId,
+        quiet,
+        ...entry
+      }) => {
+        const previousItem = previousById.get(entry.id);
+        const since = previousItem
+          ? (previousItem.since ?? previous!.reportedAt)
+          : DateTime.formatIso(now);
+        const item = {
+          ...entry,
+          ...forkReplyLink(replyConversationId, previousItem, nowMs),
+          since,
+          ...((previousItem?.kind === entry.kind ? previousItem.quiet : quiet)
+            ? { quiet: true as const }
+            : {}),
+        };
+        const until =
+          previousItem && isForkBotItemSnoozed(previousItem, nowMs)
+            ? previousItem.snoozedUntil
+            : undefined;
+        return until === undefined ? item : { ...item, snoozedUntil: until };
+      },
+    );
   const counts =
     items === undefined
       ? { asks: input.asks, ...(input.owed ? { owed: input.owed } : {}), due: input.due }

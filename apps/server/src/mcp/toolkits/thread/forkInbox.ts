@@ -24,7 +24,7 @@ import {
 } from "../../../orchestration-v2/ForkInboxDecisions.ts";
 import { availableTaskCommitments } from "../../../orchestration-v2/ForkTaskGate.ts";
 import { inboxRequestIds, inboxEvidence } from "../../../orchestration-v2/ForkInbox.ts";
-import { unansweredWords } from "../../../orchestration-v2/ForkInboxTalk.ts";
+import { talkRevision, unansweredWords } from "../../../orchestration-v2/ForkInboxTalk.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
@@ -118,6 +118,7 @@ export const inboxTools = [
           snoozedUntil: Schema.optional(Schema.String),
           reportItemId: Schema.optional(Schema.String),
           facts: Schema.optional(ForkInboxFacts),
+          startedThreadId: Schema.optional(Schema.String),
           unanswered: Schema.optional(Schema.String),
         }),
       ),
@@ -126,7 +127,11 @@ export const inboxTools = [
           Schema.Struct({
             requestId: Schema.String,
             to: Schema.String,
-            unanswered: Schema.String,
+            unanswered: Schema.optional(Schema.String),
+            question: Schema.optional(Schema.String),
+            replyConversationId: Schema.optional(Schema.String),
+            replySince: Schema.optional(Schema.Number),
+            revision: Schema.optional(Schema.Number),
           }),
         ),
       ),
@@ -269,10 +274,30 @@ export const inboxHandlers = {
           ? []
           : recentUserMessages(projection.thread.id, projection.turnItems);
         const drafts = projection.turnItems.flatMap((item) => {
-          const unanswered = item.type === "comma_draft" ? unansweredWords(item) : undefined;
-          return item.type === "comma_draft" && item.draftStatus === "open" && unanswered
-            ? [{ requestId: item.id, to: item.recipientName, unanswered }]
-            : [];
+          if (item.type !== "comma_draft" || item.draftStatus !== "open" || item.forkSettledAs)
+            return [];
+          const unanswered = unansweredWords(item);
+          const replyConversationId =
+            item.forkThreadId ||
+            (item.forkSnoozedUntil && Date.parse(item.forkSnoozedUntil) > nowMs)
+              ? undefined
+              : item.forkQuestion?.forkFacts?.replyConversationId;
+          if (!unanswered && !replyConversationId) return [];
+          return [
+            {
+              requestId: item.id,
+              to: item.recipientName,
+              ...(unanswered ? { unanswered } : {}),
+              ...(replyConversationId && item.forkQuestion
+                ? {
+                    replyConversationId,
+                    question: item.forkQuestion.question,
+                    revision: talkRevision(item),
+                    replySince: item.forkQuestion.forkFacts?.replySince,
+                  }
+                : {}),
+            },
+          ];
         });
         const updateRatings =
           input.requestId || !projection.thread.botId
@@ -311,6 +336,7 @@ export const inboxHandlers = {
                     ...(q.forkManualAuth ? { manualAuth: true } : {}),
                     ...(q.forkTask ? { task: true } : {}),
                     ...(q.forkReportItemId ? { reportItemId: q.forkReportItemId } : {}),
+                    ...(q.forkThreadId ? { startedThreadId: q.forkThreadId } : {}),
                     ...(q.forkFacts ? { facts: q.forkFacts } : {}),
                     ...(unansweredWords(item) ? { unanswered: unansweredWords(item)! } : {}),
                   },

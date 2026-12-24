@@ -12,6 +12,76 @@ const AT = "2026-12-22T09:00:00.000Z";
 const delivery = (state: string, at: number) => ({ draftDelivery: { state, at } });
 
 it.layer(layerTest)("comma draft cards", (it) => {
+  it.effect("only open questions owned by a bot follow replies, once per conversation", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const cards = yield* CommaDraftCards.CommaDraftCards;
+      const facts = { replyConversationId: "j57sk123abc45d67e89fg012h3ij456k", replySince: 40 };
+      const reported = { ...facts, replyConversationId: "k57sk123abc45d67e89fg012h3ij456k" };
+      const draft = { ...facts, replyConversationId: "m57sk123abc45d67e89fg012h3ij456k" };
+      const report = {
+        items: [
+          { id: "live", ...facts },
+          { id: "report-only", ...reported },
+          { id: "promoted", ...facts, replySince: 10 },
+          { id: "later", ...facts, replySince: 5, snoozedUntil: "2099-01-01T00:00:00.000Z" },
+        ],
+      };
+      for (const id of ["bot", "archived", "ordinary", "settled"]) {
+        yield* sql`INSERT INTO orchestration_v2_projection_threads
+          (thread_id, project_id, title, default_provider, runtime_mode, interaction_mode, created_at, updated_at, archived_at, payload_json)
+          VALUES (${id}, 'project:1', ${id}, 'codex', 'full-access', 'default', ${AT}, ${AT},
+            ${id === "archived" ? AT : null}, ${JSON.stringify({
+              botId: id === "ordinary" ? null : "bookings",
+              ...(id === "settled" ? { settledOverride: "settled" } : {}),
+              botReport: report,
+            })})`;
+      }
+      for (const [id, q] of Object.entries({
+        current: { forkFacts: { ...facts, replySince: 30 } },
+        promoted: { forkReportItemId: "promoted", forkThreadId: "taken", forkFacts: facts },
+        closed: { forkFacts: { ...facts, replySince: 1 } },
+        unlinked: { forkContext: facts.replyConversationId },
+      })) {
+        const requestId = `fork:inbox:${id}`;
+        yield* sql`INSERT INTO orchestration_v2_projection_runtime_requests
+          (runtime_request_id, thread_id, node_id, kind, status, created_at, payload_json)
+          VALUES (${requestId}, 'bot', ${id}, 'user_input', ${id === "closed" ? "resolved" : "pending"}, ${AT}, '{}')`;
+        yield* sql`INSERT INTO orchestration_v2_projection_turn_items
+          (turn_item_id, thread_id, node_id, ordinal, type, status, updated_at, payload_json)
+          VALUES (${id}, 'bot', ${id}, 1, 'user_input_request', 'waiting', ${AT},
+            ${JSON.stringify({ requestId, questions: [q] })})`;
+      }
+      for (const [id, fields] of Object.entries({
+        live: { draftStatus: "open", forkQuestion: { forkFacts: draft } },
+        settled: {
+          draftStatus: "open",
+          forkQuestion: { forkFacts: { ...draft, replySince: 1 } },
+          forkSettledAs: "Done",
+        },
+        sent: { draftStatus: "sent", forkQuestion: { forkFacts: { ...draft, replySince: 2 } } },
+      })) {
+        yield* sql`INSERT INTO orchestration_v2_projection_turn_items
+          (turn_item_id, thread_id, ordinal, type, status, updated_at, payload_json)
+          VALUES (${`comma-draft:${id}`}, 'bot', 1, 'comma_draft', 'completed', ${AT}, ${JSON.stringify(fields)})`;
+      }
+      const owner = { threadId: ThreadId.make("bot"), botId: "bookings" };
+      const watches = yield* cards.replyWatches();
+      assert.deepStrictEqual(
+        watches.toSorted((a, b) => a.conversationId.localeCompare(b.conversationId)),
+        [
+          {
+            ...owner,
+            conversationId: facts.replyConversationId,
+            since: 30,
+          },
+          { ...owner, conversationId: reported.replyConversationId, since: reported.replySince },
+          { ...owner, conversationId: draft.replyConversationId, since: draft.replySince },
+        ],
+      );
+    }),
+  );
+
   it.effect("finds the cards Comma can still say something about, in every live thread", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

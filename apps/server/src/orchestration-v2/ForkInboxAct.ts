@@ -442,9 +442,12 @@ const reopen = Effect.fn("ForkInboxAct.reopen")(function* (
     forkSnoozedUntil: _snoozed,
     forkThreadId: _taken,
     forkReportDue: due,
-    forkFacts,
+    forkFacts: priorFacts,
     ...rest
   } = question;
+  const forkFacts = priorFacts?.replyConversationId
+    ? { ...priorFacts, replySince: DateTime.toEpochMillis(now) }
+    : priorFacts;
   // A date that has passed would close the question again at once.
   const ahead = due && forkBotItemDueMs(due) > DateTime.toEpochMillis(now);
   const { afterDue: _afterDue, ...facts } = forkFacts ?? {};

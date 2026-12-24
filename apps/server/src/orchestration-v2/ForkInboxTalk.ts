@@ -55,7 +55,7 @@ const isOver = (run: OrchestrationV2Run) =>
   run.status === "cancelled" ||
   run.status === "rolled_back";
 
-const talkRevision = (item: TalkItem) =>
+export const talkRevision = (item: TalkItem) =>
   item.type === "comma_draft"
     ? (item.forkTalk?.drafts?.length ?? 0) + 1
     : (item.questions[0]?.forkRevision ?? 1);

@@ -72,10 +72,15 @@ const useComma = (answers: Record<string, unknown>) => {
 const harness = (
   items: ReadonlyArray<OrchestrationV2TurnItem>,
   activeRunId: RunId | null,
-  thread: { readonly botId?: string; readonly runs?: ReadonlyArray<unknown> } = {},
+  thread: {
+    readonly botId?: string;
+    readonly runs?: ReadonlyArray<unknown>;
+    readonly watches?: () => readonly CommaDraftCards.ReplyWatch[];
+  } = {},
 ) => {
   const dispatched: Array<OrchestrationV2ServerCommand> = [];
   const steered: Array<string> = [];
+  const messages: Parameters<Threads.ThreadManagementService["Service"]["sendToThread"]>[0][] = [];
   const cards = items as Array<OrchestrationV2TurnItem>;
   const drafts = () => cards.flatMap((item) => (item.type === "comma_draft" ? [item] : []));
   /** Commands are applied once per id, as command receipts do. */
@@ -105,7 +110,13 @@ const harness = (
         botId: thread.botId ?? null,
       }) as never,
     dispatch: (command) => Effect.sync(() => dispatch(command)) as never,
-    sendToThread: (input) => Effect.sync(() => void steered.push(input.text)) as never,
+    hasReceipt: (id) => Effect.sync(() => seen.has(id)),
+    sendToThread: (input) =>
+      Effect.sync(() => {
+        seen.add(input.commandId);
+        messages.push(input);
+        steered.push(input.text);
+      }) as never,
   });
   const layer = Layer.effect(
     CommaDrafts.CommaDrafts,
@@ -121,6 +132,7 @@ const harness = (
       Layer.mergeAll(
         threads,
         Layer.mock(CommaDraftCards.CommaDraftCards)({
+          replyWatches: () => Effect.sync(() => thread.watches?.() ?? []),
           open: (conversationId) =>
             Effect.sync(() =>
               drafts().filter(
@@ -143,8 +155,56 @@ const harness = (
       ),
     ),
   );
-  return { layer, dispatched, steered, drafts };
+  return { layer, dispatched, steered, messages, drafts };
 };
+
+it.effect("a confirmed reply queues one recheck for its bot, even without a draft", () => {
+  const conversationId = "j57sk123abc45d67e89fg012h3ij456k";
+  const botId = "bookings";
+  const watched = { threadId, botId, conversationId, since: 100 };
+  const links = [watched, { ...watched, threadId: ThreadId.make("other"), since: 400 }];
+  const { layer, messages, dispatched } = harness([], RunId.make("active"), {
+    botId,
+    watches: () => links,
+  });
+  let at = 100;
+  let close = false;
+  const fetch = (async (_url: string | URL, init?: RequestInit) => {
+    const raw = new TextDecoder().decode(init?.body as Uint8Array);
+    const requested = JSON.parse(raw);
+    calls.push(requested);
+    if (close) links.length = 0;
+    return reply({ items: [{ conversationId, platform: "slack", at }] });
+  }) as typeof globalThis.fetch;
+  const calls: unknown[] = [];
+  return Effect.gen(function* () {
+    const drafts = yield* CommaDrafts.CommaDrafts;
+    yield* drafts.sync(undefined);
+    expect(messages).toEqual([]);
+    expect(calls).toEqual([{ items: [{ conversationId, since: 100 }] }]);
+    at = 200;
+    yield* drafts.sync(undefined);
+    yield* drafts.sync(undefined);
+    expect(messages).toMatchObject([
+      {
+        threadId,
+        createdBy: "agent",
+        creationSource: "server",
+        mode: "queue",
+        text: expect.stringContaining(conversationId),
+      },
+    ]);
+    at = 300;
+    yield* drafts.sync(undefined);
+    expect(messages).toHaveLength(2);
+    expect(messages[0]!.commandId).not.toBe(messages[1]!.commandId);
+    at = 500;
+    close = true;
+    yield* drafts.sync(undefined);
+    expect(messages).toHaveLength(2);
+    expect(dispatched).toEqual([]);
+  }).pipe(Effect.provide(layer), Effect.provideService(FetchHttpClient.Fetch, fetch));
+});
 
 const records = (dispatched: ReadonlyArray<OrchestrationV2ServerCommand>) =>
   dispatched.flatMap((command) => (command.type === "comma_draft.record" ? [command] : []));
@@ -910,9 +970,31 @@ it.effect("a reply from another app closes an untouched draft, and Reopen keeps 
 
 it.effect("a reply never closes a group's draft, an edited one, or one from before baselines", () =>
   Effect.gen(function* () {
-    for (const kind of ["group", "edited in T3", "edited in Comma", "older card"]) {
+    for (const kind of [
+      "group",
+      "edited in T3",
+      "edited in Comma",
+      "older card",
+      "linked question",
+    ]) {
       const { comma, dispatched, now, act, sync, run } = scene(
-        kind === "older card" ? card : fresh,
+        kind === "older card"
+          ? card
+          : kind === "linked question" && fresh.type === "comma_draft"
+            ? {
+                ...fresh,
+                forkQuestion: {
+                  id: "decision-1",
+                  header: "Time",
+                  question: "When?",
+                  options: [],
+                  forkFacts: {
+                    replyConversationId: "j57sk123abc45d67e89fg012h3ij456k",
+                    replySince: 100,
+                  },
+                },
+              }
+            : fresh,
       );
       yield* run(
         Effect.gen(function* () {
