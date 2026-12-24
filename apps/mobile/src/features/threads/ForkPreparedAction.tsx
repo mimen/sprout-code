@@ -16,6 +16,7 @@ import { environmentThreadDetails } from "../../state/threads";
 import { useKnownTerminalSessions } from "../../state/use-terminal-session";
 import { useAtomValue } from "@effect/atom-react";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { forkPreparedActionData } from "@t3tools/contracts/forkPreparedAction";
 import { usePreparedAction, type ActionProps } from "../../state/forkPreparedAction";
 
 import type { ThreadUserInputQuestion } from "@t3tools/client-runtime/state/thread-requests";
@@ -43,7 +44,15 @@ export function ForkPreparedAction({
     !target.requestId.startsWith("fork:inbox:")
   )
     return null;
-  return <ActionCard {...target} action={action} revision={revision} page={page} />;
+  return (
+    <ActionCard
+      key={`${revision}:${forkPreparedActionData(action)}`}
+      {...target}
+      action={action}
+      revision={revision}
+      page={page}
+    />
+  );
 }
 
 function ActionCard({ page, ...props }: ActionProps & { readonly page: ActionPage | undefined }) {

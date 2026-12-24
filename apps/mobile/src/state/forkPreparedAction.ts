@@ -34,7 +34,7 @@ const launches = Atom.family((_key: string) =>
     busy?: boolean;
     terminalId?: string;
     failed?: boolean;
-  }>({}),
+  }>({}).pipe(Atom.setIdleTTL(30 * 60_000)),
 );
 
 // An Inbox command replaces the shell. Keep its history on exit and never reopen it as a shell.
@@ -76,7 +76,9 @@ export function usePreparedAction(
     threadRef: { environmentId, threadId },
   } = props;
   const { registry, terminal, sessions } = client;
-  const launch = launches(JSON.stringify([environmentId, threadId, requestId]));
+  const launch = launches(
+    JSON.stringify([environmentId, threadId, requestId, revision, forkPreparedActionData(action)]),
+  );
   const state = useAtomValue(launch);
   const canOpen = useAtomValue(terminal.open.permissionAtom(environmentId));
   const canWrite = useAtomValue(terminal.write.permissionAtom(environmentId));

@@ -605,7 +605,7 @@ function QuestionItem(
           <InboxMessageReply
             entry={entry}
             bot={bot}
-            draftKey={messageDraftKey(entry, item)}
+            draftKey={messageDraftKey(entry, talks ? item : null)}
             talk={talks ? talk : undefined}
             onSent={props.onClosed}
             onHeight={onHeight}

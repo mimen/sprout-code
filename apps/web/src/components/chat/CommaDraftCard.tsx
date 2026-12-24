@@ -171,7 +171,8 @@ export function CommaDraftCard(props: {
     );
   };
 
-  if (item.draftStatus !== "open") {
+  if (item.draftStatus !== "open" || item.forkSettledAs !== undefined) {
+    const settledInTalk = item.draftStatus === "open" && item.forkSettledAs !== undefined;
     const sent = item.draftStatus === "sent";
     const state = forkCommaDraftState(item);
     const unnamed = state === "unknown" || state === "replied" || state === "replaced";
@@ -182,10 +183,10 @@ export function CommaDraftCard(props: {
       <div data-v2-item-type={item.type} className="flex min-w-0 flex-col">
         <WorkLogRow
           icon={<Icon className="size-3.5" />}
-          label={commaDraftClosedLabel(item, m)}
+          label={settledInTalk ? item.forkSettledAs : commaDraftClosedLabel(item, m)}
           trailing={
             <span className="flex items-center gap-2">
-              {unnamed ? (
+              {unnamed || settledInTalk ? (
                 <span className="text-xs text-muted-foreground">{item.recipientName}</span>
               ) : null}
               {(state === "sent" || state === "delivered") && sentAt !== null ? (
@@ -203,7 +204,7 @@ export function CommaDraftCard(props: {
                   <ArrowUpRightIcon aria-hidden />
                 </Button>
               ) : null}
-              {sent ? (
+              {settledInTalk ? null : sent ? (
                 <Button size="xs" variant="ghost-muted" onClick={() => setViewing((open) => !open)}>
                   {viewing ? <T>Hide</T> : <T>View</T>}
                 </Button>
@@ -393,6 +394,8 @@ function OpenDraft(props: {
             disabled={disabled}
             onChange={(event) => editCommaDraft(draft, { text: event.currentTarget.value })}
             onBlur={(event) => {
+              // On an Inbox page, Send/Dismiss/Snooze can follow immediately; blur-saving bumps draftUpdatedAt first.
+              if (props.onSend) return;
               if (event.currentTarget.closest("section")?.contains(event.relatedTarget)) return;
               if (text !== item.text && text.trim().length > 0) {
                 void props.onAction({ type: "save", text });

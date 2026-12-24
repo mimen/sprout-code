@@ -105,9 +105,12 @@ export function createForkInboxPhone(input: {
       },
     },
   });
+  // oxlint-disable-next-line effecttsgo/global-date -- phone badge clock tracks snooze wakeups outside Effect
+  const nowAtom = Atom.make(Date.now()).pipe(Atom.keepAlive);
   const openAtom = Atom.make((get) => {
     const state = get(session.stateAtom);
-    return viewForkInbox(get(list.inboxAtom), state.closed, Date.now(), forkInboxHeld(state)).open;
+    return viewForkInbox(get(list.inboxAtom), state.closed, get(nowAtom), forkInboxHeld(state))
+      .open;
   });
   const connectedAtom = Atom.make((get) =>
     get(machinesAtom)
@@ -122,10 +125,10 @@ export function createForkInboxPhone(input: {
     noticeAtom,
     countAtom: Atom.map(openAtom, (open) => open.length),
     /** What is open now, by bot thread, under the same count as the Inbox. */
-    threadCountsAtom: Atom.map(openAtom, (open) => {
+    threadCountsAtom: Atom.make((get) => {
       const counts = countInboxByThread(
-        open.map(({ environmentId, threadId }) => ({ environmentId, threadId })),
-        Date.now(),
+        get(openAtom).map(({ environmentId, threadId }) => ({ environmentId, threadId })),
+        get(nowAtom),
       );
       return (thread: Pick<EnvironmentThreadShell, "environmentId" | "id">) =>
         counts.get(scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)))?.count ?? 0;
@@ -144,14 +147,52 @@ export function createForkInboxPhone(input: {
             session.restore(saved as readonly ForkInboxSavedSubmission<ForkInboxJob>[]);
         })
         .catch(() => undefined);
+      let wakeTimer: ReturnType<typeof setTimeout> | null = null;
+      const scheduleWake = () => {
+        if (wakeTimer !== null) {
+          clearTimeout(wakeTimer);
+          wakeTimer = null;
+        }
+        // oxlint-disable-next-line effecttsgo/global-date -- schedule next snooze wakeup on wall clock
+        const now = Date.now();
+        let nextMs = Number.POSITIVE_INFINITY;
+        for (const entry of registry.get(list.inboxAtom).entries) {
+          if (!entry.snoozedUntil) continue;
+          const at = Date.parse(entry.snoozedUntil);
+          if (Number.isFinite(at) && at > now && at < nextMs) nextMs = at;
+        }
+        if (!Number.isFinite(nextMs)) return;
+        const delay = Math.max(100, Math.min(nextMs - now + 50, 15 * 60_000));
+        // oxlint-disable-next-line effecttsgo/global-timers -- phone badge wakeup timer outside Effect
+        wakeTimer = setTimeout(() => {
+          wakeTimer = null;
+          // oxlint-disable-next-line effecttsgo/global-date -- advance badge clock on snooze wakeup
+          registry.set(nowAtom, Date.now());
+          scheduleWake();
+        }, delay);
+      };
+      const tickNow = () => {
+        // oxlint-disable-next-line effecttsgo/global-date -- refresh badge clock on foreground/reconnect
+        registry.set(nowAtom, Date.now());
+        scheduleWake();
+      };
+      scheduleWake();
       const stops = [
         onAppState((state) => {
           if (state === "background") session.flush();
-          else if (state === "active") session.resume();
+          else if (state === "active") {
+            tickNow();
+            session.resume();
+          }
         }),
-        registry.subscribe(connectedAtom, () => session.resume()),
+        registry.subscribe(connectedAtom, () => {
+          tickNow();
+          session.resume();
+        }),
+        registry.subscribe(list.inboxAtom, scheduleWake),
       ];
       return () => {
+        if (wakeTimer !== null) clearTimeout(wakeTimer);
         for (const stop of stops) stop();
       };
     },
@@ -395,8 +436,9 @@ export function forkInboxEntryMenu(input: {
         resolve: m,
       });
       if (selection._tag === "selected") {
-        void actions.snoozeEntry(entry, selection.preset.snoozedUntil);
-        input.onClosed(entry);
+        void actions.snoozeEntry(entry, selection.preset.snoozedUntil).then((ok) => {
+          if (ok) input.onClosed(entry);
+        });
       } else if (selection._tag === "expired")
         input.alert(
           m(msg("Could not snooze it")),

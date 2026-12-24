@@ -20,6 +20,7 @@ import { useTheme } from "../../ui/theme.ts";
 import monoFont from "../../assets/fonts/MesloLGS-NF-Regular.ttf";
 import { useAtomValue } from "@effect/atom-react";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { forkPreparedActionData } from "@t3tools/contracts/forkPreparedAction";
 import {
   usePreparedAction,
   type ActionProps,
@@ -50,7 +51,15 @@ export function ForkPreparedAction({
     !target.requestId.startsWith("fork:inbox:")
   )
     return null;
-  return <ActionCard {...target} action={action} revision={revision} page={page} />;
+  return (
+    <ActionCard
+      key={`${revision}:${forkPreparedActionData(action)}`}
+      {...target}
+      action={action}
+      revision={revision}
+      page={page}
+    />
+  );
 }
 
 function ActionCard(props: ActionProps & { readonly page: ActionPage | undefined }) {

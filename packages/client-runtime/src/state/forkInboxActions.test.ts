@@ -554,3 +554,62 @@ it("sets resendAfterSocketLoss false on held phone messages, surfaces interrupte
   await vi.advanceTimersByTimeAsync(1_000);
   expect(web2.sent.filter((call) => call.name === "actOnInbox")).toHaveLength(2);
 });
+
+it("reports snooze/takeBack failures, keeps hand_off error visible, and wakes phone badge counts on snooze expiry (K7, K9)", async () => {
+  // K9: snooze failure returns false and notifies; takeBack failure notifies; startThread hand_off error is not overwritten by Thread started.
+  const web = app(false);
+  web.results.snoozeItem = [AsyncResult.failure(Cause.fail(new Error("Snooze failed")))];
+  const reportedEntry = { ...entry, reported: true as const, itemId: "item-1" };
+  expect(await web.actions.snooze(reportedEntry, null, "2027-01-01T15:00:00.000Z")).toBe(false);
+  expect(web.notify).toHaveBeenCalledWith(
+    expect.objectContaining({ type: "error", description: "Snooze failed" }),
+  );
+
+  web.notify.mockClear();
+  web.results.actOnInbox = [AsyncResult.failure(Cause.fail(new Error("Take back failed")))];
+  expect(await web.actions.takeBack(entry)).toBe(false);
+  expect(web.notify).toHaveBeenCalledWith(
+    expect.objectContaining({ type: "error", description: "Take back failed" }),
+  );
+
+  web.notify.mockClear();
+  web.results.actOnInbox = [AsyncResult.failure(Cause.fail(new Error("Hand-off failed")))];
+  const qItem = {
+    type: "user_input_request",
+    requestId: RuntimeRequestId.make("q"),
+    questions: [],
+  } as unknown as Parameters<typeof web.actions.startThread>[1];
+  expect(await web.actions.startThread(entry, qItem, "Brief")).toBe(false);
+  expect(web.notify).toHaveBeenCalledTimes(1);
+  expect(web.notify).toHaveBeenCalledWith(
+    expect.objectContaining({ type: "error", description: "Hand-off failed" }),
+  );
+
+  // K7: snoozed entry wakes up in phone countAtom when wall clock passes snoozedUntil.
+  vi.setSystemTime(Date.parse("2027-01-01T12:00:00.000Z"));
+  const registry = AtomRegistry.make();
+  const machines = Atom.make([{ environmentId, connectionState: "connected" }] as never[]);
+  const snoozedEntry = { ...entry, snoozedUntil: "2027-01-01T12:02:00.000Z" };
+  const phone = createForkInboxPhone({
+    registry,
+    machinesAtom: machines,
+    list: {
+      inboxAtom: Atom.make({
+        entries: [snoozedEntry],
+        updates: [],
+        briefings: [],
+        more: 0,
+        reach: { pending: false, unreached: [] },
+      }),
+      refresh: async () => {},
+    } as never,
+    commands: { newId: () => "id", messages: mSource, readThread: () => null } as never,
+    read: async () => null,
+    write: async () => {},
+  });
+  const uninstall = phone.install(() => () => {});
+  expect(registry.get(phone.countAtom)).toBe(0);
+  await vi.advanceTimersByTimeAsync(121_000);
+  expect(registry.get(phone.countAtom)).toBe(1);
+  uninstall();
+});

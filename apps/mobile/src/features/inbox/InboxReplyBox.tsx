@@ -137,7 +137,9 @@ export function InboxMessageReply(props: {
   const draft = useComposerDraft(draftKey);
   // The words stay in the box until they leave, where the page stays open. Once is enough.
   const sending = useAtomValue(inboxSession.stateAtom, (state) =>
-    state.pending.some(({ kind, label }) => kind === "reply" && label === entry.title),
+    state.pending.some(
+      ({ kind, closes }) => kind === "reply" && closes.includes(forkInboxVersionId(entry)),
+    ),
   );
   if (!thread) return null;
   return (

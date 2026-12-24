@@ -22,8 +22,8 @@ import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
 import * as Atom from "effect/reactivity/Atom";
 import { useGT } from "gt-react-native";
-import { createContext, useLayoutEffect, useRef } from "react";
-import { Keyboard } from "react-native";
+import { createContext, useEffect, useLayoutEffect, useRef } from "react";
+import { type EmitterSubscription, Keyboard } from "react-native";
 import * as Dialog from "../components/ui/Dialog";
 import type { ForkInboxBarProps } from "../features/threads/forkInboxTypes";
 import { requestThreadMessageJump } from "../features/threads/threadMessageJump";
@@ -138,6 +138,28 @@ export function useForkQuestions(
   // Read once: the composer waits for it before a question may take the draft's place.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads the cleared questions from native storage
   useLayoutEffect(() => void questionReplies.load(), []);
+  const keyboardShownRef = useRef<EmitterSubscription | null>(null);
+  const keyboardTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearKeyboardReveal = () => {
+    keyboardShownRef.current?.remove();
+    keyboardShownRef.current = null;
+    if (keyboardTimerRef.current !== null) {
+      clearTimeout(keyboardTimerRef.current);
+      keyboardTimerRef.current = null;
+    }
+  };
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- cleans up pending keyboard listener and jump timer on unmount
+  useEffect(
+    () => () => {
+      keyboardShownRef.current?.remove();
+      keyboardShownRef.current = null;
+      if (keyboardTimerRef.current !== null) {
+        clearTimeout(keyboardTimerRef.current);
+        keyboardTimerRef.current = null;
+      }
+    },
+    [],
+  );
   const questionsKey = ready && requests ? threadKey + openQuestionsKey(open) : null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- questions arrive, change and close on the server, and what is typed at that moment lives in stores this screen does not subscribe to
   useLayoutEffect(() => {
@@ -217,11 +239,14 @@ export function useForkQuestions(
       if (!takesReply(request)) return;
       if (!attach(request)) return explainHeld();
       if (!focus) return;
+      clearKeyboardReveal();
       if (!Keyboard.isVisible()) {
         // The keyboard can cover the question being answered, which only the feed can tell.
-        const shown = Keyboard.addListener("keyboardDidShow", () => {
-          shown.remove();
-          setTimeout(() => {
+        keyboardShownRef.current = Keyboard.addListener("keyboardDidShow", () => {
+          keyboardShownRef.current?.remove();
+          keyboardShownRef.current = null;
+          keyboardTimerRef.current = setTimeout(() => {
+            keyboardTimerRef.current = null;
             if (appAtomRegistry.get(questionJumpAtom(threadKey)))
               showItem(itemId(request.requestId));
           }, 100);
