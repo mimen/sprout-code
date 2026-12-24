@@ -286,7 +286,7 @@ import {
   ComposerQueuedAttachmentRow,
   ComposerRestingImagePreviews,
 } from "./ComposerAttachmentStrip";
-import { ForkQuestionsButton, forkQuestionsPrompt } from "./ForkQuestionsButton"; // fork: questions-button
+import { ForkQuestionsButton } from "./ForkQuestionsButton"; // fork: questions-button
 import {
   CollapsedComposerStopAction,
   ComposerPrimaryActions,
@@ -3218,8 +3218,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   };
   const submitCitationAndSendStable = useStableCallback(submitCitationAndSend);
   // fork: questions-button
-  const sendQuestionsPrompt = () => {
-    const questionsPrompt = forkQuestionsPrompt(activeThread?.botId);
+  const sendQuestionsPrompt = (questionsPrompt: string) => {
     promptRef.current = questionsPrompt;
     setPrompt(questionsPrompt);
     submitCitationAndSend();
@@ -5517,6 +5516,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     {forkInboxMenu /* fork: inbox */}
                     <ForkQuestionsButton
                       bot={Boolean(activeThread?.botId)}
+                      showSqueeze={routeKind === "server" && !isComposerApprovalState}
                       disabled={
                         composerSendState.hasSendableContent || isSendBusy || forkReply !== null
                       }

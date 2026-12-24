@@ -1,24 +1,22 @@
-import { forkQuestionsPrompt } from "@t3tools/client-runtime/state/fork-bots";
+import { forkQuestionsPrompt, forkSqueezePrompt } from "@t3tools/client-runtime/state/fork-bots";
 import { useGT } from "gt-react";
-import { DoorOpenIcon, MessageCircleQuestionIcon } from "lucide-react";
+import { DoorOpenIcon, DropletIcon, MessageCircleQuestionIcon } from "lucide-react";
 
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 
-// ChatComposer imports it from here, so its fork hook stays one line.
-export { forkQuestionsPrompt };
-
 export function ForkQuestionsButton(props: {
   readonly bot: boolean;
   readonly disabled: boolean;
-  readonly onSend: () => void;
+  readonly showSqueeze: boolean;
+  readonly onSend: (command: string) => void;
 }) {
   const gt = useGT();
   const command = forkQuestionsPrompt(props.bot ? "bot" : null);
   const label = props.bot
     ? gt`Start a session with this bot (${{ command }})`
     : gt`Work through my questions (${{ command }})`;
-  return (
+  const shortcut = (text: string, title: string, Icon: typeof DoorOpenIcon) => (
     <Tooltip>
       <TooltipTrigger
         render={
@@ -28,16 +26,28 @@ export function ForkQuestionsButton(props: {
             size="icon-sm"
             disabled={props.disabled}
             onPointerDown={(event) => event.preventDefault()}
-            onClick={props.onSend}
-            aria-label={label}
+            onClick={() => props.onSend(text)}
+            aria-label={title}
           />
         }
       >
-        {props.bot ? <DoorOpenIcon /> : <MessageCircleQuestionIcon />}
+        <Icon />
       </TooltipTrigger>
       <TooltipPopup>
-        {props.disabled ? gt`${{ label }}. Clear the draft first.` : label}
+        {props.disabled ? gt`${{ title }}. Clear the draft first.` : title}
       </TooltipPopup>
     </Tooltip>
+  );
+  return (
+    <>
+      {shortcut(command, label, props.bot ? DoorOpenIcon : MessageCircleQuestionIcon)}
+      {props.showSqueeze
+        ? shortcut(
+            forkSqueezePrompt,
+            gt`Find what’s still worth pursuing (${{ command: forkSqueezePrompt }})`,
+            DropletIcon,
+          )
+        : null}
+    </>
   );
 }

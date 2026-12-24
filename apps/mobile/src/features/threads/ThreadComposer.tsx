@@ -1176,6 +1176,9 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
               {hasContent || queuedEdit !== null || props.forkReply ? null : (
                 <ForkQuestionsButton
                   botId={props.selectedThread.botId}
+                  showSqueeze={
+                    !props.isDraft && pendingNativeImageCount === 0 && !voiceInput.sendPending
+                  }
                   draftKey={composerDraftKey}
                   size={usesLargeControls ? "large" : "regular"}
                   disabled={isSubmissionLocked || !canSendAfterDictation}

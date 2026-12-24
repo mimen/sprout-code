@@ -1,6 +1,6 @@
 // fork: questions-button and one-shot, the composer controls web has beside its editor.
 import { useAtomValue } from "@effect/atom-react";
-import { forkQuestionsPrompt } from "@t3tools/client-runtime/state/fork-bots";
+import { forkQuestionsPrompt, forkSqueezePrompt } from "@t3tools/client-runtime/state/fork-bots";
 import type { OrchestrationMessageContext } from "@t3tools/contracts";
 import { withOneShotContext } from "@t3tools/shared/forkOneShot";
 import { useGT } from "gt-react-native";
@@ -14,6 +14,7 @@ import { appAtomRegistry } from "../../state/atom-registry";
 import { setComposerDraftText } from "../../state/use-composer-drafts";
 
 export function ForkQuestionsButton(props: {
+  readonly showSqueeze: boolean;
   readonly botId: string | null | undefined;
   readonly draftKey: string;
   readonly size: "regular" | "large";
@@ -22,13 +23,14 @@ export function ForkQuestionsButton(props: {
 }) {
   const gt = useGT();
   const { scale } = useAndroidControlSizing();
-  const command = forkQuestionsPrompt(props.botId);
-  return (
+  const shortcut = (command: string, squeeze: boolean) => (
     <Pressable
       accessibilityLabel={
-        props.botId
-          ? gt`Start a session with this bot (${{ command }})`
-          : gt`Work through my questions (${{ command }})`
+        squeeze
+          ? gt`Find what’s still worth pursuing (${{ command }})`
+          : props.botId
+            ? gt`Start a session with this bot (${{ command }})`
+            : gt`Work through my questions (${{ command }})`
       }
       accessibilityRole="button"
       accessibilityState={{ disabled: props.disabled }}
@@ -41,12 +43,20 @@ export function ForkQuestionsButton(props: {
       }}
     >
       <SymbolView
-        name={props.botId ? "bubble.left.and.bubble.right" : "questionmark.bubble"}
+        name={
+          squeeze ? "drop" : props.botId ? "bubble.left.and.bubble.right" : "questionmark.bubble"
+        }
         size={Math.round((props.size === "large" ? 22 : 18) * scale)}
         tintColorClassName="accent-icon"
         type="monochrome"
       />
     </Pressable>
+  );
+  return (
+    <>
+      {shortcut(forkQuestionsPrompt(props.botId), false)}
+      {props.showSqueeze ? shortcut(forkSqueezePrompt, true) : null}
+    </>
   );
 }
 

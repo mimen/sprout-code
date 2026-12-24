@@ -1,6 +1,7 @@
 import { useForkBotMentions } from "../../state/forkBots.ts"; // fork: bots
 import type { ForkComposerReply } from "./ForkReplyBar.tsx"; // fork: inbox
 import { reportComposerView } from "./ForkQuestionJump.tsx"; // fork: inbox
+import { forkSqueezePrompt } from "@t3tools/client-runtime/state/fork-bots"; // fork: questions-button
 import { useForkReplyReady } from "./useForkQuestions.tsx"; // fork: inbox
 import { questionReplies } from "../../state/forkQuestionReplies.ts"; // fork: inbox
 import { useAtomValue } from "@effect/atom-react";
@@ -1493,7 +1494,19 @@ export const Composer = memo(function Composer(props: {
     }
     settle(failure, failure !== null ? reviewComments.restore : undefined);
   };
-  const send = async (followUp?: ActiveTurnComposerAction) => {
+  // fork: questions-button
+  const canSqueeze =
+    props.run !== undefined &&
+    !props.onSend &&
+    !reply &&
+    !redirectsApproval &&
+    queuedEdit === null &&
+    !hasContent &&
+    sendOpen &&
+    !dictating &&
+    !dictation.sendQueued;
+  const send = async (followUp?: ActiveTurnComposerAction, squeeze = false) => {
+    if (squeeze && (!canSqueeze || draftRef.current !== "")) return;
     // fork: inbox. A dictated answer lands before this render knows the reply is ready.
     if (reply) {
       if (!sendOpen || dictating || sendInFlightRef.current || !attachmentsCurrent()) return;
@@ -1507,10 +1520,10 @@ export const Composer = memo(function Composer(props: {
       else setError(failure || null);
       return;
     }
-    if (!canSend || sendInFlightRef.current || !attachmentsCurrent()) return;
+    if ((!canSend && !squeeze) || sendInFlightRef.current || !attachmentsCurrent()) return;
     const sending = attachments;
     const typed = draftRef.current;
-    const text = trimMessageText(typed);
+    const text = squeeze ? forkSqueezePrompt : trimMessageText(typed);
     const records = composerDraftContext(draftKey, text);
     const sendingReviewCommentIds = new Set(
       appAtomRegistry
@@ -1800,6 +1813,7 @@ export const Composer = memo(function Composer(props: {
       size={BUTTON}
       enabled={editable}
       supportsFiles={supportsFiles}
+      {...(canSqueeze ? { onSqueeze: () => void send(undefined, true) } : {})} // fork: questions-button
       {...(canAddSecret ? { onAddSecret: addSecret } : {})}
       onPick={(source) =>
         void pickDraftAttachments({
