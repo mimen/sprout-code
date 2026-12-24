@@ -11,6 +11,11 @@ const source =
   /^(?:apps\/mobile(?:-nitro)?|packages\/(?:client-runtime|shared|contracts))\/src\/.*\.tsx?$/;
 const translation = /^apps\/mobile\/src\/i18n\/translations\/[\w-]+\.json$/;
 
+// Upstream's widgets shorten its name to "T3" in what they say.
+const widget =
+  /^apps\/mobile(?:-nitro)?\/src\/widgets\/[sS]ubscriptionUsage\w*(?:\.android)?\.tsx?$/;
+const brandWidget = (code) => code.replace(/(?<=\b(?:Open|in) |app: ")T3(?=[ "`])/g, "SproutCode");
+
 let mobileAliases;
 function brandSource(code, filename) {
   const relative = path.relative(root, filename);
@@ -19,7 +24,7 @@ function brandSource(code, filename) {
     return brandCatalog(code, mobileAliases);
   }
   if (!source.test(relative) || relative.endsWith("/licenses.ts")) return code;
-  return brandModule(code, filename);
+  return brandModule(widget.test(relative) ? brandWidget(code) : code, filename);
 }
 
 module.exports = function sproutBrand() {
