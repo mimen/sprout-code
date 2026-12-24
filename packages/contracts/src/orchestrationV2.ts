@@ -1795,7 +1795,7 @@ export const OrchestrationV2Notification = Schema.Struct({
 });
 export type OrchestrationV2Notification = typeof OrchestrationV2Notification.Type;
 
-// The device a user typed a message from, stamped by the server from the sending socket's
+// fork: device-sender. The device a user typed a message from, stamped by the server from the sending socket's
 // session. The agent runs on the server's machine, which may not be the user's.
 export const OrchestrationV2MessageSender = Schema.Struct({
   label: Schema.optional(TrimmedNonEmptyString),
@@ -1826,7 +1826,7 @@ export const OrchestrationV2ConversationMessage = Schema.Struct({
   /** A message that named no model; it runs on the thread's selection at start. */
   followsThreadSelection: Schema.optional(Schema.Literal(true)),
   senderThreadId: Schema.optional(ThreadId),
-  sender: Schema.optional(OrchestrationV2MessageSender),
+  sender: Schema.optional(OrchestrationV2MessageSender), // fork: device-sender
   linkedSender: Schema.optional(OrchestrationV2LinkedSender),
   idleCompaction: Schema.optional(OrchestrationV2IdleCompaction),
   /**
@@ -3785,7 +3785,7 @@ export const OrchestrationV2Command = Schema.Union([
         titleSeed: Schema.optional(TrimmedNonEmptyString),
         scheduledTaskId: Schema.optional(ScheduledTaskId),
         senderThreadId: Schema.optional(ThreadId),
-        sender: Schema.optional(OrchestrationV2MessageSender),
+        sender: Schema.optional(OrchestrationV2MessageSender), // fork: device-sender
         linkedSender: Schema.optional(OrchestrationV2LinkedSender),
         outputSchema: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
         workspaceStrategy: Schema.optional(OrchestrationV2ThreadLaunchWorkspaceStrategy),
@@ -4132,7 +4132,7 @@ export const OrchestrationV2Command = Schema.Union([
     ...OrchestrationV2CreationFields,
     scheduledTaskId: Schema.optional(ScheduledTaskId),
     senderThreadId: Schema.optional(ThreadId),
-    sender: Schema.optional(OrchestrationV2MessageSender),
+    sender: Schema.optional(OrchestrationV2MessageSender), // fork: device-sender
     linkedSender: Schema.optional(OrchestrationV2LinkedSender),
     idleCompaction: Schema.optional(OrchestrationV2IdleCompaction),
     /** Start a new provider session without the thread's earlier context. Never steers. */
