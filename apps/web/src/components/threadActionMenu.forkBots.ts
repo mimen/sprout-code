@@ -5,6 +5,7 @@ import { forkBotTeam } from "@t3tools/client-runtime/state/fork-bots-section";
 import { mSource, msg } from "gt-react";
 
 import type { MessageResolver } from "../i18n/messages";
+import type { ThreadActionMenuId } from "./threadActionMenu.logic";
 
 export type ForkBotMenuId =
   | "bot"
@@ -124,6 +125,44 @@ export function forkBotMenuItems(
         ]
       : []),
   ];
+}
+
+/** The header menu and palette list the entries above Copy link, a sidebar row after Organize. */
+export type ForkBotMenuPlace = "header" | "sidebar";
+
+/** A built thread menu with the bot entries added. */
+export function withForkBotItems(
+  items: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>>,
+  state: ForkBotMenuState,
+  options: {
+    readonly canOperate: boolean;
+    readonly place: ForkBotMenuPlace;
+    readonly resolve?: MessageResolver;
+  },
+): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
+  const { canOperate, place, resolve } = options;
+  const entries = forkBotMenuItems(state, resolve).map(
+    ({ icon, ...item }): ContextMenuItem<ThreadActionMenuId> => ({
+      ...item,
+      // The sidebar's menu is text only.
+      ...(icon !== undefined && place === "header" ? { icon } : {}),
+      // Upstream disables what needs the operate scope the same way.
+      ...(canOperate
+        ? {}
+        : {
+            disabled: true,
+            ...(item.children
+              ? { children: item.children.map((child) => ({ ...child, disabled: true })) }
+              : {}),
+          }),
+    }),
+  );
+  const rename = items.findIndex((item) => item.id === "rename");
+  const next = items.findIndex((item, index) =>
+    place === "header" ? item.id === "copy-thread" : index > rename && item.separatorBefore,
+  );
+  const at = next === -1 ? items.length : next;
+  return [...items.slice(0, at), ...entries, ...items.slice(at)];
 }
 
 export type ForkBotMenuAction =
