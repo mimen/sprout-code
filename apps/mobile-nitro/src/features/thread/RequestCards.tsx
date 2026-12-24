@@ -428,6 +428,7 @@ export function PendingUserInputCard(props: {
             return (
               <View key={question.id} layout={{ gap: 8, paddingTop: 4 }}>
                 <MessageMarkdown threadRef={props.threadRef} text={question.question} />
+                {/* fork: inbox */}
                 <ForkFormExtras {...{ threadRef: props.threadRef, request, question }} />
                 {question.header.trim() && question.header.trim() !== question.question.trim() ? (
                   <Text fontSize={14} fontWeight="medium" color={theme.secondary}>
@@ -548,7 +549,9 @@ export function PendingUserInputCard(props: {
             onPress={() => setCollapsed(true)}
           />
         </View>
-        <ForkFormAction hidden={signIn !== undefined}>
+        <ForkFormAction
+          hidden={signIn !== undefined} // fork: inbox
+        >
           <Button
             label={m(msg("Submit answers"))}
             fullWidth
@@ -556,6 +559,7 @@ export function PendingUserInputCard(props: {
             disabled={!props.canOperate || disabled || answers === null}
             onPress={() => void submitUserInput(props.threadRef, request)}
           />
+          {/* fork: inbox */}
         </ForkFormAction>
         {stop}
       </View>

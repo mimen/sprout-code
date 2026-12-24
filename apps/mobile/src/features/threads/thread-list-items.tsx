@@ -3,7 +3,7 @@ import { ForkBotTitle, ForkThreadBotMark, ForkThreadOwners } from "./forkBotIcon
 import { editThreadOwner, useForkOwnerMenu } from "./forkThreadOwnersMenu"; // fork: collab
 import { forkBotIconInPlace, forkRowContent, forkUnmarkedTitle } from "./forkThreadRow"; // fork: bots
 import { forkContentProject, forkRowLayout } from "./forkThreadRow"; // fork: no-project-label
-import { ForkNoWords } from "./forkThreadRow"; // fork: compact-status
+import { ForkNoWords, ForkWords } from "./forkThreadRow"; // fork: compact-status
 import {
   threadGroupRowLayout,
   type ThreadGroupRow,
@@ -346,7 +346,7 @@ export function ThreadRowStatus(props: {
   const gt = useGT();
   const m = useMessages();
   const { selected, value } = props;
-  const StatusWords = props.compact === true ? ForkNoWords : Text; // fork: compact-status
+  const Text = props.compact === true ? ForkNoWords : ForkWords; // fork: compact-status
   if (value.kind === "woke") {
     return (
       <Pressable
@@ -366,14 +366,14 @@ export function ThreadRowStatus(props: {
           type="monochrome"
           weight="semibold"
         />
-        <StatusWords
+        <Text
           className={cn(
             "text-xs font-t3-bold",
             selected ? selectedThreadRowColors.foregroundClassName : "text-adaptive-sky-600-400",
           )}
         >
           {gt({ context: "thread came back from snooze" })`Woke`}
-        </StatusWords>
+        </Text>
       </Pressable>
     );
   }
@@ -395,7 +395,7 @@ export function ThreadRowStatus(props: {
         type="monochrome"
         weight="semibold"
       />
-      <StatusWords
+      <Text
         className={cn(
           "text-xs font-t3-bold",
           selected ? selectedThreadRowColors.foregroundClassName : label.className,
@@ -409,7 +409,7 @@ export function ThreadRowStatus(props: {
             leadingSpace={label.label !== null}
           />
         )}
-      </StatusWords>
+      </Text>
     </View>
   );
 }

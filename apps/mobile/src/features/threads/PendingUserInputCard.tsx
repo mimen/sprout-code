@@ -122,7 +122,7 @@ export function QuestionText(props: {
   const images = useQuestionImages(props); // fork: inbox
   return images.withViewer(
     <SelectableMarkdownText
-      renderImage={images.renderImage}
+      renderImage={images.renderImage} // fork: inbox
       markdown={markdown}
       textStyle={styles.nativeTextStyle}
       writingDirection={markdownProseDirection(markdown)}
@@ -274,6 +274,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
                 setDirection={setDirection}
                 preserveSoftBreaks
               />
+              {/* fork: inbox */}
               <ForkFormExtras {...{ thread: props, request: props.pendingUserInput, question }} />
               {question.header.trim() && question.header.trim() !== question.question.trim() ? (
                 <Text
@@ -367,7 +368,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
               </ListSection>
               {question.allowCustomAnswer !== false ? (
                 <QuestionAttachments
-                  thread={{ environmentId: props.environmentId, id: props.threadId }}
+                  thread={{ environmentId: props.environmentId, id: props.threadId }} // fork: inbox
                   key={`${props.pendingUserInput.requestId}:${question.id}`}
                   requestId={props.pendingUserInput.requestId}
                   question={question}
@@ -390,7 +391,9 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
           icon="chevron.down"
           onPress={props.onToggleCollapsed}
         />
-        <ForkFormAction hidden={signIn !== undefined}>
+        <ForkFormAction
+          hidden={signIn !== undefined} // fork: inbox
+        >
           <Button
             label={gt`Submit answers`}
             fullWidth
@@ -398,6 +401,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
             disabled={!props.canOperateThread || responseDisabled || props.answers === null}
             onPress={() => void props.onSubmit()}
           />
+          {/* fork: inbox */}
         </ForkFormAction>
         {stopButton(false)}
       </View>

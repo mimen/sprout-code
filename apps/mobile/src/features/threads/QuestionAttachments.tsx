@@ -13,7 +13,8 @@ import { loadResizeImageAttachments } from "../../state/preferences";
 import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts/chatAttachment";
 import type { UserInputQuestion } from "@t3tools/contracts/providerRuntime";
 import { useAtomValue } from "@effect/atom-react";
-import { View, type TextInputInstance } from "react-native";
+import { ForkAnswerLayout as View } from "./ForkFormCard"; // fork: inbox
+import type { TextInputInstance } from "react-native";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ComposerAttachmentButton } from "./ComposerAttachmentButton";
 import { ComposerAttachmentStrip } from "../../components/ComposerAttachmentStrip";
@@ -167,6 +168,14 @@ export function QuestionAttachments(props: {
   };
   return (
     <View className="gap-2">
+      {canAttach ? (
+        <ComposerAttachmentButton
+          disabled={props.disabled}
+          supportsFiles={capabilities.fileAttachments !== undefined}
+          onPickMedia={pick}
+          onPickFiles={() => pick("files")}
+        />
+      ) : null}
       <ComposerAttachmentStrip
         environmentId={environmentId}
         attachments={attachments}
@@ -191,15 +200,6 @@ export function QuestionAttachments(props: {
       />
       <FilePreviewModal source={previewFile} onRequestClose={() => setPreviewFile(null)} />
       <VideoPreviewModal source={previewVideo} onRequestClose={() => setPreviewVideo(null)} />
-      {/* fork: inbox. Beside the answer it belongs to, under the files already added. */}
-      {canAttach ? (
-        <ComposerAttachmentButton
-          disabled={props.disabled}
-          supportsFiles={capabilities.fileAttachments !== undefined}
-          onPickMedia={pick}
-          onPickFiles={() => pick("files")}
-        />
-      ) : null}
       <TextInputWrapper onPaste={paste}>
         <TextInput
           ref={inputRef}

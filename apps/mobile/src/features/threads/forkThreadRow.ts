@@ -8,8 +8,9 @@ import {
   forkThreadOwnerIds,
   type SidebarRowLayout,
 } from "@t3tools/client-runtime/thread-row-layout";
-import type { ReactNode } from "react";
+import type { ComponentProps } from "react";
 
+import { AppText } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
 import type { ThreadRowItemContent } from "./thread-list-items";
 
@@ -68,11 +69,9 @@ export function forkRowContent(
   };
 }
 
-/** Takes the place of a compact status's words, which stay for screen readers. */
-export const ForkNoWords = (_words: {
-  readonly className?: string;
-  readonly children?: ReactNode;
-}) => null;
+/** A status's words, or nothing for a compact one, which keeps them for screen readers. */
+export const ForkWords = AppText;
+export const ForkNoWords = (_words: ComponentProps<typeof AppText>) => null;
 
 /** A bot row's title without the bot's icon, which goes beside it and takes some of its width. */
 export const forkUnmarkedTitle = <Content extends { readonly titleClassName: string }>(

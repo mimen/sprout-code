@@ -3,9 +3,10 @@ import type {
   ThreadUserInputQuestion,
 } from "@t3tools/client-runtime/state/thread-requests";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { cloneElement, type ReactElement, type ReactNode } from "react";
+import { Children, cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { View } from "react-native";
 
+import { ComposerAttachmentButton } from "./ComposerAttachmentButton";
 import { ForkInboxSignIn } from "./ForkInboxSignIn";
 import { ForkPreparedAction } from "./ForkPreparedAction";
 
@@ -64,3 +65,20 @@ export const ForkFormAction = (props: {
   readonly hidden: boolean;
   readonly children: ReactNode;
 }) => <View className="min-w-0 flex-1">{props.hidden ? null : props.children}</View>;
+
+/** An answer's rows, with the attach button beside the field and not above the files. */
+export function ForkAnswerLayout(props: {
+  readonly className: string;
+  readonly children: ReactNode;
+}) {
+  const rows = Children.toArray(props.children);
+  const isButton = (row: ReactNode) => isValidElement(row) && row.type === ComposerAttachmentButton;
+  const rest = rows.filter((row) => !isButton(row));
+  return (
+    <View className={props.className}>
+      {rest.slice(0, -1)}
+      {rows.filter(isButton)}
+      {rest.slice(-1)}
+    </View>
+  );
+}
