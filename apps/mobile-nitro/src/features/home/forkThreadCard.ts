@@ -12,10 +12,12 @@ export function forkCardProps(props: CardProps): CardProps {
   const project = forkShownProject(context.project, props.projectIconReplacement !== undefined);
   const rowLayout =
     project === null && !outline ? forkNoProjectLayout(context.rowLayout) : context.rowLayout;
+  // Upstream's next update keeps the name beside the project.
+  const nameless = forkShownProject(context.project) ? {} : { projectDisplayName: null };
   return {
     ...props,
     pinned: props.pinned && !outline,
-    context: { ...context, project, rowLayout },
+    context: { ...context, ...nameless, project, rowLayout },
   };
 }
 

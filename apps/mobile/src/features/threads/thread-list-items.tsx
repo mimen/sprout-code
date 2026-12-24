@@ -2,6 +2,7 @@ import { ForkInboxCount } from "../home/ForkInboxCount"; // fork: inbox
 import { forkBotInPlace, ForkBotTitle, ForkThreadOwners } from "./forkBotIcon"; // fork: bots, owner-item
 import { editThreadOwner, forkOwnerMenu } from "./forkThreadOwnersMenu"; // fork: collab
 import { forkRowContent, forkRowLayout, forkUnmarkedTitle } from "./forkThreadRow"; // fork: bots
+import { forkNamelessProject } from "./forkThreadRow"; // fork: no-project-label
 import { ForkNoWords, ForkWords } from "./forkThreadRow"; // fork: compact-status
 import {
   threadGroupRowLayout,
@@ -1324,7 +1325,7 @@ export const ThreadListPendingRow = memo(function ThreadListPendingRow(props: {
     agents: null,
     subagents: 0,
     timeLabel: "",
-    ...(forkShownProject(props.project) ? {} : { project: null }), // fork: no-project-label
+    ...forkNamelessProject(props.project), // fork: no-project-label
     metrics,
     tone: {
       text: selected

@@ -33,6 +33,10 @@ export function forkBotIconInPlace(row: {
   );
 }
 
+/** Nothing to name a missing project by. Upstream's next update keeps the name beside the project. */
+export const forkNamelessProject = (project: EnvironmentProject | null) =>
+  forkShownProject(project) ? {} : { project: null, projectDisplayName: null };
+
 /** A card without a project's name closes the gap that leaves. */
 export const forkRowLayout = (
   layout: SidebarRowLayout,
@@ -52,6 +56,7 @@ export function forkRowContent(
       ? []
       : forkThreadOwnerIds(thread),
     ownersInteractive: !row.preview && !selecting,
+    ...forkNamelessProject(row.project),
     project: forkShownProject(row.project, selecting && row.outline === undefined),
   };
 }
