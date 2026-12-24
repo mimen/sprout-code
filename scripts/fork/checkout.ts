@@ -4,6 +4,7 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import * as NodeUtil from "node:util";
 
 import { git, readFiles, type Edit } from "./edits.ts";
 
@@ -54,6 +55,14 @@ export function withFiles<A>(cwd: string, files: ReadonlyMap<string, string>, us
     process.off("SIGTERM", stopped);
   }
 }
+
+/** The start of what the runner said went wrong, without its notices and stack trace. */
+const runnerSaid = (output: string) =>
+  NodeUtil.stripVTControlCharacters(output)
+    .split("\n")
+    .filter((line) => /\w/.test(line) && !/^\s+at |^note: |option is deprecated/.test(line))
+    .slice(0, 8)
+    .join("\n");
 
 export interface TestRun {
   readonly passed: ReadonlySet<string>;
@@ -117,7 +126,9 @@ export function runTests(cwd: string, files: ReadonlyArray<string>, workers = 2)
     }
     for (const path of pending) errors.push(`No test ran in ${path}`);
     if (run.signal || run.error || run.status !== (failed.length ? 1 : 0))
-      errors.push(`Unexpected test runner exit: ${run.error ?? run.signal ?? run.status}`);
+      errors.push(
+        `Unexpected test runner exit: ${run.error ?? run.signal ?? run.status}. ${runnerSaid(run.stderr || run.stdout)}`,
+      );
     return { passed, failed, errors, seconds };
   } catch {
     // No report means the runner itself stopped, which is a failure whatever the reason.
