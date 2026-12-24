@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { isForkCommaDraftSnoozed } from "@t3tools/client-runtime/state/fork-bots";
 import {
   forkInboxSelection,
+  type PendingThreadRequests,
   type ThreadPendingUserInput,
 } from "@t3tools/client-runtime/state/thread-requests";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
@@ -22,7 +23,12 @@ import { environmentThreadDetails, threadEnvironment } from "./threads";
 import { useAtomCommand } from "./use-atom-command";
 
 type Thread = { readonly environmentId: EnvironmentId; readonly id: ThreadId };
-export type ForkRequestThread = Thread & { readonly modelSelection?: ModelSelection };
+/** The thread to answer for, its open requests, and whether an Inbox page shows only the first. */
+export type ForkRequestSource = [
+  thread: (Thread & { readonly modelSelection?: ModelSelection }) | null,
+  requests: PendingThreadRequests | null | undefined,
+  first?: boolean,
+];
 const updating = Atom.family((_key: string) => Atom.make<RuntimeRequestId | null>(null));
 const empty: readonly OrchestrationV2ProjectedTurnItem[] = [];
 const noItems = Atom.make(empty);

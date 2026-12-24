@@ -115,7 +115,7 @@ export function AgentActivityWidget(
   // and tint it through a container the resizable image fills.
   const renderLogo = (height: number) => (
     <HStack
-      modifiers={[frame({ width: height, height }), foregroundStyle(primaryForeground)]} // fork: branding
+      modifiers={[frame({ width: height * 1.5, height }), foregroundStyle(primaryForeground)]}
     >
       <Image assetName="T3Mark" modifiers={[resizable()]} />
     </HStack>

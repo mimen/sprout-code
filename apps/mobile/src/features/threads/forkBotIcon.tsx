@@ -11,6 +11,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { useThreadShell } from "../../state/entities";
 import { forkBotOf } from "../../state/forkBots";
+import { forkBotIconInPlace } from "./forkThreadRow";
 
 export function ForkBotIcon(props: {
   readonly bot: Pick<ForkBot, "icon" | "color"> | null;
@@ -136,4 +137,17 @@ export function ForkComposerBotMark(props: {
       <ForkThreadBotMark {...props} />
     </View>
   );
+}
+
+/** The bot's icon where a card's project icon goes, for a row that shows it there. */
+export function forkBotInPlace(
+  row: Parameters<typeof forkBotIconInPlace>[0],
+  metrics: { readonly projectIconSize: number },
+) {
+  const { environmentId, botId } = row.thread;
+  return botId && forkBotIconInPlace(row) ? (
+    <View className="items-center" style={{ width: metrics.projectIconSize }}>
+      <ForkThreadBotMark environmentId={environmentId} botId={botId} />
+    </View>
+  ) : undefined;
 }

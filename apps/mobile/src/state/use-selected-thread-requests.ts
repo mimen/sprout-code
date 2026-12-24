@@ -1,6 +1,6 @@
 import * as Dialog from "../components/ui/Dialog";
 import { useMessages, msg } from "gt-react-native";
-import { type ForkRequestThread, useForkQuestionSelection } from "./use-fork-question-selection"; // fork: inbox
+import { type ForkRequestSource, useForkQuestionSelection } from "./use-fork-question-selection"; // fork: inbox
 import { forkRequestFields } from "./use-fork-question-selection"; // fork: inbox
 import { questionReplies } from "./fork-question-replies"; // fork: inbox
 import { answersFor, type ForkDrafts, useRequestDrafts } from "./fork-answer-drafts"; // fork: inbox
@@ -223,14 +223,10 @@ export function useSelectedThreadRequests() {
   return useThreadRequestsForInbox(selectedThread, useSelectedThreadPendingRequests());
 }
 // fork: inbox
-export { returnUnsentAnswersToThreadDraft, seededDraft };
-export { setUserInputDraftCustomAnswer, userInputDraftsByRequestKeyAtom };
-// fork: inbox. Keeps attachment preparation, shared drafts and permission checks on one path.
-export function useThreadRequestsForInbox(
-  selectedThreadShell: ForkRequestThread | null,
-  pendingRequests: PendingThreadRequests | null | undefined,
-  first = false,
-) {
+export { returnUnsentAnswersToThreadDraft, setUserInputDraftCustomAnswer };
+export { userInputDraftsByRequestKeyAtom };
+/** fork: inbox. Keeps attachment preparation, shared drafts and permission checks on one path. */
+export function useThreadRequestsForInbox(...source: ForkRequestSource) {
   const m = useMessages();
   const respondToApproval = useAtomCommand(
     threadEnvironment.respondToApproval,
@@ -244,6 +240,7 @@ export function useThreadRequestsForInbox(
     threadEnvironment.dismissUserInput,
     "thread user input dismissal",
   );
+  const [selectedThreadShell, pendingRequests, first = false] = source; // fork: inbox
   const userInputResponsesInFlight = useRef(new Set<string>());
   const [respondingApprovalId, setRespondingApprovalId] = useState<RuntimeRequestId | null>(null);
   const [respondingUserInputId, setRespondingUserInputId] = useState<RuntimeRequestId | null>(null);

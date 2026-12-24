@@ -13,7 +13,6 @@ import { useMemo } from "react";
 import { userInputDraftsByRequestKeyAtom } from "./use-selected-thread-requests";
 
 export {
-  seededDraft,
   setUserInputDraftCustomAnswer,
   userInputDraftsByRequestKeyAtom,
 } from "./use-selected-thread-requests";

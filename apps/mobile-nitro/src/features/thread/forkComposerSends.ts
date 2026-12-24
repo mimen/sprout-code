@@ -11,6 +11,7 @@ import type { Dictation } from "./dictation.ts";
 import type { ForkComposerReply } from "./ForkReplyBar.tsx";
 import type { resolveComposerSendPresentation } from "./sendPresentation.ts";
 
+export type { ForkComposerReply };
 type SendState = Parameters<typeof resolveComposerSendPresentation>[0];
 
 /** fork: inbox. An answer waits for no turn and no queue, so its button only says Send. */

@@ -4,6 +4,7 @@ import type {
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
 import {
+  forkNoProjectLayout,
   forkShownProject,
   forkThreadOwnerIds,
   type SidebarRowLayout,
@@ -31,6 +32,12 @@ export function forkBotIconInPlace(row: {
     )
   );
 }
+
+/** A card without a project's name closes the gap that leaves. */
+export const forkRowLayout = (
+  layout: SidebarRowLayout,
+  content: Pick<ThreadRowItemContent, "project">,
+) => (content.project ? layout : forkNoProjectLayout(layout));
 
 /** What a row says beyond upstream's: its bot, its owners, and no name for a missing project. */
 export function forkRowContent(

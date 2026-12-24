@@ -1,9 +1,8 @@
 import { useForkBotMentions } from "../../state/forkBots.ts"; // fork: bots
-import type { ForkComposerReply } from "./ForkReplyBar.tsx"; // fork: inbox
 import { reportComposerView } from "./ForkQuestionJump.tsx"; // fork: inbox
 import { useForkReplyReady } from "./useForkQuestions.tsx"; // fork: inbox
 import { FORK_REPLY_SENDS_NOW, noteComposerTyping } from "./forkComposerSends.ts"; // fork: inbox
-import { useForkComposerSends } from "./forkComposerSends.ts"; // fork: inbox, questions-button
+import { type ForkComposerReply, useForkComposerSends } from "./forkComposerSends.ts"; // fork: inbox, questions-button
 import { questionReplies } from "../../state/forkQuestionReplies.ts"; // fork: inbox
 import { useAtomValue } from "@effect/atom-react";
 import {

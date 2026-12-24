@@ -1,7 +1,7 @@
 import { ForkInboxCount } from "../home/ForkInboxCount"; // fork: inbox
-import { ForkBotTitle, ForkThreadBotMark, ForkThreadOwners } from "./forkBotIcon"; // fork: bots, owner-item
+import { forkBotInPlace, ForkBotTitle, ForkThreadOwners } from "./forkBotIcon"; // fork: bots, owner-item
 import { editThreadOwner, forkOwnerMenu } from "./forkThreadOwnersMenu"; // fork: collab
-import { forkBotIconInPlace, forkRowContent, forkUnmarkedTitle } from "./forkThreadRow"; // fork: bots
+import { forkRowContent, forkRowLayout, forkUnmarkedTitle } from "./forkThreadRow"; // fork: bots
 import { ForkNoWords, ForkWords } from "./forkThreadRow"; // fork: compact-status
 import {
   threadGroupRowLayout,
@@ -180,7 +180,6 @@ import { useScaledTextRole } from "../settings/appearance/useScaledTextRole";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { pullRequestStatus } from "../pull-requests/pullRequestStatus";
 import {
-  forkNoProjectLayout, // fork: no-project-label
   forkShownProject, // fork: no-project-label
   resolveSidebarRowLines,
   sidebarRowStatusCompact, // fork: compact-status
@@ -1947,7 +1946,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         m,
       ),
     ],
-    [canMarkUnread, gt, m, props.titleRegenerationSupported, isRegeneratingTitle, thread],
+    [canMarkUnread, gt, m, props.titleRegenerationSupported, isRegeneratingTitle, thread], // fork: collab
   );
   const menuActions = useMemo<MenuAction[]>(() => {
     const localized = (action: UnresolvedMenuAction): MenuAction => ({
@@ -2495,18 +2494,10 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       layout={
         props.outline
           ? threadGroupRowLayout(props.outline.differences, rowLayout)
-          : rowItemContent.project
-            ? rowLayout
-            : forkNoProjectLayout(rowLayout) // fork: no-project-label
+          : forkRowLayout(rowLayout, rowItemContent) // fork: no-project-label
       }
       projectIconReplacement={
-        replacesProjectIcon ? (
-          selectionCheckbox
-        ) : thread.botId && forkBotIconInPlace(props) ? ( // fork: bots
-          <View className="items-center" style={{ width: metrics.projectIconSize }}>
-            <ForkThreadBotMark environmentId={thread.environmentId} botId={thread.botId} />
-          </View>
-        ) : undefined
+        replacesProjectIcon ? selectionCheckbox : forkBotInPlace(props, metrics) // fork: bots
       }
       error={
         showsError

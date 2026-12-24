@@ -6,6 +6,7 @@ import { canShareWithGuest } from "@t3tools/client-runtime/state/guest-share";
 import { ForkInboxCount } from "./ForkInboxCount.tsx"; // fork: inbox
 import { ForkThreadBotMark, ForkThreadOwners } from "./ForkBotIcon.tsx"; // fork: bots, owner-item
 import { editThreadOwner, forkOwnerActions } from "./forkThreadOwnersMenu.ts"; // fork: collab
+import { forkCardProps, ForkNoWords, ForkWords } from "./forkThreadCard.ts"; // fork: no-project-label, compact-status
 import {
   formatWorkingDurationLabel,
   resolveThreadWorkingStartedAt,
@@ -53,7 +54,6 @@ import { canSnooze } from "@t3tools/client-runtime/state/thread-settled";
 import { shouldRecedeThreadListRow } from "@t3tools/client-runtime/state/thread-status";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import {
-  forkNoProjectLayout, // fork: no-project-label
   forkShownProject, // fork: no-project-label
   forkThreadOwnerIds, // fork: owner-item
   isDefaultSidebarRowLayout,
@@ -844,7 +844,10 @@ function threadCardError(
  * rows preview draws its samples with it. A function, not a component: a row stays one fiber and
  * reads the theme and language once.
  */
-export function threadCardLines(props: ThreadCardProps, theme: Theme, m: MessageResolver) {
+export function threadCardLines(shown: ThreadCardProps, theme: Theme, m: MessageResolver) {
+  const props = forkCardProps(shown); // fork: no-project-label, pin-chip
+  const statusCompact = sidebarRowStatusCompact(shown.context.rowLayout); // fork: compact-status
+  const Text = statusCompact ? ForkNoWords : ForkWords; // fork: compact-status
   const { thread, context, live } = props;
   const card = threadCardStatus(thread, props.wokeAt, context);
   const pr = threadPrBadge(thread);
@@ -853,20 +856,14 @@ export function threadCardLines(props: ThreadCardProps, theme: Theme, m: Message
   const fadeOpacity = card.fade ? FADE_OPACITY : 1;
   const fadeStyle = card.fade ? OPACITY_DIM_STYLE : OPACITY_FULL_STYLE;
   const hostPressure = live?.hostPressure ?? null;
-  const project = forkShownProject(context.project, props.projectIconReplacement !== undefined); // fork: no-project-label
-  const statusCompact = sidebarRowStatusCompact(context.rowLayout); // fork: compact-status
-  const pinned = props.pinned && !outline; // fork: pin-chip. A pinned group's heading carries the pin.
+  const project = context.project;
   const tone = props.tone ?? themeRowStyles(theme).screenTone;
   const statusColor =
     tone.status ?? (card.showsWoke ? theme.working : (card.entry?.color(theme) ?? tone.time));
   return (
     <ThreadRowLines
       layout={
-        outline
-          ? threadGroupRowLayout(outline.differences, context.rowLayout)
-          : project === null
-            ? forkNoProjectLayout(context.rowLayout) // fork: no-project-label
-            : context.rowLayout
+        outline ? threadGroupRowLayout(outline.differences, context.rowLayout) : context.rowLayout
       }
       projectIconReplacement={props.projectIconReplacement}
       content={{
@@ -927,20 +924,18 @@ export function threadCardLines(props: ThreadCardProps, theme: Theme, m: Message
               color={statusColor}
               opacity={fadeOpacity}
             />
-            {statusCompact ? null : ( // fork: compact-status
-              <Text
-                fontSize={13}
-                fontWeight="bold"
-                color={statusColor}
-                layout={MARGIN_LEFT_4_LAYOUT}
-                style={fadeStyle}
-              >
-                {card.showsWoke
-                  ? m(msg({ context: "thread came back from snooze" })`Woke`)
-                  : m(card.entry!.label)}
-              </Text>
-            )}
-            {card.showsTimer && !statusCompact ? (
+            <Text
+              fontSize={13}
+              fontWeight="bold"
+              color={statusColor}
+              layout={MARGIN_LEFT_4_LAYOUT}
+              style={fadeStyle}
+            >
+              {card.showsWoke
+                ? m(msg({ context: "thread came back from snooze" })`Woke`)
+                : m(card.entry!.label)}
+            </Text>
+            {card.showsTimer && !statusCompact ? ( // fork: compact-status
               <View layout={MARGIN_LEFT_4_LAYOUT}>
                 <Duration
                   environmentId={thread.environmentId}
@@ -954,14 +949,14 @@ export function threadCardLines(props: ThreadCardProps, theme: Theme, m: Message
         ) : undefined
       }
       topTrailing={
-        context.inboxCount || props.hasQueuedMessages || pinned || hostPressure !== null ? ( // fork: inbox
+        context.inboxCount || props.hasQueuedMessages || props.pinned || hostPressure !== null ? ( // fork: inbox
           <>
             {/* fork: inbox */}
             <ForkInboxCount count={context.inboxCount} color={tone.muted} />
             {props.hasQueuedMessages ? (
               <Icon name="tray.and.arrow.up" size={12} color={tone.muted} opacity={fadeOpacity} />
             ) : null}
-            {pinned ? ( // fork: pin-chip
+            {props.pinned ? (
               <Icon name="pin" size={11} color={tone.muted} opacity={fadeOpacity} />
             ) : null}
             {hostPressure === null ? null : (

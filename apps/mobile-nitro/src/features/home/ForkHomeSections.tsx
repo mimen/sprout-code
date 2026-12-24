@@ -1,3 +1,4 @@
+import "../../ui/icons/forkInboxSymbols.ts";
 import { useAtomValue } from "@effect/atom-react";
 import {
   phoneChatRest,
