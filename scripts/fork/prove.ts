@@ -65,15 +65,21 @@ function lostFeatures(only: ReadonlyArray<string>): boolean {
   for (const feature of features) {
     const tests = feature.tests;
     // A test file is evidence, so losing an edit in one is not losing the feature.
-    const edits = [...owners]
-      .filter(
-        ([edit, owner]) =>
-          Array.isArray(owner) &&
-          owner.includes(feature) &&
-          !(edit.removed.length === 0 && bindingsOnly(edit.added)) &&
-          !/\.(test|story)\.tsx?$/.test(edit.path),
-      )
-      .map(([edit]) => edit);
+    const edits = [...owners].flatMap(([edit, owner]) => {
+      if (/\.(test|story)\.tsx?$/.test(edit.path)) return [];
+      if (edit.removed.length === 0 && bindingsOnly(edit.added)) return [];
+      if (Array.isArray(owner) && owner.includes(feature)) return [edit];
+
+      // Git groups adjacent additions. A marked field can belong to a different
+      // feature from the surrounding command. Never splice out a replacement.
+      if (edit.removed.length || (feature.paths && !feature.paths.test(edit.path))) return [];
+      return edit.added.flatMap((line, index) => {
+        const label = /^\s*\w+: .+,\s*\/\/ fork: ([a-z][a-z0-9-]*)\s*$/.exec(line)?.[1];
+        return label && feature.labels.includes(label)
+          ? [{ ...edit, line: edit.line + index, added: [line] }]
+          : [];
+      });
+    });
     const run =
       tests.length === 0 || edits.length === 0
         ? undefined
