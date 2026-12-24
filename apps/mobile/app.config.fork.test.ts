@@ -2,10 +2,6 @@ import { afterEach, expect, it, vi } from "vite-plus/test";
 
 import eas from "./eas.json";
 
-vi.mock("../../scripts/lib/public-config.ts", () => ({
-  loadRepoEnv: () => ({ APP_VARIANT: process.env.APP_VARIANT }),
-}));
-
 afterEach(() => {
   vi.unstubAllEnvs();
 });

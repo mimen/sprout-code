@@ -74,7 +74,7 @@ interface JsonReport {
   }>;
 }
 
-export function runTests(cwd: string, files: ReadonlyArray<string>, workers = 3): TestRun {
+export function runTests(cwd: string, files: ReadonlyArray<string>, workers = 2): TestRun {
   const folder = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "fork-prove-"));
   const output = NodePath.join(folder, "report.json");
   const startedAt = performance.now();

@@ -26,7 +26,9 @@ export function testInboxLanding(
     const view = () => cloneElement(panel(), { landing: { approve } });
     await using screen = await render(view());
     await expect.element(screen.getByRole("button", { name: "Approve to land" })).toBeVisible();
-    await expect.element(screen.getByRole("button", { name: "Squash and merge" })).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByRole("button", { name: "Squash and merge" }))
+      .not.toBeInTheDocument();
     shown.detail = { ...shown.detail, headSha: "b".repeat(40) };
     await screen.rerender(view());
     await screen.getByRole("button", { name: "Approve to land" }).click();

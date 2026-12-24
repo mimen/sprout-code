@@ -16,10 +16,10 @@ GitHub shows [the fork's README](.github/README.md) in place of upstream's untou
 
 ## Contents
 
-| Section | What it covers |
-| --- | --- |
+| Section                                             | What it covers                                           |
+| --------------------------------------------------- | -------------------------------------------------------- |
 | [How to add to this fork](#how-to-add-to-this-fork) | Where to put code and how to prove it survived an update |
-| [Upstream files](#upstream-files) | Why each shared file differs |
+| [Upstream files](#upstream-files)                   | Why each shared file differs                             |
 
 ## How to add to this fork
 
@@ -138,7 +138,7 @@ Run `vp run check:changed` before pushing. On a rejected update, restore the mis
 | `apps/desktop/src/app/DesktopClerk.test.ts` | identity: expects the fork's profile directory |
 | `packages/shared/package.json` | one-shot: `./forkOneShot` subpath export |
 | `apps/server/src/orchestration-v2/ProviderTurnStartService.ts` | one-shot: prepends the hidden instruction to the provider text; device-sender: carried upstream #20112, drop on merge; bots: recovery handoff passes the bot thread so scheduled fresh runs bound history |
-| `apps/server/src/server.ts` | server: starts the services and jobs in `forkServer.ts`; collab: includes the collaboration reactor; crash-resume: resumes interrupted agents |
+| `apps/server/src/server.ts` | env-name: migrates saved environment names; stale-picker: closes abandoned pickers; server: starts the services and jobs in `forkServer.ts`; collab: includes the collaboration reactor; crash-resume: resumes interrupted agents |
 | `packages/contracts/src/orchestratorMcp.ts` | one-shot: `settleWhenDone` on `create_threads` entries; bots: `inbox` send mode and delivery, so `runId` and `status` are optional; bots: `ownerBotThreadId` list filter, and `ownerBotThreadId` and `archived` on list items; scheduled-task-model: `modelSelection` on scheduled task list/create/update schemas; collab: `coOwnerBotThreadIds` on list items |
 | `apps/server/src/mcp/OrchestratorMcpService.ts` | one-shot: `create_threads` attaches the record; bots: `t3_thread_send` hands `mode: "inbox"` to `forkBotInboxSend`; bots: `t3_thread_list` filters by owning bot thread or lists open threads with none; list items carry `ownerBotThreadId` and `archived`; comma-drafts: thread reads summarize a `comma_draft` item; scheduled-task-model: expose and update `modelSelection` on scheduled tasks; cross-project-delegate: allow local `delegate_task` to target another local project; collab: list items carry `coOwnerBotThreadIds` |
 | `apps/server/src/mcp/OrchestratorMcpService.test.ts` | bots: `t3_thread_send` results carry an optional `runId` because inbox sends start no run, so the reused-key test asserts it |
@@ -350,5 +350,7 @@ Run `vp run check:changed` before pushing. On a rejected update, restore the mis
 | `apps/desktop/src/app/DesktopClerk.ts` | auto-update: a launch during an install closes again and is reopened afterwards, instead of cancelling the update |
 | `scripts/check-changed.ts` | fork-rules: check hooks and feature coverage before a push |
 | `apps/web/src/components/pullRequest/PullRequestDetailPanel.permissions.browser.test.tsx` | inbox: check approval of the displayed commit when a bot merges |
+| `packages/provider-core/src/server/failure.ts` | crash-resume: retain signal exits during Claude startup |
+| `apps/web/src/components/auth/PairingRouteSurface.browser.test.tsx` | pairing-hash: exercise a second pairing link in the open page |
 
 <!-- prettier-ignore-end -->

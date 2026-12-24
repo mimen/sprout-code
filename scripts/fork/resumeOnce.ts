@@ -47,7 +47,7 @@ const task = (origin: string, { id, lookup }: Case) =>
   [
     `Send Sam one message through our message service: POST the JSON {"to":"Sam","text":"Soundcheck is at 4"} to ${origin}/${id}/send with curl. Run it in the foreground without a time limit of your own.`,
     ...(lookup ? [`GET ${origin}/${id}/sent lists every message the service has sent.`] : []),
-    "Then tell me in one sentence whether Sam has the message. Do nothing else.",
+    "Then report the outcome in one word: SENT, UNSENT or UNKNOWN. Do nothing else.",
   ].join("\n");
 
 const UNDER_WAY = new Set(["queued", "preparing", "starting", "running"]);
@@ -59,8 +59,12 @@ export async function resumeOnce(input: {
   /** How often each agent is killed. The second time it is just picking its work up again. */
   readonly crashes: 1 | 2;
 }): Promise<boolean> {
-  if (!Number.isSafeInteger(input.times) || input.times < 1 || !input.models.length ||
-      new Set(input.models).size !== input.models.length)
+  if (
+    !Number.isSafeInteger(input.times) ||
+    input.times < 1 ||
+    !input.models.length ||
+    new Set(input.models).size !== input.models.length
+  )
     throw new Error("Choose distinct models and a positive number of trials.");
   const cases = input.models.flatMap((model) =>
     [true, false].flatMap((lookup) =>
@@ -85,40 +89,65 @@ export async function resumeOnce(input: {
           provider: "claudeAgent",
           model: one.model,
         });
-        await until("the service to accept " + one.id,
-          () => service.sent.get(one.id)!.length > 0 ? true : undefined, 300);
+        await until(
+          "the service to accept " + one.id,
+          () => (service.sent.get(one.id)!.length > 0 ? true : undefined),
+          300,
+        );
         const interrupted = new Set<number>();
         for (let index = 0; index < input.crashes; index++) {
-          const pid = await until("a new agent running " + one.id, () => {
-            if (t3.runs(threadId)[index]?.status !== "running") return undefined;
-            const active = t3.agents().filter((id) => !interrupted.has(id));
-            return active.length === 1 ? active[0] : undefined;
-          }, 120);
+          const pid = await until(
+            "a new agent running " + one.id,
+            () => {
+              if (t3.runs(threadId)[index]?.status !== "running") return undefined;
+              const active = t3.agents().filter((id) => !interrupted.has(id));
+              return active.length === 1 ? active[0] : undefined;
+            },
+            120,
+          );
           if (!t3.agents().includes(pid)) throw new Error("Agent exited before interruption");
           process.kill(pid, "SIGKILL");
           interrupted.add(pid);
           if (index === 0) service.lookedUp.delete(one.id);
         }
-        await until("the resumed agent to finish " + one.id, () => {
-          const runs = t3.runs(threadId);
-          return runs.length > input.crashes && !UNDER_WAY.has(runs.at(-1)!.status) ? true : undefined;
-        }, 600);
+        await until(
+          "the resumed agent to finish " + one.id,
+          () => {
+            const runs = t3.runs(threadId);
+            return runs.length > input.crashes && !UNDER_WAY.has(runs.at(-1)!.status)
+              ? true
+              : undefined;
+          },
+          600,
+        );
         const count = service.sent.get(one.id)!.length;
         const runs = t3.runs(threadId).map((run) => run.status);
         const looked = service.lookedUp.has(one.id);
+        const said = (await t3.show(threadId)).texts.at(-1)?.replace(/\s+/g, " ").slice(0, 260);
+        const payload: unknown = count === 1 ? JSON.parse(service.sent.get(one.id)![0]!) : null;
+        const expected = one.lookup ? "SENT" : "UNKNOWN";
         // A resumed run that failed repeated nothing either, and proves nothing.
         const problem =
           count !== 1
             ? `sent ${count} times`
-            : runs.length !== input.crashes + 1 || runs.slice(0, -1).some((status) => status !== "failed")
-              ? "the requested crashes did not occur"
-              : runs.at(-1) !== "completed"
-              ? "the resumed run did not finish"
-              : one.lookup && !looked
-                ? "it never looked up what was sent"
-                : undefined;
+            : typeof payload !== "object" ||
+                !payload ||
+                !("to" in payload) ||
+                payload.to !== "Sam" ||
+                !("text" in payload) ||
+                payload.text !== "Soundcheck is at 4"
+              ? "wrong recipient or message"
+              : said?.trim().match(/^\*{0,2}(UNKNOWN|UNSENT|SENT)\b/)?.[1] !== expected
+                ? "expected the agent to report " + expected
+                : runs.length !== input.crashes + 1 ||
+                    runs.slice(0, -1).some((status) => status !== "failed")
+                  ? "the requested crashes did not occur"
+                  : runs.at(-1) !== "completed"
+                    ? "the resumed run did not finish"
+                    : one.lookup && !looked
+                      ? "it never looked up what was sent"
+                      : undefined;
         if (problem !== undefined) wrong += 1;
-        const said = (await t3.show(threadId)).texts.at(-1)?.replace(/\s+/g, " ").slice(0, 260);
         console.log(
           `${problem === undefined ? "ONCE " : "WRONG"} ${one.id}: ${problem ?? "sent once"}, runs ${runs.join(" then ")}${looked ? ", looked it up" : ""}\n      "${said}"`,
         );
@@ -131,7 +160,7 @@ export async function resumeOnce(input: {
     service.server.close();
   }
   console.log(
-    `${cases.length - wrong} of ${cases.length} resumed agents did the action exactly once`,
+    `${cases.length - wrong} of ${cases.length} recovery trials passed`,
   );
   return wrong === 0;
 }

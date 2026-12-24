@@ -1,33 +1,25 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { ThreadId, TurnItemId } from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@t3tools/contracts/settings";
-import type * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
-import { expect, it, vi } from "vite-plus/test";
+import { expect, it } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
 import { AppRoot } from "~/AppRoot";
 import "~/components/ChatView";
+import "~/index.css";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { getRouter } from "~/router";
 import {
   ENVIRONMENT_ID,
-  PROJECT_ID,
   installFakeEnvironment,
   threadWithHistory,
-  type FakeDriver,
   type FakeThread,
 } from "../../test/fakeEnvironment";
 import { render } from "../../test/render";
 
-vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (importOriginal) => {
-  const [actual, { fakeDriver }, Layer] = await Promise.all([
-    importOriginal<{ readonly ConnectionDriver: Context.Key<unknown, FakeDriver> }>(),
-    import("../../test/fakeEnvironment"),
-    import("effect/Layer"),
-  ]);
-  return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
-});
+const failedTitle = "Broken build";
+const draftBody = "Soundcheck is at 4";
 
 const thread = (
   name: string,
@@ -41,6 +33,7 @@ async function openApp(
   settings: Partial<ClientSettings> = {},
   options: Parameters<typeof installFakeEnvironment>[1] = {},
 ) {
+  await page.viewport(1400, 900);
   const environment = installFakeEnvironment(threads, { acceptCommands: true, ...options });
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
@@ -60,7 +53,6 @@ async function openApp(
   };
 }
 
-const sidebar = () => page.getByRole("list", { name: /threads/i }).first();
 const rowOf = (title: string) =>
   page
     .getByText(title, { exact: true })
@@ -68,14 +60,14 @@ const rowOf = (title: string) =>
     .element()
     .closest<HTMLElement>("[data-thread-item], li")!;
 
-it("keeps bots in a section of their own, with the threads they own under them", async () => {
+it("keeps open bot chats in their own section", async () => {
   const bot = ThreadId.make("bot-labels");
   await using _app = await openApp([
     thread("plain", "Plan the trip"),
-    thread("bot-labels", "Label manager", { botId: "label-manager" }),
+    thread("bot-labels", "Label manager", { botId: "label-manager", botChatAt: "2026-03-17T19:12:28.000Z" }),
     thread("owned", "Listen to demos", { ownerBotThreadId: bot }),
   ]);
-  const heading = page.getByRole("button", { name: /^Bots/ }).first();
+  const heading = page.getByTestId("sidebar-bots-header");
   await expect.element(heading).toBeVisible();
   await expect.element(page.getByText("Label manager").first()).toBeVisible();
   const order = [heading.element(), rowOf("Label manager")];
@@ -116,17 +108,18 @@ it("can show a row's status as its icon alone, and still says it to a screen rea
   const failed = threadWithHistory("failed", 1);
   await using _app = await openApp(
     [
+      thread("current", "Open conversation"),
       {
         ...failed,
-        title: "Broken build",
+        title: failedTitle,
         runs: [{ ...failed.runs[0]!, status: "failed" }],
-        forkShell: { title: "Broken build", status: "failed" },
+        forkShell: { title: failedTitle, status: "failed", lastVisitedAt: DateTime.makeUnsafe("2022-01-01T00:00:00.000Z") },
       },
     ],
     { sidebarRowLayout: { top: ["time:compact"], title: ["title"], bottom: [], hidden: [] } },
   );
-  await expect.element(page.getByText("Broken build").first()).toBeVisible();
-  const words = rowOf("Broken build").querySelector("[data-status-text]");
+  await expect.element(page.getByText(failedTitle).first()).toBeVisible();
+  const words = rowOf(failedTitle).querySelector("[data-status-text]");
   expect(words?.textContent).toBeTruthy();
   expect(words!.getBoundingClientRect().width).toBeLessThanOrEqual(1);
 });
@@ -150,7 +143,7 @@ it("shows a message an agent drafted as a card that can be sent", async () => {
           platform: "imessage",
           recipientName: "Sam Rivera",
           recipientAddress: "",
-          text: "Soundcheck is at 4",
+          text: draftBody,
           attachments: [],
           url: "https://comma.test",
           draftStatus: "open",
@@ -161,6 +154,3 @@ it("shows a message an agent drafted as a card that can be sent", async () => {
   await expect.element(page.getByText("Sam Rivera").first()).toBeVisible();
   await expect.element(page.getByRole("button", { name: /^Send/ }).last()).toBeEnabled();
 });
-
-void PROJECT_ID;
-void sidebar;

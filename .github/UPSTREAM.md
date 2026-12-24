@@ -94,6 +94,10 @@ Each link points to an example from 2026. These changes still need to be separat
 - **Distribution and development.** [Desktop updates](https://github.com/mimen/t3code/commit/8d409a34c8b), the [iPhone channel](https://github.com/mimen/t3code/commit/2ba0f780c3c), [catalogs](https://github.com/mimen/t3code/commit/07a7d6c214e), [SDK compatibility](https://github.com/mimen/t3code/commit/efe721cf0eb) and [older test exceptions](../scripts/fork/legacy-mock-soup-allowlist.json) support this build. <!-- features: auto-update mobile-channel upstream-catalogs apple-speech-skip mock-allowlist -->
 - **Local defaults.** This setup [preserves machine names](https://github.com/mimen/t3code/commit/18a254da346), [filters the provider environment](https://github.com/mimen/t3code/commit/c4c8fc43903) and [defaults pull requests to the fork](https://github.com/mimen/t3code/commit/052b0c3da21). <!-- features: env-name antigravity-env-strip fork-default-origin -->
 
+- [Crash recovery](../apps/server/src/orchestration-v2/ForkCrashResumeReactor.ts) uses the fork’s [server jobs](../apps/server/src/forkServer.ts) to resume interrupted runs. <!-- features: crash-resume server -->
+
 ## Keeping the log current
+
+The [contributor checks](../scripts/fork/rules.ts) protect the fork’s hooks. The [desktop identity](../apps/desktop/src/app/DesktopAppIdentity.ts) keeps the fork separate from upstream. <!-- features: fork-rules identity -->
 
 Update the entry when a feature changes. Add the source, the smallest useful change, dependencies and any evidence. For a new standalone patch, record its base, date and test command. If upstream adopts it, link the upstream change and retire the fork's tag. [Log history](https://github.com/mimen/t3code/commits/main/.github/UPSTREAM.md) preserves earlier assessments.

@@ -216,10 +216,13 @@ describe("contributing a fork hook", () => {
   it("allows a small registered hook and a separate implementation", () => {
     using repo = new Repo();
     repo.setUp({}, {});
-    repo.commit({
-      ...withLines("apps/a.ts", TRIM, "  announceBot(threadId); // fork: inbox"),
-      "apps/forkBot.ts": "export function announceBot(id: string) { notify(id); }",
-    }, "add a hook");
+    repo.commit(
+      {
+        ...withLines("apps/a.ts", TRIM, "  announceBot(threadId); // fork: inbox"),
+        "apps/forkBot.ts": "export function announceBot(id: string) { notify(id); }",
+      },
+      "add a hook",
+    );
     expect(problems(repo)).toEqual([]);
   });
 
@@ -228,7 +231,10 @@ describe("contributing a fork hook", () => {
     repo.setUp({}, {});
     repo.commit(withLines("apps/a.ts", TRIM, "  announceBot(threadId);"), "missing label");
     expect(problems(repo)).toMatchObject([{ problem: expect.stringContaining("no mark") }]);
-    repo.commit(withLines("apps/a.ts", TRIM, "  announceBot(threadId); // fork: mystery"), "unknown");
+    repo.commit(
+      withLines("apps/a.ts", TRIM, "  announceBot(threadId); // fork: mystery"),
+      "unknown",
+    );
     expect(problems(repo)).toMatchObject([{ problem: expect.stringContaining("mystery") }]);
     const lines = Array.from({ length: 7 }, (_, n) => `  notify(${n}); // fork: inbox`);
     repo.commit(withLines("apps/a.ts", TRIM, ...lines), "too much inline code");
@@ -240,7 +246,10 @@ describe("contributing a fork hook", () => {
     repo.setUp(withLines("apps/a.ts", TRIM, "  announceBot(threadId); // fork: inbox"), {});
     repo.commit(UPSTREAM, "remove the hook");
     expect(problems(repo)).toMatchObject([{ where: "apps/a.ts" }]);
-    repo.commit({}, "explain removal\n\nFork-Dropped: apps/a.ts moved the call into the bot service");
+    repo.commit(
+      {},
+      "explain removal\n\nFork-Dropped: apps/a.ts moved the call into the bot service",
+    );
     expect(problems(repo)).toEqual([]);
   });
 });

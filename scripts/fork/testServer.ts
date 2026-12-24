@@ -28,7 +28,7 @@ export interface RunView {
 }
 
 export interface Agent {
-  readonly provider: "devReplay" | "claudeAgent";
+  readonly provider: "forkReplay" | "claudeAgent";
   readonly model: string;
 }
 
@@ -78,22 +78,18 @@ export async function until<A>(
   );
 }
 
-/** Every process below `parent`, with its command line. */
-function descendants(
-  parent: number,
-): ReadonlyArray<{ readonly pid: number; readonly command: string }> {
-  const rows = NodeChildProcess.execFileSync("ps", ["-axo", "pid=,ppid=,command="], {
+/** Every process below `parent`, identified by PID. */
+function descendants(parent: number): ReadonlyArray<{ readonly pid: number }> {
+  const rows = NodeChildProcess.execFileSync("ps", ["-axo", "pid=,ppid="], {
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
   })
     .split("\n")
     .flatMap((line) => {
-      const match = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line);
-      return match === null
-        ? []
-        : [{ pid: Number(match[1]), parent: Number(match[2]), command: match[3]! }];
+      const match = /^\s*(\d+)\s+(\d+)\s*$/.exec(line);
+      return match === null ? [] : [{ pid: Number(match[1]), parent: Number(match[2]) }];
     });
-  const found: Array<{ pid: number; command: string }> = [];
+  const found: Array<{ pid: number }> = [];
   const pending = [parent];
   for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
     for (const row of rows) {
@@ -111,11 +107,11 @@ export async function startTestServer(
   const { claudeBinary } = options;
   const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "fork-server-"));
   const base = NodePath.join(home, "t3");
-  const launcher = NodePath.join(home, "claude");
+  const launcher = NodePath.join(home, "agent");
   const launches = NodePath.join(home, "launched-pids");
-  if (claudeBinary !== undefined) {
+  {
     // Record the PID at spawn. exec preserves it, even when the binary is a symlink.
-    NodeFS.symlinkSync(claudeBinary, launcher + "-real");
+    NodeFS.symlinkSync(claudeBinary ?? process.execPath, launcher + "-real");
     NodeFS.writeFileSync(
       launcher,
       '#!/bin/sh\necho "$$" >> "${0%/*}/launched-pids" || exit 1\nexec "$0-real" "$@"\n',
@@ -127,15 +123,27 @@ export async function startTestServer(
   NodeFS.writeFileSync(
     settingsPath,
     JSON.stringify({
-      defaultModelSelection: { instanceId: "devReplay", model: "multi-turn" },
-      providerInstances: Object.fromEntries(
-        REAL_PROVIDERS.map((driver) => [
-          driver,
-          driver === "claudeAgent" && claudeBinary !== undefined
-            ? { driver, enabled: true, config: { binaryPath: launcher } }
-            : { driver, enabled: false },
-        ]),
-      ),
+      defaultModelSelection: { instanceId: "forkReplay", model: "multi-turn" },
+      providerInstances: {
+        forkReplay: {
+          driver: "acpRegistry",
+          enabled: claudeBinary === undefined,
+          displayName: "Fork Replay",
+          config: {
+            source: "local",
+            commandPath: launcher,
+            commandArgs: [NodePath.join(root, "apps/server/scripts/dev-replay-agent.ts")],
+          },
+        },
+        ...Object.fromEntries(
+          REAL_PROVIDERS.map((driver) => [
+            driver,
+            driver === "claudeAgent" && claudeBinary !== undefined
+              ? { driver, enabled: true, config: { binaryPath: launcher } }
+              : { driver, enabled: false },
+          ]),
+        ),
+      },
     }),
   );
   // Only what a process needs: this shell's own T3 variables point at the live server.
@@ -230,7 +238,7 @@ export async function startTestServer(
       NodeFS.mkdirSync(folder);
       return folder;
     },
-    start: (project, text, agent = { provider: "devReplay", model: "multi-turn" }) =>
+    start: (project, text, agent = { provider: "forkReplay", model: "multi-turn" }) =>
       // Until its first probe finishes, an agent doesn't list its models.
       until("the agent to take a thread", async () => {
         const out = await cli([
@@ -270,8 +278,6 @@ export async function startTestServer(
     },
     agents: () => {
       const children = descendants(serverPid);
-      if (claudeBinary === undefined)
-        return children.filter(({ command }) => command.includes("dev-replay-agent")).map(({ pid }) => pid);
       if (!NodeFS.existsSync(launches)) return [];
       const started = new Set(NodeFS.readFileSync(launches, "utf8").trim().split("\n").map(Number));
       return children.filter(({ pid }) => started.has(pid)).map(({ pid }) => pid);

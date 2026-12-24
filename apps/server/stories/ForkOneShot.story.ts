@@ -7,15 +7,18 @@ import { Provider, Story, Thread } from "../testkit/story/Story.ts";
 import type { CommandBuilder } from "../testkit/story/ThreadCommands.ts";
 
 /** The same message, sent with the composer's one-shot switch on. */
-const oneShot = (send: CommandBuilder): CommandBuilder => ({
-  ...send,
-  build: (ctx, threadId, projection) =>
-    Effect.map(send.build(ctx, threadId, projection), (command) =>
-      command.type === "message.dispatch"
-        ? { ...command, context: withOneShotContext(command.context) }
-        : command,
-    ),
-});
+const oneShot = (send: CommandBuilder): CommandBuilder => {
+  if (send.peerId !== undefined) throw new Error("Expected a single-thread send");
+  return {
+    ...send,
+    build: (ctx, threadId) =>
+      Effect.map(send.build(ctx, threadId), (command) =>
+        command.type === "message.dispatch"
+          ? { ...command, context: withOneShotContext(command.context) }
+          : command,
+      ),
+  };
+};
 
 describe("Spec: a one-shot thread settles by itself", () => {
   const story = Story.make({ name: "fork-one-shot", forkBots: true });
@@ -36,6 +39,8 @@ describe("Spec: a one-shot thread settles by itself", () => {
       settled(t1, null),
       Story.emit(Provider.turnCompleted(t1)),
       settled(t1, "settled"),
+      Story.call(Provider.unloadThread, { threadId: t1 }),
+      Story.succeed(Provider.unloadThread),
     );
   });
 

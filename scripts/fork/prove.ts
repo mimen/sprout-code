@@ -64,7 +64,7 @@ function lostFeatures(only: ReadonlyArray<string>): boolean {
           ? "no edit"
           : noticed
             ? evidence
-             : run?.errors[0] ?? `No previously passing test failed (${run?.passed.size} passed)`;
+            : (run?.errors[0] ?? `No previously passing test failed (${run?.passed.size} passed)`);
     console.log(`${noticed ? "NOTICED" : "MISSED "} ${feature.id} (${edits.length} edits): ${why}`);
   }
   console.log(`${features.length - missed} of ${features.length} lost features noticed`);
@@ -83,12 +83,14 @@ const tests: Record<string, (args: ReadonlyArray<string>) => boolean | Promise<b
     return result.passed.size > 0 && result.errors.length === 0 && result.failed.length === 0;
   },
   "resume-once": ([crashes = "1", times = "1", ...models]) =>
-    crashes !== "1" && crashes !== "2" ? false : resumeOnce({
-      crashes: crashes === "2" ? 2 : 1,
-      claudeBinary: NodePath.join(NodeOS.homedir(), ".local/bin/claude"),
-      times: Number(times),
-      models: models.length > 0 ? models : ["claude-haiku-5-5"],
-    }),
+    crashes !== "1" && crashes !== "2"
+      ? false
+      : resumeOnce({
+          crashes: crashes === "2" ? 2 : 1,
+          claudeBinary: NodePath.join(NodeOS.homedir(), ".local/bin/claude"),
+          times: Number(times),
+          models: models.length > 0 ? models : ["claude-haiku-5-5"],
+        }),
 };
 const test = command === undefined ? undefined : tests[command];
 if (test === undefined) {

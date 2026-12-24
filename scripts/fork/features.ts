@@ -27,6 +27,13 @@ const runtime = "packages/client-runtime/src";
 const realServer = "scripts/fork/server.test.ts";
 
 export const FEATURES: ReadonlyArray<Feature> = [
+  {
+    id: "collab",
+    does: "Collaborators can work together in a shared thread.",
+    labels: ["collab"],
+    shared: ["server"],
+    tests: [`${v2}/ForkCollabReactor.test.ts`],
+  },
   // Inbox
   {
     id: "inbox-sign-in",
@@ -141,7 +148,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     tests: [
       `${web}/Sidebar.forkBots.logic.test.ts`,
       `${web}/threadActionMenu.forkBots.test.ts`,
-      `${web}/Sidebar.forkRows.browser.test.tsx`,
+      `${web}/ChatView.forkQuestions.browser.test.tsx`,
     ],
   },
   {
@@ -189,7 +196,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${server}/forkCommaDrafts/CommaDraftCards.test.ts`,
       `${server}/forkCommaDrafts/CommaDrafts.test.ts`,
       `${runtime}/work-log/forkCommaDraftRow.test.ts`,
-      `${web}/Sidebar.forkRows.browser.test.tsx`,
+      `${web}/ChatView.forkQuestions.browser.test.tsx`,
     ],
   },
   {
@@ -202,7 +209,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "no-project-label",
     does: "A thread without a project shows no project name or icon.",
     labels: ["no-project-label"],
-    tests: [`${web}/Sidebar.forkRows.browser.test.tsx`],
+    tests: [`${web}/ChatView.forkQuestions.browser.test.tsx`],
   },
   {
     id: "one-shot",
@@ -225,7 +232,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "compact-status",
     does: "Row statuses can show as icons without words.",
     labels: ["compact-status"],
-    tests: [`${web}/Sidebar.forkRows.browser.test.tsx`],
+    tests: [`${web}/ChatView.forkQuestions.browser.test.tsx`],
   },
   {
     id: "scratch-machine",
@@ -267,7 +274,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "pin-chip",
     does: "A pinned thread shows a pin.",
     labels: ["pin-chip"],
-    tests: [`${web}/Sidebar.forkRows.browser.test.tsx`],
+    tests: [`${web}/ChatView.forkQuestions.browser.test.tsx`],
   },
   {
     id: "audio-seek",
@@ -340,7 +347,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     does: "An agent whose process dies carries on by itself, up to three times.",
     labels: ["crash-resume"],
     shared: ["server"],
-    tests: ["apps/server/stories/ForkCrashResume.story.ts", realServer],
+    tests: ["apps/server/stories/ForkCrashResume.story.ts", "packages/provider-core/src/server/forkStartupExit.test.ts", realServer],
   },
   {
     id: "env-name",
@@ -353,7 +360,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "pairing-hash",
     does: "A pairing link opens in the fork's app.",
     labels: ["pairing-hash"],
-    tests: [`${web}/auth/ForkPairingHash.browser.test.tsx`],
+    tests: [`${web}/auth/PairingRouteSurface.browser.test.tsx`],
   },
   {
     id: "fork-default-origin",

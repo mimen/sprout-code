@@ -55,7 +55,11 @@ Agents can draft a message in Comma, a messaging app. You edit, send or discard 
 - **`t3 thread send --mode`** chooses how a message is delivered to a busy thread. <!-- features: cli-send-mode -->
 - **Safer tools.** A thread tool called with a field it doesn't know is refused, instead of quietly acting on the thread that called it. <!-- features: strict-thread-target -->
 
+If an agent process crashes mid-task, the server can resume it up to three times. A deliberate stop stays stopped. The resumed agent is told which actions may already have happened. <!-- features: crash-resume server -->
+
 ## How it is maintained
+
+The [contributor checks](../scripts/fork/rules.ts) protect the fork’s hooks. The [desktop identity](../apps/desktop/src/app/DesktopAppIdentity.ts) keeps the fork separate from upstream. <!-- features: fork-rules identity -->
 
 The fork follows upstream nightly tags. [How updates work](UPGRADES.md) walks through a merge, the release checks and the work underway to catch features lost in a merge. [FORK.md](../FORK.md) records why each upstream file changed.
 
