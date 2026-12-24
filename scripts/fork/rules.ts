@@ -19,7 +19,7 @@ import {
   lostEdits,
   type Edit,
 } from "./edits.ts";
-import { BUILD_LABELS, FEATURES } from "./features.ts";
+import { BUILD_LABELS, FEATURES, forkReasons, rowLabels } from "./features.ts";
 import { lastRelease } from "./guard.ts";
 
 const root = NodePath.resolve(NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)), "../..");
@@ -96,12 +96,23 @@ export function ruleProblems(
           },
         ];
   });
+  const labels = knownLabels();
+  const inventory = forkReasons(cwd);
+  for (const path of inventory.keys()) {
+    for (const label of new Set(rowLabels(inventory, path))) {
+      if (labels.has(label)) continue;
+      problems.push({
+        where: `FORK.md, ${path}`,
+        problem: `lists "${label}" without a registered feature`,
+        fix: "Add the feature and its behavior test in scripts/fork/features.ts, or correct the label.",
+      });
+    }
+  }
   // An update moves every edit it touches, so scripts/fork/guard.ts judges those instead.
   const newUpstream = base("HEAD");
   if (base(before) !== newUpstream) return problems;
 
   const known = new Set(forkEdits(cwd, newUpstream, before).map((edit) => edit.id));
-  const labels = knownLabels();
   for (const edit of forkEdits(cwd, newUpstream, "HEAD"))
     if (!known.has(edit.id)) problems.push(...newEditProblems(edit, labels));
 

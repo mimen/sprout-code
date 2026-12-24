@@ -62,7 +62,7 @@ class Repo {
   setUp(fork: Files, next: Files, afterRelease?: Files) {
     const first = this.commit(UPSTREAM, "upstream 1");
     this.git("branch", "upstream");
-    this.commit(fork, "fork feature");
+    this.commit({ "FORK.md": "# Test fork\n", ...fork }, "fork feature");
     this.git("tag", "v1.0.0-nightly.20260101.11200");
     if (afterRelease) this.commit(afterRelease, "fork feature after the release");
     const forkHead = this.git("rev-parse", "HEAD");
@@ -244,6 +244,17 @@ describe("what the update is compared with", () => {
 
 describe("contributing a fork hook", () => {
   const problems = (repo: Repo) => ruleProblems(repo.dir, { upstream: "upstream" });
+
+  it("rejects an unregistered second feature in the inventory even during a merge", () => {
+    using repo = new Repo();
+    repo.setUp({}, {});
+    repo.update({
+      "FORK.md": "| `apps/a.ts` | inbox: open cards; missing-feature: mark cards |\n",
+    });
+    expect(problems(repo)).toMatchObject([
+      { where: "FORK.md, apps/a.ts", problem: expect.stringContaining("missing-feature") },
+    ]);
+  });
 
   it("allows a small registered hook and a separate implementation", () => {
     using repo = new Repo();

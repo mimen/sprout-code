@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   DEFAULT_SIDEBAR_ROW_LAYOUT,
   FORK_BOT_DEFAULT_STORED_LAYOUT,
+  MOBILE_DEFAULT_STORED_LAYOUT,
   type SidebarRowLayout,
   forkBotStoredLayout,
   moveSidebarRowToken,
@@ -18,6 +19,18 @@ const ids = (layout: SidebarRowLayout) => ({
 });
 
 describe("bot row layout", () => {
+  it("shows compact owners on desktop and phone and honors an explicit choice to hide them", () => {
+    for (const defaults of [undefined, MOBILE_DEFAULT_STORED_LAYOUT]) {
+      const current = resolveSidebarRowLayout({}, defaults);
+      expect(current.bottom[0]).toMatchObject({ id: "owner", form: "compact" });
+      const hidden = moveSidebarRowToken(current, "owner", "hidden", 0);
+      const saved = storedSidebarRowLayout(hidden, defaults);
+      const restored = ids(resolveSidebarRowLayout(saved, defaults));
+      expect(restored.hidden).toContain("owner");
+      expect([...restored.top, ...restored.middle, ...restored.bottom]).not.toContain("owner");
+    }
+  });
+
   it("defaults to one line, with the Inbox count right after the name", () => {
     expect(ids(resolveSidebarRowLayout({}, FORK_BOT_DEFAULT_STORED_LAYOUT))).toEqual({
       top: ["botIcon", "title", "botAsks", "spacer", "pin", "time"],

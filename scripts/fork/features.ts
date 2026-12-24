@@ -180,6 +180,28 @@ export const FEATURES: ReadonlyArray<Feature> = [
     ],
   },
 
+  {
+    id: "owner-item",
+    does: "Thread rows show their owning bots unless the user hides Collaborators.",
+    labels: ["owner-item"],
+    tests: [`${runtime}/forkBotRowLayout.test.ts`],
+  },
+  {
+    id: "flat-settled",
+    does: "Settled threads stay in settlement order across groups on the phone.",
+    labels: ["flat-settled"],
+    tests: ["apps/mobile/src/features/threads/threadList.test.ts"],
+  },
+  {
+    id: "settle-command",
+    does: "The composer settles a thread locally when the user sends /settle.",
+    labels: ["settle-command"],
+    tests: [
+      `${runtime}/state/composerDispatch.test.ts`,
+      "apps/mobile/src/features/threads/use-composer-command-menu.test.ts",
+    ],
+  },
+
   // Everything else
   {
     id: "fleet-search",
@@ -397,7 +419,7 @@ export function forkReasons(root: string): ReadonlyMap<string, string> {
   );
 }
 
-const rowLabels = (reasons: ReadonlyMap<string, string>, path: string) => {
+export const rowLabels = (reasons: ReadonlyMap<string, string>, path: string) => {
   const reason =
     reasons.get(path) ??
     [...reasons].find(([prefix]) => prefix.endsWith("/") && path.startsWith(prefix))?.[1] ??
