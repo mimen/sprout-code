@@ -43,11 +43,20 @@ export function lastRelease(cwd: string, upstream: string): string {
 function beforeUpdate(cwd: string, release: string, upstream: string): string {
   const base = (ref: string) => git(cwd, "merge-base", ref, upstream).trim();
   const start = base(release);
+  if (base("HEAD") === start) return release;
+  // A branch can take a release through its second parent. A first-parent walk alone
+  // also visits work from before that release and mistakes it for an upstream update.
+  const descendants = new Set(
+    git(cwd, "rev-list", "--ancestry-path", `${release}..HEAD`).split("\n"),
+  );
   const commits = git(cwd, "rev-list", "--first-parent", "--reverse", `${release}..HEAD`)
     .split("\n")
     .filter(Boolean);
-  const update = commits.find((commit) => base(commit) !== start);
-  return update === undefined ? release : git(cwd, "rev-parse", `${update}^1`).trim();
+  const update = commits.find((commit) => descendants.has(commit) && base(commit) !== start);
+  if (update === undefined)
+    throw new Error("Cannot locate the first upstream update since the release");
+  const parent = git(cwd, "rev-parse", `${update}^1`).trim();
+  return descendants.has(parent) ? parent : release;
 }
 
 export interface GuardResult {

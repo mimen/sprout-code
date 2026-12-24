@@ -196,6 +196,27 @@ describe("an update that tidied a fork edit up", () => {
 });
 
 describe("what the update is compared with", () => {
+  it("ignores older branch history when the release arrived through a second parent", () => {
+    using repo = new Repo();
+    const fork = withLines("apps/a.ts", TRIM, "  announceBot(threadId);");
+    const { forkHead } = repo.setUp(fork, { "apps/b.ts": "export const other = 2;\n" });
+    repo.update({ ...fork, "apps/b.ts": "export const other = 2;\n" });
+    repo.git("tag", "v1.0.0-nightly.20260103.11201");
+    repo.git("checkout", "-qb", "work", forkHead);
+    repo.commit({ "work.ts": "export const work = true;\n" }, "independent fork work");
+    repo.git("merge", "-q", "--no-edit", "main");
+    expect(repo.lost()).toBeUndefined();
+    repo.commit(
+      withLines("apps/a.ts", TRIM, "  announceBot(threadId);", "  notifyOwner(threadId);"),
+      "new fork hook",
+    );
+    repo.git("checkout", "-q", "upstream");
+    repo.commit({ "apps/b.ts": "export const other = 3;\n" }, "upstream 3");
+    repo.git("checkout", "-q", "work");
+    repo.update({ ...fork, "apps/b.ts": "export const other = 3;\n" });
+    expect(repo.lost()).toEqual(["notifyOwner(threadId);"]);
+  });
+
   it("still finds the last release behind many upstream tags", () => {
     using repo = new Repo();
     const next = { "apps/b.ts": "export const other = 2;\n" };
