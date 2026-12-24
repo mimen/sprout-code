@@ -26,6 +26,7 @@ import { isRemoteReachableHost } from "../auth/utils.ts";
 import { readBootstrapEnvelope } from "../bootstrap.ts";
 import { resolveServiceLauncherMode } from "../cloud/serviceLauncherClient.ts";
 import * as ServerConfig from "../config.ts";
+import { forkLiveTurnGuardEnv } from "../forkLiveTurnGuard.ts"; // fork: live-turn-guard
 import { expandHomePath, resolveBaseDir } from "../os-jank.ts";
 import { isProcessAlive, readPersistedServerRuntimeState } from "../serverRuntimeState.ts";
 import { isServerOwnershipHeld } from "../serverOwnership.ts";
@@ -139,6 +140,7 @@ const EnvServerConfig = Config.all({
     Config.map(Option.getOrUndefined),
   ),
   lan: Config.Boolean("T3CODE_LAN").pipe(Config.option, Config.map(Option.getOrUndefined)),
+  ...forkLiveTurnGuardEnv, // fork: live-turn-guard
 });
 
 const DevAuthTokenConfig = Config.Redacted("T3CODE_DEV_AUTH_TOKEN").pipe(
@@ -175,6 +177,9 @@ export interface CliServerFlags {
   readonly tailscaleServeEnabled: Option.Option<boolean>;
   readonly tailscaleServePort: Option.Option<number>;
   readonly lan: Option.Option<boolean>;
+  // fork: live-turn-guard
+  readonly disableProviders?: Option.Option<boolean> | undefined;
+  readonly noRestartContinuation?: Option.Option<boolean> | undefined;
 }
 
 export interface CliAuthLocationFlags {
@@ -249,6 +254,9 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     tailscaleServeEnabled: flags.tailscaleServeEnabled ?? Option.none(),
     tailscaleServePort: flags.tailscaleServePort ?? Option.none(),
     lan: flags.lan ?? Option.none(),
+    // fork: live-turn-guard
+    disableProviders: flags.disableProviders ?? Option.none(),
+    noRestartContinuation: flags.noRestartContinuation ?? Option.none(),
   } satisfies CliServerFlags;
   const bootstrapFd = Option.getOrUndefined(normalizedFlags.bootstrapFd) ?? env.bootstrapFd;
   const bootstrapEnvelope =
@@ -508,6 +516,12 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     logWebSocketEvents,
     tailscaleServeEnabled,
     tailscaleServePort,
+    // fork: live-turn-guard
+    ...((Option.getOrUndefined(normalizedFlags.disableProviders) ?? env.disableProviders)
+      ? { disableProviders: true, noRestartContinuation: true }
+      : (Option.getOrUndefined(normalizedFlags.noRestartContinuation) ?? env.noRestartContinuation)
+        ? { noRestartContinuation: true }
+        : {}),
   };
 
   return config;

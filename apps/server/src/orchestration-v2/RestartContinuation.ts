@@ -7,6 +7,7 @@ import {
 } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option"; // fork: live-turn-guard
 import type {
   ProjectionRecordField,
   ProjectionRecordFilter,
@@ -14,6 +15,8 @@ import type {
   ProjectionRuntimeRecoveryState,
 } from "./ProjectionStore.ts";
 
+import * as ServerConfig from "../config.ts"; // fork: live-turn-guard
+import { isRestartContinuationDisabled } from "../forkLiveTurnGuard.ts"; // fork: live-turn-guard
 import * as ServerSettings from "../serverSettings.ts";
 import { isNativeMaintenanceCommand } from "./CommandPolicy.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
@@ -205,6 +208,10 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
     const ids = { threadId: input.threadId, sourceRunId: input.sourceRunId };
     const skip = (reason: string) =>
       Effect.logInfo("orchestration-v2.restart-continuation.skipped", { ...ids, reason });
+    const serverConfig = Option.getOrUndefined(
+      yield* Effect.serviceOption(ServerConfig.ServerConfig),
+    );
+    if (isRestartContinuationDisabled(serverConfig)) return yield* skip("disabled"); // fork: live-turn-guard
     const settings = yield* ServerSettings.ServerSettingsService;
     const enabled = yield* settings.getSettings.pipe(Effect.orElseSucceed(() => null));
     if (!enabled) return yield* skip("settings-unavailable");
@@ -347,6 +354,10 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
     effect.pipe(
       Effect.andThen(
         Effect.gen(function* () {
+          const serverConfig = Option.getOrUndefined(
+            yield* Effect.serviceOption(ServerConfig.ServerConfig),
+          );
+          if (isRestartContinuationDisabled(serverConfig)) return; // fork: live-turn-guard
           const threads = yield* ThreadManagementService.ThreadManagementService;
           yield* threads.recoverDelegatedTask(input.threadId, { sourceRunId: input.sourceRunId });
         }),
