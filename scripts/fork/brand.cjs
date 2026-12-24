@@ -2,10 +2,10 @@
 // never on user content, wire data, filenames or a dependency's compiled output.
 function brandText(source) {
   return source
-    .replaceAll("T3%20Code", "Sprout%20Code")
+    .replaceAll("T3%20Code", "SproutCode")
     .replace(
       /(?<!fork of |based on |upstream )\bT3[ -]Code\b(?! to the T3 team| for GitHub| contributors| team\b| SnapShots|\.app\b|\.exe\b)(?: \((?:Fork|mimen)\))?/g,
-      "Sprout Code",
+      "SproutCode",
     );
 }
 

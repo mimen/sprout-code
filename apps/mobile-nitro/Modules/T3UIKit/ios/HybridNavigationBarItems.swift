@@ -1039,7 +1039,7 @@ final class NavigationBarItemsView: UIView, UISearchResultsUpdating, UISearchCon
   }
 }
 
-/// fork: branding. apps/mobile's CompactBrandTitle, with the Sprout Code icon and the
+/// fork: branding. apps/mobile's CompactBrandTitle, with the SproutCode icon and the
 /// build's stage badge, wrapped for iOS 26 UINavigationItem.titleView AutoLayout + scroll-edge fade.
 private final class BrandTitleView: UIView {
   private let stack = UIStackView()
@@ -1084,7 +1084,7 @@ private final class BrandTitleView: UIView {
 
     let suffix = UILabel()
     suffix.attributedText = NSAttributedString(
-      string: "Sprout Code",
+      string: "SproutCode",
       attributes: [
         .font: UIFont.systemFont(ofSize: 17, weight: .medium),
         .foregroundColor: UIColor.secondaryLabel,

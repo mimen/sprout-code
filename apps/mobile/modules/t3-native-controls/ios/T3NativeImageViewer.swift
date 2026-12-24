@@ -910,7 +910,7 @@ final class T3ImageViewerController: UIViewController, UIScrollViewDelegate, UIG
     PHPhotoLibrary.requestAuthorization(for: .addOnly) { [weak self] status in
       guard status == .authorized || status == .limited else {
         cleanUp()
-        DispatchQueue.main.async { self?.showSaveError("Allow Sprout Code to add photos in Settings.") } // fork: branding
+        DispatchQueue.main.async { self?.showSaveError("Allow SproutCode to add photos in Settings.") } // fork: branding
         return
       }
       PHPhotoLibrary.shared().performChanges({

@@ -15,7 +15,7 @@ upstream_at() {
 }
 
 upstream="$(upstream_at "$sha")"
-echo "Sprout Code is an unofficial fork of T3 Code. Build \`$sha\` on upstream \`$upstream\`."
+echo "SproutCode is an unofficial fork of T3 Code. Build \`$sha\` on upstream \`$upstream\`."
 [[ -n "$prev" ]] || exit 0
 
 echo

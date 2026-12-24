@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the fork's macOS desktop app on the Mac Mini, sign it, and publish it as a
-# prerelease on mimen/sprout-code. Installed "Sprout Code" apps find it through their
+# prerelease on mimen/sprout-code. Installed "SproutCode" apps find it through their
 # update check: the nightly channel reads nightly-mac.yml from the newest prerelease.
 #
 #   scripts/fork/release.sh [--dry-run] [<ref>]      default ref: origin/main
@@ -86,7 +86,7 @@ if $dry_run; then
 fi
 
 gh release create "v$version" -R "$REPO" --target "$sha" --prerelease \
-  --title "Sprout Code $version" \
+  --title "SproutCode $version" \
   --notes "$("$root/scripts/fork/release-notes.sh" "$prev_sha" "$sha")" \
   "$out"/*.dmg "$out"/*.zip "$out"/*.blockmap "$out"/nightly-mac.yml
 echo "release: https://github.com/$REPO/releases/tag/v$version"

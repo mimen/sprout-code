@@ -30,7 +30,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:text="Tap to connect in Sprout"
+        android:text="Tap to connect in SproutCode"
         android:textSize="10sp"
         android:textColor="#8E8E93"
         android:maxLines="1"

@@ -97,7 +97,7 @@ export const make = Effect.gen(function* () {
     yield* electronApp.setAboutPanelOptions({
       applicationName: environment.displayName,
       copyright:
-        "An unofficial fork of T3 Code. Sprout Code is independent of T3 Tools, Inc., which does not endorse or maintain this app.",
+        "An unofficial fork of T3 Code. SproutCode is independent of T3 Tools, Inc., which does not endorse or maintain this app.",
       applicationVersion: environment.appVersion,
       version: Option.getOrElse(commitHash, () => "unknown"),
     });

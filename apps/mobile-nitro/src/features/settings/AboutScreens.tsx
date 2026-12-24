@@ -44,7 +44,7 @@ export function AboutScreen() {
         // fork: branding
         footer={m(
           msg(
-            "Sprout Code is an unofficial fork of T3 Code. It is not affiliated with or endorsed by T3 Tools, Inc.",
+            "SproutCode is an unofficial fork of T3 Code. It is not affiliated with or endorsed by T3 Tools, Inc.",
           ),
         )}
       >

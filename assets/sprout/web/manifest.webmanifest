@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Sprout Code",
-  "short_name": "Sprout Code",
+  "name": "SproutCode",
+  "short_name": "SproutCode",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

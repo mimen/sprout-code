@@ -306,7 +306,7 @@ private constructor(
       tag = CUSTOM_TITLE_TAG
       orientation = LinearLayout.HORIZONTAL
       gravity = Gravity.CENTER_VERTICAL
-      contentDescription = "Sprout Code" // fork: branding
+      contentDescription = "SproutCode" // fork: branding
     }
     val wordmarkId = context.resources.getIdentifier("ic_t3_wordmark", "drawable", context.packageName)
     if (wordmarkId != 0) {
@@ -317,7 +317,7 @@ private constructor(
       row.addView(mark, LinearLayout.LayoutParams(dp(context, 22f), dp(context, 22f)))
     }
     val codeLabel = TextView(context).apply {
-      text = "Sprout Code"
+      text = "SproutCode"
       setTextColor(palette.headerMuted)
       setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
       typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)

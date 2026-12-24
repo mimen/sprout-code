@@ -2953,7 +2953,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
     afterPack: (yield* Path.Path).join(yield* RepoRoot, "scripts/prepare-server-compile-cache.cjs"),
     appId: DESKTOP_APP_ID,
     productName: resolveDesktopProductName(version),
-    artifactName: "Sprout-Code-${version}-${arch}.${ext}", // fork: branding
+    artifactName: "SproutCode-${version}-${arch}.${ext}", // fork: branding
     electronLanguages: [...DESKTOP_ELECTRON_LANGUAGES],
     // runAsNode stays on: the app starts its server, helpers and the `t3` shim by running this
     // binary as Node, and that mode still accepts inspector flags.
@@ -3114,8 +3114,8 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
       buildConfig.appImage = {
         artifactName:
           updateChannel === "nightly"
-            ? "Sprout-Code-Nightly-${arch}.${ext}"
-            : "Sprout-Code-${arch}.${ext}",
+            ? "SproutCode-Nightly-${arch}.${ext}"
+            : "SproutCode-${arch}.${ext}",
       };
     }
     buildConfig.deb = {

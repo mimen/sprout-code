@@ -4,7 +4,7 @@
  * and over-the-air updates never touch upstream's. See mimen/sprout-code issue #4.
  */
 export const FORK_MOBILE = {
-  appName: "Sprout Code",
+  appName: "SproutCode",
   scheme: "t3code-fork",
   bundleIdentifier: "com.mimen.t3code",
   appleTeamId: "458KZD965T",

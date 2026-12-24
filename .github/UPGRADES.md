@@ -1,4 +1,4 @@
-# How Sprout Code takes upstream updates
+# How SproutCode takes upstream updates
 
 [What the fork adds](README.md) / [Feature log and patches](UPSTREAM.md)
 
@@ -21,7 +21,7 @@ Some conflicts disappear when the fork stops editing a shared file. For example,
 
 ## Why the internal names stay put
 
-Sprout Code uses its own [artwork](../assets/sprout) and [release feed](https://github.com/mimen/sprout-code/releases). Its [desktop identity](../scripts/lib/fork-identity.ts) keeps the bundle ID, profile and state paths of the earlier fork. Its [mobile identity](../apps/mobile/app.config.fork.ts) keeps the same signing and update project. Changing those identifiers could turn an upgrade into a separate install.
+SproutCode uses its own [artwork](../assets/sprout) and [release feed](https://github.com/mimen/sprout-code/releases). Its [desktop identity](../scripts/lib/fork-identity.ts) keeps the bundle ID, profile and state paths of the earlier fork. Its [mobile identity](../apps/mobile/app.config.fork.ts) keeps the same signing and update project. Changing those identifiers could turn an upgrade into a separate install.
 
 The build replaces the product name in first-party interface copy. For translated messages, the [catalog helper](../packages/client-runtime/fork/brandCatalog.cjs) preserves upstream keys and adds lookup keys for the new name. Upstream translation files stay untouched. The `t3` command, protocol names and T3 Connect keep their existing names.
 
