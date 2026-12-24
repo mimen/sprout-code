@@ -25,6 +25,7 @@ import { clerkFrontendApiHostnameFromPublishableKey } from "@t3tools/shared/rela
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as ElectronProtocol from "../electron/ElectronProtocol.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
+import { stepAsideForPendingInstall } from "../updates/forkPendingInstall.ts"; // fork: auto-update
 import * as DesktopUserData from "./DesktopUserData.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import * as DesktopState from "./DesktopState.ts";
@@ -140,6 +141,18 @@ export const make = Effect.gen(function* () {
   const { baseName, stageLabel } = environment.branding;
   // Clerk skips the profile lock on macOS. Interrupt before runtime construction because quit is asynchronous.
   if (!(yield* electronApp.requestSingleInstanceLock({ stageLabel, execPath }))) {
+    yield* electronApp.quit;
+    return yield* Effect.interrupt;
+  }
+  // fork: auto-update, opening the app during an install would cancel it
+  if (
+    stepAsideForPendingInstall({
+      platform: environment.platform,
+      execPath,
+      argv: yield* HostProcess.Arguments,
+      homeDirectory: environment.homeDirectory,
+    })
+  ) {
     yield* electronApp.quit;
     return yield* Effect.interrupt;
   }
