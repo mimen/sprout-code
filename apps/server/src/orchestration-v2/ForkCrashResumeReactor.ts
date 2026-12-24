@@ -18,6 +18,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import type * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
@@ -167,11 +168,34 @@ const PRESSURE_RETRY = Duration.seconds(30);
 /** After this long the user has likely moved on, and a late resume would surprise them. */
 const MAX_PRESSURE_WAIT = Duration.hours(2);
 
+export const makeResumeGate = Effect.fn("ForkCrashResumeReactor.makeResumeGate")(function* () {
+  const gate = yield* Semaphore.make(1);
+  let nextSlotMs = 0;
+  return Effect.fn("ForkCrashResumeReactor.wait")(function* (
+    readPressure: Effect.Effect<Pick<HostPressure, "memory" | "cpu">>,
+  ) {
+    yield* Effect.sleep(Duration.millis(FIRST_RESUME_MS));
+    const deadline = (yield* Clock.currentTimeMillis) + Duration.toMillis(MAX_PRESSURE_WAIT);
+    // A pressure retry can coincide with a later crash. Space admissions after the wait.
+    return yield* gate.withPermit(
+      Effect.gen(function* () {
+        const delay = nextSlotMs - (yield* Clock.currentTimeMillis);
+        if (delay > 0) yield* Effect.sleep(Duration.millis(delay));
+        if (!(yield* hostHasRoom(readPressure, deadline))) return false;
+        nextSlotMs = (yield* Clock.currentTimeMillis) + BETWEEN_RESUMES_MS;
+        return true;
+      }),
+    );
+  });
+});
+
 /** Waits while the machine is out of memory or swamped, which may be what killed the agent. */
 export const hostHasRoom = Effect.fn("ForkCrashResumeReactor.hostHasRoom")(function* (
   readPressure: Effect.Effect<Pick<HostPressure, "memory" | "cpu">>,
+  deadline?: number,
 ) {
-  const giveUpAt = (yield* Clock.currentTimeMillis) + Duration.toMillis(MAX_PRESSURE_WAIT);
+  const giveUpAt =
+    deadline ?? (yield* Clock.currentTimeMillis) + Duration.toMillis(MAX_PRESSURE_WAIT);
   while ((yield* Clock.currentTimeMillis) < giveUpAt) {
     const { memory, cpu } = yield* readPressure;
     if (memory !== "severe" && cpu !== "severe") return true;
@@ -294,11 +318,12 @@ export const layer = Layer.effect(
             }),
       );
 
+    const waitForSlot = yield* makeResumeGate();
     const resume = Effect.fn("ForkCrashResumeReactor.resume")(function* (
       threadId: ThreadId,
       runId: RunId,
     ) {
-      if (!(yield* hostHasRoom(host.readPressure)))
+      if (!(yield* waitForSlot(host.readPressure)))
         return yield* Effect.logWarning("crash resume skipped", {
           threadId,
           runId,
@@ -332,7 +357,6 @@ export const layer = Layer.effect(
     });
 
     let scope: Scope.Scope | undefined;
-    let nextSlotMs = 0;
     /** One failed run is reported more than once, and must take only one place in the queue. */
     const queued = new Set<RunId>();
     const worker = yield* makeDrainableWorker(
@@ -342,13 +366,9 @@ export const layer = Layer.effect(
           if (queued.has(runId)) return;
           if (typeof (yield* plan(threadId, runId, "at-crash")) === "string") return;
           queued.add(runId);
-          const now = yield* Clock.currentTimeMillis;
-          const slot = Math.max(now + FIRST_RESUME_MS, nextSlotMs);
-          nextSlotMs = slot + BETWEEN_RESUMES_MS;
           yield* Effect.forkIn(
             withoutParentSpan(
-              Effect.sleep(Duration.millis(slot - now)).pipe(
-                Effect.andThen(resume(threadId, runId)),
+              resume(threadId, runId).pipe(
                 logged(threadId, runId),
                 Effect.ensuring(Effect.sync(() => queued.delete(runId))),
               ),

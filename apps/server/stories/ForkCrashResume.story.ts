@@ -168,6 +168,25 @@ describe("Spec: an agent whose process dies carries on by itself", () => {
     }),
   );
 
+  it.effect("keeps resumes apart when pressure clears just as another agent is due", () =>
+    Effect.gen(function* () {
+      const wait = yield* ForkCrashResumeReactor.makeResumeGate();
+      const pressure = yield* Ref.make<Pick<HostPressure, "memory" | "cpu">>({
+        ...CALM,
+        cpu: "severe",
+      });
+      const first = yield* Effect.forkChild(wait(Ref.get(pressure)));
+      yield* TestClock.adjust("30 seconds");
+      const second = yield* Effect.forkChild(wait(Ref.get(pressure)));
+      yield* Ref.set(pressure, CALM);
+      yield* TestClock.adjust("5 seconds");
+      assert.isTrue(yield* Fiber.join(first));
+      assert.isUndefined(second.pollUnsafe());
+      yield* TestClock.adjust("1500 millis");
+      assert.isTrue(yield* Fiber.join(second));
+    }),
+  );
+
   it.effect("gives up after three tries", () => {
     const t1 = Thread.ref("crash-loop");
     const again = [Story.advance("5 seconds"), Story.turnStarts(t1, RESUMED), crash(t1)];
