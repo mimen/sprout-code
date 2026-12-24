@@ -391,13 +391,13 @@ function ForkBotsLabel(props: {
           onPress={() => toggleSection(entry.key)}
           className={cn("min-h-10 flex-row items-center gap-2 pb-1 pt-4 active:opacity-60", gutter)}
         >
-          <Chevron open={entry.expanded} />
           <Text className="min-w-0 flex-1 text-sm font-t3-medium text-foreground-muted">
             {entry.label}
           </Text>
           {entry.count !== undefined ? (
             <Text className="text-xs tabular-nums text-foreground-muted">{entry.count}</Text>
           ) : null}
+          <Chevron open={entry.expanded} />
         </Pressable>
       );
     }

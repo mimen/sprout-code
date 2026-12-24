@@ -460,7 +460,6 @@ export function ForkBotListRow(props: ForkBotRow) {
             gap: 6,
           }}
         >
-          <Icon name={entry.expanded ? "chevron.down" : "chevron.right"} size={11} color={muted} />
           <Text fontSize={13} fontWeight="medium" color={muted} layout={{ flex: 1 }}>
             {entry.label}
           </Text>
@@ -469,6 +468,7 @@ export function ForkBotListRow(props: ForkBotRow) {
               {String(entry.count)}
             </Text>
           ) : null}
+          <Icon name={entry.expanded ? "chevron.down" : "chevron.right"} size={11} color={muted} />
         </Pressable>
       );
     }
