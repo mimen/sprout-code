@@ -3,13 +3,15 @@
   <img alt="SproutCode" width="275" src="../assets/sprout/logo-light.svg">
 </picture>
 
-I want to leave six agents running, come back an hour later and see the two decisions that still need me.
+I'm [Milad](https://github.com/mimen). **SproutCode is my unofficial fork of [T3 Code](https://github.com/pingdotgg/t3code).** <!-- features: branding -->
 
-I'm [Milad](https://github.com/mimen). **SproutCode is my unofficial fork of [T3 Code](https://github.com/pingdotgg/t3code).** I use it every day, from reviewing pull requests to getting a show ready for doors. <!-- features: branding -->
+I use agents just as much for running my companies and managing my personal life as I do for software engineering and web design. I use them for event production, organizing my music library and files, keeping track of my personal finances and coordinating my teams. They also help me keep up with conversations and remember things I've promised people.
 
-T3 Tools, Inc. has no affiliation with SproutCode and does not maintain, endorse or sponsor it.
+When I'm building a feature, I want to be in the thread, going back and forth with the agent. But if I have dozens of other agents working at the same time, I can't keep up by reading every thread. I built the **Inbox** so each agent can bring me a decision with everything I need to make it, right there.
 
-[Download for Apple silicon](https://github.com/mimen/sproutcode/releases) · [What changed](UPSTREAM.md) · [How I keep up with T3 Code](UPGRADES.md)
+[Download for Apple silicon](https://github.com/mimen/sproutcode/releases) · [Feature log and patches](UPSTREAM.md) · [How I keep up with T3 Code](UPGRADES.md)
+
+_T3 Tools, Inc. has no affiliation with SproutCode and does not maintain, endorse or sponsor it._
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="readme/sprout-inbox-dark.png">
@@ -20,11 +22,34 @@ _The screenshots use sample data for Lantern, a fictional show._
 
 ## How I work
 
-**Give recurring work a home.** A bot is a thread I keep around for a standing job. Each has a Markdown brief I can change as I learn what makes a good handoff. Here's what I'd give Ticketing.
+### A thread can turn into a role
 
-> Check the guest list against the ticket export before each show. If something looks wrong, bring me the rows in question, explain who it affects and recommend what to do. Wait for my answer before changing the list.
+Most projects start in a dedicated thread. Say I'm building a check-in tool for an event. I'm in there with the agent deciding how it should work, trying it out and fixing things. By the time we ship, we've also figured out how to read the ticket export, which mistakes to look for and when to ask me before changing the guest list.
 
-**Put the decision in the Inbox.** In the example above, 14 ticket codes appear twice. Six guests also share names. If I merged the list by name, people with valid tickets would get turned away. I can choose to skip the extra copies, ask to see the rows or open the thread for the full story. I can answer from my phone while the other work continues.
+I'm going to need that knowledge at the next event. So I can keep the thread around and give the agent a standing job. That's what I call a **bot**.
+
+In the thread menu, **Bots → Make this thread a bot…** starts `/make-bot`. In my setup, that skill reads back through the thread and turns the parts worth keeping into a Markdown brief. I spell out where the bot fits in my organization, what I can delegate to it, how often it checks in, who it works with and which decisions are mine. That gives a fresh session the context to pick up the job.
+
+### How the bots stay current
+
+I call the bots that keep up with incoming information my **inflow bots**. They tell the bot responsible for a topic what changed, when it happened and where to find the original. That way, Ticketing already has the latest export when another agent or I delegate the next import to it.
+
+- **Messages** picks up changes from conversations. If a venue texts about a new load-in time, Messages passes it on to Production.
+- **Email** routes information by subject. A revised ticket export goes to Ticketing. An invoice from the same venue goes to Finance.
+- **Meeting Follow-Through** pulls decisions and commitments out of meeting notes. If I promised to send someone a file, it hands that off and checks later that the file actually went out.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="readme/sprout-routing-dark.png">
+  <img alt="In the Bots map, Email hands a venue confirmation to Production, a revised ticket export to Ticketing and a vendor invoice to Finance." src="readme/sprout-routing.png">
+</picture>
+
+_The Bots map shows the handoffs defined in the briefs. These roles, the connected accounts and the `/make-bot` skill are part of my setup. You can define your own._
+
+### A decision I can make from the Inbox
+
+In the guest list example above, Ticketing found 14 repeated ticket codes. Six guests also share names. If we merged by name, we'd turn away people with valid tickets. The agent recommends keeping one entry per code and saving the skipped rows for review.
+
+I want to be able to open an item cold and understand what happened, why it matters and what my options are. I can answer from my phone and the decision goes straight back to the agent that asked. If I need more context, I can ask a follow-up in the Inbox or open the thread and work through it together.
 
 <details>
 <summary><strong>See another example</strong> · Finding time for soundcheck</summary>
@@ -38,7 +63,9 @@ The stage manager suggests two windows against my calendar. Thursday leaves time
 
 </details>
 
-**Give the work an ending.** Ticketing imported 846 tickets and saved the skipped rows for review. I can type `/settle` to move the thread out of my active list without sending another message to the agent. For a one-off job, I can have it settle itself after a successful run. An open question keeps it around.
+### When the work is done
+
+Ticketing imported 846 tickets and saved the skipped rows for review. I can `/settle` the import thread and keep Ticketing around for the next event. One-shot threads can settle themselves after a successful run. An open question keeps them around.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="readme/sprout-settle-dark.png">
@@ -63,7 +90,7 @@ I merge new releases in order on a separate branch and [run the checks](../scrip
 A bot's brief lives in a folder you choose. Find bots in the sidebar on desktop and web or in the Bots tab on mobile. Open **All bots** beside the sidebar to search by name or browse a group. Each team has its own heading, even when its lead reports to another bot. <!-- features: bots bot-rails bots-tab -->
 
 - Group bots under a parent and open the map to see which bots hand work to each other.
-- Open **Bots** in a thread's menu to choose collaborators, or choose **Make this thread a bot…** to give it a standing job. Collaborators share a thread. Each gets one note about new activity on its next run. <!-- features: owner-item collab -->
+- Open **Bots** in a thread's menu to choose collaborators. Collaborators share a thread. Each gets one note about new activity on its next run. <!-- features: owner-item collab -->
 - An agent can leave a bot a message without waking it. A bot that hits a subscription limit can move to another subscription.
 
 ### Today

@@ -2,19 +2,12 @@ import * as DateTime from "effect/DateTime";
 import * as Equal from "effect/Equal";
 import * as Atom from "effect/reactivity/Atom";
 import { msg, type M } from "gt-i18n";
-import { formatCompactRelativeTime } from "../relativeTime.ts";
 import type { ComposerContextRecord } from "@t3tools/contracts/composerContext";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ForkBot, ForkBotsListResult } from "@t3tools/contracts/forkBots";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
-import {
-  botDirectory,
-  botRowState,
-  botSuggestions,
-  openBotChats,
-  rankTypedBots,
-} from "./forkBotsSection.ts";
+import { botDirectory, botRowState, botSuggestions, openBotChats } from "./forkBotsSection.ts";
 import { effectiveSnoozed } from "./threadSettled.ts";
 import type { EnvironmentThreadShell } from "./shell.ts";
 
@@ -39,7 +32,6 @@ export function phoneBotAtoms(
           return {
             environmentId,
             bots: list?.bots,
-            typed: list?.typed,
             recommendations: list?.recommendations,
           };
         }),
@@ -56,9 +48,6 @@ export function phoneBotAtoms(
   );
   const bot = Atom.family((key: string) =>
     Atom.map(files(key.slice(0, key.indexOf("\n"))), (files) => files.get(key) ?? null),
-  );
-  const ranking = Atom.family((ids: string) =>
-    Atom.make((get) => rankTypedBots(get(lists(ids))).join("\n")),
   );
   const chips = Atom.family(
     (targets: readonly (ScopedThreadRef & { readonly contextId: string })[]) =>
@@ -86,7 +75,7 @@ export function phoneBotAtoms(
           : [],
       ),
     );
-  return { files, bot, ranking, lists, mentions };
+  return { files, bot, lists, mentions };
 }
 
 export interface BotChoices {
@@ -104,7 +93,13 @@ export function changeBotChoice(current: BotChoices, key: string, action: string
 }
 
 export type PhoneBotEntry<T> =
-  | { readonly kind: "heading"; readonly key: string; readonly label: string }
+  | {
+      readonly kind: "heading";
+      readonly key: string;
+      readonly label: string;
+      readonly count?: number;
+      readonly expanded?: boolean;
+    }
   | {
       readonly kind: "team";
       readonly key: string;
@@ -140,15 +135,14 @@ export function phoneBotEntries<T extends EnvironmentThreadShell>(
     readonly files: ReadonlyMap<string, ForkBot>;
     readonly lists: readonly {
       environmentId: EnvironmentId;
-      typed: ForkBotsListResult["typed"];
       recommendations: ForkBotsListResult["recommendations"];
     }[];
-    readonly ranked: string;
     readonly nowMs: number;
     readonly routeThreadKey: string | null;
     readonly directory: boolean;
     readonly query: string;
     readonly teams: ReadonlySet<string>;
+    readonly collapsed?: ReadonlySet<string>;
     readonly waitingElsewhere?: readonly T[];
     readonly needsAttention: (thread: T) => boolean;
     readonly resolve: M;
@@ -159,7 +153,11 @@ export function phoneBotEntries<T extends EnvironmentThreadShell>(
   const dismissed = input.choices?.forkDismissedBots ?? [];
   const keyOf = (thread: T) => `${thread.environmentId}:${thread.id}`;
   const entries: PhoneBotEntry<T>[] = [];
-  const heading = (key: string, label: string) => entries.push({ kind: "heading", key, label });
+  const heading = (
+    key: string,
+    label: string,
+    options?: { readonly count?: number; readonly expanded?: boolean },
+  ) => entries.push({ kind: "heading", key, label, ...options });
   const add = (thread: T, subtitle?: string, source?: string) =>
     entries.push({
       kind: "bot",
@@ -214,39 +212,30 @@ export function phoneBotEntries<T extends EnvironmentThreadShell>(
     for (const thread of waiting) add(thread);
   }
   if (open.size) {
-    heading("open", resolve(msg("Open chats")));
-    for (const thread of open) add(thread, thread.botReport?.status);
+    const expanded = !input.collapsed?.has("open");
+    heading("open", resolve(msg("Open chats")), { count: open.size, expanded });
+    if (expanded) for (const thread of open) add(thread, thread.botReport?.status);
   }
-  const ranked = input.ranked.split("\n").filter(Boolean);
-  const pinned = bots
-    .filter((thread) => thread.pinnedAt != null)
-    .map((thread) => `${thread.environmentId}:${thread.id}`);
-  const suggestions = botSuggestions(bots, [...pinned, ...ranked], input.lists, {
+  const suggestions = botSuggestions(bots, input.lists, {
     nowMs,
     routeThreadKey: input.routeThreadKey,
     kept,
     dismissed,
   }).filter(({ thread }) => !elsewhere.has(thread) && !waiting.has(thread) && !open.has(thread));
   if (suggestions.length) {
-    heading("suggested", resolve(msg("Suggested")));
-    const dates = new Map(
-      input.lists.flatMap((list) =>
-        (list.typed ?? []).map(
-          (typed) => [`${list.environmentId}:${typed.threadId}`, typed.lastTypedAt] as const,
-        ),
-      ),
-    );
-    for (const { thread, recommendation } of suggestions) {
-      const from =
-        recommendation?.fromBotId &&
-        files.get(`${thread.environmentId}\n${recommendation.fromBotId}`);
-      const date = dates.get(`${thread.environmentId}:${thread.id}`);
-      const subtitle =
-        recommendation?.reason ??
-        (date
-          ? resolve(msg`Last chat · ${{ time: formatCompactRelativeTime(date, resolve, nowMs) }}`)
-          : thread.botReport?.status);
-      add(thread, subtitle, from ? resolve(msg`From ${{ name: from.name }}`) : undefined);
+    const expanded = !input.collapsed?.has("suggested");
+    heading("suggested", resolve(msg("Suggested")), { count: suggestions.length, expanded });
+    if (expanded) {
+      for (const { thread, recommendation } of suggestions) {
+        const from =
+          recommendation.fromBotId &&
+          files.get(`${thread.environmentId}\n${recommendation.fromBotId}`);
+        add(
+          thread,
+          recommendation.reason,
+          from ? resolve(msg`From ${{ name: from.name }}`) : undefined,
+        );
+      }
     }
   }
   if (!entries.length && bots.length) {

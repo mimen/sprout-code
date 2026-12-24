@@ -25,11 +25,10 @@ export const forkBotOf = (thread: {
 
 export function useForkBotRanking(threads: readonly BotThread[], held: boolean) {
   const ids = botEnvironments(threads);
-  const lists = useAtomValue(atoms.lists(ids));
-  const latest = useAtomValue(atoms.ranking(ids));
-  const [shown, setShown] = useState(latest);
-  if (shown !== latest && (!held || shown === "")) setShown(latest);
-  return { ranked: shown, lists };
+  const latest = useAtomValue(atoms.lists(ids));
+  const [shown, setShown] = useState({ ids, lists: latest });
+  if (shown.lists !== latest && (!held || shown.ids !== ids)) setShown({ ids, lists: latest });
+  return { lists: shown.lists };
 }
 
 export function useForkBotMentions(records: readonly ComposerContextRecord[] | undefined) {

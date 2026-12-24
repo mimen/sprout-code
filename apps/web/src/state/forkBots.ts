@@ -52,7 +52,6 @@ import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import {
   forkBotSessionTargets,
   forkBotTeam,
-  rankTypedBots,
 } from "@t3tools/client-runtime/state/fork-bots-section";
 
 export const forkBotsEnvironment = createForkInboxAtoms(
@@ -222,9 +221,9 @@ const botRankingAtom = Atom.family((environmentIds: string) =>
       .map((id) => {
         const environmentId = id as EnvironmentId;
         const list = get(botsListCachedAtom(environmentId));
-        return { environmentId, typed: list?.typed, recommendations: list?.recommendations };
+        return { environmentId, recommendations: list?.recommendations };
       });
-    return { environmentIds, lists, ranked: rankTypedBots(lists) };
+    return { environmentIds, lists };
   }),
 );
 
