@@ -13,7 +13,8 @@ vi.mock(import("../../environments/primary"), async (original) => ({
   submitServerAuthCredential: state.submit, // fork: pairing-hash
 }));
 testPairingHash(state.submit); // fork: pairing-hash
-vi.mock("../../hostedPairing", () => ({
+vi.mock(import("../../hostedPairing"), async (original) => ({
+  ...(await original()), // fork: pairing-hash
   readHostedPairingRequest: () => ({ host: "backend.example.com", token: "one-time", label: "" }),
 }));
 

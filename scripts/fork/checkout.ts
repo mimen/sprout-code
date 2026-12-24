@@ -67,6 +67,7 @@ interface JsonReport {
   readonly testResults: ReadonlyArray<{
     readonly name: string;
     readonly status: string;
+    readonly message?: string;
     readonly assertionResults: ReadonlyArray<{
       readonly status: string;
       readonly fullName: string;
@@ -110,7 +111,9 @@ export function runTests(cwd: string, files: ReadonlyArray<string>, workers = 2)
         file.status === "failed" &&
         !file.assertionResults.some((test) => test.status === "failed")
       )
-        errors.push(`${path} did not load`);
+        errors.push(
+          `${path} did not load: ${file.message?.trim().slice(0, 700) || "no diagnostic"}`,
+        );
     }
     for (const path of pending) errors.push(`No test ran in ${path}`);
     if (run.signal || run.error || run.status !== (failed.length ? 1 : 0))

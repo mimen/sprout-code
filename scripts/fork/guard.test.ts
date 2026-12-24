@@ -7,6 +7,7 @@ import * as NodePath from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 
 import { guard } from "./guard.ts";
+import { resolveImports } from "./resolveImports.ts";
 import { ruleProblems } from "./rules.ts";
 
 type Files = Readonly<Record<string, string>>;
@@ -261,5 +262,29 @@ describe("contributing a fork hook", () => {
       "explain removal\n\nFork-Dropped: apps/a.ts moved the call into the bot service",
     );
     expect(problems(repo)).toEqual([]);
+  });
+});
+
+describe("independent import conflicts", () => {
+  const ours = 'import { own } from "./fork.ts"; // fork: inbox\n';
+  const theirs = 'import { other } from "./upstream.ts";\n';
+  const conflict = (incoming: string, base = "") =>
+    `<<<<<<< HEAD\n${ours}||||||| base\n${base}=======\n${incoming}>>>>>>> nightly\n`;
+
+  it("keeps both additions in a separate candidate", () => {
+    const body = "export const both = [own, other];\n";
+    expect(resolveImports(conflict(theirs) + body, "file.ts")).toBe(ours + theirs + body);
+  });
+
+  it("leaves collisions, replacements, side effects and unrelated conflicts for review", () => {
+    for (const text of [
+      conflict('import { other as own } from "./upstream.ts";\n'),
+      conflict('import { other } from "./fork.ts";\n'),
+      conflict('import "./side-effect.ts";\n'),
+      conflict(theirs, "import { old } from './base.ts';\n"),
+      conflict(theirs) + conflict("call();\n"),
+      "const example = `\n" + conflict(theirs) + "`;\n",
+    ])
+      expect(resolveImports(text, "file.ts")).toBeUndefined();
   });
 });

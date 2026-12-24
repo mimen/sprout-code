@@ -34,6 +34,8 @@ If a hook needs more than six significant lines in one edit, move the branching 
 
 Run `vp run check:changed` before pushing. On a rejected update, restore the missing behavior and rerun its test before explaining any intentional removal.
 
+When both sides add imports, use Git's diff3 conflict style and try `node scripts/fork/resolveImports.ts --input path/to/conflicted.ts --output path/to/candidate.ts`. The candidate keeps both sets of named imports. Review their order and check for side effects before applying it. The tool leaves the original alone and refuses to overwrite an existing candidate.
+
 ## Upstream files
 
 <!-- prettier-ignore-start -->
