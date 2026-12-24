@@ -1,4 +1,5 @@
 import { withoutCalendar } from "../orchestration-v2/ForkInboxCalendar.ts"; // fork: inbox
+import { requireGateScriptAccess } from "./forkGateScriptAccess.ts"; // fork: scheduled-task-gate-script
 import { graphemePrefix } from "@t3tools/shared/graphemes";
 
 import {
@@ -361,6 +362,7 @@ function scheduledTaskSummary(task: ScheduledTask, mayRun: boolean): Orchestrato
     // A fresh-session or new-thread task always queues; the stored mode returns with `continue`.
     sendMode: scheduledTaskEffectiveSendMode(task),
     modelSelection: task.modelSelection, // fork: scheduled-task-model
+    ...(task.gateScript === undefined ? {} : { gateScript: task.gateScript }), // fork: scheduled-task-gate-script
     schedule: task.schedule,
     nextRunAt: task.nextRunAt,
     lastRunStatus:
@@ -2813,6 +2815,8 @@ const make = Effect.gen(function* () {
   return OrchestratorMcpService.of({
     scheduleTask: Effect.fn("OrchestratorMcpService.scheduleTask")(function* (scope, input) {
       const { parent, limits } = yield* loadCaller(scope, ["runs"]);
+      // fork: scheduled-task-gate-script
+      if (input.gateScript != null) yield* requireGateScriptAccess(scope, limits);
       const projectId = yield* resolveProjectTarget(scope, parent, input.projectId);
       yield* assertLiveCallerForOtherProject(scope, parent, projectId);
       const project = yield* requireProject(projectId);
@@ -2862,6 +2866,7 @@ const make = Effect.gen(function* () {
         runtimeMode: limits.runtimeMode,
         interactionMode: limits.interactionMode,
         ...(input.sendMode === undefined ? {} : { sendMode: input.sendMode }),
+        ...(input.gateScript === undefined ? {} : { gateScript: input.gateScript }), // fork: scheduled-task-gate-script
         createdBy: "agent",
         creationSource: "mcp",
         ...(createdFrom === undefined ? {} : { createdFrom }),
@@ -2920,6 +2925,8 @@ const make = Effect.gen(function* () {
     updateScheduledTask: Effect.fn("OrchestratorMcpService.updateScheduledTask")(
       function* (scope, input) {
         const { parent, limits } = yield* loadCaller(scope, ["runs"]);
+        // fork: scheduled-task-gate-script
+        if (input.gateScript != null) yield* requireGateScriptAccess(scope, limits);
         const existing = yield* loadScheduledTask(input.scheduledTaskId, limits);
         yield* assertLiveCallerForOtherProject(scope, parent, existing.projectId);
         if (
@@ -2980,6 +2987,8 @@ const make = Effect.gen(function* () {
           workspaceStrategy,
           // Omitted keeps the stored mode, which may be one only Settings offers.
           ...(input.sendMode === undefined ? {} : { sendMode: input.sendMode }),
+          // fork: scheduled-task-gate-script
+          ...(input.gateScript === undefined ? {} : { gateScript: input.gateScript }),
           modelSelection: input.modelSelection ?? existing.modelSelection, // fork: scheduled-task-model
           runtimeMode: existing.runtimeMode,
           interactionMode: existing.interactionMode,

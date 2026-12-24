@@ -139,6 +139,7 @@ const handlers = {
         bindToCurrentThread,
         sendMode,
         modelSelection, // fork: scheduled-task-model
+        gateScript, // fork: scheduled-task-gate-script
       }) =>
         Effect.gen(function* () {
           if (scheduledTaskId === undefined) return yield* Effect.die("unreachable");
@@ -154,6 +155,7 @@ const handlers = {
             bindToCurrentThread,
             sendMode,
             modelSelection, // fork: scheduled-task-model
+            gateScript, // fork: scheduled-task-gate-script
           });
         }),
     ),

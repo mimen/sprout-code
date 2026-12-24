@@ -61,7 +61,7 @@ On desktop and web, the SproutCode logo scales with your interface font size and
 
 - **Thread search** also covers archived threads, messages from other agents and the answers you gave to questions. <!-- features: fleet-search -->
 - **Delegation** can target another project on the same machine. <!-- features: cross-project-delegate -->
-- **Scheduled tasks** can each name their model. <!-- features: scheduled-task-model -->
+- **Scheduled tasks** can each name their model and an optional gate script that skips runs unless it exits 0. <!-- features: scheduled-task-model scheduled-task-gate-script -->
 - **New thread notices** can go to one thread you pick. <!-- features: new-thread-notify -->
 - **Sender device.** Agents can tell which of your devices a message came from. <!-- features: device-sender -->
 - **`t3 thread send --mode`** chooses how a message is delivered to a busy thread. <!-- features: cli-send-mode -->
