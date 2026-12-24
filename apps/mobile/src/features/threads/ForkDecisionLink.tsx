@@ -13,6 +13,12 @@ import { WorkLogIconSlot, WorkLogPressable } from "./work-log-layout";
 
 type Props = { row: ThreadFeedActivity; environmentId: EnvironmentId };
 
+/** The question a row stands for, which the row then leads with. */
+export function forkQuestionLead(item: ThreadFeedActivity["projectedItem"]["item"]) {
+  if (item.type !== "user_input_request" || !item.questions[0]?.forkRevision) return undefined;
+  return item.questions[0].question;
+}
+
 export function ForkQuestionLead({
   question,
   preview,

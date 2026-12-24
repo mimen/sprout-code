@@ -69,6 +69,8 @@ import { readEnvironmentScope } from "./session";
 
 const EMPTY_PENDING_REQUESTS: PendingThreadRequests = { approvals: [], userInputs: [] };
 
+// fork: inbox. The answer drafts live in fork-answer-drafts.ts, which the reply store reads too.
+
 /** Returns the typed answer text the option replaced, "" when none. */
 function setUserInputDraftOption(
   requestKey: string,
@@ -226,26 +228,11 @@ export function useThreadRequestsForInbox(
 
   const activePendingApprovals = pendingRequests?.approvals ?? EMPTY_PENDING_REQUESTS.approvals;
   const activePendingApproval = activePendingApprovals[0] ?? null;
-  const activePendingUserInputs = pendingRequests?.userInputs ?? EMPTY_PENDING_REQUESTS.userInputs;
+  const allPendingUserInputs = pendingRequests?.userInputs ?? EMPTY_PENDING_REQUESTS.userInputs;
   // fork: inbox
-  const {
-    request: activePendingUserInput,
-    inboxBar,
-    updatingId,
-    canSubmit,
-  } = useForkQuestionSelection(selectedThreadShell, activePendingUserInputs, first);
-  // fork: inbox. The composer writes here on every keystroke, so read one request at a time.
-  const activeRequestKey =
-    activePendingUserInput && selectedThreadShell
-      ? userInputDraftKey(
-          selectedThreadShell.environmentId,
-          selectedThreadShell.id,
-          activePendingUserInput.requestId,
-        )
-      : null;
-  const activeRequestDrafts = useAtomValue(userInputDraftsByRequestKeyAtom, (drafts) =>
-    activeRequestKey === null ? undefined : drafts[activeRequestKey],
-  );
+  const selection = useForkQuestionSelection(selectedThreadShell, allPendingUserInputs, first);
+  const { active: activePendingUserInputs, inboxBar, updatingId, canSubmit } = selection;
+  const activePendingUserInput = activePendingUserInputs[0] ?? null;
   const questionServerConfig = useEnvironmentServerConfig(
     activePendingUserInput ? (selectedThreadShell?.environmentId ?? null) : null,
   );
@@ -258,6 +245,18 @@ export function useThreadRequestsForInbox(
   );
   const preparationCounts = useAtomValue(questionAttachmentPreparationAtom);
   const uploadStates = useAtomValue(composerAttachmentUploadsAtom);
+  // fork: inbox. The composer writes here on every keystroke, so read one request at a time.
+  const activeRequestKey =
+    activePendingUserInput && selectedThreadShell
+      ? userInputDraftKey(
+          selectedThreadShell.environmentId,
+          selectedThreadShell.id,
+          activePendingUserInput.requestId,
+        )
+      : null;
+  const activeRequestDrafts = useAtomValue(userInputDraftsByRequestKeyAtom, (drafts) =>
+    activeRequestKey === null ? undefined : drafts[activeRequestKey],
+  );
   // Suggested answers are shown until the user edits them; only edits are stored.
   const activePendingUserInputAnswerDrafts =
     activePendingUserInput && selectedThreadShell
@@ -301,7 +300,7 @@ export function useThreadRequestsForInbox(
           }),
         )
       : {};
-  const activePendingUserInputAnswers = activePendingUserInput
+  const shownAnswers = activePendingUserInput // fork: inbox
     ? buildPendingUserInputAnswers(activePendingUserInput.questions, activePendingUserInputDrafts)
     : null;
 
@@ -410,27 +409,23 @@ export function useThreadRequestsForInbox(
     return result;
   };
 
-  const onSubmitUserInput = async (taskDone?: boolean) => {
-    // fork: inbox
+  // fork: inbox. A task is answered done or not done, in the words already typed.
+  const answersOf = (taskDone: boolean | undefined) => {
     const task = activePendingUserInput?.questions[0];
-    const answers =
-      taskDone !== undefined && task?.forkTask && activePendingUserInput?.questions.length === 1
-        ? buildPendingUserInputAnswers([task], {
-            [task.id]: {
-              ...activePendingUserInputDrafts[task.id],
-              customAnswer: forkTaskAnswer(
-                activePendingUserInputDrafts[task.id]?.customAnswer ?? "",
-                taskDone,
-              ),
-            },
-          })
-        : activePendingUserInputAnswers;
+    if (taskDone === undefined || !task?.forkTask || activePendingUserInput?.questions.length !== 1)
+      return shownAnswers;
+    const draft = activePendingUserInputDrafts[task.id];
+    const customAnswer = forkTaskAnswer(draft?.customAnswer ?? "", taskDone);
+    return buildPendingUserInputAnswers([task], { [task.id]: { ...draft, customAnswer } });
+  };
+  const onSubmitUserInput = async (taskDone?: boolean) => {
+    const activePendingUserInputAnswers = answersOf(taskDone); // fork: inbox
     if (
       !selectedThreadShell ||
       !activePendingUserInput ||
       !canSubmit() || // fork: inbox
       activePendingUserInput.responseCapability === "not_resumable" ||
-      !answers ||
+      !activePendingUserInputAnswers ||
       !readEnvironmentScope(selectedThreadShell.environmentId, AuthOrchestrationOperateScope)
     ) {
       return;
@@ -490,7 +485,7 @@ export function useThreadRequestsForInbox(
       input: {
         threadId: selectedThreadShell.id,
         requestId: activePendingUserInput.requestId,
-        answers, // fork: inbox
+        answers: activePendingUserInputAnswers,
         ...questionAnswerModel(activePendingUserInput, selectedThreadShell.modelSelection, pick),
         ...(attachmentsByQuestionId.size > 0
           ? { attachmentsByQuestionId: Object.fromEntries(attachmentsByQuestionId) }
@@ -545,7 +540,7 @@ export function useThreadRequestsForInbox(
     }, // fork: inbox
     activePendingUserInput,
     activePendingUserInputDrafts,
-    activePendingUserInputAnswers,
+    activePendingUserInputAnswers: shownAnswers,
     respondingApprovalId,
     respondingUserInputId: respondingUserInputId ?? updatingId, // fork: inbox
     onRespondToApproval,
