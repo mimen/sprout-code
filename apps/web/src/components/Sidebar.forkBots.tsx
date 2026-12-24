@@ -9,6 +9,7 @@ import { useForkInboxCounts } from "./Sidebar.forkInbox";
 import { T, useGT } from "gt-react";
 import {
   CalendarClockIcon,
+  ChevronDownIcon,
   ChevronRightIcon,
   CircleAlertIcon,
   EllipsisIcon,
@@ -286,7 +287,6 @@ export function useBotsSection(
       if (!expanded)
         return {
           ...view,
-          inset: showOpenChats && openChatsExpanded,
           dimmed: false,
           status: null,
           urgent: view.urgent && inbox.count === 0,
@@ -315,24 +315,24 @@ function BotSubsectionHeader(props: {
   readonly className?: string;
 }) {
   return (
-    <div className={cn("px-1.5", props.className)}>
+    <div className={cn("px-1", props.className)}>
       <button
         type="button"
         aria-expanded={props.expanded}
         onClick={props.onToggle}
-        className="flex w-full cursor-pointer items-center gap-1 rounded-md px-1.5 py-1 text-start text-2xs font-medium text-sidebar-muted-foreground hover:bg-foreground/5 hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className="flex w-full cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-start text-2xs font-medium text-sidebar-muted-foreground hover:bg-foreground/5 hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
-        <ChevronRightIcon
-          aria-hidden
-          className={cn(
-            "size-3 shrink-0 text-sidebar-muted-foreground/80 transition-transform",
-            props.expanded && "rotate-90",
-          )}
-        />
         <span className="min-w-0 flex-1 truncate">{props.label}</span>
         <span className="text-2xs font-normal tabular-nums text-sidebar-muted-foreground/75">
           {props.count}
         </span>
+        <ChevronDownIcon
+          aria-hidden
+          className={cn(
+            "size-3 shrink-0 text-sidebar-muted-foreground/80 transition-transform",
+            !props.expanded && "-rotate-90",
+          )}
+        />
       </button>
     </div>
   );
@@ -363,7 +363,7 @@ export function BotsEnd({ section, onOpenThread }: BotsProps) {
             className={section.listItems.length > 0 ? "pt-1" : "pt-0.5"}
           />
           {section.suggestedExpanded ? (
-            <div className="max-h-[22vh] overflow-y-auto ps-5 pe-1">
+            <div className="max-h-[22vh] overflow-y-auto px-1">
               {section.suggestions.map(({ thread, recommendation }) => {
                 const key = threadKeyOf(thread);
                 const bot = section.grouping(thread);
@@ -376,7 +376,7 @@ export function BotsEnd({ section, onOpenThread }: BotsProps) {
                   >
                     <button
                       type="button"
-                      className="flex min-h-7.5 min-w-0 flex-1 cursor-pointer items-start gap-2 rounded-md ps-2.5 pe-1.5 py-1.5 text-start text-sm text-sidebar-foreground"
+                      className="flex min-h-7.5 min-w-0 flex-1 cursor-pointer items-start gap-2 rounded-md ps-2 pe-1.5 py-1.5 text-start text-sm text-sidebar-foreground"
                       onClick={() => onOpenThread(scopeThreadRef(thread.environmentId, thread.id))}
                     >
                       <span className="mt-0.5 shrink-0">

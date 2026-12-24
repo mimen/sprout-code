@@ -10,8 +10,6 @@ export interface ForkBotRowView {
   readonly label?: ReactNode;
   /** How many rows it sits under: a group's member is 1, a thread that member owns is 2. */
   readonly indent: number;
-  /** Subtle inset under a collapsible subsection header such as Open chats. */
-  readonly inset?: boolean;
   /** Where an indented row's guide line stops. */
   readonly rail?: BotRail;
   /** Opens the bots under this one. An indented row draws it on its guide line. */
@@ -33,8 +31,8 @@ export interface ForkBotRowView {
 const INDENT = ["ps-10.5", "ps-17", "ps-23.5", "ps-30"] as const;
 
 /** Bot rows sit on the Bots tray; group members and nested threads indent past a guide line. */
-export function forkBotRowItemClassName(bot: Pick<ForkBotRowView, "indent" | "inset">) {
+export function forkBotRowItemClassName(bot: Pick<ForkBotRowView, "indent">) {
   const tray = "-mb-px bg-sidebar-control-surface px-0.5 py-0 pb-px";
-  if (bot.indent === 0) return bot.inset ? cn(tray, "ps-4.5") : tray;
+  if (bot.indent === 0) return tray;
   return cn(tray, "relative", INDENT[bot.indent - 1] ?? INDENT.at(-1));
 }
