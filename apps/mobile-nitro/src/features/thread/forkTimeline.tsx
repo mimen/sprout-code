@@ -1,6 +1,7 @@
-import type {
-  deriveThreadFeedPresentation,
-  ThreadFeedEntry,
+import {
+  type deriveThreadFeedPresentation,
+  forkFeedPassages,
+  type ThreadFeedEntry,
 } from "@t3tools/client-runtime/work-log/thread-feed";
 import type { MessageId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
@@ -17,6 +18,7 @@ import {
 
 import { appendToMessage } from "../../state/forkQuestionReplies.ts";
 import { ForkJumpContext } from "./ForkDecisionLink.tsx";
+import type { ForkRowQuestion } from "./ForkQuestionCard.tsx";
 import { useForkQuestionPlaces } from "./ForkQuestionJump.tsx";
 import { type TimelineActions, TimelineContext } from "./Timeline.tsx";
 import { useForkDecisionJump } from "./useForkDecisionJump.ts";
@@ -61,6 +63,24 @@ export const revealing =
       display && { ...display, revealedMessageId },
       ...rest,
     );
+
+/** Tells each new row which question it is part of. */
+export function markForkQuestions(
+  rows: ReadonlyArray<{ readonly key: string; readonly data: object | null }>,
+  feed: ReadonlyArray<ThreadFeedEntry>,
+) {
+  const passages = forkFeedPassages(feed);
+  for (const { key, data } of rows) {
+    const requestId = passages.requestByRow.get(key);
+    if (requestId === undefined || data === null) continue;
+    const forkQuestion: ForkRowQuestion = {
+      requestId,
+      own: passages.rowByRequest.get(requestId) === key,
+      explained: passages.explained.has(requestId),
+    };
+    Object.assign(data, { forkQuestion });
+  }
+}
 
 /** Wraps the screen's list, inside its own provider, so the list and `actions` stay upstream's. */
 export function ForkTimeline(props: {

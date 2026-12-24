@@ -41,7 +41,6 @@ import {
 import { workspacePreparationRetryRunIds } from "@t3tools/client-runtime/state/turn-item-presentation";
 import {
   buildThreadFeed,
-  forkFeedPassages, // fork: inbox
   createThreadFeedCache,
   createWorkRowCopyCoordinator,
   type ThreadFeedCache,
@@ -64,7 +63,7 @@ import { type ForkQuestions, useForkQuestions } from "./useForkQuestions.tsx"; /
 import { useForkComposerReply } from "./useForkComposerReply.tsx"; // fork: inbox
 import { ForkQuestionJump } from "./ForkQuestionJump.tsx"; // fork: inbox
 import { ForkThreadInbox } from "./ForkThreadInbox.tsx"; // fork: inbox
-import { ForkTimeline, revealing, useForkTimeline } from "./forkTimeline.tsx"; // fork: inbox
+import { ForkTimeline, markForkQuestions, revealing, useForkTimeline } from "./forkTimeline.tsx"; // fork: inbox
 import { isProviderNativeSubagentThread } from "@t3tools/contracts/orchestrationV2";
 import { imageMimeType } from "@t3tools/shared/image";
 import { formatModelSlugName } from "@t3tools/shared/model";
@@ -1244,10 +1243,10 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   const composerRun = useMemo(
     () => ({
       controls: runControls,
-      reply, // fork: inbox
       userInput: approval === null ? userInput : null,
       approvals: composerApprovals,
       promptSuggestion: approval === null && userInput === null ? promptSuggestion : null,
+      ...(reply && { reply, promptSuggestion: null }), // fork: inbox
       onStop: stableStop,
       onResume: stableResume,
     }),
@@ -1766,15 +1765,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
         : null,
     );
 
-    const passages = forkFeedPassages(presented); // fork: inbox
     const toRow = (entry: ThreadFeedEntry): ListItem<Rows> => {
-      // fork: inbox
-      const requestId = passages.requestByRow.get(entry.id);
-      const forkQuestion = requestId && {
-        requestId,
-        own: passages.rowByRequest.get(requestId) === entry.id,
-        explained: passages.explained.has(requestId),
-      };
       const message = entry.type === "message" ? entry.message : null;
       const showAssistantMeta =
         message !== null &&
@@ -1793,7 +1784,6 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
         key: entry.id,
         data: {
           entry,
-          ...(forkQuestion ? { forkQuestion } : {}), // fork: inbox
           expandedRowIds: expandedIdsForEntry(entry, expandedRows),
           showAssistantMeta,
           compactionActive,
@@ -1815,6 +1805,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
         });
       }
     }
+    markForkQuestions(listed, presented); // fork: inbox
     if (setupAnchorIndex < 0 && (worktreeSetupProps !== null || preparingWorktree)) {
       listed.push({
         type: "worktreeSetup",
