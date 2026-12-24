@@ -113,7 +113,10 @@ export const FEATURES: ReadonlyArray<Feature> = [
     labels: ["inbox"],
     paths:
       /^apps\/mobile\/(App\.tsx|src\/(App|Stack)\.tsx|modules\/.*(TabBar|ControlsModule)|src\/features\/(layout|home|settings))/,
-    tests: ["apps/mobile/src/features/layout/workspace/navigation-tab-order.test.ts"],
+    tests: [
+      "apps/mobile/src/features/layout/workspace/navigation-tab-order.test.ts",
+      "apps/mobile/src/features/layout/workspace/forkBotsTabState.test.ts",
+    ],
   },
   {
     id: "inbox-phone",
