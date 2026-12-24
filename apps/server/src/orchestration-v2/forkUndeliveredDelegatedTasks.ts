@@ -14,7 +14,7 @@ import { delegatedDeliveryFailedBeforePrompt } from "./RestartBackgroundNote.ts"
  * failed before prompt delivery since the last completed root turn on this provider thread.
  * Queries messages/subagents only when a failed run exists after the last completed root turn.
  */
-export const loadUndeliveredDelegatedTasksNote = Effect.fn(
+const loadUndeliveredDelegatedTasksNote = Effect.fn(
   "ProviderTurnStartService.loadUndeliveredDelegatedTasksNote",
 )(function* <E>(input: {
   readonly providerThreadId: ProviderThreadId | null;

@@ -32,7 +32,7 @@ export interface ForkAccountLike<THold extends ForkQuotaHoldLike, TPressure = un
 }
 
 /** A custom endpoint can pool several accounts, and an API key has no allowance to read. */
-export function usageUnreadable({ auth, usageLimits }: ServerProvider): boolean {
+function usageUnreadable({ auth, usageLimits }: ServerProvider): boolean {
   return (
     auth.type === "customEndpoint" ||
     !!auth.endpoint ||
@@ -45,61 +45,57 @@ export function usageUnreadable({ auth, usageLimits }: ServerProvider): boolean 
  * Revalidates a quota hold taken from a failed turn once a later foreground/delegate turn
  * starts after the failure and produces real model output.
  */
-export const forkRevalidateQuotaHold = Effect.fn("DelegateLaunches.forkRevalidateQuotaHold")(
-  function* <THold extends ForkQuotaHoldLike, TAccount extends ForkAccountLike<THold>>(input: {
-    readonly served: ForkServedTurn;
-    readonly now: number;
-    readonly hasAccounts: boolean;
-    readonly resolveAccount: (
-      instanceId: ProviderInstanceId,
-      model: string,
-    ) => Effect.Effect<{
-      readonly account: TAccount | undefined;
-      readonly provider: ServerProvider | undefined;
-    }>;
-    readonly getProviderSnapshot: (
-      instanceId: ProviderInstanceId,
-    ) => Effect.Effect<ServerProvider | undefined>;
-    readonly onModelReopened: (account: TAccount, now: number) => void;
-    readonly onQuotaOpened: (account: TAccount, now: number) => void;
-  }) {
-    const { served, now } = input;
-    const usage = served.turn.turnTokenUsage;
+const forkRevalidateQuotaHold = Effect.fn("DelegateLaunches.forkRevalidateQuotaHold")(function* <
+  THold extends ForkQuotaHoldLike,
+  TAccount extends ForkAccountLike<THold>,
+>(input: {
+  readonly served: ForkServedTurn;
+  readonly now: number;
+  readonly hasAccounts: boolean;
+  readonly resolveAccount: (
+    instanceId: ProviderInstanceId,
+    model: string,
+  ) => Effect.Effect<{
+    readonly account: TAccount | undefined;
+    readonly provider: ServerProvider | undefined;
+  }>;
+  readonly getProviderSnapshot: (
+    instanceId: ProviderInstanceId,
+  ) => Effect.Effect<ServerProvider | undefined>;
+  readonly onModelReopened: (account: TAccount, now: number) => void;
+  readonly onQuotaOpened: (account: TAccount, now: number) => void;
+}) {
+  const { served, now } = input;
+  const usage = served.turn.turnTokenUsage;
+  if (!input.hasAccounts || !served.turn.startedAt || usage?.localCommand || !usage?.outputTokens) {
+    return false;
+  }
+  const startedAt = DateTime.toEpochMillis(served.turn.startedAt);
+  const { account, provider } = yield* input.resolveAccount(served.instanceId, served.model);
+  if (!account) return false;
+  const narrowed = account.modelResets.get(served.model);
+  const reopened = narrowed?.failed !== undefined && startedAt > narrowed.at;
+  if (reopened) {
+    account.modelResets.delete(served.model);
+    if (account.pending.size) input.onModelReopened(account, now);
+  }
+  const hold = account.quota;
+  if (!hold?.failed || startedAt <= hold.at) return reopened;
+  const failedModel = hold.failed.model;
+  if (failedModel !== served.model) {
+    const current = (yield* input.getProviderSnapshot(served.instanceId)) ?? provider;
+    if (!current || !usageUnreadable(current)) return reopened;
     if (
-      !input.hasAccounts ||
-      !served.turn.startedAt ||
-      usage?.localCommand ||
-      !usage?.outputTokens
+      failedModel &&
+      hold.reset > Math.max(now, account.modelResets.get(failedModel)?.reset ?? 0)
     ) {
-      return false;
+      account.modelResets.set(failedModel, { ...hold, model: failedModel } as THold);
     }
-    const startedAt = DateTime.toEpochMillis(served.turn.startedAt);
-    const { account, provider } = yield* input.resolveAccount(served.instanceId, served.model);
-    if (!account) return false;
-    const narrowed = account.modelResets.get(served.model);
-    const reopened = narrowed?.failed !== undefined && startedAt > narrowed.at;
-    if (reopened) {
-      account.modelResets.delete(served.model);
-      if (account.pending.size) input.onModelReopened(account, now);
-    }
-    const hold = account.quota;
-    if (!hold?.failed || startedAt <= hold.at) return reopened;
-    const failedModel = hold.failed.model;
-    if (failedModel !== served.model) {
-      const current = (yield* input.getProviderSnapshot(served.instanceId)) ?? provider;
-      if (!current || !usageUnreadable(current)) return reopened;
-      if (
-        failedModel &&
-        hold.reset > Math.max(now, account.modelResets.get(failedModel)?.reset ?? 0)
-      ) {
-        account.modelResets.set(failedModel, { ...hold, model: failedModel } as THold);
-      }
-    }
-    delete account.quota;
-    input.onQuotaOpened(account, now);
-    return true;
-  },
-);
+  }
+  delete account.quota;
+  input.onQuotaOpened(account, now);
+  return true;
+});
 
 export const quotaRevalidator =
   <THold extends ForkQuotaHoldLike, TPressure, TAccount extends ForkAccountLike<THold, TPressure>>(

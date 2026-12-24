@@ -23,7 +23,7 @@ export type ForkAcpOutcomeCheck = (
 ) => Effect.Effect<ForkAcpOutcomeFailure | "completed" | undefined>;
 
 /** Emits background_work.lost for idle threads whose pending background work dies with the process. */
-export const forkEmitLostBackgroundWork = Effect.fnUntraced(function* <
+export const emitLostWork = Effect.fnUntraced(function* <
   TTurn extends { readonly finalized: boolean },
 >(
   flavor: { readonly backgroundTasksEndWithProcess?: boolean },
@@ -92,7 +92,7 @@ export const forkCompleteImmediateSteers = Effect.fnUntraced(function* <
 });
 
 /** Runs the prompt outcome check before deferred finalization so post-settle API errors fail the turn. */
-export const forkCheckDeferredOutcome = (
+const forkCheckDeferredOutcome = (
   check: ForkAcpOutcomeCheck | undefined,
   timeout: Duration.Input,
 ): Effect.Effect<ForkAcpOutcomeFailure | undefined> =>
@@ -133,8 +133,6 @@ export const forkIdleOutcomeStore = () => {
     },
   };
 };
-
-export const emitLostWork = forkEmitLostBackgroundWork;
 
 export const finishDeferredTurn = Effect.fnUntraced(function* <
   TContext extends { readonly turnOutcomeCheck?: ForkAcpOutcomeCheck | undefined },

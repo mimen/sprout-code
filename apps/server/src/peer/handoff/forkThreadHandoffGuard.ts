@@ -9,9 +9,9 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import type * as SqlClient from "effect/sql/SqlClient";
 
-export const BOT_HANDOFF_REFUSAL = "Bot threads stay on their machine and cannot be moved.";
+const BOT_HANDOFF_REFUSAL = "Bot threads stay on their machine and cannot be moved.";
 
-export const BACKGROUND_WORK_STILL_RUNS =
+const BACKGROUND_WORK_STILL_RUNS =
   "Background commands or monitors are still running in this thread. Move it once they finish, or stop them and move it.";
 
 /** Refuses moving fork bot threads, whose identity, inbox and schedules stay on their host. */
@@ -20,7 +20,7 @@ export const forkRefuseThreadHandoff = (
 ): string | undefined => (thread.botId != null ? BOT_HANDOFF_REFUSAL : undefined);
 
 /** Classifies non-PR-watch background tasks that would keep mutating the source checkout. */
-export const forkBackgroundWorkBlocker = (
+const forkBackgroundWorkBlocker = (
   tasks: ReadonlyArray<OrchestrationV2PendingBackgroundTask> | undefined,
 ): "subagents" | "background" | null => {
   if (!tasks || tasks.length === 0) return null;
@@ -62,7 +62,7 @@ export const forkBackgroundBlockerMessage = (
       : null;
 };
 
-export const forkLinkGoneMessage = (label: string): string =>
+const forkLinkGoneMessage = (label: string): string =>
   `The link to ${label} is gone; a copy of this thread may already be running there. Re-link and try again, or dismiss to continue here.`;
 
 export const forkLinkGone = <Id, E>(
