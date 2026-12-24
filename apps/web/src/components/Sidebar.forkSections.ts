@@ -120,6 +120,14 @@ export const projectNames =
       }),
     );
 
+// One layout object for every such row, however often the sidebar renders, so memoized rows keep still.
+const noProjectLayouts = new WeakMap<SidebarRowLayout, SidebarRowLayout>();
+function noProjectLayout(layout: SidebarRowLayout) {
+  const known = noProjectLayouts.get(layout) ?? forkNoProjectLayout(layout);
+  noProjectLayouts.set(layout, known);
+  return known;
+}
+
 /** What a row draws differently in the fork: the last word on the props upstream worked out. */
 export function rowProps({
   botsSection,
@@ -129,8 +137,6 @@ export function rowProps({
   readonly projectByKey: ReadonlyMap<string, Parameters<typeof forkShownProject>[0]>;
   readonly rowLayout: SidebarRowLayout;
 }) {
-  // One object for every such row, so memoized rows keep still.
-  const noProjectLayout = forkNoProjectLayout(rowLayout);
   return (thread: EnvironmentThreadShell, section: SidebarSection): Partial<RowProps> => {
     if (section === "bots") {
       const bot = Boolean(thread.botId);
@@ -148,7 +154,7 @@ export function rowProps({
     const project = projectByKey.get(`${thread.environmentId}:${thread.projectId}`);
     return {
       inbox: botsSection.inboxCounts.get(keyOf(thread)),
-      ...(forkShownProject(project) ? {} : { layout: noProjectLayout }),
+      ...(forkShownProject(project) ? {} : { layout: noProjectLayout(rowLayout) }),
       ...(section === "needs"
         ? {
             variant: "card" as const,

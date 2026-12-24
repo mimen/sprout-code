@@ -258,3 +258,18 @@ export function carryReply(
     questionAttachmentDraftId(environmentId, threadId, requestId, question.id),
   );
 }
+
+/** What answering reads, pointed at one request: the attached question's, or a card's own. */
+export function scopeToRequest<
+  Scope extends { readonly environmentId: string; readonly activeThreadId: string | null },
+>(scope: Scope, request: PendingUserInput | null) {
+  return {
+    activePendingUserInput: request,
+    activePendingRequestKey: userInputDraftKey(
+      scope.environmentId,
+      scope.activeThreadId,
+      request?.requestId,
+    ),
+    draftScope: { ...scope, activePendingUserInput: request },
+  };
+}

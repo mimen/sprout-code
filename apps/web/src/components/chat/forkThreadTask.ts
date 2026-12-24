@@ -40,3 +40,16 @@ export function forkThreadTaskAnswers(
   if (!reply && !progress.activeDraft?.attachmentCount && !click?.done) return null;
   return { [question.id]: forkTaskAnswer(reply, click?.done === true) };
 }
+
+/** The draft to send for a request. For a task, its answers say whether the user marked it done. */
+export function withForkTaskAnswers<
+  Draft extends {
+    readonly activePendingProgress: Progress | null;
+    readonly activePendingResolvedAnswers: unknown;
+  },
+>(draft: Draft, request: PendingUserInput, click?: ForkTaskClick) {
+  const progress = draft.activePendingProgress;
+  return progress && (click || progress.activeQuestion?.forkTask)
+    ? { ...draft, activePendingResolvedAnswers: forkThreadTaskAnswers(request, progress, click) }
+    : draft;
+}
