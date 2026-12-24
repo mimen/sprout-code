@@ -1313,7 +1313,7 @@ export const ThreadListPendingRow = memo(function ThreadListPendingRow(props: {
       "text-base font-t3-medium",
       selected ? selectedThreadRowColors.foregroundClassName : rowAppearance.foregroundClassName,
     ),
-    project: forkShownProject(props.project), // fork: no-project-label
+    project: props.project,
     projectIconFallbacks: props.projectIconFallbacks,
     branch: branch ?? null,
     isWorktree: false,
@@ -1324,6 +1324,7 @@ export const ThreadListPendingRow = memo(function ThreadListPendingRow(props: {
     agents: null,
     subagents: 0,
     timeLabel: "",
+    ...(forkShownProject(props.project) ? {} : { project: null }), // fork: no-project-label
     metrics,
     tone: {
       text: selected
