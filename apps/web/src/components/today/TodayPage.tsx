@@ -107,7 +107,7 @@ export function TodayPage({ view = "overview", insight, item }: Selection) {
                 <TodayBrief day={day} view={view} />
               </div>
               <div className={cn(LANE, "pb-4 @min-[54rem]/day:hidden")}>
-                <TodayAgenda day={day} compact />
+                <TodayAgenda day={day} />
               </div>
             </div>
             {hasRail ? (

@@ -5,6 +5,7 @@ import {
 } from "@t3tools/client-runtime/state/fork-inbox-list";
 import {
   forkToday,
+  forkTodayAgenda,
   forkTodayReply,
   TODAY_TABS,
   type TodayLine,
@@ -26,6 +27,7 @@ import { Pressable } from "../../ui/Pressable.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { useThreadContentInsets } from "../thread/embedWidth.ts";
+import { useCalendarWords } from "./InboxCalendar.tsx";
 import { InboxCard } from "./InboxCard.tsx";
 import { InboxKindIcon } from "./InboxFacts.tsx";
 import { InboxItemError, InboxMessageReply, InboxNote } from "./InboxPage.tsx";
@@ -359,37 +361,80 @@ function RelatedItems(props: {
 function Agenda({ page }: { readonly page: TodayPage }) {
   const m = useMessages();
   const theme = useTheme();
-  if (!page.schedule.length && !page.upcoming.length) return null;
+  const agenda = forkTodayAgenda(page, useCalendarWords());
+  if (!agenda && !page.upcoming.length) return null;
   return (
     <View layout={{ gap: 12 }}>
-      {page.schedule.length ? <Heading text={m(msg("Schedule"))} /> : null}
-      {page.schedule.map((event) => {
-        const current = event.startMinute <= page.nowMinute && page.nowMinute < event.endMinute;
-        const ended = event.endMinute <= page.nowMinute;
-        return (
-          <View
-            key={JSON.stringify(event)}
-            layout={{ flexDirection: "row", gap: 12, paddingHorizontal: 4 }}
-          >
-            <View layout={{ width: 80 }}>
-              <Text fontSize={14} color={current ? theme.primaryText : theme.muted}>
-                {event.time}
-              </Text>
-              <Text fontSize={13} color={theme.muted}>
-                {event.end}
-              </Text>
+      {agenda ? (
+        <View layout={{ gap: 12 }}>
+          <Heading text={m(msg("Schedule"))} />
+          <View layout={{ gap: 6 }}>
+            <View layout={{ flexDirection: "row" }}>
+              {agenda.ticks.map(({ at, label, align }) => (
+                <View key={at} layout={{ flex: align === "center" ? 1 : 0.5, alignItems: align }}>
+                  <Text fontSize={11} color={theme.muted}>
+                    {label}
+                  </Text>
+                </View>
+              ))}
             </View>
-            <Text
-              fontSize={16}
-              fontWeight="medium"
-              color={ended ? theme.muted : theme.foreground}
-              layout={{ flex: 1 }}
+            <View
+              layout={{ height: agenda.height, flexDirection: "row" }}
+              style={{ background: theme.subtle, cornerRadius: 6 }}
             >
-              {event.title}
-            </Text>
+              {agenda.ticks.slice(1).map(({ at }, i) => (
+                <View key={at} layout={{ flex: 1 }}>
+                  {i > 0 ? (
+                    <View layout={{ width: 1, flex: 1 }} style={{ background: theme.border }} />
+                  ) : null}
+                </View>
+              ))}
+              {agenda.events.map((event) => (
+                <View
+                  key={event.id}
+                  layout={{
+                    position: "absolute",
+                    left: event.left,
+                    width: event.width,
+                    minWidth: 2,
+                    top: event.top,
+                    height: 16,
+                  }}
+                  style={{ background: event.color, cornerRadius: 4 }}
+                />
+              ))}
+              {agenda.now && (
+                <View
+                  layout={{ position: "absolute", left: agenda.now, top: -2, bottom: -2, width: 2 }}
+                  style={{ background: theme.danger }}
+                >
+                  <View
+                    layout={{ position: "absolute", left: -2, top: -2, width: 6, height: 6 }}
+                    style={{ background: theme.danger, cornerRadius: 3 }}
+                  />
+                </View>
+              )}
+            </View>
           </View>
-        );
-      })}
+          {agenda.events.map((event) => (
+            <View key={event.id} layout={{ flexDirection: "row", gap: 10 }}>
+              <View layout={{ width: 3 }} style={{ background: event.color, cornerRadius: 2 }} />
+              <View layout={{ flex: 1, gap: 2 }}>
+                <Text
+                  fontSize={16}
+                  fontWeight="medium"
+                  color={event.ended ? theme.muted : theme.foreground}
+                >
+                  {event.title}
+                </Text>
+                <Text fontSize={13} color={event.current ? theme.primaryText : theme.muted}>
+                  {event.range}
+                </Text>
+              </View>
+            </View>
+          ))}
+        </View>
+      ) : null}
       {page.upcoming.length ? <Heading text={m(msg("Coming up"))} /> : null}
       {page.upcoming.map((event) => (
         <View

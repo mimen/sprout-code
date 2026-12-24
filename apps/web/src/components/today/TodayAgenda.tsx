@@ -1,59 +1,91 @@
-import type { TodayPage } from "@t3tools/client-runtime/state/fork-today";
+import { forkTodayAgenda, type TodayPage } from "@t3tools/client-runtime/state/fork-today";
 import { useGT } from "gt-react";
-import { CalendarDaysIcon } from "lucide-react";
 
 import { cn } from "../../lib/utils";
+import { useCalendarWords } from "../inbox/InboxCalendar";
 
-export function TodayAgenda({ day, compact = false }: { day: TodayPage; compact?: boolean }) {
+export function TodayAgenda({ day }: { day: TodayPage }) {
   const gt = useGT();
-  const { schedule, upcoming, nowMinute } = day;
-  if (!schedule.length && !upcoming.length) return null;
+  const agenda = forkTodayAgenda(day, useCalendarWords());
+  const { upcoming } = day;
+  if (!agenda && !upcoming.length) return null;
   return (
     <section aria-label={gt`Schedule`} className="flex w-full flex-col gap-6 text-sm">
-      {schedule.length > 0 && (
-        <ol className="flex flex-col gap-1">
-          {schedule.map(({ time, end, title, startMinute, endMinute }, i) => {
-            const next = schedule[i + 1];
-            const minutes = Math.max(
-              0,
-              Math.min(endMinute, next?.startMinute ?? endMinute) - startMinute,
-            );
-            const current = startMinute <= nowMinute && nowMinute < endMinute;
-            return (
-              <li key={`${startMinute}:${endMinute}:${title}`} className="flex items-start gap-2">
-                <div className="flex w-18 shrink-0 flex-col pt-1.5 text-xs text-muted-foreground tabular-nums">
-                  <span className={cn(current && "font-medium text-primary")}>{time}</span>
-                  {next?.startMinute !== endMinute && <span>{gt`to ${{ end }}`}</span>}
-                </div>
-                <div
-                  className={cn(
-                    "flex min-w-0 flex-1 items-start gap-2 rounded-lg border bg-card px-3 py-1.5 shadow-xs",
-                    current && "border-primary/40 bg-primary/5 font-medium",
-                  )}
-                  style={
-                    compact
-                      ? undefined
-                      : { minHeight: Math.max(36, Math.min(144, (minutes * 2) / 3 - 4)) }
-                  }
+      {agenda && (
+        <div className="flex flex-col gap-3">
+          <h2 className="text-lg font-medium tracking-tight">{gt`Schedule`}</h2>
+          <div aria-hidden dir="ltr">
+            <div className="mb-1.5 flex text-2xs text-muted-foreground tabular-nums">
+              {agenda.ticks.map((tick) => (
+                <span
+                  key={tick.at}
+                  className="flex-1 text-center whitespace-nowrap first:flex-[0.5] first:text-start last:flex-[0.5] last:text-end"
                 >
-                  <CalendarDaysIcon
-                    aria-hidden
-                    className={cn(
-                      "mt-0.5 size-4 shrink-0",
-                      current ? "text-primary" : "text-muted-foreground",
-                    )}
-                  />
-                  <span dir="auto" className="wrap-anywhere">
-                    {title}
-                  </span>
-                </div>
+                  {tick.label}
+                </span>
+              ))}
+            </div>
+            <div
+              className="relative flex rounded-md bg-foreground/5"
+              style={{ height: agenda.height }}
+            >
+              {agenda.ticks.slice(1).map((tick) => (
+                <span key={tick.at} className="flex-1 border-s border-border first:border-0" />
+              ))}
+              {agenda.events.map((event) => (
+                <span
+                  key={event.id}
+                  className="absolute h-4 min-w-0.5 rounded-sm"
+                  style={{
+                    left: event.left,
+                    width: event.width,
+                    top: event.top,
+                    backgroundColor: event.color,
+                  }}
+                />
+              ))}
+              {agenda.now && (
+                <span
+                  className="absolute -inset-y-0.5 w-0.5 -translate-x-1/2 bg-destructive"
+                  style={{ left: agenda.now }}
+                >
+                  <span className="absolute -top-0.5 left-1/2 size-1.5 -translate-x-1/2 rounded-full bg-destructive" />
+                </span>
+              )}
+            </div>
+          </div>
+          <ol className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-x-4 gap-y-3">
+            {agenda.events.map((event) => (
+              <li
+                key={event.id}
+                aria-current={event.current ? "time" : undefined}
+                className="flex min-w-0 flex-col border-s-4 ps-2.5"
+                style={{ borderInlineStartColor: event.color }}
+              >
+                <span
+                  dir="auto"
+                  className={cn(
+                    "font-medium wrap-anywhere",
+                    event.ended && "text-muted-foreground",
+                  )}
+                >
+                  {event.title}
+                </span>
+                <span
+                  className={cn(
+                    "text-xs tabular-nums",
+                    event.current ? "font-medium text-primary" : "text-muted-foreground",
+                  )}
+                >
+                  {event.range}
+                </span>
               </li>
-            );
-          })}
-        </ol>
+            ))}
+          </ol>
+        </div>
       )}
       {upcoming.length > 0 && (
-        <ul aria-label={gt`Coming up`} className="mt-auto flex flex-col gap-2.5">
+        <ul aria-label={gt`Coming up`} className="flex flex-col gap-2.5">
           {upcoming.map(({ weekday, day: date, title }) => (
             <li key={`${weekday}:${date}:${title}`} className="flex items-center gap-3">
               <span className="flex size-10 shrink-0 flex-col items-center justify-center rounded-lg border bg-card leading-none shadow-xs">
