@@ -1,4 +1,5 @@
-# Fork-only: every push to main is checked and released on the Mac Mini, which holds
+# Fork-only: every push to main runs scripts/fork/check.sh on the Desktop WSL
+# Linux runner, then builds and signs the release on the Mac Mini, which holds
 # the signing keychain. scripts/fork/release.sh skips a commit that is already released.
 name: Fork release
 
@@ -15,7 +16,18 @@ permissions:
   contents: read
 
 jobs:
+  check:
+    name: Check
+    runs-on: fork-check
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check
+        run: scripts/fork/check.sh
+
   release:
+    name: Release
+    needs: check
     # The runner carries only this label, so no other workflow can land on the Mini.
     runs-on: fork-release
     timeout-minutes: 120
@@ -28,11 +40,6 @@ jobs:
       - name: Add upstream remote
         run: git remote get-url upstream >/dev/null 2>&1 || git remote add upstream https://github.com/pingdotgg/t3code.git
       # The hub's launchd env: PATH, and the 1Password service account release.sh reads with.
-      - name: Check
-        shell: zsh -e {0}
-        run: |
-          source "$HUB_ROOT/bin/env.zsh"
-          scripts/fork/check.sh
       - name: Release
         shell: zsh -e {0}
         run: |
