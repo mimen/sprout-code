@@ -168,7 +168,7 @@ export function ProviderAccount(props: {
   readonly title?: string;
   readonly provider: ServerProvider;
 }) {
-  const { environmentId, provider, inbox } = props; // fork: inbox
+  const { environmentId, provider } = props;
   const m = useMessages();
   const instanceId = provider.instanceId;
   const target = { environmentId, input: { instanceId } };
@@ -238,7 +238,7 @@ export function ProviderAccount(props: {
       (provider.driver === "acpRegistry" && state?.methods?.length === 0));
   const canSignIn = !active && !needsExternalSetup && provider.enabled && provider.installed;
   const canSignOut =
-    !inbox &&
+    !props.inbox && // fork: inbox
     !active &&
     signedIn &&
     (provider.auth.canLogout ?? provider.setup?.canAuthenticate) === true;
@@ -298,7 +298,7 @@ export function ProviderAccount(props: {
         serverEnvironment.startProviderAuth,
         {
           environmentId,
-          input: { instanceId, ...(methodId ? { methodId } : {}), ...forkSignInInput(inbox) },
+          input: { instanceId, ...(methodId ? { methodId } : {}), ...forkSignInInput(props.inbox) },
         }, // fork: inbox
       ),
     );
