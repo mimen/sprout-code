@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the fork's macOS desktop app on the Mac Mini, sign it, and publish it as a
-# prerelease on mimen/t3code. Installed "T3 Code (Fork)" apps find it through their
+# prerelease on mimen/sprout-code. Installed "Sprout Code" apps find it through their
 # update check: the nightly channel reads nightly-mac.yml from the newest prerelease.
 #
 #   scripts/fork/release.sh [--dry-run] [<ref>]      default ref: origin/main
@@ -12,7 +12,7 @@ set -euo pipefail
 lock="$HOME/Library/Caches/t3code-fork-release.lock"
 [[ -n "${FORK_RELEASE_LOCKED:-}" ]] || FORK_RELEASE_LOCKED=1 exec lockf -k "$lock" bash "$0" "$@"
 
-REPO=mimen/t3code
+REPO=mimen/sprout-code
 IDENTITY="Apple Development: Created via API (5VG478JB32)"
 KEYCHAIN="$HOME/Library/Keychains/fork-signing.keychain-db"
 SIGNING_ITEM="op://Sol/T3 Code Fork Signing"
@@ -86,7 +86,7 @@ if $dry_run; then
 fi
 
 gh release create "v$version" -R "$REPO" --target "$sha" --prerelease \
-  --title "T3 Code (Fork) $version" \
+  --title "Sprout Code $version" \
   --notes "$("$root/scripts/fork/release-notes.sh" "$prev_sha" "$sha")" \
   "$out"/*.dmg "$out"/*.zip "$out"/*.blockmap "$out"/nightly-mac.yml
 echo "release: https://github.com/$REPO/releases/tag/v$version"
