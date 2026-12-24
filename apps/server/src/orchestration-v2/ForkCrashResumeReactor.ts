@@ -46,7 +46,7 @@ const resumeMessageId = (originRunId: RunId, attempt: number) =>
   MessageId.make(`${MESSAGE_PREFIX}${attempt}:${originRunId}`);
 
 /** Which run crashed first, and how often its work has been resumed since. */
-export function crashResumeSource(run: Pick<OrchestrationV2Run, "id" | "userMessageId">): {
+function crashResumeSource(run: Pick<OrchestrationV2Run, "id" | "userMessageId">): {
   readonly originRunId: RunId;
   readonly resumes: number;
 } {
@@ -61,7 +61,7 @@ export function crashResumeSource(run: Pick<OrchestrationV2Run, "id" | "userMess
  * An agent can lose its connection before its exit is seen, which leaves a failure without a code.
  * Codex reports a broken stream the same way, so such a run counts only once its session died too.
  */
-export function agentCrash(
+function agentCrash(
   turnItems: ReadonlyArray<OrchestrationV2TurnItem>,
   runId: RunId,
 ): "yes" | "no" | "if-session-died" {
@@ -125,7 +125,7 @@ const oneLine = (text: string) => {
  * Commands and tool calls the crash cut off. Their effect is unknown: a service may have accepted
  * the request and only the reply was lost.
  */
-export function unfinishedActions(
+function unfinishedActions(
   run: OrchestrationV2Run,
   turnItems: ReadonlyArray<OrchestrationV2TurnItem>,
 ): ReadonlyArray<string> {

@@ -447,7 +447,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/web/src/components/ui/standalone-page.tsx` | branding: show the complete wordmark once on standalone pages |
 | `apps/web/src/lib/bootError.ts` | branding: point startup recovery to the fork |
 | `apps/web/vite.config.ts` | branding: apply the name to packaged interface copy |
-| `knip.jsonc` | branding: pair the CommonJS build helpers with their declaration files |
+| `knip.jsonc` | branding: pair the CommonJS build helpers with their declaration files; fork-rules: register the proof command as a Knip entry point |
 | `packages/client-runtime/src/githubStarPrompt.ts` | branding: point the source link at the fork |
 | `packages/shared/src/cliRelease.ts` | branding: link to the fork for desktop downloads |
 | `scripts/export-brand-icons.ts` | branding: keep upstream icon generation separate from the fork artwork |

@@ -36,6 +36,12 @@ export const FEATURES: ReadonlyArray<Feature> = [
   },
   // Inbox
   {
+    id: "flat-tabs",
+    does: "An underline follows the active view in web and desktop tab groups.",
+    labels: ["flat-tabs"],
+    tests: [`${web}/inbox/InboxList.browser.test.tsx`],
+  },
+  {
     id: "inbox-sign-in",
     does: "A sign-in an agent asks for opens from the Inbox, and the agent goes on once it is done.",
     labels: ["inbox"],

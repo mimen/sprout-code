@@ -10,6 +10,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import { dismissContextMenu } from "../../contextMenuFallback";
 import { readLocalApi } from "../../localApi";
+import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { buildInboxEntryMenuItems, type InboxEntryMenuActionId } from "./inboxEntryMenu";
 import { InboxList } from "./InboxList";
 
@@ -96,6 +97,31 @@ function makeContextMenuHandler(
     });
   };
 }
+
+it("moves the underline with the active Inbox filter", async () => {
+  await using screen = await render(
+    <ToggleGroup defaultValue={["all"]}>
+      <ToggleGroupItem value="all">All</ToggleGroupItem>
+      <ToggleGroupItem value="quick">Quick</ToggleGroupItem>
+    </ToggleGroup>,
+  );
+  const all = screen.getByRole("button", { name: "All" });
+  const quick = screen.getByRole("button", { name: "Quick" });
+  const underlined = (element: Element) => {
+    const line = getComputedStyle(element, "::before");
+    return (
+      line.backgroundColor === getComputedStyle(element).color &&
+      line.bottom === "0px" &&
+      parseFloat(line.height) > 0 &&
+      parseFloat(line.height) < element.clientHeight / 2
+    );
+  };
+  expect(underlined(all.element())).toBe(true);
+  expect(underlined(quick.element())).toBe(false);
+  await quick.click();
+  expect(underlined(quick.element())).toBe(true);
+  expect(underlined(all.element())).toBe(false);
+});
 
 describe("InboxList right-click menu", () => {
   it("shows Snooze presets plus thread actions on open rows and dispatches the chosen action", async () => {
