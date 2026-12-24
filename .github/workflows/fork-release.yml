@@ -49,4 +49,5 @@ jobs:
         shell: zsh -e {0}
         run: |
           source "$HUB_ROOT/bin/env.zsh"
+          vp install
           scripts/fork/mobile-release.sh
