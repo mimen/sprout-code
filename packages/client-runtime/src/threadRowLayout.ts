@@ -1,9 +1,19 @@
 import { msg } from "gt-i18n";
+import { FORK_BOT_ROW_ITEMS, type ForkBotRowItemId } from "./forkBotRowLayout.ts"; // fork: bots
+
+export * from "./forkBotRowLayout.ts"; // fork: bots
+export * from "./forkCompactStatus.ts"; // fork: compact-status
+import { forkPinStoredLayout } from "./forkPinChip.ts"; // fork: pin-chip
+export * from "./forkPinChip.ts"; // fork: pin-chip
+export * from "./forkNoProject.ts"; // fork: no-project-label
+import { forkOwnerStoredLayout } from "./forkOwnerItem.ts"; // fork: owner-item
+export * from "./forkOwnerItem.ts"; // fork: owner-item
 
 const SIDEBAR_ROW_LINES = ["top", "middle", "bottom", "hidden"] as const;
 export type SidebarRowLine = (typeof SIDEBAR_ROW_LINES)[number];
 
 // Ids are stored in client settings, so never rename one.
+
 export const SIDEBAR_ROW_ITEMS = [
   { id: "title", label: msg("Thread title") },
   { id: "projectIcon", label: msg("Project icon") },
@@ -27,9 +37,12 @@ export const SIDEBAR_ROW_ITEMS = [
     })`Time and status`,
   },
   { id: "spacer", label: msg({ context: "flexible empty space in a layout" })`Spacer` },
+  { id: "pin", label: msg({ context: "the mark on a pinned thread" })`Pin` }, // fork: pin-chip
+  { id: "owner", label: msg("Collaborators") }, // fork: owner-item
 ] as const;
 
-export type SidebarRowItemId = (typeof SIDEBAR_ROW_ITEMS)[number]["id"];
+// fork: bots. Rows of a bot thread also take the bot's own items.
+export type SidebarRowItemId = (typeof SIDEBAR_ROW_ITEMS)[number]["id"] | ForkBotRowItemId;
 export type SidebarRowItemForm = "wide" | "compact" | "truncate" | "wrap";
 
 /**
@@ -42,6 +55,8 @@ const SIDEBAR_ROW_ITEM_FORMS: Partial<Record<SidebarRowItemId, ReadonlyArray<Sid
     environment: ["wide", "compact"],
     branch: ["wide", "compact"],
     title: ["truncate", "wrap"],
+    time: ["wide", "compact"], // fork: compact-status
+    owner: ["compact", "wide"], // fork: owner-item
   };
 
 /** The forms an item can take, in their default-first order; empty for items with one look. */
@@ -69,7 +84,7 @@ type MutableLayout = Record<SidebarRowLine, SidebarRowToken[]> & {
 };
 
 export type StoredSidebarRowLayout = Readonly<Record<string, ReadonlyArray<string>>>;
-type DefaultStoredLayout = Readonly<Record<SidebarRowLine, ReadonlyArray<string>>> & {
+export type DefaultStoredLayout = Readonly<Record<SidebarRowLine, ReadonlyArray<string>>> & {
   readonly keep?: ReadonlyArray<SidebarRowCollapsibleLine>;
 };
 
@@ -77,9 +92,10 @@ type DefaultStoredLayout = Readonly<Record<SidebarRowLine, ReadonlyArray<string>
 // The card as it looked before rows could be arranged, so nobody's sidebar changes until they edit
 // it. Running subagents is new; it only shows while a thread runs some.
 const DEFAULT_STORED_LAYOUT: DefaultStoredLayout = {
-  top: ["projectIcon", "projectName", "spacer", "time"],
+  top: ["projectIcon", "pin", "projectName", "spacer", "time"], // fork: pin-chip
   middle: ["title"],
   bottom: [
+    "owner:compact", // fork: owner-item
     "environment:wide",
     "spacer",
     "terminals",
@@ -91,7 +107,9 @@ const DEFAULT_STORED_LAYOUT: DefaultStoredLayout = {
   hidden: ["branch:wide"],
 };
 
-const ITEM_IDS = new Set<string>(SIDEBAR_ROW_ITEMS.map((item) => item.id));
+const ITEM_IDS = new Set<string>(
+  [...SIDEBAR_ROW_ITEMS, ...FORK_BOT_ROW_ITEMS].map((item) => item.id),
+); // fork: bots
 
 function parseToken(stored: string): Omit<SidebarRowToken, "key"> | null {
   const [id, form] = stored.split(":");
@@ -107,15 +125,16 @@ function parseToken(stored: string): Omit<SidebarRowToken, "key"> | null {
 export const MOBILE_DEFAULT_STORED_LAYOUT: DefaultStoredLayout = {
   top: ["projectIcon", "title:wrap", "time"],
   middle: [],
-  bottom: ["environment:wide", "spacer", "pullRequest", "agents"],
-  hidden: ["projectName", "branch:wide", "terminals", "subagents", "issues"],
+  bottom: ["owner:compact", "environment:wide", "spacer", "pullRequest", "agents"], // fork: owner-item
+  hidden: ["projectName", "branch:wide", "terminals", "subagents", "issues", "pin"], // fork: pin-chip
   keep: ["middle", "bottom"],
 };
 
 export function resolveSidebarRowLayout(
-  stored: StoredSidebarRowLayout,
+  savedLayout: StoredSidebarRowLayout, // fork: pin-chip, owner-item
   defaults: DefaultStoredLayout = DEFAULT_STORED_LAYOUT,
 ): SidebarRowLayout {
+  const stored = forkOwnerStoredLayout(forkPinStoredLayout(savedLayout, defaults), defaults); // fork: pin-chip, owner-item
   const placed = new Set<string>();
   let spacers = 0;
   const layout: MutableLayout = {

@@ -1,3 +1,5 @@
+import type { ForkBotsTabItem } from "../home/ForkBotsTabList"; // fork: bots-tab
+import type { ForkNeedsYouItem } from "../home/ForkNeedsYou"; // fork: bots
 import { useRef } from "react";
 import type { ThreadListV2ListItem } from "./threadListV2";
 import type { ThreadListV2ShelfSpacerItem } from "./thread-list-shelf-anchor";
@@ -5,7 +7,9 @@ import type { ThreadListV2ShelfSpacerItem } from "./thread-list-shelf-anchor";
 type ScrollAnchorItem =
   | ThreadListV2ListItem
   | ThreadListV2ShelfSpacerItem
-  | { readonly type: "v2-show-more"; readonly key: string };
+  | { readonly type: "v2-show-more"; readonly key: string }
+  | ForkBotsTabItem // fork: bots-tab
+  | ForkNeedsYouItem; // fork: bots
 
 interface AnchorSnapshot<ItemT extends ScrollAnchorItem> {
   readonly items: ReadonlyArray<ItemT>;

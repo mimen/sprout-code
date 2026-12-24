@@ -51,6 +51,7 @@ import {
   forgetAcknowledgedThreadMessage,
 } from "./acknowledged-thread-messages";
 import { appAtomRegistry } from "./atom-registry";
+import { forkNoResend } from "./forkOutboxNoResend"; // fork: live-turn-guard
 import { restoredNewTaskDraftKey } from "./new-task-draft-key";
 import {
   clearPendingThreadCreationOutcome,
@@ -1019,7 +1020,8 @@ export function createThreadOutboxDelivery(): {
       if (!isQueuedMessagePayloadCurrent(persistedMessage, deliveryRevision)) return;
     }
     if (!hasAccess()) return;
-    const deliveryResult = yield* deliveryCommand(threadEnvironment.startTurn, {
+    const deliveryResult = yield* deliveryCommand(forkNoResend(threadEnvironment.startTurn), {
+      // fork: live-turn-guard
       environmentId: queuedMessage.environmentId,
       input: {
         commandId: queuedMessage.commandId,
@@ -1205,7 +1207,8 @@ export function createThreadOutboxDelivery(): {
       };
     }
     launchedCreations.set(persistedMessage.messageId, { revision: deliveryRevision, workspace });
-    const deliveryResult = yield* deliveryCommand(threadEnvironment.startTurn, {
+    const deliveryResult = yield* deliveryCommand(forkNoResend(threadEnvironment.startTurn), {
+      // fork: live-turn-guard
       environmentId: queuedMessage.environmentId,
       input: buildProjectThreadStartTurnInput({
         projectId: creation.projectId,

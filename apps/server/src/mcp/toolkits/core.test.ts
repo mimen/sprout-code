@@ -374,6 +374,74 @@ it.effect("rejects an unknown organize target instead of archiving the calling t
   );
 });
 
+it.effect("rejects an unknown thread target instead of changing the calling thread", () => {
+  const dispatched: Array<unknown> = [];
+  const calls = [
+    {
+      name: "t3_thread_transfer",
+      arguments: {
+        action: "merge_back",
+        threadIds: ["other-thread"],
+        targetThreadId: "target-thread",
+      },
+    },
+    {
+      name: "t3_queue",
+      arguments: { action: "cancel", threadIds: ["other-thread"], queuedRunId: "run-1" },
+    },
+    {
+      name: "t3_thread_configure",
+      arguments: {
+        threadIds: ["other-thread"],
+        modelSelection: { instanceId: "codex", model: "gpt" },
+      },
+    },
+    // A misplaced key inside an argument is named too, where it was once dropped without a word.
+    {
+      name: "t3_thread_configure",
+      arguments: {
+        modelSelection: { instanceId: "codex", model: "gpt", threadIds: ["other-thread"] },
+      },
+    },
+    {
+      name: "t3_thread_transfer",
+      arguments: {
+        action: "fork",
+        sourcePoint: { type: "latest_stable", threadIds: ["other-thread"] },
+      },
+    },
+  ] as const;
+  return Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    for (const call of calls) {
+      const outcome = yield* server
+        .callTool(call)
+        .pipe(
+          Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+          Effect.provideService(McpSchema.McpServerClient, client),
+          Effect.result,
+        );
+      expect(outcome, call.name).toMatchObject({
+        _tag: "Failure",
+        failure: { message: expect.stringMatching(/Unknown argument "threadIds"|\["threadIds"\]/) },
+      });
+    }
+    expect(dispatched).toEqual([]);
+  }).pipe(
+    Effect.provide(
+      layerThreadServer({
+        seedThreads: [McpToolAccessTestkit.liveThreadShell(threadId)],
+        wrapThreads: (real) => ({
+          dispatch: (command) =>
+            Effect.sync(() => {
+              dispatched.push(command);
+            }).pipe(Effect.andThen(real.dispatch(command))),
+        }),
+      }),
+    ),
+  );
+});
+
 it.effect("keeps unexpected handler defects private through the production registration", () =>
   Effect.gen(function* () {
     const server = yield* McpServer.McpServer;
@@ -533,6 +601,93 @@ it.effect("a client caller targets any thread within its ceiling and cannot act 
     ),
   ),
 );
+
+it.effect("search names the calling thread, so an agent can tell its own match apart", () => {
+  const layerSupport = layerCoreSupport({
+    seedThreads: [McpToolAccessTestkit.liveThreadShell(threadId)],
+  });
+  return Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    const search = (invocation: McpInvocationContext.McpInvocationScope, within: object = {}) =>
+      server
+        .callTool({ name: "t3_thread_search", arguments: { query: "release notes", ...within } })
+        .pipe(
+          Effect.provideService(McpInvocationContext.McpInvocationContext, invocation),
+          Effect.provideService(McpSchema.McpServerClient, client),
+        );
+
+    const fromThread = yield* search(scope);
+    expect(fromThread.structuredContent).toMatchObject({
+      currentThreadId: threadId,
+      matches: [
+        { threadId },
+        { threadId: "earlier-thread" },
+        // fork: fleet-search. A picker answer keeps its author and time on the wire.
+        { source: "picker", author: "user", messageCreatedAt: "2026-11-27T00:09:00.000Z" },
+      ],
+    });
+
+    const fromClient = yield* search(clientScope("auto"));
+    expect(fromClient.structuredContent).toMatchObject({ currentThreadId: null });
+
+    // fork: fleet-search. One thread is searched wherever it is, not only in the caller's project.
+    const inThread = yield* search(scope, { threadId: "thread-of-another-project" });
+    expect(inThread.structuredContent).toMatchObject({
+      matches: [{ threadId: "thread-of-another-project", projectId: "project:elsewhere" }],
+    });
+  }).pipe(
+    Effect.provide(
+      McpHttpServer.layerThreadToolkit.pipe(
+        Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+        Layer.provide(
+          Layer.effect(
+            ThreadSearch.ThreadSearch,
+            Effect.map(ThreadSearch.ThreadSearch, (real) =>
+              ThreadSearch.ThreadSearch.of({
+                ...real,
+                searchThreads: (input) =>
+                  Effect.succeed({
+                    matches: input.threadId
+                      ? [
+                          {
+                            threadId: input.threadId,
+                            projectId: ProjectId.make("project:elsewhere"),
+                            title: "Release notes",
+                            source: "title" as const,
+                            snippet: "",
+                            messageCreatedAt: null,
+                          },
+                        ].filter(({ projectId }) => (input.projectId ?? projectId) === projectId)
+                      : [
+                          ...[threadId, ThreadId.make("earlier-thread")].map((id) => ({
+                            threadId: id,
+                            projectId: ProjectId.make("project:mcp-test"),
+                            title: "Release notes",
+                            source: "title" as const,
+                            snippet: "",
+                            messageCreatedAt: null,
+                          })),
+                          // fork: fleet-search
+                          {
+                            threadId: ThreadId.make("picker-thread"),
+                            projectId: ProjectId.make("project:mcp-test"),
+                            title: "Release bot",
+                            source: "picker" as const,
+                            author: "user" as const,
+                            snippet: "Ship the release notes? Yes",
+                            messageCreatedAt: "2026-11-27T00:09:00.000Z",
+                          },
+                        ],
+                  }),
+              }),
+            ),
+          ).pipe(Layer.provide(layerSupport)),
+        ),
+        Layer.provide(layerSupport),
+      ),
+    ),
+  );
+});
 
 it.effect("a read-only client reads threads and is refused every write before it runs", () =>
   Effect.gen(function* () {
@@ -1125,3 +1280,200 @@ it.effect("only the caller that prepared a pending upload can discard it", () =>
     ),
   ),
 );
+
+it.effect("rejects an unknown attachment target instead of sending to the calling thread", () => {
+  const read: Array<string> = [];
+  return Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    const outcome = yield* server
+      .callTool({
+        name: "t3_thread_send_attachments",
+        arguments: {
+          threadIds: ["other-thread"],
+          attachments: [
+            {
+              type: "image",
+              id: "owned-image",
+              name: "shot.png",
+              mimeType: "image/png",
+              sizeBytes: 4,
+            },
+          ],
+        },
+      })
+      .pipe(
+        Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+        Effect.provideService(McpSchema.McpServerClient, client),
+        Effect.result,
+      );
+    expect(read).toEqual([]);
+    expect(outcome).toMatchObject({
+      _tag: "Failure",
+      failure: { message: expect.stringContaining('Unknown argument "threadIds"') },
+    });
+  }).pipe(
+    Effect.provide(
+      McpHttpServer.layerAttachmentToolkit.pipe(
+        Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+        Layer.provide(AssetSigner.layer),
+        Layer.provide(
+          layerCoreSupport({
+            prefix: "t3-mcp-attachment-target-",
+            seedThreads: [McpToolAccessTestkit.liveThreadShell(threadId)],
+            wrapThreads: (real) => ({
+              getProjectThreadRecords: (input, fields, filter) =>
+                Effect.sync(() => {
+                  read.push(input.threadId);
+                }).pipe(Effect.andThen(real.getProjectThreadRecords(input, fields, filter))),
+            }),
+          }),
+        ),
+      ),
+    ),
+  );
+});
+
+it.effect("replays an attachment send after the client loses the reply", () => {
+  const turns: Array<McpToolkitSupport.ScriptedStartedTurn> = [];
+  return Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    const threads = yield* ThreadManagement.ThreadManagementService;
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const config = yield* ServerConfig.ServerConfig;
+    const call = (
+      name: string,
+      args: Record<string, unknown>,
+      invocation = clientScope("full-access"),
+    ) =>
+      server
+        .callTool({ name, arguments: args })
+        .pipe(
+          Effect.provideService(McpInvocationContext.McpInvocationContext, invocation),
+          Effect.provideService(McpSchema.McpServerClient, client),
+        );
+    const upload = { type: "image", name: "shot.png", mimeType: "image/png", sizeBytes: 4 };
+    const prepared = yield* call("t3_attachment_prepare_upload", { upload });
+    const { attachmentId } = prepared.structuredContent as { readonly attachmentId: string };
+    yield* fs.writeFile(path.join(config.attachmentsDir, `${attachmentId}.png`), new Uint8Array(4));
+    const input = {
+      threadId,
+      clientRequestId: "lost-reply",
+      message: "Check this",
+      attachments: [{ ...upload, id: attachmentId }],
+    };
+    const send = (args: Record<string, unknown>, caller = clientScope("full-access")) =>
+      call("t3_thread_send_attachments", args, caller);
+    const [original, concurrent] = yield* Effect.all([send(input), send(input)], {
+      concurrency: 2,
+    });
+    expect(original.isError).toBe(false);
+    expect(concurrent.structuredContent).toEqual(original.structuredContent);
+    expect((yield* call("t3_attachment_discard", { attachmentId })).isError).toBe(false);
+
+    const retry = yield* send(input);
+    expect(retry.structuredContent).toEqual(original.structuredContent);
+    expect(declaredFailure(yield* send(input, clientScope("approval-required")))).toMatchObject({
+      code: "runtime_mode_escalation_denied",
+    });
+    expect(declaredFailure(yield* send({ ...input, message: "Different" }))).toMatchObject({
+      code: "invalid_request",
+    });
+    expect(
+      declaredFailure(
+        yield* send({
+          ...input,
+          attachments: [{ ...upload, id: attachmentId, name: "other.png" }],
+        }),
+      ),
+    ).toMatchObject({ code: "invalid_request" });
+    const records = yield* threads.getThreadRecords(threadId, ["messages", "runs"]);
+    expect(records.messages).toHaveLength(1);
+    expect(records.runs).toHaveLength(1);
+    expect(retry.structuredContent).toMatchObject({
+      threadId,
+      messageId: records.messages[0]!.id,
+      runId: records.runs[0]!.id,
+    });
+    expect(yield* fs.readDirectory(config.attachmentsDir)).toHaveLength(1);
+
+    const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+    yield* worker.drain();
+    expect(turns).toHaveLength(1);
+    expect(turns[0]!.turn).toMatchObject({
+      runId: records.runs[0]!.id,
+      message: {
+        messageId: records.messages[0]!.id,
+        attachments: records.messages[0]!.attachments,
+      },
+    });
+
+    const fresh = {
+      threadId,
+      message: input.message,
+      attachments: records.messages[0]!.attachments,
+    };
+    const other = clientScope("full-access", "other");
+    expect((yield* send({ ...fresh, clientRequestId: input.clientRequestId }, other)).isError).toBe(
+      false,
+    );
+    expect((yield* send({ ...fresh, clientRequestId: "next" })).isError).toBe(false);
+    expect((yield* send(fresh)).isError).toBe(false);
+    expect((yield* send(fresh)).isError).toBe(false);
+    const after = yield* threads.getThreadRecords(threadId, ["messages"]);
+    expect(after.messages.filter((message) => message.createdBy === "agent")).toHaveLength(5);
+
+    // A send dispatch rejected replays that rejection on a retry with the same key.
+    const quote = `[Assistant quote](${formatAssistantCitationHref({
+      version: 1,
+      environmentId,
+      threadId,
+      messageId: MessageId.make("mcp-core-quoted"),
+      text: "quoted",
+      start: 0,
+      end: 6,
+      prefix: "",
+      suffix: "",
+    })})`;
+    const tooLongPrepared = yield* call("t3_attachment_prepare_upload", { upload });
+    const tooLongId = (tooLongPrepared.structuredContent as { readonly attachmentId: string })
+      .attachmentId;
+    yield* fs.writeFile(path.join(config.attachmentsDir, `${tooLongId}.png`), new Uint8Array(4));
+    const tooLong = {
+      threadId,
+      clientRequestId: "too-long",
+      message: quote + "x".repeat(120_000 - quote.length),
+      attachments: [{ ...upload, id: tooLongId }],
+    };
+    const rejected = declaredFailure(yield* send(tooLong));
+    expect(rejected).toMatchObject({
+      code: "orchestration_error",
+      message: expect.stringContaining("after expanding quotes"),
+    });
+    expect(declaredFailure(yield* send(tooLong))).toEqual(rejected);
+    expect((yield* call("t3_attachment_discard", { attachmentId: tooLongId })).isError).toBe(false);
+    expect(declaredFailure(yield* send(tooLong))).toEqual(rejected);
+  }).pipe(
+    Effect.provide(
+      McpHttpServer.layerAttachmentToolkit.pipe(
+        Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+        Layer.provide(AssetSigner.layer),
+        Layer.provideMerge(
+          layerCoreSupport({
+            seedThreads: [McpToolAccessTestkit.liveThreadShell(threadId, { activeRunId: null })],
+            adapterRegistry: ProviderAdapterRegistry.layerSingle(
+              McpToolkitSupport.makeScriptedProviderAdapter({
+                instanceId: ProviderInstanceId.make("codex"),
+                driver: ProviderDriverKind.make("codex"),
+                model: "gpt-5",
+                cwd: process.cwd(),
+                capabilities: CodexProviderCapabilities,
+                turns,
+              }),
+            ),
+          }),
+        ),
+      ),
+    ),
+  );
+});

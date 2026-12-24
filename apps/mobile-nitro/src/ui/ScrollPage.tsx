@@ -53,6 +53,10 @@ function flattenFragments(children: ReactNode, prefix = ""): ReactNode[] {
  */
 export function ScrollPage(props: {
   readonly children: ReactNode;
+  readonly bottomAccessory?: ReactNode; // fork: inbox
+  /** fork: inbox. Moves a lazy page to the child with this key. */
+  readonly forkAnchor?: { readonly key: string; readonly alignment: number } | undefined;
+  readonly onForkScroll?: ((offset: number) => void) | undefined;
   readonly gap?: number;
   readonly paddingTop?: number;
   readonly paddingBottom?: number;
@@ -72,6 +76,13 @@ export function ScrollPage(props: {
   const blocks = flattenFragments(props.children);
   const gap = props.gap ?? 0;
   const inset = props.paddingHorizontal ?? 0;
+
+  // fork: inbox. React prefixes the key a child was given.
+  const anchorKey = props.forkAnchor
+    ? flattenFragments(props.children)
+        .map((node) => (isValidElement(node) ? String(node.key) : ""))
+        .find((key) => key.endsWith(`$${props.forkAnchor!.key}`))
+    : undefined;
 
   // The native List owns its rows outside React, so each render hands it the current children.
   useEffect(() => {
@@ -96,12 +107,21 @@ export function ScrollPage(props: {
           top: props.paddingTop ?? 0,
           bottom: props.paddingBottom ?? 0,
         }}
+        // fork: inbox
+        {...(anchorKey && props.forkAnchor
+          ? {
+              anchorItem: { type: "block", key: anchorKey, alignment: props.forkAnchor.alignment },
+            }
+          : {})}
+        {...(props.onForkScroll
+          ? { onScroll: (event) => props.onForkScroll?.(event.contentOffset.y) }
+          : {})}
         layout={{ flex: 1 }}
         {...(props.refreshControl === undefined ? {} : { refreshControl: props.refreshControl })}
         {...(props.background === undefined ? {} : { style: { background: props.background } })}
       />
       {/* KeyboardInset rides its last child on the keyboard; an empty one leaves only the inset. */}
-      <View layout={{ height: 0 }} />
+      {props.bottomAccessory ?? <View layout={{ height: 0 }} />}
     </KeyboardInset>
   );
 }

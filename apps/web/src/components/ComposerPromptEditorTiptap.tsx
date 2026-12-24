@@ -63,6 +63,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { composerPromptTypography } from "./chat/forkComposerTypography"; // fork: inbox
 import { EditorContent, useEditor } from "@tiptap/react";
 
 import {
@@ -2522,7 +2523,8 @@ function ComposerPromptEditorTiptapInner(
         <ComposerCitationCommentContext value={citationCommentActions}>
           <div
             className={cn(
-              "relative grid grid-cols-[minmax(0,1fr)] font-(family-name:--font-composer,var(--font-sans)) text-(length:--font-size-prompt,var(--text-sm)) max-sm:pointer-coarse:text-(length:--font-size-prompt-touch)",
+              "relative grid grid-cols-[minmax(0,1fr)]",
+              composerPromptTypography, // fork: inbox
               containerClassName,
             )}
           >

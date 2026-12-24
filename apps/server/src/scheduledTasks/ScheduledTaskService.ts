@@ -1,3 +1,4 @@
+import { forkOnceRetryNextRunAt } from "./forkOnceRetry.ts"; // fork: live-turn-guard
 import {
   CommandId,
   MessageId,
@@ -1417,7 +1418,8 @@ export const layer = Layer.effect(
             lastRunAt: startedAtIso,
             nextRunAt: movedOff
               ? null
-              : nextRunAfterRun({ ...scheduleSource, lastRunAt: startedAtIso }, completedAt),
+              : (nextRunAfterRun({ ...scheduleSource, lastRunAt: startedAtIso }, completedAt) ??
+                forkOnceRetryNextRunAt(scheduleSource, completedAt, runSucceeded, result)), // fork: live-turn-guard
             lastRunStatus,
             lastRunError,
             runCount: scheduleSource.runCount + 1,

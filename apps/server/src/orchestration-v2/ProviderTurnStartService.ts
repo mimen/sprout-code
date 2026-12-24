@@ -1,3 +1,5 @@
+import { withOneShotInstruction } from "@t3tools/shared/forkOneShot"; // fork: one-shot
+import { forkLoadUndeliveredNote } from "./forkUndeliveredDelegatedTasks.ts"; // fork: live-turn-guard
 import { WORKSPACE_MISSING_ERROR_CODE, missingWorkspaceMessage } from "@t3tools/contracts";
 import { classifyCodexManagedError } from "../provider/CodexManagedErrors.ts";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
@@ -94,6 +96,7 @@ import {
   knownProviderFailureMessage,
   makeProviderFailure,
 } from "@t3tools/provider-core/server/failure";
+import { withUserDevice } from "@t3tools/provider-core/server/runtimeInstructions";
 import * as RunExecutionService from "./RunExecutionService.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
 import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
@@ -1747,13 +1750,22 @@ export const layer: Layer.Layer<
         session.driver === "claudeAgent" ||
         session.providerSession.capabilities.turns.supportsNativeGoals === true;
       const goalCommand = goalDriver && parseGoalCommand(providerMessage) !== null;
-      const { promptText, promptAttachments, carriedSteerMessageIds } = yield* restartSteerPrompt({
+      const {
+        promptText: steerPromptText,
+        promptAttachments,
+        carriedSteerMessageIds,
+      } = yield* restartSteerPrompt({
         attempt,
         attempts: projection.attempts,
         providerMessage,
         manualResume,
         supportsReceipts: session.supportsRestartSteerReceipts?.() === true,
       }).pipe(Effect.provideService(ProjectionStore.ProjectionStoreV2, projectionStore));
+      // fork: one-shot
+      const promptText = withOneShotInstruction(
+        withUserDevice(steerPromptText, providerMessage.sender),
+        providerMessage.context,
+      );
       // Part of the user text, so every way a turn starts carries it, after the user's own words.
       const userText =
         run.outputSchema === undefined || goalCommand || isProviderCommand(providerMessage)
@@ -1796,6 +1808,13 @@ export const layer: Layer.Layer<
                 { subagentRunIds: stoppedRunIds },
               )).subagents,
             });
+      const undeliveredDelegatedNote = yield* forkLoadUndeliveredNote(
+        projectionStore,
+        projection,
+        run,
+        providerThread.id,
+        compactionMessageIds(),
+      ); // fork: live-turn-guard
       const restartNote = [
         !compactionMessageIds().has(run.userMessageId) &&
         previousTurnInterruptedOnFailure({ run, runs: projection.runs, providerTurns })
@@ -1805,6 +1824,7 @@ export const layer: Layer.Layer<
           ? ""
           : restartCancelledBackgroundWorkNote(restartCancelledWork),
         stoppedTasks.length === 0 ? "" : stoppedDelegatedTasksNote(stoppedTasks),
+        undeliveredDelegatedNote, // fork: live-turn-guard
       ]
         .filter((part) => part !== "")
         .join("\n\n");
@@ -2041,7 +2061,11 @@ export const layer: Layer.Layer<
           });
           const createdAt = yield* DateTime.now;
           const history = yield* projectionStore.getTurnStartHistory(input.threadId);
-          const boundary = contextBoundaryOrdinal({ runs: projection.runs, turnItems: history });
+          const boundary = contextBoundaryOrdinal({
+            thread: projection.thread, // fork: bots
+            runs: projection.runs,
+            turnItems: history,
+          });
           const from = Math.max(1, boundary);
           // One kept-run predicate feeds both the stored range and the item filter below, so
           // coverage cannot claim a run the filter excludes. Seeding at `from` preserves

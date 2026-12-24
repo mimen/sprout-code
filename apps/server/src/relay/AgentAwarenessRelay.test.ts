@@ -1,3 +1,4 @@
+import { pickerThreads } from "./forkPickerThreads.testkit.ts"; // fork: urgent-picker-push
 import { assert, describe, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import {
@@ -670,6 +671,42 @@ describe("AgentAwarenessRelay", () => {
       assert.equal(publications.length, 2);
       assert.equal(publications[1]?.state?.threadTitle, "Renamed thread");
     }),
+  );
+
+  it.effect.each(["command", "user_input"] as const)(
+    "publishes a second top-level %s wait that replaces the first",
+    (kind) =>
+      Effect.gen(function* () {
+        const { relay, currentShell, publications } = yield* makeTestRelay();
+        const waitOn = (id: string, at: string) => {
+          const time = DateTime.makeUnsafe(at);
+          return Ref.set(
+            currentShell,
+            shell({
+              updatedAt: time,
+              pendingRuntimeRequest: { id: RuntimeRequestId.make(id), kind, createdAt: time },
+            }),
+          );
+        };
+        yield* waitOn("request-a", NOW);
+        // fork: urgent-picker-push
+        const guarded = yield* makeTestRelay({ readShell: () => Ref.get(currentShell) }).pipe(
+          Effect.provide(pickerThreads),
+        );
+        yield* guarded.relay.publishThread(THREAD_ID);
+        assert.equal(
+          guarded.publications.some(({ state }) => state !== null),
+          kind === "command",
+        );
+        yield* relay.publishThread(THREAD_ID);
+        yield* relay.publishThread(THREAD_ID);
+        assert.equal(publications.length, 1);
+
+        yield* waitOn("request-b", "2026-09-04T12:01:00.000Z");
+        yield* relay.publishThread(THREAD_ID);
+        assert.equal(publications.length, 2);
+        assert.equal(publications[1]?.state?.updatedAt, "2026-09-04T12:01:00.000Z");
+      }),
   );
 
   it.effect(

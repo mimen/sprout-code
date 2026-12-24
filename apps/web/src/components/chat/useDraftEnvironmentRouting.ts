@@ -1,3 +1,4 @@
+import { rememberScratchMachine } from "../../hooks/useScratchProject.forkMachine";
 import { msg, useGT } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
@@ -563,6 +564,7 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
           : {};
       carryFanoutSelections(currentDraft, target.environmentId);
       if (activeProjectIsScratch) {
+        rememberScratchMachine(target.environmentId); // fork: scratch-machine
         setLogicalProjectDraftThreadId(
           deriveLogicalProjectKeyFromSettings(destination, projectGroupingSettings),
           projectRef,

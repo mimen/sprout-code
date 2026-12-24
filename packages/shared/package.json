@@ -4,6 +4,10 @@
   "type": "module",
   "exports": {
     "./read-aloud": "./src/readAloud.ts",
+    "./forkOneShot": {
+      "types": "./src/forkOneShot.ts",
+      "import": "./src/forkOneShot.ts"
+    },
     "./formatBytes": {
       "types": "./src/formatBytes.ts",
       "import": "./src/formatBytes.ts"

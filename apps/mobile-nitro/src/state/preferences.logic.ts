@@ -292,6 +292,8 @@ const Preferences = Schema.Struct({
   connectionTracesEnabled: Schema.Boolean,
   threadListWorkingShelfExpanded: Schema.Boolean,
   threadListCollapsedProjectFolders: Schema.Array(Schema.String),
+  forkKeptBots: Schema.Array(Schema.String), // fork: bot suggestions
+  forkDismissedBots: Schema.Array(Schema.String),
   threadListSnoozedShelfExpanded: Schema.Boolean,
   threadListSettledShelfExpanded: Schema.Boolean,
   /** Accounts that chose "Don't show this again" on the post-sign-in T3 Connect sheet. */
@@ -355,6 +357,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   connectionTracesEnabled: true,
   threadListWorkingShelfExpanded: false,
   threadListCollapsedProjectFolders: [],
+  forkKeptBots: [], // fork: bot suggestions
+  forkDismissedBots: [],
   threadListSnoozedShelfExpanded: false,
   threadListSettledShelfExpanded: false,
   connectOnboardingOptOutAccounts: [],
@@ -513,6 +517,8 @@ export function decodePreferences(raw: string | undefined): Preferences {
       record.threadListWorkingShelfExpanded,
       DEFAULT_PREFERENCES.threadListWorkingShelfExpanded,
     ),
+    forkKeptBots: decodeUniqueKeys(record.forkKeptBots, []), // fork: bot suggestions
+    forkDismissedBots: decodeUniqueKeys(record.forkDismissedBots, []),
     threadListCollapsedProjectFolders: Array.isArray(record.threadListCollapsedProjectFolders)
       ? [
           ...new Set(

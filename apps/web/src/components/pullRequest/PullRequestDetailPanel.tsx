@@ -81,6 +81,8 @@ import { useLiveRefresh } from "~/hooks/useLiveRefresh";
 import { pullRequestEnvironment, usePullRequestTurnRefresh } from "~/state/pullRequests";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useAtomCommand } from "~/state/use-atom-command";
+import { InboxApproveToLand } from "../inbox/InboxApproveToLand"; // fork: inbox
+import { type ForkLanding, whileLanding } from "./forkLanding"; // fork: inbox
 import { PullRequestStackMenu } from "./PullRequestStackMenu";
 import { pullRequestCompletionScope } from "./PullRequestMarkdownTextarea";
 import { PullRequestChangeBreakdownStat } from "./PullRequestChangeBreakdownStat";
@@ -387,6 +389,8 @@ function linkedTab(anchor: PullRequestAnchor | null): PullRequestDetailTab | nul
 // restored position and its scroll compensation would move the view.
 const condensedByScopeKey = new Map<string, Partial<Record<PullRequestDetailTab, boolean>>>();
 
+const canPerformWhileLanding = whileLanding(canPerformPullRequestAction); // fork: inbox
+
 export function PullRequestDetailPanel({
   environmentId,
   shortcutsEnabled,
@@ -407,6 +411,8 @@ export function PullRequestDetailPanel({
   onRevealSettled,
   initialTab = "summary",
   onTabChange,
+  startCondensed = false,
+  landing,
 }: {
   environmentId: EnvironmentId;
   shortcutsEnabled: boolean;
@@ -437,6 +443,9 @@ export function PullRequestDetailPanel({
   onRevealSettled?: ((revealUrl: string) => void) | undefined;
   initialTab?: PullRequestDetailTab;
   onTabChange?: ((tab: PullRequestDetailTab) => void) | undefined;
+  /** fork: inbox. The header opens the way scrolling leaves it, where something else names the PR. */
+  startCondensed?: boolean;
+  landing?: ForkLanding | undefined; // fork: inbox
 }) {
   const gt = useGT();
   const resolve = useMessages();
@@ -611,7 +620,7 @@ export function PullRequestDetailPanel({
   const [condensedByTab, setCondensedByTab] = useState<
     Partial<Record<PullRequestDetailTab, boolean>>
   >(() => condensedByScopeKey.get(tabScopeKey) ?? {});
-  const condensed = condensedByTab[tab] ?? false;
+  const condensed = condensedByTab[tab] ?? startCondensed; // fork: inbox
   const scrollerByTab = useRef<Partial<Record<PullRequestDetailTab, HTMLElement | null>>>({});
   // Fresh ref callbacks would detach and reattach every scroller on each render.
   const [scrollerRefs] = useState(() => ({
@@ -1603,6 +1612,7 @@ export function PullRequestDetailPanel({
     TABS.filter((item) => isTabAvailable(item.value)),
     resolve,
   );
+  const canPerformPullRequestAction = canPerformWhileLanding(landing); // fork: inbox
   const can = (action: PullRequestAction) =>
     detail?.capabilities.actions.includes(action) === true &&
     detail.viewerPermissions.actions.includes(action);
@@ -1847,7 +1857,7 @@ export function PullRequestDetailPanel({
                   }}
                 />
               ) : null}
-              {viewerReview !== null ? (
+              {viewerReview !== null && !landing ? ( // fork: inbox. Two approvals side by side read as one.
                 <PullRequestApproveAction
                   key={pullRequestKey}
                   environmentId={environmentId}
@@ -1865,6 +1875,14 @@ export function PullRequestDetailPanel({
                   approvalAdvisory={approvalAdvisory}
                   onFinishReview={() => setOpenReviewRequest((count) => count + 1)}
                   onApproved={refreshDetail}
+                />
+              ) : null}
+              {/* fork: inbox */}
+              {landing?.approve !== undefined && detail.state === "open" && !detail.isDraft ? (
+                <InboxApproveToLand
+                  shown={{ ...detail, headSha: shownHeadSha }}
+                  approve={landing.approve}
+                  showNewest={() => refetchFromHost().then(() => setSeenHead(null))}
                 />
               ) : null}
               <PullRequestPrimaryAction
@@ -2343,7 +2361,7 @@ export function PullRequestDetailPanel({
           const scroller = scrollerByTab.current[tab];
           if (event.target !== scroller || scroller === null || scroller === undefined) return;
           const top = scroller.scrollTop;
-          const previous = condensedByTab[tab] ?? false;
+          const previous = condensed; // fork: inbox
           const foldHeight = foldRef.current?.scrollHeight ?? 0;
           let next = previous;
           if (previous) {

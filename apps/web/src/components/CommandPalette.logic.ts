@@ -1,3 +1,5 @@
+import type { ForkPaletteBot } from "@t3tools/client-runtime/state/fork-bot-search"; // fork: bots
+import { forkBotResults, forkOpenBots } from "./CommandPalette.forkSearch"; // fork: bots
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
   foldSearchQuery,
@@ -233,6 +235,7 @@ export interface CommandPaletteItem {
   /** Thread rows rank by this, with use history, instead of by `searchTerms`. */
   readonly threadSearch?: ThreadSearchSubject;
   readonly threadRef?: ScopedThreadRef;
+  readonly forkBot?: ForkPaletteBot; // fork: bots
   /** Shown in place of the description when the match is not in the title. */
   readonly matchHint?: SearchMatchHint;
   readonly icon: ReactNode;
@@ -484,6 +487,10 @@ export function buildThreadActionItems<TThread extends BuildThreadActionItemsThr
     activeThread?: Pick<Thread, "environmentId" | "id">;
     projectByKey: ReadonlyMap<string, Pick<Project, "title"> & { readonly isScratch?: boolean }>;
     icon: ReactNode;
+    forkBotItem?: (
+      thread: TThread,
+      environmentLabel?: string | null,
+    ) => CommandPaletteActionItem | null; // fork: bots
     renderLeadingContent?: (thread: TThread) => ReactNode;
     renderTrailingContent?: (thread: TThread) => ReactNode;
     renderDescription?: (thread: TThread, meta: { projectTitle: string | undefined }) => ReactNode;
@@ -497,6 +504,8 @@ export function buildThreadActionItems<TThread extends BuildThreadActionItemsThr
   const visibleThreads = filterSearchableThreads(input.threads);
 
   return visibleThreads.map((thread) => {
+    const bot = input.forkBotItem?.(thread, input.environmentLabelOf?.(thread)); // fork: bots
+    if (bot) return bot;
     const project = input.projectByKey.get(`${thread.environmentId}:${thread.projectId}`);
     const projectTitle = project?.title;
     const searchableProjectTitle = project?.isScratch ? null : projectTitle;
@@ -585,7 +594,10 @@ function scorePaletteItem(
   now: number,
   options: { readonly typos: boolean },
 ) {
-  if (item.threadSearch) return scoreThreadSearch(normalizedQuery, item.threadSearch, now, options);
+  if (item.threadSearch) {
+    const match = scoreThreadSearch(normalizedQuery, item.threadSearch, now, options);
+    if (match || !item.forkBot) return match; // fork: bots also match their file and team names.
+  }
   // The title names the item; search terms are keywords. Ranges index the
   // first term, so they only highlight a title that is that term.
   const name = typeof item.title === "string" ? item.title : item.searchTitle;
@@ -634,6 +646,10 @@ export function filterCommandPaletteGroups(
     );
   }
 
+  // fork: bots
+  if (!input.isInSubmenu && input.query.startsWith("@")) {
+    return forkBotResults(input.threadSearchItems, input.query, resolve);
+  }
   const isActionsFilter = input.query.startsWith(">");
   const searchQuery = isActionsFilter ? input.query.slice(1) : input.query;
   const normalizedQuery = foldSearchQuery(searchQuery);
@@ -642,7 +658,9 @@ export function filterCommandPaletteGroups(
     if (isActionsFilter) {
       return input.activeGroups.filter((group) => group.value === "actions");
     }
-    return [...input.activeGroups];
+    return input.isInSubmenu
+      ? [...input.activeGroups]
+      : [...input.activeGroups, ...forkOpenBots(input.threadSearchItems, resolve)]; // fork: bots
   }
 
   let baseGroups = [...input.activeGroups];
@@ -664,11 +682,17 @@ export function filterCommandPaletteGroups(
         items: input.allOptions.nestedItems,
       });
     }
-    if (input.threadSearchItems.length > 0) {
+    // fork: bots participate in the same ranking and message deduplication.
+    const bots = input.threadSearchItems.filter((item) => item.forkBot);
+    if (bots.length)
+      searchableGroups.push({ value: "bots-search", label: resolve(msg("Bots")), items: bots });
+    if (input.threadSearchItems.length > bots.length) {
       searchableGroups.push({
         value: "threads-search",
         label: resolve(msg("Threads")),
-        items: input.threadSearchItems,
+        items: bots.length
+          ? input.threadSearchItems.filter((item) => !item.forkBot)
+          : input.threadSearchItems,
       });
     }
     if (input.projectSearchItems.length > 0) {

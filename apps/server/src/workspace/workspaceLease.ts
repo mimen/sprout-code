@@ -42,6 +42,10 @@ export const withWorkspaceLease = <A, E, R>(
   effect: Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E, R> => workspaceLease(cwd, EXCLUSIVE, effect);
 
+// fork: live-turn-guard
+export const workspaceLeaseKeys = (roots: ReadonlyArray<string>) =>
+  Effect.forEach(roots, (root) => withCanonicalKey(root, Effect.succeed), { concurrency: 8 });
+
 /** Waits out exclusive holders of the folder; shared holders never wait on each other. */
 const withSharedWorkspaceLease = <A, E, R>(
   cwd: string,

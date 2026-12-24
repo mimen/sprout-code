@@ -13,6 +13,7 @@ import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import * as Schema from "effect/Schema";
 import { useLayoutEffect, useState } from "react";
+import { ForkSnoozeField } from "../ForkSnoozeField"; // fork: natural-snooze
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useUiStateStore } from "../../uiStateStore";
 import {
@@ -67,7 +68,9 @@ import {
 } from "../ui/menu";
 
 type Thread = EnvironmentThreadShell;
-interface Outline {
+// fork: bots. Only upstream's own sections group their threads.
+type Outline = AnyOutline & { readonly section: Exclude<SidebarSection, "bots" | "needs"> };
+interface AnyOutline {
   readonly id: string;
   readonly group: ThreadGroup;
   readonly members: readonly Thread[];
@@ -150,7 +153,9 @@ function sidebarOutlines(
   const result = new Map<string, Outline>();
   const settledGroups = threadGroups(settledThreads);
   for (const [section, threads] of sections) {
-    for (const [groupId, members] of threadGroups(threads)) {
+    if (section === "bots" || section === "needs") continue; // fork: bots
+    // fork: flat-settled. Settled rows never get group outlines.
+    for (const [groupId, members] of threadGroups(section === "settled" ? [] : threads)) {
       const keys = members.map((t) => scopedThreadKey(scopeThreadRef(t.environmentId, t.id)));
       const id = `group:${section}:${groupId}`;
       const outline = {
@@ -349,9 +354,20 @@ export function SidebarThreadGroup(props: {
         <ChevronDownIcon
           className={cn("size-3 shrink-0 text-icon-muted", collapsed && "-rotate-90")}
         />
-        <span className="min-w-0 flex-1 truncate" dir={textDirection(group.name)}>
+        <span
+          // fork: pin-chip. The pin follows the name, so the pin takes the free space.
+          className={cn("min-w-0 truncate", section !== "pinned" && "flex-1")}
+          dir={textDirection(group.name)}
+        >
           {group.name}
         </span>
+        {section === "pinned" ? ( // fork: pin-chip
+          <PinIcon
+            role="img"
+            aria-label={gt`Pinned`}
+            className="me-auto size-3 shrink-0 text-muted-foreground/65"
+          />
+        ) : null}
         {sharedWake ? (
           <span className="flex shrink-0 items-center gap-1 text-xs font-normal text-info-foreground">
             <ClockIcon className="size-3" />
@@ -497,6 +513,17 @@ export function SidebarThreadGroup(props: {
                 <T>Snooze group</T>
               </MenuSubTrigger>
               <MenuSubPopup>
+                {/* fork: natural-snooze */}
+                <ForkSnoozeField
+                  variant="menu"
+                  environmentId={environmentId}
+                  timestampFormat={props.timestampFormat}
+                  onSnooze={(snoozedUntil) => {
+                    setMenuOpen(false);
+                    props.onSnooze({ snoozedUntil });
+                  }}
+                />
+                <MenuSeparator />
                 {presets.map((preset) => (
                   <MenuItem
                     key={preset.id}

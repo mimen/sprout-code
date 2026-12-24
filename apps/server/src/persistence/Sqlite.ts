@@ -17,6 +17,7 @@ import {
 } from "./Migrations.ts";
 import { missingDatabaseError } from "./databaseMigrationHead.ts";
 import { initializeV2Database } from "./initializeV2Database.ts";
+import { withFleetMessageSearch } from "../orchestration-v2/ForkFleetSearch.ts"; // fork: fleet-search
 import * as ServerConfig from "../config.ts";
 import * as ServerOwnership from "../serverOwnership.ts";
 
@@ -102,7 +103,7 @@ const makeLayerSetup = <E, R>(migrate: Effect.Effect<unknown, E, R>) =>
         yield* sql`ANALYZE sqlite_schema;`;
       }
     }).pipe(Effect.withSpan("Sqlite.setup")),
-  );
+  ).pipe(withFleetMessageSearch); // fork: fleet-search
 
 const layerSetup = makeLayerSetup(runMigrations());
 

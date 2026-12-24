@@ -305,6 +305,7 @@ it.effect.each(storageCases)(
                 calls.push("reply");
               }),
           } as never),
+        ownsMcpCredential: () => Effect.succeed(false), // fork: inbox
       });
       // Each pull is announced, so a second pull proves Stop judged the first event.
       const pulls = yield* Queue.unbounded<void>();

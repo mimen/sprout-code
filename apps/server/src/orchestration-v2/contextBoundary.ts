@@ -1,4 +1,5 @@
 import type {
+  OrchestrationV2AppThread,
   OrchestrationV2Run,
   OrchestrationV2ThreadProjection,
   ScheduledTaskId,
@@ -35,8 +36,12 @@ export function scheduledRunTaskId(
 
 /** Ordinal of the latest started fresh-context run. Runs before it never reach a provider again. */
 export function contextBoundaryOrdinal(
-  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "turnItems">,
+  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "turnItems"> & {
+    readonly thread?: Pick<OrchestrationV2AppThread, "botId">;
+  },
 ): number {
+  // fork: bots. On a bot thread, a fresh-session scheduled run advances the bot's own context boundary.
+  const ignoreScheduledFresh = projection.thread?.botId == null;
   let boundary = 0;
   for (const run of projection.runs) {
     if (
@@ -44,7 +49,7 @@ export function contextBoundaryOrdinal(
       run.status !== "queued" &&
       !cancelledBeforeStart(run) &&
       run.ordinal > boundary &&
-      !isScheduledFreshRun(run, projection.turnItems)
+      (!ignoreScheduledFresh || !isScheduledFreshRun(run, projection.turnItems))
     ) {
       boundary = run.ordinal;
     }
@@ -54,7 +59,9 @@ export function contextBoundaryOrdinal(
 
 /** Rows of runs from the latest context boundary on; all rows when nothing was cleared. */
 export function turnItemsSinceContextBoundary(
-  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "turnItems">,
+  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "turnItems"> & {
+    readonly thread?: Pick<OrchestrationV2AppThread, "botId">;
+  },
 ): { readonly boundary: number; readonly turnItems: OrchestrationV2ThreadProjection["turnItems"] } {
   const boundary = contextBoundaryOrdinal(projection);
   if (boundary === 0) return { boundary, turnItems: projection.turnItems };

@@ -382,6 +382,7 @@ export function layerWithRegistry<Error>(
     WorktreeSetupTracker.layer,
   ).pipe(
     Layer.provideMerge(layerLeaves),
+    Layer.provideMerge(layerServerSettings), // fork: bots
     Layer.provide(
       CheckpointStore.layer.pipe(
         Layer.provide(VcsDriverRegistry.layer),

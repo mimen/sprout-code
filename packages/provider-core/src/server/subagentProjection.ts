@@ -65,7 +65,19 @@ export function makeSubagentChildThread(input: {
 }): OrchestrationV2AppThread {
   // The remote parent delegated the parent thread, not its subagents.
   // Nor does a subagent take part in its parent's move.
-  const { delegatedFrom: _delegatedFrom, handoff: _handoff, ...inherited } = input.parentThread;
+  const {
+    delegatedFrom: _delegatedFrom,
+    handoff: _handoff,
+    // fork: bots — bot state belongs only to the bot's own thread, never its subagents.
+    botReport: _botReport,
+    botReply: _botReply,
+    botChatAt: _botChatAt,
+    botLimit: _botLimit,
+    ownerBotThreadId: _ownerBotThreadId,
+    coOwnerBotThreadIds: _coOwnerBotThreadIds, // fork: collab
+    botInbox: _botInbox,
+    ...inherited
+  } = input.parentThread;
   return {
     ...inherited,
     createdBy: input.createdBy,
@@ -98,6 +110,7 @@ export function makeSubagentChildThread(input: {
     snoozedAt: null,
     pinnedAt: null,
     pinOrderKey: null,
+    botId: null, // fork: bots
     autoSettleDisabledAt: null,
     // A guest link belongs to the thread it was made for.
     guestShare: null,

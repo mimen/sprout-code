@@ -45,6 +45,7 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
+import { isShutdownDeliveryReceipt } from "./forkShutdownSignal.ts"; // fork: live-turn-guard
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import { normalizeModelMetricLabel } from "../observability/Attributes.ts";
@@ -288,6 +289,12 @@ export interface ProviderSessionManagerV2Shape {
     Option.Option<ProviderAdapter.ProviderAdapterV2SessionRuntime>,
     ProviderSessionManagerV2Error
   >;
+  // fork: inbox
+  readonly ownsMcpCredential: (
+    providerSessionId: ProviderSessionId,
+    threadId: ThreadId,
+    credentialId: string,
+  ) => Effect.Effect<boolean>;
   readonly isLive: (providerSessionId: ProviderSessionId) => Effect.Effect<boolean>;
   readonly close: (
     providerSessionId: ProviderSessionId,
@@ -1299,6 +1306,7 @@ export const layerWithOptions = (
           readonly entry: LiveSessionEntry;
           readonly reason: ProviderSessionReleaseReason;
           readonly detachedThreadId?: ThreadId;
+          readonly noteLostWork?: boolean; // fork: live-turn-guard
         }) {
           if (
             input.reason === "server_shutdown" ||
@@ -1307,6 +1315,8 @@ export const layerWithOptions = (
             return [];
           }
           const providerSessionId = input.entry.runtime.providerSessionId;
+          const shouldNoteLostWork =
+            input.reason === "runtime_error" || input.noteLostWork === true; // fork: live-turn-guard
           const released = [];
           for (const threadId of releasedThreadIds(input)) {
             const projection = yield* projectionStore.getThreadRecords(threadId, [
@@ -1317,15 +1327,14 @@ export const layerWithOptions = (
             );
             // Read before subscribers fail: a run's consumer may end this work first.
             const openItems =
-              input.reason === "runtime_error" && sessionThreads.length > 0
+              shouldNoteLostWork && sessionThreads.length > 0 // fork: live-turn-guard
                 ? (yield* projectionStore.getThreadRecords(threadId, ["turnItems"], {
                     turnItemTypes: lostWorkItemTypes,
                     turnItemStatuses: activeTurnItemStatuses,
                   })).turnItems
                 : [];
             for (const providerThread of sessionThreads) {
-              const noteLostWork =
-                input.reason === "runtime_error" && providerThread.ownerNodeId === null;
+              const noteLostWork = shouldNoteLostWork && providerThread.ownerNodeId === null; // fork: live-turn-guard
               released.push({
                 threadId,
                 providerSessionId,
@@ -1828,6 +1837,7 @@ export const layerWithOptions = (
         readonly keepIf?: Effect.Effect<boolean>;
         readonly gracefulSubscribers?: boolean;
         readonly eventStreamCause?: Cause.Cause<ProviderAdapter.ProviderAdapterV2Error>;
+        readonly noteLostWork?: boolean; // fork: live-turn-guard
       }) =>
         Effect.acquireUseRelease(
           removeLiveEntry(input),
@@ -1844,6 +1854,9 @@ export const layerWithOptions = (
                     entry,
                     reason: input.reason,
                     ...detachedThread,
+                    ...(input.noteLostWork === undefined
+                      ? {}
+                      : { noteLostWork: input.noteLostWork }), // fork: live-turn-guard
                   });
                   if (input.cancelIdleFiber !== false) {
                     yield* cancelIdleFiber(entry.idleFiber);
@@ -3291,7 +3304,12 @@ export const layerWithOptions = (
           // Several adapters never end their event stream, and a parked pump retains the whole session.
           Stream.interruptWhen(Deferred.await(sessionClosed)),
           Stream.runForEach((nativeEvent) => {
-            if (shutdownSignal.received) return Effect.void;
+            if (shutdownSignal.received) {
+              // fork: live-turn-guard -- keep delivery receipts flowing until shutdown stops subscribers.
+              return isShutdownDeliveryReceipt(nativeEvent)
+                ? publishToSubscribers(entry.eventSubscribers, nativeEvent)
+                : Effect.void;
+            }
             // Live output bypasses persistence and subscribers so floods cannot delay domain events.
             if (nativeEvent.type === "command_output.delta") {
               return refreshPinnedIdle(entry).pipe(
@@ -3501,6 +3519,7 @@ export const layerWithOptions = (
                   providerSessionId,
                   reason: "manual_shutdown",
                   detail: `Provider instance ${entry.runtime.instanceId} was reconfigured.`,
+                  noteLostWork: true, // fork: live-turn-guard
                   // A replacement opened under the same id belongs to the new instance.
                   keepIf: Ref.get(sessions).pipe(
                     Effect.map((current) => current.get(key)?.runtime !== entry.runtime),
@@ -3783,6 +3802,17 @@ export const layerWithOptions = (
               }
               yield* scheduleIdleRelease(input.providerSessionId);
               return exposedRuntime;
+            }),
+          ),
+        // fork: inbox. MCP assigns a separate credential UUID per attached app thread.
+        ownsMcpCredential: (providerSessionId, threadId, credentialId) =>
+          Ref.get(sessions).pipe(
+            Effect.map((current) => {
+              const entry = current.get(sessionKey(providerSessionId));
+              return (
+                entry?.attachedThreadIds.has(threadId) === true &&
+                entry.mcpCredentialIdByThread.get(threadId) === credentialId
+              );
             }),
           ),
         isLive: (providerSessionId) =>

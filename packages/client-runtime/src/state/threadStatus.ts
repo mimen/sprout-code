@@ -19,6 +19,7 @@ export type ThreadListStatusInput = Pick<
   EnvironmentThreadShell,
   | "hasPendingApprovals"
   | "hasPendingUserInput"
+  | "hasBlockingUserInput" // fork: inbox
   | "pendingSubagentRequest"
   | "pendingGuestMessageCount"
   | "runtime"
@@ -56,6 +57,7 @@ export function resolveThreadRequest(thread: ThreadListStatusInput) {
   if (thread.hasPendingApprovals || thread.pendingSubagentRequest === "approval") {
     return "approval";
   }
+  thread = withBlockingInput(thread); // fork: inbox
   if (thread.hasPendingUserInput || thread.pendingSubagentRequest === "user_input") {
     return "input";
   }
@@ -124,4 +126,19 @@ export function shouldRecedeThreadListRow(input: {
     return !input.isUnread && !input.isWoke;
   }
   return false;
+}
+
+// fork: inbox. Callers without blocking metadata retain the server's original input status.
+export function needsUserInput(
+  thread: Pick<ThreadListStatusInput, "hasPendingUserInput" | "hasBlockingUserInput">,
+) {
+  return thread.hasBlockingUserInput ?? thread.hasPendingUserInput;
+}
+
+/** fork: inbox. The thread, with a question that doesn't block it left out of its input status. */
+function withBlockingInput(thread: ThreadListStatusInput): ThreadListStatusInput {
+  const hasPendingUserInput = needsUserInput(thread);
+  return hasPendingUserInput === thread.hasPendingUserInput
+    ? thread
+    : { ...thread, hasPendingUserInput };
 }

@@ -1,3 +1,4 @@
+import { useForkBotMentions } from "../state/forkBots"; // fork: bots
 import { PASTED_TEXT_ATTACHMENT_THRESHOLD_BYTES } from "@t3tools/client-runtime/text-paste";
 import { PROVIDER_SEND_TURN_MAX_INPUT_CHARS } from "@t3tools/contracts";
 import { collectComposerInlineTokens } from "@t3tools/shared/composerInlineTokens";
@@ -7,7 +8,7 @@ import { composerContextEditorTokens, composerSkillLabels } from "../lib/compose
 import { DEFAULT_COMPOSER_ENTER_BEHAVIOR } from "../lib/composerEnterBehavior";
 import { useComposerModelTokens } from "./useComposerModelTokens";
 import { requireNativeView } from "expo";
-import { useMessages } from "gt-react-native";
+import { msg, useMessages } from "gt-react-native";
 import { TextInputWrapper } from "expo-paste-input";
 import {
   useCallback,
@@ -186,6 +187,7 @@ export function ComposerEditor({
   const skillLabels = useMemo(() => composerSkillLabels(skills), [skills]);
   const { modelsBySource, modelTokens } = useComposerModelTokens(props.value, models);
   const chipTextColor = createNativeComposerTheme(theme).text;
+  const botMentions = useForkBotMentions(props.context?.records); // fork: bots
   const tokensJson = useMemo(() => {
     return JSON.stringify(
       composerContextEditorTokens(props.value, tokens, skillLabels, modelTokens).map((token) => {
@@ -194,6 +196,7 @@ export function ComposerEditor({
           token.type === "context"
             ? props.context?.records.find((record) => record.contextId === token.contextId)
             : undefined;
+        const bot = token.type === "context" ? botMentions.get(token.contextId) : undefined; // fork: bots
         const presentation = contextChipPresentation(
           token.type === "context" ? token.kind : token.type,
           record,
@@ -227,6 +230,12 @@ export function ComposerEditor({
           detail: token.type === "context" ? composerChipSizeSuffix(record, messages, locale) : "",
           iconUri: model ? modelChipIconUri(model) : contextChipIconUri(icon),
           tintsIcon: model ? modelChipIcon(model).tintsIcon : icon.kind === "chip",
+          // fork: bots
+          ...(bot !== undefined && {
+            detail: messages(msg("Bot")),
+            iconUri: contextChipIconUri({ kind: "chip", name: "bot" }),
+            accent: contextChipAccent(bot?.color, theme, chipTextColor),
+          }),
         };
       }),
     );
@@ -234,6 +243,7 @@ export function ComposerEditor({
     props.value,
     tokens,
     props.context,
+    botMentions,
     skillLabels,
     modelsBySource,
     modelTokens,

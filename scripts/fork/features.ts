@@ -1,0 +1,514 @@
+// oxlint-disable effecttsgo/node-builtin-import -- The release check runs this before anything is built.
+// What this fork adds, which edits in upstream's files each part needs, and the test that notices it gone.
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
+
+import type { Edit } from "./edits.ts";
+
+export interface Feature {
+  readonly id: string;
+  /** What Milad would miss. */
+  readonly does: string;
+  /** The `fork: <label>` marks on its edits. */
+  readonly labels: ReadonlyArray<string>;
+  /** Narrows a label that covers several features. The first feature that matches an edit owns it. */
+  readonly paths?: RegExp;
+  /** Marks on edits it shares with other features, such as the one line that starts every fork job. */
+  readonly shared?: ReadonlyArray<string>;
+  /** Tests that must fail once every one of those edits is gone. */
+  readonly tests: ReadonlyArray<string>;
+}
+
+const server = "apps/server/src";
+const v2 = `${server}/orchestration-v2`;
+const web = "apps/web/src/components";
+const runtime = "packages/client-runtime/src";
+/** Boots the real server, so it notices when a job is no longer started. */
+const realServer = "scripts/fork/server.test.ts";
+
+export const FEATURES: ReadonlyArray<Feature> = [
+  {
+    id: "collab",
+    does: "Collaborators can work together in a shared thread.",
+    labels: ["collab"],
+    shared: ["server"],
+    tests: [`${v2}/ForkCollabReactor.test.ts`, `${server}/mcp/toolkits/thread/forkBots.test.ts`],
+  },
+  // Inbox
+  {
+    id: "today",
+    does: "A daily briefing links recommendations to live Inbox items until they are answered.",
+    labels: ["today"],
+    tests: [
+      "packages/contracts/src/forkBots.test.ts",
+      `${runtime}/state/forkInboxAtoms.test.ts`,
+      `${server}/mcp/toolkits/thread/forkBots.test.ts`,
+      "apps/mobile-nitro/src/navigation/appLinks.test.ts",
+      `${web}/ChatView.forkQuestions.browser.test.tsx`,
+    ],
+  },
+  {
+    id: "flat-tabs",
+    does: "An underline follows the active view in web and desktop tab groups.",
+    labels: ["flat-tabs"],
+    tests: [`${web}/inbox/InboxList.browser.test.tsx`],
+  },
+  {
+    id: "inbox-sign-in",
+    does: "A sign-in an agent asks for opens from the Inbox, and the agent goes on once it is done.",
+    labels: ["inbox"],
+    paths: /ProviderAuth|ProviderAccounts|ProvidersScreen|providerSetup|Terminal|\/terminal/,
+    tests: [`${server}/provider/ProviderAuthService.test.ts`],
+  },
+  {
+    id: "inbox-pull-requests",
+    does: "A pull request can be read and approved from the Inbox.",
+    labels: ["inbox"],
+    paths: /pull-?request/i,
+    shared: ["server"],
+    tests: [
+      `${v2}/ForkInboxPullRequestReactor.test.ts`,
+      `${web}/pullRequest/PullRequestDetailPanel.permissions.browser.test.tsx`,
+    ],
+  },
+  {
+    id: "inbox-search",
+    does: "Search finds what a question said and what was answered.",
+    labels: ["inbox"],
+    paths: /ThreadFind|ThreadSearch/,
+    tests: [`${v2}/ThreadFind.test.ts`],
+  },
+  {
+    id: "inbox-status",
+    does: "A thread with an open question still reads as Working, and counts in the Inbox.",
+    labels: ["inbox"],
+    paths:
+      /threadStatus|threadInbox|entities|state\/models|threadCommands|Sidebar|ThreadListRow|thread-list-items|threadList\.ts/,
+    tests: [`${runtime}/state/entities.test.ts`],
+  },
+  {
+    id: "inbox-conversation",
+    does: "A question stays in the conversation where it was asked, and never folds away.",
+    labels: ["inbox"],
+    paths: /threadFeed|turnFoldReplies|MessagesTimeline\.logic|session-logic|threadHistoryPaging/,
+    tests: [
+      `${runtime}/work-log/threadFeed.test.ts`,
+      `${runtime}/turnFoldReplies.test.ts`,
+      `${web}/ChatView.forkQuestions.browser.test.tsx`,
+    ],
+  },
+  {
+    id: "inbox-web",
+    does: "Questions are cards on the web and desktop, and the composer answers the one attached to it.",
+    labels: ["inbox"],
+    paths: /^apps\/web\//,
+    tests: [
+      `${web}/ChatView.forkQuestions.browser.test.tsx`,
+      `${web}/chat/ForkInboxComposer.browser.test.tsx`,
+    ],
+  },
+  {
+    id: "inbox-phone-tab",
+    does: "The iPhone app has an Inbox tab with a badge.",
+    labels: ["inbox"],
+    paths:
+      /^apps\/mobile\/(App\.tsx|src\/(App|Stack)\.tsx|modules\/.*(TabBar|ControlsModule)|src\/features\/(layout|home|settings))/,
+    tests: ["apps/mobile/src/features/layout/workspace/navigation-tab-order.test.ts"],
+  },
+  {
+    id: "inbox-phone",
+    does: "Questions are cards on the iPhone, answered in place or from the composer.",
+    labels: ["inbox"],
+    paths: /^apps\/mobile\//,
+    tests: ["apps/mobile/src/state/thread-task-permissions.test.ts"],
+  },
+  {
+    id: "inbox-next-phone",
+    does: "The next phone app has the Inbox too.",
+    labels: ["inbox"],
+    paths: /^apps\/mobile-nitro\//,
+    tests: ["apps/mobile-nitro/src/navigation/appLinks.test.ts"],
+  },
+  {
+    id: "inbox",
+    does: "Agents and bots put questions in the Inbox, and an answer goes back to the thread that asked.",
+    labels: ["inbox", "true", "request", "ask", "wait", "async", "only", "null", "false", "number"],
+    shared: ["server"],
+    tests: ["apps/server/stories/ForkInbox.story.ts", "apps/server/stories/ForkInboxTalk.story.ts"],
+  },
+
+  // Bots
+  {
+    id: "bots-limits",
+    does: "A bot whose subscription runs out carries on with another provider.",
+    labels: ["bots"],
+    paths:
+      /ProviderRuntimeRecovery|ProviderTurnStart|RunExecution|UsageLimit|contextBoundary|testkit/,
+    shared: ["server"],
+    tests: ["apps/server/stories/ForkBotLimits.story.ts"],
+  },
+  {
+    id: "bots-memory",
+    does: "A bot's own standing instructions and memory reach every provider it runs on.",
+    labels: ["bots"],
+    paths: /^packages\/provider-|Adapters\/|workflows\//,
+    tests: [
+      "packages/provider-core/src/server/runtimeInstructions.test.ts",
+      `${v2}/Adapters/ClaudeAdapter.test.ts`,
+      "packages/provider-core/src/server/subagentProjection.forkBots.test.ts",
+    ],
+  },
+  {
+    id: "bots-sidebar",
+    does: "Bots have their own section in the sidebar, with a robot, a status and the threads they own.",
+    labels: ["bots", "bot-rails"],
+    paths: /^apps\/web\/|threadRowLayout/,
+    tests: [
+      `${web}/Sidebar.forkBots.logic.test.ts`,
+      `${web}/threadActionMenu.forkBots.test.ts`,
+      `${web}/ChatView.forkQuestions.browser.test.tsx`,
+    ],
+  },
+  {
+    id: "bots-phone",
+    does: "Bots sit above the threads on the phone.",
+    labels: ["bots"],
+    paths: /^apps\/mobile/,
+    tests: ["apps/mobile/src/features/home/forkBotsTabTree.test.ts"],
+  },
+  {
+    id: "bots",
+    does: "A thread can be a bot: it reports its queue, owns threads, and keeps its place.",
+    labels: ["bots"],
+    shared: ["server"],
+    tests: [
+      `${v2}/ForkBots.test.ts`,
+      `${server}/mcp/forkBotInbox.test.ts`,
+      `${server}/mcp/forkThreadOwners.test.ts`,
+      `${server}/mcp/toolkits/thread/forkBots.test.ts`,
+    ],
+  },
+  {
+    id: "bots-tab",
+    does: "The iPhone app has a Bots tab with every bot and its threads.",
+    labels: ["bots-tab"],
+    tests: [
+      "apps/mobile/src/features/layout/workspace/navigation-tab-order.test.ts",
+      "apps/mobile/src/features/layout/workspace/forkBotsTabState.test.ts",
+    ],
+  },
+
+  {
+    id: "owner-item",
+    does: "Thread rows show their owning bots unless the user hides Collaborators.",
+    labels: ["owner-item"],
+    tests: [`${runtime}/forkBotRowLayout.test.ts`],
+  },
+  {
+    id: "flat-settled",
+    does: "Settled threads stay in settlement order across groups on the phone.",
+    labels: ["flat-settled"],
+    tests: ["apps/mobile/src/features/threads/threadList.test.ts"],
+  },
+  {
+    id: "settle-command",
+    does: "The composer settles a thread locally when the user sends /settle.",
+    labels: ["settle-command"],
+    tests: [
+      `${runtime}/state/composerDispatch.test.ts`,
+      "apps/mobile/src/features/threads/use-composer-command-menu.test.ts",
+    ],
+  },
+
+  // Everything else
+  {
+    id: "fleet-search",
+    does: "An agent's search covers every thread, archived ones and answers included.",
+    labels: ["fleet-search"],
+    tests: [
+      `${v2}/ForkFleetSearch.test.ts`,
+      `${v2}/ThreadSearch.test.ts`,
+      `${server}/mcp/toolkits/core.test.ts`,
+    ],
+  },
+  {
+    id: "comma-drafts",
+    does: "A message an agent drafts in Comma shows as a card to edit and send.",
+    labels: ["comma-drafts"],
+    shared: ["server"],
+    tests: [
+      `${server}/forkCommaDrafts/CommaDraftCards.test.ts`,
+      `${server}/forkCommaDrafts/CommaDrafts.test.ts`,
+      `${runtime}/work-log/forkCommaDraftRow.test.ts`,
+      `${web}/ChatView.forkQuestions.browser.test.tsx`,
+    ],
+  },
+  {
+    id: "device-sender",
+    does: "An agent knows which device a message came from.",
+    labels: ["device-sender"],
+    tests: [
+      `${server}/auth/messageSender.test.ts`,
+      "packages/provider-core/src/server/runtimeInstructions.test.ts",
+      `${v2}/Adapters/ClaudeAdapter.test.ts`,
+    ],
+  },
+  {
+    id: "no-project-label",
+    does: "A thread without a project shows no project name or icon.",
+    labels: ["no-project-label"],
+    tests: [`${web}/ChatView.forkQuestions.browser.test.tsx`],
+  },
+  {
+    id: "one-shot",
+    does: "A one-shot thread settles by itself when its work is done.",
+    labels: ["one-shot"],
+    shared: ["server"],
+    tests: [
+      "packages/shared/src/forkOneShot.test.ts",
+      `${v2}/ForkOneShotSettleReactor.test.ts`,
+      "apps/server/stories/ForkOneShot.story.ts",
+    ],
+  },
+  {
+    id: "live-turn-guard",
+    does: "A test server can never start a real agent or resume a real thread.",
+    labels: ["live-turn-guard"],
+    tests: [`${server}/forkLiveTurnGuard.test.ts`],
+  },
+  {
+    id: "compact-status",
+    does: "Row statuses can show as icons without words.",
+    labels: ["compact-status"],
+    tests: [`${web}/ChatView.forkQuestions.browser.test.tsx`],
+  },
+  {
+    id: "scratch-machine",
+    does: "A new scratch thread remembers which Mac it was last started on.",
+    labels: ["scratch-machine"],
+    tests: ["apps/web/src/hooks/useScratchProject.test.ts"],
+  },
+  {
+    id: "cross-project-delegate",
+    does: "An agent can hand work to another project.",
+    labels: ["cross-project-delegate"],
+    tests: [`${server}/mcp/OrchestratorMcpService.test.ts`],
+  },
+  {
+    id: "strict-thread-target",
+    does: "Thread tools reject an unknown target key before changing the calling thread.",
+    labels: ["strict-thread-target"],
+    tests: [`${server}/mcp/toolkits/core.test.ts`],
+  },
+  {
+    id: "thread-project-move",
+    does: "A thread can move to another project.",
+    labels: ["thread-project-move"],
+    tests: [`${v2}/runtimeLayer.test.ts`],
+  },
+  {
+    id: "mobile-channel",
+    does: "The fork's iPhone app installs beside the original and gets its own updates.",
+    labels: ["mobile-channel"],
+    tests: ["apps/mobile/app.config.fork.test.ts"],
+  },
+  {
+    id: "scheduled-task-gate-script",
+    does: "An authorized agent can read and change the script that decides whether a scheduled task runs.",
+    labels: ["scheduled-task-gate-script"],
+    tests: [`${server}/mcp/OrchestratorMcpService.forkGateScript.test.ts`],
+  },
+  {
+    id: "scheduled-task-model",
+    does: "A scheduled task keeps the model it was given.",
+    labels: ["scheduled-task-model"],
+    tests: [`${server}/mcp/OrchestratorMcpService.forkGateScript.test.ts`],
+  },
+  {
+    id: "pin-chip",
+    does: "A pinned thread shows a pin.",
+    labels: ["pin-chip"],
+    tests: [`${web}/ChatView.forkQuestions.browser.test.tsx`],
+  },
+  {
+    id: "audio-seek",
+    does: "An audio preview can be dragged to any point.",
+    labels: ["audio-seek"],
+    tests: [`${web}/files/ForkAudioSeek.browser.test.tsx`],
+  },
+  {
+    id: "single-audio",
+    does: "Only one audio preview plays at a time.",
+    labels: ["single-audio"],
+    tests: [`${web}/files/forkSingleAudio.browser.test.tsx`],
+  },
+  {
+    id: "auto-update",
+    does: "A downloaded update installs when the app quits.",
+    labels: ["auto-update"],
+    tests: ["apps/desktop/src/updates/DesktopUpdates.test.ts"],
+  },
+  {
+    id: "identity",
+    does: "The app is SproutCode, with its own data, icon and update feed.",
+    labels: ["identity", "branding"],
+    tests: [
+      "apps/desktop/src/app/DesktopAppIdentity.test.ts",
+      "scripts/build-desktop-artifact.test.ts",
+      "apps/desktop/src/app/DesktopEnvironment.test.ts",
+      "apps/desktop/src/app/DesktopUserData.test.ts",
+    ],
+  },
+  {
+    id: "questions-button",
+    does: "The open questions of a thread are one tap from its header.",
+    labels: ["questions-button"],
+    tests: [`${web}/ChatView.forkQuestions.browser.test.tsx`],
+  },
+  {
+    id: "cli-send-mode",
+    does: "The command line can choose how a message reaches a busy thread.",
+    labels: ["cli-send-mode"],
+    tests: [`${server}/cli/forkThreadSendMode.test.ts`],
+  },
+  {
+    id: "urgent-picker-push",
+    does: "Only the Chief of staff's automated questions alert the phone. Secret requests still alert.",
+    labels: ["urgent-picker-push"],
+    tests: [
+      `${server}/relay/ForkPickerPush.test.ts`,
+      `${server}/relay/AgentAwarenessRelay.test.ts`,
+    ],
+  },
+  {
+    id: "antigravity-env-strip",
+    does: "Antigravity never sees this Mac's credentials.",
+    labels: ["antigravity-env-strip"],
+    tests: [`${server}/provider/antigravityAuthSupport.test.ts`],
+  },
+  {
+    id: "natural-snooze",
+    does: "Snooze takes a time typed in words, such as tomorrow 9am.",
+    labels: ["natural-snooze"],
+    tests: [
+      `${web}/ForkSnoozeField.browser.test.tsx`,
+      `${web}/ChatView.forkQuestions.browser.test.tsx`,
+    ],
+  },
+  {
+    id: "text-generation-fallbacks",
+    does: "Thread titles and other generated text move to a backup model when the first one is out.",
+    labels: ["text-generation-fallbacks"],
+    tests: [`${server}/textGeneration/forkTextGenerationFallbacks.test.ts`],
+  },
+  {
+    id: "new-thread-notify",
+    does: "The assigner bot hears about every new thread.",
+    labels: ["new-thread-notify"],
+    shared: ["server"],
+    tests: [`${v2}/ForkNewThreadReactor.test.ts`, realServer],
+  },
+  {
+    id: "stale-picker",
+    does: "A question whose agent is gone turns into one that can still be answered.",
+    labels: ["stale-picker"],
+    shared: ["server"],
+    tests: [`${v2}/ForkStalePickerReactor.test.ts`, realServer],
+  },
+  {
+    id: "crash-resume",
+    does: "An agent whose process dies carries on by itself, up to three times.",
+    labels: ["crash-resume"],
+    shared: ["server"],
+    tests: [
+      "apps/server/stories/ForkCrashResume.story.ts",
+      "packages/provider-core/src/server/forkStartupExit.test.ts",
+      realServer,
+    ],
+  },
+  {
+    id: "env-name",
+    does: "This Mac keeps the name it was given.",
+    labels: ["env-name"],
+    tests: [`${server}/environment/forkEnvironmentName.test.ts`, realServer],
+  },
+  {
+    id: "pairing-hash",
+    does: "A pairing link opens in the fork's app.",
+    labels: ["pairing-hash"],
+    tests: [`${web}/auth/PairingRouteSurface.browser.test.tsx`],
+  },
+  {
+    id: "fork-default-origin",
+    does: "Pull request tools work on the fork's repository, never on upstream's.",
+    labels: ["fork-default-origin", "default"],
+    tests: [
+      "packages/source-control-github/src/server/forkDefaultOrigin.test.ts",
+      "packages/source-control-github/src/server/GitHubSourceControlProvider.test.ts",
+    ],
+  },
+];
+
+/** Edits that only the build or the tests use, so Milad would never notice them. */
+export const BUILD_LABELS: ReadonlySet<string> = new Set([
+  "fork-rules",
+  "apple-speech-skip",
+  "mock-allowlist",
+  "upstream-catalogs",
+  "test-harness-provider-safety",
+]);
+
+const LABEL = /fork: ?([a-z][a-z0-9-]*)/;
+
+/** `FORK.md`'s reasons by path, in file order. */
+export function forkReasons(root: string): ReadonlyMap<string, string> {
+  const text = NodeFS.readFileSync(NodePath.join(root, "FORK.md"), "utf8");
+  return new Map(
+    [...text.matchAll(/^\| *`([^`]+)` *\| *(.*?) *\|$/gm)].map((row) => [row[1]!, row[2]!]),
+  );
+}
+
+export const rowLabels = (reasons: ReadonlyMap<string, string>, path: string) => {
+  const reason =
+    reasons.get(path) ??
+    [...reasons].find(([prefix]) => prefix.endsWith("/") && path.startsWith(prefix))?.[1] ??
+    "";
+  return [...reason.matchAll(/(?:^|; |, )([a-z][a-z0-9-]*):/g)].map((match) => match[1]!);
+};
+
+/**
+ * Which features need each edit: the mark on its own lines, else the only label its `FORK.md` row
+ * names, else the mark last seen above it in the file.
+ */
+export function featureOfEdits(
+  edits: ReadonlyArray<Edit>,
+  reasons: ReadonlyMap<string, string>,
+): ReadonlyMap<Edit, ReadonlyArray<Feature> | "build" | undefined> {
+  const owners = new Map<Edit, ReadonlyArray<Feature> | "build" | undefined>();
+  let path = "";
+  let above: string | undefined;
+  for (const edit of edits) {
+    if (edit.path !== path) {
+      path = edit.path;
+      above = undefined;
+    }
+    const marked = edit.added
+      .map((line) => LABEL.exec(line)?.[1])
+      .find((label) => label !== undefined);
+    const listed = rowLabels(reasons, path);
+    const label = marked ?? (listed.length === 1 ? listed[0] : (above ?? listed[0]));
+    if (marked !== undefined) above = marked;
+    if (label === undefined) owners.set(edit, undefined);
+    else if (BUILD_LABELS.has(label)) owners.set(edit, "build");
+    else {
+      const sharing = FEATURES.filter((feature) => feature.shared?.includes(label));
+      const own = FEATURES.find(
+        (feature) =>
+          feature.labels.includes(label) &&
+          (feature.paths === undefined || feature.paths.test(path)),
+      );
+      owners.set(edit, sharing.length > 0 ? sharing : own === undefined ? undefined : [own]);
+    }
+  }
+  return owners;
+}

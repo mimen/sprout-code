@@ -9,11 +9,11 @@ import {
 } from "@t3tools/client-runtime/welcome-motion";
 import horizon from "../../../../mobile/assets/welcome-motion/horizon.jpg";
 import orbits from "../../../../mobile/assets/welcome-motion/orbits.png";
-import mark from "../../../../mobile/assets/welcome-motion/mark.png";
+import mark from "../../../../mobile/assets/sprout/welcome.png"; // fork: branding
 import light from "../../../../mobile/assets/welcome-motion/light.png";
 import trail from "../../../../mobile/assets/welcome-motion/trail.png";
 import spark from "../../../../mobile/assets/welcome-motion/spark.png";
-import welcome from "../../../../mobile/assets/welcome.jpg";
+import welcome from "../../../../mobile/assets/sprout/splash-dark.png";
 
 const sources = { horizon, orbits, mark, light, trail, spark };
 async function loadLayers() {

@@ -11,6 +11,8 @@ import * as ThreadManagementService from "../orchestration-v2/ThreadManagementSe
 import * as ProjectService from "../project/ProjectService.ts";
 import * as TaskFolders from "../workspace/TaskFolders.ts";
 import { projectFolders } from "../workspace/WorkspaceFolders.ts";
+// fork: live-turn-guard
+import { forkSubmoduleSuperprojectRoots } from "./forkSubmoduleCheckoutGuard.ts";
 
 type CheckoutThread = Pick<
   OrchestrationV2ThreadShell,
@@ -59,7 +61,13 @@ export const assertCheckoutIdle = Effect.fn("sharedCheckoutGuard.assertCheckoutI
   const taskFolders = yield* TaskFolders.TaskFolders;
   // `git checkout` from a subdirectory moves the whole checkout; records may hold either spelling.
   const root = yield* gitWorkflow.repositoryRoot(cwd).pipe(Effect.orElseSucceed(() => null));
-  const checkoutPaths = [...new Set([cwd, ...(root === null ? [] : [root])])];
+  // fork: live-turn-guard
+  const superRoots = yield* forkSubmoduleSuperprojectRoots({
+    root,
+    fs: fileSystem,
+    repositoryRoot: (d) => gitWorkflow.repositoryRoot(d).pipe(Effect.orElseSucceed(() => null)),
+  });
+  const checkoutPaths = [...new Set([cwd, ...(root === null ? [] : [root]), ...superRoots])];
   // A thread in a task folder records its project folder, which sits beside or above each checkout.
   const taskProjectPaths = yield* Effect.forEach(
     checkoutPaths,

@@ -1,3 +1,4 @@
+import { openFormsAtom } from "../../state/forkOpenForms.ts"; // fork: inbox
 import { useAtomValue } from "@effect/atom-react";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
@@ -7,6 +8,7 @@ import {
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import { threadTakesListActions } from "@t3tools/client-runtime/state/thread-list";
 import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
 import {
   type CodexFeedbackSubmission,
@@ -34,6 +36,7 @@ import { msg } from "gt-i18n";
 
 import { useThreadPicks } from "../modelPicker/ModelPicker.tsx";
 import { m as mNow, useMessages } from "../../i18n/messages.ts";
+import { settleThread } from "../home/threadListActions.ts"; // fork: settle-command
 import { randomUUID, t3Platform } from "../../platform/native.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import {
@@ -87,6 +90,11 @@ export function useComposerLocalCommands(threadRef: ScopedThreadRef, hasThread: 
     provider,
     modelSelection: picks.selection,
     runtimeMode: picks.runtimeMode,
+    // fork: settle-command
+    settleThread:
+      handlesFork && shell !== null && threadTakesListActions(shell)
+        ? () => void settleThread(shell)
+        : undefined,
     sideChatUnavailableReason,
     offersFreshSession:
       hasThread &&

@@ -1,0 +1,322 @@
+// oxlint-disable effecttsgo/node-builtin-import -- Builds small real git repositories.
+import * as NodeChildProcess from "node:child_process";
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+
+import { describe, expect, it } from "vite-plus/test";
+
+import { guard } from "./guard.ts";
+import { resolveImports } from "./resolveImports.ts";
+import { ruleProblems } from "./rules.ts";
+
+type Files = Readonly<Record<string, string>>;
+
+const UPSTREAM: Files = {
+  "apps/a.ts": [
+    'import { Option } from "effect";',
+    "export function open(threadId: string) {",
+    "  const title = threadId.trim();",
+    "  return title;",
+    "}",
+    "",
+  ].join("\n"),
+  "apps/b.ts": "export const other = 1;\n",
+};
+
+/** One upstream line, one fork line released from it, and the update that merges the two. */
+class Repo {
+  readonly dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "fork-guard-"));
+  constructor() {
+    this.git("init", "-q", "-b", "main");
+    this.git("config", "user.email", "test@example.com");
+    this.git("config", "user.name", "Test");
+    this.git("config", "commit.gpgsign", "false");
+    this.git("config", "core.hooksPath", "/dev/null");
+  }
+  [Symbol.dispose]() {
+    NodeFS.rmSync(this.dir, { recursive: true, force: true });
+  }
+  /** Each command a minute after the last, so nothing depends on two commits in one second. */
+  minute = 0;
+  git(...args: ReadonlyArray<string>) {
+    this.minute += 1;
+    const date = `2026-01-01T${String(Math.floor(this.minute / 60)).padStart(2, "0")}:${String(this.minute % 60).padStart(2, "0")}:00Z`;
+    return NodeChildProcess.execFileSync("git", args, {
+      cwd: this.dir,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      env: { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date },
+    }).trim();
+  }
+  commit(files: Files, message: string) {
+    for (const [path, text] of Object.entries(files)) {
+      NodeFS.mkdirSync(NodePath.dirname(NodePath.join(this.dir, path)), { recursive: true });
+      NodeFS.writeFileSync(NodePath.join(this.dir, path), text);
+    }
+    this.git("add", "-A");
+    this.git("commit", "-q", "--allow-empty", "-m", message);
+    return this.git("rev-parse", "HEAD");
+  }
+  /** Upstream's first version, the fork's release on top of it, and upstream's next version. */
+  setUp(fork: Files, next: Files, afterRelease?: Files) {
+    const first = this.commit(UPSTREAM, "upstream 1");
+    this.git("branch", "upstream");
+    this.commit({ "FORK.md": "# Test fork\n", ...fork }, "fork feature");
+    this.git("tag", "v1.0.0-nightly.20260101.11200");
+    if (afterRelease) this.commit(afterRelease, "fork feature after the release");
+    const forkHead = this.git("rev-parse", "HEAD");
+    this.git("checkout", "-q", "upstream");
+    this.commit({ ...UPSTREAM, ...next }, "upstream 2");
+    this.git("tag", "v1.0.0-nightly.20260102.2");
+    this.git("checkout", "-q", "main");
+    return { first, forkHead };
+  }
+  /** Commits `result` as the merge of upstream's next version, whatever git itself would do. */
+  update(result: Files, message = "Merge upstream v1.0.0-nightly.20260102.2") {
+    this.git("merge", "-q", "--no-commit", "--no-ff", "-s", "ours", "upstream");
+    this.commit(result, message);
+  }
+  lost() {
+    return guard(this.dir, { upstream: "upstream" }).lost?.flatMap(({ lost }) =>
+      lost.map((line) => line.trim()),
+    );
+  }
+}
+
+const withLines = (path: string, after: string, ...added: ReadonlyArray<string>): Files => ({
+  [path]: UPSTREAM[path]!.replace(after, [after, ...added].join("\n")),
+});
+const TRIM = "  const title = threadId.trim();";
+
+describe("an update that dropped a fork edit", () => {
+  it("is refused, and one that kept it is not", () => {
+    using repo = new Repo();
+    const fork = withLines("apps/a.ts", TRIM, "  announceBot(threadId);");
+    repo.setUp(fork, { "apps/b.ts": "export const other = 2;\n" });
+    repo.update({ ...fork, "apps/b.ts": "export const other = 2;\n" });
+    expect(repo.lost()).toEqual([]);
+    repo.commit({ "apps/a.ts": UPSTREAM["apps/a.ts"]! }, "a repair that went wrong");
+    expect(repo.lost()).toEqual(["announceBot(threadId);"]);
+  });
+
+  it("is refused when upstream starts using the same word in another file", () => {
+    using repo = new Repo();
+    const next = {
+      "apps/b.ts": "export const settledOverride = 1;\nexport const other = settledOverride;\n",
+    };
+    repo.setUp(withLines("apps/a.ts", TRIM, "  settledOverride();"), next);
+    repo.update({ ...UPSTREAM, ...next });
+    expect(repo.lost()).toEqual(["settledOverride();"]);
+  });
+
+  it("is refused when upstream adds the same line elsewhere in the file", () => {
+    using repo = new Repo();
+    const line = "  if (threadId === '') return '';";
+    const next = {
+      "apps/a.ts": `${UPSTREAM["apps/a.ts"]}export function close(threadId: string) {\n${line}\n  return threadId;\n}\n`,
+    };
+    repo.setUp(withLines("apps/a.ts", TRIM, line), next);
+    repo.update({ ...UPSTREAM, ...next });
+    expect(repo.lost()).toEqual([line.trim()]);
+  });
+
+  it("does not mistake an unrelated fork export for a moved call", () => {
+    using repo = new Repo();
+    repo.setUp(withLines("apps/a.ts", TRIM, "  announceBot(threadId);"), {});
+    repo.update({
+      ...UPSTREAM,
+      "apps/b.ts": UPSTREAM["apps/b.ts"] + "export const announceBot = false;\n",
+    });
+    expect(repo.lost()).toEqual(["announceBot(threadId);"]);
+  });
+
+  it("is refused when a local helper and its only call both went", () => {
+    using repo = new Repo();
+    const next = { "apps/b.ts": "export const other = 2;\n" };
+    repo.setUp(withLines("apps/a.ts", TRIM, "  const tidy = () => {};", "  tidy();"), next);
+    repo.update({ ...UPSTREAM, ...next });
+    expect(repo.lost()).toContain("tidy();");
+  });
+
+  it("is refused when the edit was added after the last release", () => {
+    using repo = new Repo();
+    const next = { "apps/b.ts": "export const other = 2;\n" };
+    const later = withLines("apps/a.ts", TRIM, "  announceBot(threadId);");
+    repo.setUp({ "apps/fork.ts": "export const announceBot = () => {};\n" }, next, later);
+    repo.update({ ...UPSTREAM, ...next });
+    expect(repo.lost()).toEqual(["announceBot(threadId);"]);
+  });
+});
+
+describe("an update that tidied a fork edit up", () => {
+  const next = { "apps/b.ts": "export const other = 2;\n" };
+  it.each([
+    [
+      "renames a local",
+      ["  const shown = botName(title);", "  report(shown);"],
+      ["  const label = botName(title);", "  report(label);"],
+    ],
+    [
+      "wraps a line",
+      ["  announceBot(threadId, title);"],
+      ["  announceBot(", "    threadId,", "    title,", "  );"],
+    ],
+    ["drops the mark", ["  announceBot(threadId); // fork: bots"], ["  announceBot(threadId);"]],
+  ] as const)("passes when it %s", (_, before, after) => {
+    using repo = new Repo();
+    repo.setUp(withLines("apps/a.ts", TRIM, ...before), next);
+    repo.update({ ...withLines("apps/a.ts", TRIM, ...after), ...next });
+    expect(repo.lost()).toEqual([]);
+  });
+
+  it("passes when the edit followed its code into another upstream file", () => {
+    using repo = new Repo();
+    const moved = {
+      "apps/a.ts": 'export { open } from "./c.ts";\n',
+      "apps/c.ts": UPSTREAM["apps/a.ts"]!,
+    };
+    repo.setUp(withLines("apps/a.ts", TRIM, "  announceBot(threadId);"), moved);
+    repo.update({
+      ...UPSTREAM,
+      ...moved,
+      "apps/c.ts": withLines("apps/a.ts", TRIM, "  announceBot(threadId);")["apps/a.ts"]!,
+    });
+    expect(repo.lost()).toEqual([]);
+  });
+
+  it("passes once a commit message says why the edit went", () => {
+    using repo = new Repo();
+    repo.setUp(withLines("apps/a.ts", TRIM, "  announceBot(threadId);"), next);
+    repo.update({ ...UPSTREAM, ...next });
+    const [lost] = guard(repo.dir, { upstream: "upstream" }).lost!;
+    repo.commit({}, `note\n\nFork-Dropped: ${lost!.edit.id} upstream announces bots itself now`);
+    expect(repo.lost()).toEqual([]);
+  });
+});
+
+describe("what the update is compared with", () => {
+  it("ignores older branch history when the release arrived through a second parent", () => {
+    using repo = new Repo();
+    const fork = withLines("apps/a.ts", TRIM, "  announceBot(threadId);");
+    const { forkHead } = repo.setUp(fork, { "apps/b.ts": "export const other = 2;\n" });
+    repo.update({ ...fork, "apps/b.ts": "export const other = 2;\n" });
+    repo.git("tag", "v1.0.0-nightly.20260103.11201");
+    repo.git("checkout", "-qb", "work", forkHead);
+    repo.commit({ "work.ts": "export const work = true;\n" }, "independent fork work");
+    repo.git("merge", "-q", "--no-edit", "main");
+    expect(repo.lost()).toBeUndefined();
+    repo.commit(
+      withLines("apps/a.ts", TRIM, "  announceBot(threadId);", "  notifyOwner(threadId);"),
+      "new fork hook",
+    );
+    repo.git("checkout", "-q", "upstream");
+    repo.commit({ "apps/b.ts": "export const other = 3;\n" }, "upstream 3");
+    repo.git("checkout", "-q", "work");
+    repo.update({ ...fork, "apps/b.ts": "export const other = 3;\n" });
+    expect(repo.lost()).toEqual(["notifyOwner(threadId);"]);
+  });
+
+  it("still finds the last release behind many upstream tags", () => {
+    using repo = new Repo();
+    const next = { "apps/b.ts": "export const other = 2;\n" };
+    repo.setUp(withLines("apps/a.ts", TRIM, "  announceBot(threadId);"), next);
+    for (let day = 0; day < 80; day += 1)
+      repo.git("tag", `v1.0.0-nightly.20260201.${day}`, "upstream");
+    repo.update({ ...UPSTREAM, ...next });
+    expect(repo.lost()).toEqual(["announceBot(threadId);"]);
+  });
+
+  it("fails rather than checking nothing when there is no release to compare with", () => {
+    using repo = new Repo();
+    repo.setUp(withLines("apps/a.ts", TRIM, "  announceBot(threadId);"), {});
+    repo.git("tag", "-d", "v1.0.0-nightly.20260101.11200");
+    expect(() => repo.lost()).toThrow(/no earlier fork release/i);
+  });
+
+  it("has nothing to check when no upstream change came in", () => {
+    using repo = new Repo();
+    repo.setUp(withLines("apps/a.ts", TRIM, "  announceBot(threadId);"), {});
+    repo.commit({ "apps/a.ts": UPSTREAM["apps/a.ts"]! }, "remove the feature on purpose");
+    expect(repo.lost()).toBeUndefined();
+  });
+});
+
+describe("contributing a fork hook", () => {
+  const problems = (repo: Repo) => ruleProblems(repo.dir, { upstream: "upstream" });
+
+  it("rejects an unregistered second feature in the inventory even during a merge", () => {
+    using repo = new Repo();
+    repo.setUp({}, {});
+    repo.update({
+      "FORK.md": "| `apps/a.ts` | inbox: open cards; missing-feature: mark cards |\n",
+    });
+    expect(problems(repo)).toMatchObject([
+      { where: "FORK.md, apps/a.ts", problem: expect.stringContaining("missing-feature") },
+    ]);
+  });
+
+  it("allows a small registered hook and a separate implementation", () => {
+    using repo = new Repo();
+    repo.setUp({}, {});
+    repo.commit(
+      {
+        ...withLines("apps/a.ts", TRIM, "  announceBot(threadId); // fork: inbox"),
+        "apps/forkBot.ts": "export function announceBot(id: string) { notify(id); }",
+      },
+      "add a hook",
+    );
+    expect(problems(repo)).toEqual([]);
+  });
+
+  it("identifies unmarked, unknown and oversized edits", () => {
+    using repo = new Repo();
+    repo.setUp({}, {});
+    repo.commit(withLines("apps/a.ts", TRIM, "  announceBot(threadId);"), "missing label");
+    expect(problems(repo)).toMatchObject([{ problem: expect.stringContaining("no mark") }]);
+    repo.commit(
+      withLines("apps/a.ts", TRIM, "  announceBot(threadId); // fork: mystery"),
+      "unknown",
+    );
+    expect(problems(repo)).toMatchObject([{ problem: expect.stringContaining("mystery") }]);
+    const lines = Array.from({ length: 7 }, (_, n) => `  notify(${n}); // fork: inbox`);
+    repo.commit(withLines("apps/a.ts", TRIM, ...lines), "too much inline code");
+    expect(problems(repo)).toMatchObject([{ problem: expect.stringContaining("7 lines") }]);
+  });
+
+  it("requires a reason for a lost hook even without an upstream merge", () => {
+    using repo = new Repo();
+    repo.setUp(withLines("apps/a.ts", TRIM, "  announceBot(threadId); // fork: inbox"), {});
+    repo.commit(UPSTREAM, "remove the hook");
+    expect(problems(repo)).toMatchObject([{ where: "apps/a.ts" }]);
+    repo.commit(
+      {},
+      "explain removal\n\nFork-Dropped: apps/a.ts moved the call into the bot service",
+    );
+    expect(problems(repo)).toEqual([]);
+  });
+});
+
+describe("independent import conflicts", () => {
+  const ours = 'import { own } from "./fork.ts"; // fork: inbox\n';
+  const theirs = 'import { other } from "./upstream.ts";\n';
+  const conflict = (incoming: string, base = "") =>
+    `<<<<<<< HEAD\n${ours}||||||| base\n${base}=======\n${incoming}>>>>>>> nightly\n`;
+
+  it("keeps both additions in a separate candidate", () => {
+    const body = "export const both = [own, other];\n";
+    expect(resolveImports(conflict(theirs) + body, "file.ts")).toBe(ours + theirs + body);
+  });
+
+  it("leaves collisions, replacements, side effects and unrelated conflicts for review", () => {
+    for (const text of [
+      conflict('import { other as own } from "./upstream.ts";\n'),
+      conflict('import { other } from "./fork.ts";\n'),
+      conflict('import "./side-effect.ts";\n'),
+      conflict(theirs, "import { old } from './base.ts';\n"),
+      conflict(theirs) + conflict("call();\n"),
+      "const example = `\n" + conflict(theirs) + "`;\n",
+    ])
+      expect(resolveImports(text, "file.ts")).toBeUndefined();
+  });
+});

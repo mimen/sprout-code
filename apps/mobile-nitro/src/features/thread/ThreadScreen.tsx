@@ -1,3 +1,9 @@
+import { forkBotWaitingLine } from "@t3tools/client-runtime/state/fork-bots-section"; // fork: bots
+import { useForkQuestions } from "./useForkQuestions.tsx"; // fork: inbox
+import { useForkComposerReply } from "./useForkComposerReply.tsx"; // fork: inbox
+import { ForkQuestionJump } from "./ForkQuestionJump.tsx"; // fork: inbox
+import { ForkThreadInbox } from "./ForkThreadInbox.tsx"; // fork: inbox
+import { ForkTimeline, revealing, useForkTimeline } from "./forkTimeline.tsx"; // fork: inbox
 import { resolveThreadRequest } from "@t3tools/client-runtime/state/thread-status";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import {
@@ -38,6 +44,7 @@ import {
 import { workspacePreparationRetryRunIds } from "@t3tools/client-runtime/state/turn-item-presentation";
 import {
   buildThreadFeed,
+  forkFeedPassages, // fork: inbox
   createThreadFeedCache,
   createWorkRowCopyCoordinator,
   deriveThreadFeedPresentation,
@@ -247,6 +254,8 @@ const sameEntryRow = (
   right: { readonly data: TimelineRow },
 ) =>
   left.data.entry === right.data.entry &&
+  left.data.forkQuestion?.requestId === right.data.forkQuestion?.requestId && // fork: inbox
+  left.data.forkQuestion?.explained === right.data.forkQuestion?.explained && // fork: inbox
   left.data.showAssistantMeta === right.data.showAssistantMeta &&
   left.data.compactionActive === right.data.compactionActive &&
   left.data.foldLoadFailed === right.data.foldLoadFailed &&
@@ -441,7 +450,9 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   const requests = useAtomValue(environmentThreadDetails.pendingRequestsAtom(threadRef));
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const approval = requests?.approvals[0] ?? null;
-  const userInput = requests?.userInputs[0] ?? null;
+  const questions = useForkQuestions({ ref: threadRef, requests }); // fork: inbox
+  const reply = useForkComposerReply(questions);
+  const userInput = approval === null ? (questions.forms[0] ?? null) : null;
   const runControls = useThreadRunControls(threadRef);
   const [feedCache] = useState(createThreadFeedCache);
   const [foldExpansionState, setFoldExpansionState] = useState(INITIAL_RUN_FOLD_EXPANSION_STATE);
@@ -562,6 +573,17 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   const promptSuggestion = usePromptSuggestion(environmentId, shell, projection?.runs ?? []);
   const isProviderSubagent = shell !== null && isProviderNativeSubagentThread(shell.source);
   const handoffClosesComposer = shell !== null && threadHandoffClosesComposer(shell.handoff);
+  // fork: inbox search
+  const forkReady = projection !== null && !historyLoading && historyError === null;
+  const fork = useForkTimeline({
+    threadRef,
+    questions: handoffClosesComposer ? null : questions,
+    forkDecisionId: inspectorPreview ? undefined : routeParams.forkDecisionId,
+    items,
+    ready: forkReady,
+    setExpandedRows,
+  });
+  const { revealedMessageId } = fork;
   const canMoveThreads = useCanMoveThreads(environmentId);
   const canMoveWorkspace =
     useCanMoveThreadWorkspace(environmentId) &&
@@ -1260,7 +1282,8 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
       resolve: m,
       locale,
     });
-    const presented = deriveThreadFeedPresentation(
+    const presented = revealing(deriveThreadFeedPresentation, revealedMessageId)(
+      // fork: inbox
       feed,
       latestRun,
       expandedRuns,
@@ -1302,7 +1325,15 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
         : null,
     );
 
+    const passages = forkFeedPassages(presented); // fork: inbox
     const toRow = (entry: ThreadFeedEntry): ListItem<Rows> => {
+      // fork: inbox
+      const requestId = passages.requestByRow.get(entry.id);
+      const forkQuestion = requestId && {
+        requestId,
+        own: passages.rowByRequest.get(requestId) === entry.id,
+        explained: passages.explained.has(requestId),
+      };
       const message = entry.type === "message" ? entry.message : null;
       const showAssistantMeta =
         message !== null &&
@@ -1322,6 +1353,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
         key: entry.id,
         data: {
           entry,
+          ...(forkQuestion ? { forkQuestion } : {}), // fork: inbox
           expandedRowIds: expandedIdsForEntry(entry, expandedRows),
           showAssistantMeta,
           compactionActive,
@@ -1449,6 +1481,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
     embedWidth,
     environmentId,
     expandedGroups,
+    revealedMessageId, // fork: inbox
     expandedRows,
     expandedRuns,
     failedAnchorsByRun,
@@ -1570,9 +1603,8 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
     gitMenu.busy ??
     (syncingMessages
       ? m(msg("Syncing messages…"))
-      : environmentLabel !== undefined
-        ? `${projectTitle} · ${environmentLabel}`
-        : projectTitle);
+      : ((shell ? forkBotWaitingLine(shell, m) : null) ?? // fork: bots
+        (environmentLabel !== undefined ? `${projectTitle} · ${environmentLabel}` : projectTitle)));
   const header =
     titleMenu && Platform.OS === "ios" && !posture.startsWith("duo")
       ? iosThreadMenuTitle(
@@ -1652,7 +1684,10 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
                   },
                 })}
           />
-          {timeline}
+          {/* fork: inbox */}
+          <ForkTimeline actions={actions} fork={fork}>
+            {timeline}
+          </ForkTimeline>
           {items.length === 0 &&
           !preparingWorktree &&
           worktreeSetupProps === null &&
@@ -1735,19 +1770,22 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
               workspaceMissing={missingWorkspace !== null}
               run={{
                 controls: runControls,
+                reply, // fork: inbox
                 userInput: approval === null ? userInput : null,
                 approvals: userInput === null ? (requests?.approvals ?? []) : [],
                 promptSuggestion: approval === null && userInput === null ? promptSuggestion : null,
                 onStop: stop,
                 onResume: resume,
               }}
+              {...(reply ? { placeholder: m(msg("Type your reply")) } : {})} // fork: inbox
               accessory={
                 <>
                   {shell && missingWorkspace ? (
                     <MissingWorkspaceCard thread={shell} workspace={missingWorkspace} />
                   ) : null}
                   {shell ? <ThreadHandoffCard thread={shell} /> : null}
-                  {shell ? (
+                  {shell &&
+                  !shell.botId /* fork: bots. The server moves or holds a bot's work itself. */ ? (
                     <UsageLimitRecoveryCard
                       key={shell.latestRun?.runId}
                       thread={shell}
@@ -1776,6 +1814,13 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
                         : navigation.push("ThreadReview", { environmentId, threadId })
                     }
                   />
+                  {/* fork: inbox */}
+                  {approval === null && userInput === null ? (
+                    <>
+                      <ForkThreadInbox questions={questions} />
+                      <ForkQuestionJump questions={questions} />
+                    </>
+                  ) : null}
                   {approval ? (
                     <PendingApprovalCard
                       key={approval.requestId}

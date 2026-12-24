@@ -18,6 +18,8 @@ import * as ProcessRunner from "../processRunner.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import { explicitBareRepositoryEnv, unsetInheritedRepositoryEnv } from "../vcs/VcsProcess.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+// fork: fork-default-origin
+import { forkResolveIdentityDefaultOrigin } from "./forkDefaultOriginIdentity.ts";
 
 const DEFAULT_REPOSITORY_IDENTITY_CACHE_CAPACITY = 512;
 // Minute-by-minute sweeps need cached hits; clone, publish and PR discovery force refresh.
@@ -355,6 +357,8 @@ const resolveRepositoryIdentityFromCacheKey = Effect.fn(
   "RepositoryIdentityResolver.resolveFromCacheKey",
 )(function* (
   cacheKey: RepositoryIdentityCacheKey,
+  // fork: fork-default-origin
+  fileSystem?: FileSystem.FileSystem,
 ): Effect.fn.Return<RepositoryIdentity | null, never, ProcessRunner.ProcessRunner> {
   const processRunner = yield* ProcessRunner.ProcessRunner;
   const env = gitEnv(yield* HostProcess.Platform);
@@ -385,7 +389,14 @@ const resolveRepositoryIdentityFromCacheKey = Effect.fn(
     remoteResult.value.stdout,
     parseConfiguredRemoteUrls(resolved),
   );
-  const remote = pickPrimaryRemote(remotes, resolved);
+  // fork: fork-default-origin
+  const effectiveResolved = yield* forkResolveIdentityDefaultOrigin(
+    cacheKey.rootPath,
+    remotes,
+    resolved,
+    fileSystem,
+  );
+  const remote = pickPrimaryRemote(remotes, effectiveResolved);
   if (!remote) return null;
   const originUrl = remotes.get("origin");
   const keyUrl = yield* sshResolvedRemoteUrl(remote.remoteUrl);
@@ -432,7 +443,7 @@ export const make = Effect.fn("RepositoryIdentityResolver.make")(function* (
     RepositoryIdentity | null
   >(
     (cacheKey) =>
-      resolveRepositoryIdentityFromCacheKey(cacheKey).pipe(
+      resolveRepositoryIdentityFromCacheKey(cacheKey, fileSystem).pipe(
         Effect.provideService(ProcessRunner.ProcessRunner, processRunner),
         Effect.filterOrElse(
           (identity): identity is null => identity === null,

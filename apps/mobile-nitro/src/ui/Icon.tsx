@@ -1,3 +1,4 @@
+import { forkInboxSymbols } from "./icons/forkInboxSymbols.ts"; // fork: inbox
 import { resolveMarkdownFileIcon } from "@t3tools/shared/markdownFileIcon";
 import { SymbolIconView } from "app-t3uikit";
 import { memo } from "react";
@@ -143,6 +144,7 @@ function IconView(props: {
   const customImage: ImageLoader | undefined =
     mark?.image ??
     glyphIcons[name] ??
+    forkInboxSymbols[name] ?? // fork: inbox
     (Platform.OS === "android" ? androidSymbolIcons[name] : undefined);
   if (customImage === undefined) {
     return (

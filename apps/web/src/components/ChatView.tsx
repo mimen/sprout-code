@@ -1,3 +1,5 @@
+import { ForkInboxMenu } from "./chat/ForkInboxMenu"; // fork: inbox
+import { ForkReplyBar } from "./chat/ForkReplyBar"; // fork: inbox
 import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useGT, useMessages, plural, part as gtPart } from "gt-react";
@@ -358,7 +360,7 @@ import {
 import type { AssistantCitationRequest } from "./chat/AssistantCitationSource";
 import { useCitedHistory } from "./chat/citationProcedure";
 import type { MessagesTimelineHistoryControls } from "./chat/MessagesTimeline";
-import { ThreadTimeline } from "./chat/ThreadTimeline";
+import { ForkThreadTimeline } from "./chat/ForkThreadTimeline"; // fork: inbox
 import { NativeChildWorkDialog } from "./chat/NativeChildWorkDialog";
 import { ProviderSubagentBar } from "./chat/ProviderSubagentBar";
 import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
@@ -366,6 +368,7 @@ import { resolveScrollToEndClearance } from "./composerFooterLayout";
 import { ChatHeader } from "./chat/ChatHeader";
 import { useSideChat } from "./chat/useSideChat";
 import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
+import { threadTakesListActions } from "@t3tools/client-runtime/state/thread-list";
 import { useOpenSurfaceInMainView } from "../hooks/useOpenSurfaceInMainView";
 import { useRemoteOpenState } from "~/remoteOpen";
 import { shouldShowOpenInPicker } from "./chat/OpenInPicker.logic";
@@ -1694,6 +1697,9 @@ export default function ChatView(props: ChatViewProps) {
   const {
     pendingApprovals,
     pendingUserInputs,
+    forkQuestions, // fork: inbox
+    onSelectForkQuestion, // fork: inbox
+    onAnswerForkQuestion, // fork: inbox
     activePendingApproval,
     activePendingUserInput,
     activePendingIsResponding,
@@ -2913,6 +2919,7 @@ export default function ChatView(props: ChatViewProps) {
     isRestoringThreadBranch,
     onOpenRelatedThreadStable,
     sendStandaloneCommand,
+    settleActiveThread,
     setBranchMismatchDismissTick,
     showBranchMismatchBanner,
     threadStatusLine,
@@ -2993,7 +3000,7 @@ export default function ChatView(props: ChatViewProps) {
     activeEnvironmentUnavailable ||
     feedbackUploading ||
     pendingApprovals.length > 0 ||
-    pendingUserInputs.length > 0;
+    forkQuestions.forms.length > 0; // fork: inbox
   // A typed /compact queues behind a running turn, so only the immediate compaction waits for idle.
   const compactDisabled = compactThreadUnavailable || isWorking || missingWorkspace !== null;
   // The context window is the current conversation's, so neither a handoff destination nor
@@ -3076,14 +3083,16 @@ export default function ChatView(props: ChatViewProps) {
     return item ? [item] : [];
   });
   const limitRecoveryBanner = useUsageLimitRecoveryBannerItem(
-    limitRecoveryRun !== null && activeThreadShell !== null
+    limitRecoveryRun !== null &&
+      activeThreadShell !== null &&
+      !activeThreadShell.botId /* fork: bots. The server moves or holds a bot's work itself. */
       ? {
           runId: limitRecoveryRun.runId,
           errorCode: serverRuntime?.lastErrorCode ?? null,
           resetAt: serverRuntime?.usageLimitResetAt ?? null,
           stoppedAt: limitRecoveryRun.completedAt ?? activeThreadShell.updatedAt,
           settled: activeThreadShell.settledOverride === "settled",
-          requestPending: pendingApprovals.length > 0 || pendingUserInputs.length > 0,
+          requestPending: pendingApprovals.length > 0 || forkQuestions.forms.length > 0, // fork: inbox
           recovery: activeThreadShell.limitRecovery ?? null,
           snoozedUntil: activeThreadShell.snoozedUntil,
           timestampFormat,
@@ -3245,7 +3254,8 @@ export default function ChatView(props: ChatViewProps) {
       // A queued-message edit, question answer, active dictation, or resolving attachment owns the composer.
       composerEmpty:
         !queuedRunEdit.isEditing &&
-        pendingUserInputs.length === 0 &&
+        forkQuestions.forms.length === 0 &&
+        !forkQuestions.holdsReply() && // fork: inbox
         !composerHasNonPromptContent &&
         countPreparingComposerImages(composerDraftTargetKey) === 0 &&
         !pendingDraftWork.has(composerDraftTargetKey) &&
@@ -3456,6 +3466,12 @@ export default function ChatView(props: ChatViewProps) {
       composerDraftTarget,
       setThreadError,
     });
+  const settleActiveThreadStable = useStableCallback(settleActiveThread);
+  const settleCommandAvailable =
+    !embedded &&
+    canRunThreadCommand &&
+    activeThreadShell !== null &&
+    threadTakesListActions(activeThreadShell);
   const onCompactContext = () => {
     if (compactDisabled) return;
     void sendStandaloneCommand("/compact", gt`Failed to compact context.`);
@@ -3551,6 +3567,7 @@ export default function ChatView(props: ChatViewProps) {
     panelAnimationDurationMs,
     keepFullHistory,
     freshSessionAvailable: freshSessionCommandAvailable,
+    onSettleThread: settleCommandAvailable ? settleActiveThread : undefined,
     resumeCompactionTokens,
     usageLimitsKey,
     usageLimitsOffered,
@@ -3604,7 +3621,24 @@ export default function ChatView(props: ChatViewProps) {
   ) => {
     void onSend(undefined, "auto", "foreground", { annotation, image });
   };
-  const sendPreviewAnnotationStable = useStableCallback(sendPreviewAnnotation);
+  const sendPreviewAnnotationNow = useStableCallback(sendPreviewAnnotation);
+  // fork: inbox. An empty reply gives way to what only a message can carry.
+  const sendPreviewAnnotationStable: typeof sendPreviewAnnotation = useStableCallback(
+    (annotation, image) => {
+      forkQuestions.release();
+      sendPreviewAnnotationNow(annotation, image);
+    },
+  );
+  const replyToMessageStable: typeof replyToResponseStable = useStableCallback((response) => {
+    forkQuestions.release();
+    return replyToResponseStable(response);
+  });
+  const addTerminalContextStable: typeof addTerminalContextToDraftStable = useStableCallback(
+    (selection) => {
+      forkQuestions.release();
+      addTerminalContextToDraftStable(selection);
+    },
+  );
   const onComposerResumeStable = useStableCallback(onResume);
   const onComposerCompactContextStable = useStableCallback(onCompactContext);
   // Rebuilt on every item update but only read from key handlers, so the composer can skip those.
@@ -3925,7 +3959,7 @@ export default function ChatView(props: ChatViewProps) {
       terminal={{
         launchContext: activeTerminalLaunchContext ?? null,
         keybindings,
-        onAddTerminalContext: addTerminalContextToDraftStable,
+        onAddTerminalContext: addTerminalContextStable,
         onSplitTerminal: splitPanelTerminalStable,
         onSplitTerminalVertical: splitPanelTerminalVerticalStable,
         onNewTerminal: addTerminalSurfaceStable,
@@ -4135,7 +4169,17 @@ export default function ChatView(props: ChatViewProps) {
               className="relative flex min-h-0 flex-1 flex-col bg-background"
             >
               <WorkspaceMutationIdContext value={workspaceMutationId}>
-                <ThreadTimeline
+                <ForkThreadTimeline
+                  // fork: inbox
+                  questions={{
+                    ...forkQuestions,
+                    cwd: gitCwd ?? undefined,
+                    canOperate: canOperateThread,
+                    supportsAttachments: supportsQuestionAttachments,
+                    onSelect: onSelectForkQuestion,
+                    onAnswer: onAnswerForkQuestion,
+                    onDismiss: onDismissUserInputStable,
+                  }}
                   pendingApprovals={pendingApprovals}
                   heldApprovalRequestIds={heldApprovalRequestIds}
                   respondingRequestIds={respondingRequestIds}
@@ -4154,7 +4198,7 @@ export default function ChatView(props: ChatViewProps) {
                   {...(sideChat.available && sideChatDisabledReason === null
                     ? { onAskAssistantTextInSideChat: askInSideChatStable }
                     : {})}
-                  onReplyToResponse={replyToResponseStable}
+                  onReplyToResponse={replyToMessageStable}
                   {...(activeProject && !runsOutsideHostCheckout
                     ? { onRunShellCommand: parentPanel?.runShellCommand ?? runShellCommandStable }
                     : {})}
@@ -4348,6 +4392,18 @@ export default function ChatView(props: ChatViewProps) {
                             ) : null}
                             {!composerMounted ? null : (
                               <ChatComposer
+                                // fork: inbox
+                                forkReply={
+                                  forkQuestions.attached
+                                    ? forkQuestions.conflict
+                                      ? "held"
+                                      : "open"
+                                    : null
+                                }
+                                forkReplyBar={<ForkReplyBar questions={forkQuestions} />}
+                                forkInboxMenu={
+                                  isServerThread && <ForkInboxMenu questions={forkQuestions} />
+                                }
                                 canOperateThread={canOperateThread}
                                 reportedModelSelection={reportedModelSelection}
                                 multipleModelSelections={multipleModelSelections}
@@ -4419,6 +4475,9 @@ export default function ChatView(props: ChatViewProps) {
                                 onToggleKeepFullHistory={toggleKeepFullHistoryStable}
                                 sideChatAvailable={sideChat.available}
                                 sideChatDisabledReason={sideChatDisabledReason}
+                                onSettleThread={
+                                  settleCommandAvailable ? settleActiveThreadStable : undefined
+                                }
                                 onFreshSession={
                                   freshSessionCommandAvailable ? armFreshSessionStable : undefined
                                 }
@@ -4729,7 +4788,7 @@ export default function ChatView(props: ChatViewProps) {
             newShortcutLabel={newTerminalShortcutLabel ?? undefined}
             closeShortcutLabel={closeTerminalShortcutLabel ?? undefined}
             keybindings={keybindings}
-            onAddTerminalContext={addTerminalContextToDraftStable}
+            onAddTerminalContext={addTerminalContextStable}
           />
         )}
         {activeThreadRef && !embedded ? (

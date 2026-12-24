@@ -46,6 +46,10 @@ import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as ForkBots from "./ForkBots.ts"; // fork: bots
+import { forkTurnInstructions } from "./ForkCollabReactor.ts"; // fork: collab
+import { withForkFinalRunRetry } from "./forkFinalizationRetry.ts"; // fork: live-turn-guard
+import { forkServedTurn } from "./forkDelegateQuotaRevalidate.ts"; // fork: live-turn-guard
 import * as CheckpointService from "./CheckpointService.ts";
 import { ThreadViewers } from "./ThreadViewers.ts";
 import { makeTurnUsageCheckpoints } from "./turnUsageCheckpoints.ts";
@@ -803,6 +807,7 @@ export const layer: Layer.Layer<
     const turnItemPositions = yield* TurnItemPositionStore.TurnItemPositionStoreV2;
     const finalizationObserver = yield* RunFinalizationService.RunFinalizationObserver;
     const turnAnalytics = yield* ProviderUsageAnalytics.ProviderTurnAnalytics;
+    const forkBots = yield* ForkBots.ForkBots; // fork: bots
     const threadCommands = yield* ThreadCommandExecutor.ThreadCommandExecutor;
 
     const writeFinalRunEvents = Effect.fn("RunExecutionService.writeFinalRunEvents")(
@@ -1294,7 +1299,14 @@ export const layer: Layer.Layer<
                   activeAttemptId: input.attemptId,
                   expectedStatus: "running",
                 },
-              });
+              }).pipe(
+                withForkFinalRunRetry({
+                  scope,
+                  runId: input.run.id,
+                  attemptId: input.attemptId,
+                  isPermanent: hasUniqueViolation,
+                }), // fork: live-turn-guard
+              );
               return null;
             }),
           ),
@@ -2516,6 +2528,7 @@ export const layer: Layer.Layer<
           rootNodeId: input.rootNode.id,
           providerThread: input.providerThread,
           message: input.message,
+          ...(yield* forkTurnInstructions(forkBots, input.appThread)), // fork: bots, collab
           modelSelection: input.modelSelection,
           runtimePolicy: input.runtimePolicy,
           ...(appContext.length === 0 ? {} : { appContext }),
@@ -2625,7 +2638,14 @@ export const layer: Layer.Layer<
                           ),
                           failureItemPersisted: false,
                           refreshAfterTurn,
-                        }),
+                        }).pipe(
+                          withForkFinalRunRetry({
+                            scope,
+                            runId: input.run.id,
+                            attemptId: input.attempt.id,
+                            isPermanent: hasUniqueViolation,
+                          }), // fork: live-turn-guard
+                        ),
                       ),
                     ),
                   ),

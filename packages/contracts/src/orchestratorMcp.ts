@@ -51,6 +51,7 @@ import {
   ProviderOptionSelectionValue,
 } from "./model.ts";
 import { ModelSelection } from "./modelSelection.ts";
+import { forkThreadSendResult } from "./forkThreadSend.ts"; // fork: bots
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 
 const OrchestratorMcpPrompt = TrimmedNonEmptyString.check(Schema.isMaxLength(120_000));
@@ -334,6 +335,13 @@ export const OrchestratorMcpCreateThreadRequest = Schema.Struct({
   target: Schema.optional(OrchestratorMcpTarget),
   runtimeMode: Schema.optional(OrchestratorMcpRuntimeMode),
   interactionMode: Schema.optional(OrchestratorMcpInteractionMode),
+  // fork: one-shot
+  settleWhenDone: Schema.optional(
+    Schema.Boolean.annotate({
+      description:
+        "One-shot: tell the agent no follow-ups will come and settle the thread when its first run completes.",
+    }),
+  ),
 });
 export type OrchestratorMcpCreateThreadRequest = typeof OrchestratorMcpCreateThreadRequest.Type;
 
@@ -418,6 +426,13 @@ export const OrchestratorMcpThreadListInput = Schema.Struct({
     Schema.Array(OrchestratorMcpThreadStatus).check(Schema.isMaxLength(10)),
   ),
   titleContains: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(256))),
+  // fork: bots
+  ownerBotThreadId: Schema.optional(
+    Schema.NullOr(ThreadId).annotate({
+      description:
+        "A bot thread's id: only the threads it owns, archived ones included. null: only open threads with no owner, bot threads left out.",
+    }),
+  ),
   settled: Schema.optional(Schema.Boolean),
   snoozed: Schema.optional(Schema.Boolean),
   includeSubagents: Schema.optional(Schema.Boolean),
@@ -470,6 +485,9 @@ export const OrchestratorMcpThreadListItem = Schema.Struct({
   settledAt: Schema.NullOr(IsoDateTime),
   snoozed: Schema.Boolean,
   snoozedUntil: Schema.NullOr(IsoDateTime),
+  // fork: bots
+  ownerBotThreadId: Schema.optional(ThreadId),
+  coOwnerBotThreadIds: Schema.optional(Schema.Array(ThreadId)), // fork: collab
   /** Absent from linked environments that predate it. */
   pinned: Schema.optional(Schema.Boolean),
   group: Schema.optional(ThreadGroup),
@@ -619,7 +637,7 @@ export const OrchestratorMcpThreadSendInput = Schema.Struct({
   environmentId: OrchestratorMcpEnvironmentTarget,
   threadId: ThreadId,
   message: OrchestratorMcpPrompt,
-  mode: Schema.optional(Schema.Literals(["auto", "queue", "steer", "restart"])),
+  mode: Schema.optional(Schema.Literals(["auto", "queue", "steer", "restart", "inbox"])), // fork: bots
   freshContext: Schema.optional(
     Schema.Boolean.annotate({
       description:
@@ -636,7 +654,7 @@ export const OrchestratorMcpThreadSendInput = Schema.Struct({
 });
 export type OrchestratorMcpThreadSendInput = typeof OrchestratorMcpThreadSendInput.Type;
 
-export const OrchestratorMcpThreadSendResult = Schema.Struct({
+export const OrchestratorMcpThreadSendResult = forkThreadSendResult({
   threadId: ThreadId,
   link: Schema.optional(Schema.String),
   messageId: MessageId,
@@ -930,6 +948,20 @@ export const OrchestratorMcpScheduleTaskInput = Schema.Struct({
         "Runs share one thread but each starts a fresh session. Unbound: the first run makes the thread.",
     }),
   ),
+  // fork: scheduled-task-model
+  modelSelection: Schema.optional(
+    OrchestratorMcpModelSelection.annotate({
+      description:
+        "Provider instance and model for scheduled runs. Omit on update to keep the stored model.",
+    }),
+  ),
+  // fork: scheduled-task-gate-script
+  gateScript: Schema.optional(
+    Schema.NullOr(TrimmedNonEmptyString).annotate({
+      description:
+        "Shell check before timed runs; starts only on exit 0 (crash/timeout skips). Null clears; omit on update to keep.",
+    }),
+  ),
   clientRequestId: Schema.optional(OrchestratorMcpClientRequestId),
 });
 export type OrchestratorMcpScheduleTaskInput = typeof OrchestratorMcpScheduleTaskInput.Type;
@@ -953,6 +985,8 @@ export const OrchestratorMcpScheduledTask = Schema.Struct({
   enabled: Schema.Boolean,
   projectId: ProjectId,
   boundThreadId: Schema.NullOr(ThreadId),
+  modelSelection: Schema.optional(ModelSelection), // fork: scheduled-task-model
+  gateScript: Schema.optional(TrimmedNonEmptyString), // fork: scheduled-task-gate-script
   freshSession: Schema.Boolean,
   schedule: ScheduledTaskSchedule,
   nextRunAt: Schema.NullOr(IsoDateTime),
@@ -997,6 +1031,8 @@ export const OrchestratorMcpUpdateScheduledTaskInput = Schema.Struct({
   schedule: Schema.optional(OrchestratorMcpSchedule),
   enabled: Schema.optional(Schema.Boolean),
   bindToCurrentThread: Schema.optional(Schema.Boolean),
+  modelSelection: OrchestratorMcpScheduleTaskInput.fields.modelSelection, // fork: scheduled-task-model
+  gateScript: OrchestratorMcpScheduleTaskInput.fields.gateScript, // fork: scheduled-task-gate-script
   freshSession: Schema.optional(Schema.Boolean),
 });
 export type OrchestratorMcpUpdateScheduledTaskInput =

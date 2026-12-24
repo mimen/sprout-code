@@ -1,3 +1,8 @@
+import { THREAD_FIND_BAR_RESERVED_HEIGHT } from "./ThreadFindBar"; // fork: inbox
+import { ForkInboxJumps, useForkInboxTargets } from "./ForkInboxJump"; // fork: inbox
+import { ForkQuestionJump } from "./ForkQuestionJump"; // fork: inbox
+import { ForkQuestionMark } from "./ForkQuestionCard"; // fork: inbox
+import { useForkBotReplyReveal } from "./useForkBotReplyReveal"; // fork: bots
 import { readAloudController } from "../../speech/readAloud";
 import { setReadAloudRevealer } from "../../speech/readAloudHighlight";
 import { readAloudSourceAt } from "../../speech/readAloudHighlight";
@@ -1664,6 +1669,13 @@ const ConversationTimeline = memo(function ConversationTimeline({
     contentInsetEndAdjustment,
   });
 
+  // fork: bots. An unseen reply on a bot thread opens in view, like a find match.
+  useForkBotReplyReveal({
+    threadRef: citationThreadRef,
+    rows,
+    listRef,
+    ready: findListReady && !restoringThreadPosition,
+  });
   const activeFindDeferredTurnKey =
     activeFindMatch === null
       ? null
@@ -1730,6 +1742,34 @@ const ConversationTimeline = memo(function ConversationTimeline({
             />
           ))
       : null;
+  // fork: inbox. Index scrolling can stop short of the composer's footer inset.
+  const jumpToDecision = useStableCallback(async (index: number) => {
+    const list = listRef.current;
+    const id = rows[index]?.id;
+    if (!list || !id) return;
+    const offset =
+      TIMELINE_MINIMAP_TARGET_OFFSET + (findActive ? THREAD_FIND_BAR_RESERVED_HEIGHT : 0);
+    const align = () => {
+      const viewport = list.getScrollableNode();
+      const row = viewport?.querySelector<HTMLElement>(
+        `[data-timeline-row-id="${CSS.escape(id)}"]`,
+      );
+      if (!viewport || !row) return false;
+      viewport.scrollTop +=
+        row.getBoundingClientRect().top - viewport.getBoundingClientRect().top - offset;
+      return true;
+    };
+    if (align()) return;
+    await list.scrollToIndex({ index, animated: false, viewOffset: offset });
+    if (listRef.current === list) align();
+  });
+  const jumps = useForkInboxTargets(
+    rows,
+    jumpToDecision,
+    listIdentityKey,
+    timelineEntries,
+    historyControls,
+  ); // fork: inbox
   const renderItem = ({ item }: { item: MessagesTimelineRow }) => (
     <TimelineRowCtx value={sharedState}>
       {gapControls(item.id)}
@@ -1739,6 +1779,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
         onPauseCapture={(event) => onAudioPlaybackChange(item.id, event)}
         onEndedCapture={(event) => onAudioPlaybackChange(item.id, event)}
       >
+        {/* fork: inbox */}
+        <ForkInboxJumps value={jumps}>
+          <ForkQuestionMark rowId={item.id} />
+        </ForkInboxJumps>
         <div
           ref={observeLaneWidth}
           // An HTML preview can run wider than this lane, which stays the chat column's width.
@@ -1746,7 +1790,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
           data-timeline-root="true"
         >
           <AudioPreviewUnmountContext value={onAudioUnmount}>
-            <TimelineRowContent row={item} />
+            <ForkInboxJumps value={jumps}>
+              <TimelineRowContent row={item} />
+            </ForkInboxJumps>
           </AudioPreviewUnmountContext>
         </div>
       </div>
@@ -1756,6 +1802,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     identity: listIdentityKey,
     rowCount: rows.length,
     sharedState,
+    questionPassages: jumps.passagesKey, // fork: inbox
     gapRowsKey,
     gapLoading: gapSeamsByRow.size > 0 && historyLoading,
   };
@@ -1892,22 +1939,32 @@ const ConversationTimeline = memo(function ConversationTimeline({
               ListHeaderComponent={listHeader}
               ListFooterComponent={timelineListFooter}
             />
-            <TimelineMinimap
-              ref={minimapRef}
-              items={minimapItems}
-              hasPersistentGutter={minimapHasPersistentGutter}
-              hitStrip={minimapHitStrip}
-              stripMap={minimapStripMap}
-              onWheel={forwardMinimapWheel}
-              onSelect={(item) => {
-                navigateTimeline();
-                void listRef.current?.scrollToIndex({
-                  index: item.rowIndex,
-                  animated: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-                  viewOffset: TIMELINE_MINIMAP_TARGET_OFFSET,
-                });
-              }}
-            />
+            <>
+              {/* fork: inbox */}
+              <ForkQuestionJump
+                rows={rows}
+                jumps={jumps}
+                listRef={listRef}
+                viewport={timelineScrollNode}
+                bottomInset={contentInsetEndAdjustment}
+              />
+              <TimelineMinimap
+                ref={minimapRef}
+                items={minimapItems}
+                hasPersistentGutter={minimapHasPersistentGutter}
+                hitStrip={minimapHitStrip}
+                stripMap={minimapStripMap}
+                onWheel={forwardMinimapWheel}
+                onSelect={(item) => {
+                  navigateTimeline();
+                  void listRef.current?.scrollToIndex({
+                    index: item.rowIndex,
+                    animated: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+                    viewOffset: TIMELINE_MINIMAP_TARGET_OFFSET,
+                  });
+                }}
+              />
+            </>
           </TooltipScrollDismissArea>
         </TimelineRowActivityCtx>
       </MarkdownFindContext>

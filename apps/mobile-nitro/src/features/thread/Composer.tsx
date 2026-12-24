@@ -1,3 +1,9 @@
+import { useForkBotMentions } from "../../state/forkBots.ts"; // fork: bots
+import type { ForkComposerReply } from "./ForkReplyBar.tsx"; // fork: inbox
+import { reportComposerView } from "./ForkQuestionJump.tsx"; // fork: inbox
+import { forkSqueezePrompt } from "@t3tools/client-runtime/state/fork-bots"; // fork: questions-button
+import { useForkReplyReady } from "./useForkQuestions.tsx"; // fork: inbox
+import { questionReplies } from "../../state/forkQuestionReplies.ts"; // fork: inbox
 import { useAtomValue } from "@effect/atom-react";
 import {
   formatComposerModelMention,
@@ -47,6 +53,7 @@ import {
 } from "@t3tools/shared/composerInlineTokens";
 import {
   type ComposerTrigger,
+  isSettleComposerCommand, // fork: settle-command
   detectComposerTrigger,
   isClearComposerCommand,
   isTriggerAtPromptStart,
@@ -542,6 +549,14 @@ export function queueComposerDraft(ref: ScopedThreadRef, text: string): void {
   else setComposerDraftText(draftKeyOf(ref), text);
 }
 
+// fork: inbox
+export function writeComposerDraft(ref: ScopedThreadRef, draftKey: string, text: string) {
+  writeDraft(draftKeyOf(ref), draftKey, text);
+}
+export function focusComposer(ref: ScopedThreadRef) {
+  draftLoaders.get(draftKeyOf(ref))?.editor.current?.focus();
+}
+
 /** Inserts an assistant citation chip into the thread's composer and focuses it. */
 export function insertComposerCitation(ref: ScopedThreadRef, citation: AssistantCitation): void {
   const inserter = citationInserters.get(draftKeyOf(ref));
@@ -578,6 +593,8 @@ export function Composer(props: {
   readonly onFocusChange?: (focused: boolean) => void;
   /** An existing thread's run: Stop, Resume, the send-mode menu and approvals a send declines. */
   readonly run?: {
+    /** fork: inbox. Set while the draft is the answer to a question. */
+    readonly reply?: ForkComposerReply | null;
     readonly controls: ThreadRunControls;
     readonly userInput: ThreadPendingUserInput | null;
     /** Approvals a send declines first (none while a question is open). */
@@ -619,7 +636,12 @@ export function Composer(props: {
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
   const editor = useRef<ComposerEditorHandle | null>(null);
   const composerKey = draftKeyOf(props.threadRef);
-  const [draft, setDraft] = useState(() => readComposerDraft(composerKey).text);
+  const queuedEdit = useQueuedRunEdit(props.run ? props.threadRef : null);
+  const reply = queuedEdit === null ? (props.run?.reply ?? null) : null; // fork: inbox
+  const draftKey = reply?.draftKey ?? composerKey; // fork: inbox
+  const voiceKey = draftKey; // fork: inbox
+  const replyReady = useForkReplyReady(reply); // fork: inbox
+  const [draft, setDraft] = useState(() => readComposerDraft(draftKey).text);
   const draftRef = useRef(draft);
   const selection = useRef<Selection | null>(null);
   // Changes only when the `/`, `$` or `@` word under the caret does, not on every keystroke.
@@ -641,7 +663,6 @@ export function Composer(props: {
     inlineWidth: 0,
   });
   const [editorWidth, setEditorWidth] = useState(0);
-  const queuedEdit = useQueuedRunEdit(props.run ? props.threadRef : null);
   const savingEdit = useQueuedRunEditSaving(props.threadRef);
   const local = useComposerLocalCommands(props.threadRef, props.run !== undefined);
   const picks = useThreadPicks(props.threadRef);
@@ -662,12 +683,14 @@ export function Composer(props: {
     ),
   );
   const locale = useFormattingLocale();
+  const botMentions = useForkBotMentions(draftKey); // fork: bots
   const inlineTokens = useRef<ReadonlyArray<ComposerInlineToken>>([]);
   const modelTokens = useRef<ReadonlyArray<ComposerModelMentionOccurrence>>([]);
   const chipsFor = (text: string) => {
     const result = composerChips({
+      botMentions, // fork: bots
       text,
-      records: readComposerDraft(composerKey).records,
+      records: readComposerDraft(draftKey).records,
       skillLabels,
       modelLabels,
       theme,
@@ -690,11 +713,11 @@ export function Composer(props: {
     const text = draftRef.current;
     editor.current?.setChips(text, latestChipsFor.current(text));
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- re-chips only when those change
-  }, [chipInputsKey, theme, m, locale]);
+  }, [chipInputsKey, theme, m, locale, botMentions]);
 
   const track = (text: string, range: Selection | null) => {
     selection.current = range;
-    const next = triggerAt(text, range);
+    const next = reply ? null : triggerAt(text, range); // fork: inbox. An answer has no commands.
     setTrigger((current) => (sameTrigger(current, next) ? current : next));
   };
 
@@ -702,7 +725,7 @@ export function Composer(props: {
     draftRef.current = text;
     track(text, { start: caret, end: caret });
     setDraft(text);
-    setComposerDraftText(composerKey, text);
+    setComposerDraftText(draftKey, text);
     if (text === "") setTextSize((size) => ({ ...size, expanded: false }));
     editor.current?.setDocument(
       { text, selectionStart: caret, selectionEnd: caret },
@@ -712,12 +735,12 @@ export function Composer(props: {
   // The text and the mention records it named both leave with a send.
   const clearDraft = () => {
     replaceDraft("");
-    clearComposerDraft(composerKey);
+    clearComposerDraft(draftKey);
   };
   // Restore records before replacing the draft so chip sync resolves them instead of marking them unavailable.
   const restoreDraft = (text: string, records: ReadonlyArray<ComposerContextRecord>) => {
-    restoreComposerDraft(composerKey, text, records);
-    replaceDraft(readComposerDraft(composerKey).text);
+    restoreComposerDraft(draftKey, text, records);
+    replaceDraft(readComposerDraft(draftKey).text);
   };
 
   const latestMenuEdit = useRef<ComposerMenuEdit>(() => {});
@@ -747,9 +770,9 @@ export function Composer(props: {
   const draftsReady = useComposerDraftsReady();
   useEffect(() => {
     if (!draftsReady || draftRef.current !== "") return;
-    const saved = readComposerDraft(composerKey).text;
+    const saved = readComposerDraft(draftKey).text;
     if (saved !== "") latestReplaceDraft.current(saved);
-  }, [draftsReady, composerKey]);
+  }, [draftsReady, draftKey]);
   const environmentId = props.threadRef.environmentId;
   const freshSession = useAtomValue(freshSessionAtom(composerKey));
   const connected = useAtomValue(
@@ -760,7 +783,7 @@ export function Composer(props: {
   const operateDenied = connected && !canOperate;
   const modelUnavailable =
     connected && isModelSelectionUnavailable(picks.config, picks.selection, picks.projectId);
-  const attachments = useDraftAttachments(composerKey);
+  const attachments = useDraftAttachments(draftKey);
   const uploadStatuses = useAttachmentUploadStatuses();
   const hasServerConfig = useAtomValue(
     serverEnvironment.configValueAtom(environmentId),
@@ -782,12 +805,12 @@ export function Composer(props: {
   const editable = !uploading && !savingEdit && !handingOff;
   const dictation = useDictation({
     disabled: !editable,
-    ownerKey: composerKey,
+    ownerKey: voiceKey,
     recordingHandler:
       acceptsAudio && rawAudioEnabled
         ? async (path, { signal }) =>
             addVoiceRecording({
-              key: composerKey,
+              key: voiceKey, // fork: inbox
               environmentId,
               pcm: await getNativeVoice().decodeRecording(path),
               signal,
@@ -799,17 +822,17 @@ export function Composer(props: {
     read: () => {
       const text = draftRef.current;
       return {
-        ownerKey: composerKey,
+        ownerKey: voiceKey,
         text,
         selection: selection.current ?? { start: text.length, end: text.length },
       };
     },
     commit: (text, nextSelection) => {
       const loader = draftLoaders.get(composerKey);
-      if (loader) {
+      if (loader && (voiceKey === composerKey || loader.draftKey === voiceKey)) {
         replaceDraft(text, nextSelection.end);
       } else {
-        setComposerDraftText(composerKey, text);
+        setComposerDraftText(voiceKey, text); // fork: inbox
       }
     },
   });
@@ -853,6 +876,7 @@ export function Composer(props: {
     props.run === undefined ? 0 : comments.length,
   );
   const hasContent =
+    reply !== null || // fork: inbox. An answer keeps Send where it is, ready or not.
     draft.trim() !== "" ||
     attachments.length > 0 ||
     keptAttachments.length > 0 ||
@@ -866,7 +890,7 @@ export function Composer(props: {
     !savingEdit &&
     !uploading &&
     !handingOff;
-  const canSend = hasContent && sendOpen && !dictating;
+  const canSend = (reply ? replyReady : hasContent) && sendOpen && !dictating; // fork: inbox
   // Dictation's send finishes the recording; the draft's content is checked once the transcript lands.
   const canSendDictation =
     sendOpen &&
@@ -878,6 +902,7 @@ export function Composer(props: {
   // `/side`, `/clear`, `/usage` and Codex's `/feedback` run here, so they never queue or steer.
   const draftRunsLocally = composerRunsDraftLocally({
     text: draft,
+    settle: local.settleThread !== undefined, // fork: settle-command
     holdsOnlyText: attachments.length === 0,
     sideChat: props.run !== undefined && props.onSend === undefined && !redirectsApproval,
     usageLimits: local.offersUsageLimits,
@@ -887,10 +912,11 @@ export function Composer(props: {
   const presentation = resolveComposerSendPresentation(
     {
       editingQueuedMessage: queuedEdit !== null,
-      running: controls?.busy === true && !draftRunsLocally,
+      running: controls?.busy === true && !draftRunsLocally && !reply, // fork: inbox
       canSteer: controls?.canSteer === true,
       followUpBehavior: redirectsApproval ? "steer" : followUpBehavior,
-      deliveryDeferred: !draftRunsLocally && (!connected || (controls?.queuedCount ?? 0) > 0),
+      deliveryDeferred:
+        !draftRunsLocally && !reply && (!connected || (controls?.queuedCount ?? 0) > 0), // fork: inbox
     },
     m,
   );
@@ -903,6 +929,7 @@ export function Composer(props: {
     enabled:
       props.run !== undefined &&
       props.onSend === undefined &&
+      !reply && // fork: inbox
       connected &&
       queuedEdit === null &&
       !showResume &&
@@ -914,12 +941,35 @@ export function Composer(props: {
   const failureText = (cause: Cause.Cause<unknown>) => Cause.pretty(cause).split("\n")[0] ?? null;
 
   // Attachments upload with their progress in the strip, then leave the draft with the text.
-  const send = async (followUp?: ActiveTurnComposerAction) => {
-    if (!canSend) return;
+  // fork: questions-button
+  const canSqueeze =
+    props.run !== undefined &&
+    !props.onSend &&
+    !reply &&
+    !redirectsApproval &&
+    queuedEdit === null &&
+    !hasContent &&
+    sendOpen &&
+    !dictating &&
+    !dictation.sendQueued;
+  const send = async (followUp?: ActiveTurnComposerAction, squeeze = false) => {
+    if (squeeze && (!canSqueeze || draftRef.current !== "")) return;
+    // fork: inbox. A dictated answer lands before this render knows the reply is ready.
+    if (reply) {
+      if (!sendOpen || dictating) return;
+      setUploading(true);
+      setError(null);
+      const failure = await reply.send();
+      setUploading(false);
+      if (failure === null) editor.current?.blur();
+      else setError(failure || null);
+      return;
+    }
+    if (!canSend && !squeeze) return;
     setError(null);
     const sending = attachments;
-    const text = trimMessageText(draftRef.current);
-    const records = composerDraftContext(composerKey, text);
+    const text = squeeze ? forkSqueezePrompt : trimMessageText(draftRef.current); // fork: questions-button
+    const records = composerDraftContext(draftKey, text);
     const approvals = props.run?.approvals ?? [];
     // A redirect's text answers its approval, so a command there is that text.
     const threadCommand =
@@ -932,6 +982,13 @@ export function Composer(props: {
         "Queued message not updated",
         "A queued message can't move to a side chat. Remove /side or /btw to save it.",
       );
+      return;
+    }
+    // fork: settle-command
+    const settles = threadCommand && sending.length === 0 && records.length === 0;
+    if (settles && local.settleThread && isSettleComposerCommand(text)) {
+      clearDraft();
+      local.settleThread();
       return;
     }
     if (local.offersUsageLimits && sending.length === 0 && isUsageLimitsCommand(text)) {
@@ -990,7 +1047,7 @@ export function Composer(props: {
       }
       references = uploaded.references;
     }
-    const release = takeDraftAttachments(composerKey, environmentId, sending);
+    const release = takeDraftAttachments(draftKey, environmentId, sending);
     const settle = (failure: string | null, restoreText = true) => {
       release();
       if (failure === null) {
@@ -1001,7 +1058,7 @@ export function Composer(props: {
       if (restoreText) {
         restoreDraft(text, records);
       }
-      restoreDraftAttachments(composerKey, environmentId, sending);
+      restoreDraftAttachments(draftKey, environmentId, sending);
     };
     if (queuedEdit !== null) {
       const failure = await saveQueuedRunEdit(props.threadRef, text, references, records);
@@ -1014,7 +1071,7 @@ export function Composer(props: {
     if (props.onSend) {
       // The text stays until the receiver leaves this screen; the thread's composer reads the
       // stored draft, so only that clears. Held until it answers, so a running upload finishes.
-      clearComposerDraft(composerKey);
+      clearComposerDraft(draftKey);
       setHandingOff(true);
       const failure = await props.onSend(text, sending, context).catch((error: unknown) => {
         // A failed save may follow the chat's queueing, so the text is not restored as a draft.
@@ -1033,6 +1090,7 @@ export function Composer(props: {
       return;
     }
     clearDraft();
+    questionReplies.noteMessageTyping(props.threadRef, false); // fork: inbox
     editor.current?.blur();
     if (sideChat) {
       const started = await startSideChat({
@@ -1060,13 +1118,13 @@ export function Composer(props: {
       // Feedback answered the request with the text alone, so the attachments stay for later.
       if (declined === "responded") {
         release();
-        restoreDraftAttachments(composerKey, environmentId, sending);
+        restoreDraftAttachments(draftKey, environmentId, sending);
         return;
       }
       if (!declined) {
         release();
         restoreDraft(text, records);
-        restoreDraftAttachments(composerKey, environmentId, sending);
+        restoreDraftAttachments(draftKey, environmentId, sending);
         return;
       }
     }
@@ -1153,6 +1211,7 @@ export function Composer(props: {
       : null;
   const offeredPromptSuggestion =
     draft.length === 0 &&
+    !reply && // fork: inbox
     editable &&
     controls?.busy !== true &&
     queuedEdit === null &&
@@ -1284,9 +1343,7 @@ export function Composer(props: {
     }
     const reference = collectComposerContextReferences(source)[0];
     const found = reference
-      ? readComposerDraft(composerKey).records.find(
-          (entry) => entry.contextId === reference.contextId,
-        )
+      ? readComposerDraft(draftKey).records.find((entry) => entry.contextId === reference.contextId)
       : undefined;
     const record = found === undefined || "payload" in found ? undefined : found;
     if (record?.kind === "thread") {
@@ -1311,7 +1368,8 @@ export function Composer(props: {
       size={BUTTON}
       enabled={editable && !dictating}
       supportsFiles={hasServerConfig}
-      onPick={(source) => void pickDraftAttachments({ key: composerKey, environmentId, source })}
+      onPick={(source) => void pickDraftAttachments({ key: draftKey, environmentId, source })}
+      {...(canSqueeze ? { onSqueeze: () => void send(undefined, true) } : {})} // fork: questions-button
     />
   );
   const compactControl =
@@ -1382,7 +1440,9 @@ export function Composer(props: {
         if (view === null) return;
         draftLoaders.set(composerKey, (text) => latestReplaceDraft.current(text));
         citationInserters.set(composerKey, (citation) => latestInsertCitation.current(citation));
+        reportComposerView(composerKey, view); // fork: inbox
         return () => {
+          reportComposerView(composerKey, null); // fork: inbox
           draftLoaders.delete(composerKey);
           citationInserters.delete(composerKey);
         };
@@ -1441,7 +1501,7 @@ export function Composer(props: {
               dictation.cancel();
               endQueuedRunEdit(props.threadRef);
               replaceDraft("");
-              clearDraftAttachments(composerKey, environmentId);
+              clearDraftAttachments(draftKey, environmentId);
             }}
             layout={{ height: 36, justifyContent: "center", paddingLeft: 8, paddingRight: 8 }}
           >
@@ -1512,6 +1572,7 @@ export function Composer(props: {
         </Text>
       )}
       <ComposerSurface radius={pillRadius}>
+        {reply?.bar /* fork: inbox */}
         {showAttachmentStrip ? (
           <View layout={{ paddingLeft: 14, paddingRight: 14, paddingTop: 12, paddingBottom: 2 }}>
             <AttachmentStrip
@@ -1519,7 +1580,7 @@ export function Composer(props: {
               attachments={attachments}
               queued={keptAttachments}
               enabled={editable}
-              onRemove={(id) => removeDraftAttachment(composerKey, environmentId, id)}
+              onRemove={(id) => removeDraftAttachment(draftKey, environmentId, id)}
               onRemoveQueued={(id) => removeQueuedRunEditAttachment(props.threadRef, id)}
               onPreview={(id) => {
                 if (editable) previewDraftAttachments(attachments, id);
@@ -1605,7 +1666,10 @@ export function Composer(props: {
                   }
                   draftRef.current = state.text;
                   setDraft(state.text);
-                  setComposerDraftText(composerKey, state.text);
+                  if (draftKey === composerKey)
+                    questionReplies.noteMessageTyping(props.threadRef, true); // fork: inbox
+                  setComposerDraftText(draftKey, state.text);
+                  reply?.onChange(); // fork: inbox
                   track(state.text, { start: state.selectionStart, end: state.selectionEnd });
                   editor.current?.setChips(state.text, chipsFor(state.text));
                 }}
@@ -1620,7 +1684,7 @@ export function Composer(props: {
                   )
                 }
                 onPasteImages={(fileURLs) => {
-                  if (editable) void addPastedImages({ key: composerKey, environmentId, fileURLs });
+                  if (editable) void addPastedImages({ key: draftKey, environmentId, fileURLs });
                 }}
                 onPasteText={(text, state) => void pasteText(text, state)}
                 onChipPress={openChip}
@@ -1663,7 +1727,7 @@ export function Composer(props: {
                     limit={splitExpanded ? 3 : 1}
                     {...(editable
                       ? {
-                          onRemove: (id) => removeDraftAttachment(composerKey, environmentId, id),
+                          onRemove: (id) => removeDraftAttachment(draftKey, environmentId, id),
                         }
                       : {})}
                     onPreview={(id) => {

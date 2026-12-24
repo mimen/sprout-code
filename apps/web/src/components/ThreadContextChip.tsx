@@ -1,3 +1,4 @@
+import { ForkBotChipContent, selectForkBotId } from "./ForkComposerBot"; // fork: bots
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { ThreadContextRecord, ProjectId } from "@t3tools/contracts";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -22,10 +23,12 @@ export function ThreadContextChip(props: {
   projectId?: ProjectId | null;
   copyMarkdown?: string;
   unreadable?: boolean;
+  composer?: boolean; // fork: bots
 }) {
   const gt = useGT();
   const { environmentId, threadId } = props.record;
   const shell = useThreadShell({ environmentId, threadId });
+  const botId = shell?.botId ?? null; // fork: bots
   const lookup = useEnvironmentQuery(
     shell === null && props.projectId === undefined
       ? orchestrationEnvironment.threadLinkMetadata({
@@ -45,7 +48,7 @@ export function ThreadContextChip(props: {
       <TooltipTrigger
         render={
           <ContextChip
-            kind="thread"
+            kind={botId ? "neutral" : "thread"}
             {...(props.unreadable ? { state: "invalid" as const } : {})}
             render={
               <Link
@@ -66,16 +69,23 @@ export function ThreadContextChip(props: {
                 draggable={false}
               />
             }
-            aria-label={gt`Thread, ${{ title }}`}
+            aria-label={botId ? gt`Bot, ${{ title }}` : gt`Thread, ${{ title }}`}
             data-markdown-copy={props.copyMarkdown}
             className="no-underline"
           >
-            {project ? (
+            {botId ? (
+              <ForkBotChipContent
+                environmentId={environmentId}
+                botId={botId}
+                title={title}
+                composer={props.composer}
+              />
+            ) : project ? (
               <ProjectFavicon project={project} className="size-[1em] self-center" />
             ) : (
               <MessagesSquareIcon />
             )}
-            <ContextChipLabel dir={textDirection(title)}>{title}</ContextChipLabel>
+            {!botId && <ContextChipLabel dir={textDirection(title)}>{title}</ContextChipLabel>}
           </ContextChip>
         }
       />

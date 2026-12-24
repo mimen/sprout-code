@@ -56,6 +56,7 @@ import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.t
 import { isSnoozed } from "../orchestration-v2/ThreadSettlementService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import { forkParked } from "../serverActivation.ts";
+import { forkResolvePickerPush } from "./ForkPickerPush.ts"; // fork: urgent-picker-push
 
 export class AgentAwarenessRelay extends Context.Service<
   AgentAwarenessRelay,
@@ -108,6 +109,7 @@ function shouldPublishAgentAwarenessEvent(
     case "thread.active-reordered":
     case "thread.tags-updated":
     case "thread.tool-overrides-updated":
+    case "thread.bot-set": // fork: bots
     case "thread.visited":
     case "thread.visit-recorded":
     case "thread.marked-unread":
@@ -437,6 +439,8 @@ export function resolveAgentAwarenessRelayActiveThreadIds(input: {
 /** @public */
 export const make = Effect.gen(function* () {
   const secrets = yield* ServerSecretStore.ServerSecretStore;
+  // fork: urgent-picker-push. Reads the picker's run; absent only in narrow relay tests.
+  const forkPickerThreads = yield* Effect.serviceOption(ThreadManagement.ThreadManagementService);
   const serverEnvironment = yield* ServerEnvironment.ServerEnvironment;
   const threads = yield* ThreadManagement.ThreadManagementService;
   const projects = yield* ProjectService.ProjectService;
@@ -539,6 +543,7 @@ export const make = Effect.gen(function* () {
     yield* Effect.sleep(retryAfterSeconds * 1_000).pipe(
       Effect.andThen(
         Effect.suspend(() => {
+          publishPausedUntilMs = 0; // fork: urgent-picker-push
           const threads = [...pausedThreads];
           pausedThreads.clear();
           return Effect.forEach(threads, (id) => enqueueTopLevelPublish(id), { discard: true });
@@ -658,12 +663,12 @@ export const make = Effect.gen(function* () {
     const project = Option.isSome(thread)
       ? yield* projects.getById(thread.value.projectId)
       : Option.none<Project>();
-    const snapshot = resolveAgentAwarenessRelayPublishSnapshot({
-      environmentId,
-      thread,
-      project,
-      pendingSubagentRequest: yield* currentSubagentRequestFor(threadId),
-    });
+    const snapshot = yield* forkResolvePickerPush(
+      forkPickerThreads,
+      { environmentId, thread, project },
+      currentSubagentRequestFor(threadId),
+      resolveAgentAwarenessRelayPublishSnapshot,
+    ); // fork: urgent-picker-push
     const publishIdentity = agentAwarenessPublishIdentity(snapshot.state, snapshot.subagentWait);
     const publishedStateByThread = yield* Ref.get(publishedStateByThreadRef);
     if (
@@ -714,6 +719,7 @@ export const make = Effect.gen(function* () {
         return;
       }
       if (nowMs < deadline) {
+        yield* schedulePublishConfirm(threadId); // fork: urgent-picker-push
         return;
       }
       yield* Effect.logInfo("agent activity deferred publish confirmed", {

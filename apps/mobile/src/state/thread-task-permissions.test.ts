@@ -110,7 +110,8 @@ vi.mock("@t3tools/client-runtime/state/context-window", async (importOriginal) =
       ? 248_000
       : null,
 }));
-vi.mock("../lib/clock", () => ({ useNowMinuteMs: () => 0 }));
+vi.mock("./fork-inbox", () => ({ refreshForkWaiting: vi.fn() })); // fork: inbox
+vi.mock("../lib/clock", () => ({ useNowMinuteMs: () => 0, useNowAfter: () => 0 }));
 vi.mock("../lib/attachmentUpload", async () => {
   const { Effect } = await import("effect");
   return {
@@ -153,15 +154,33 @@ vi.mock("./preferences", async () => {
 vi.mock("react-native", () => ({ Alert: { alert: vi.fn() } }));
 vi.mock("@effect/atom-react", async () => {
   const { appAtomRegistry } = await import("./atom-registry");
-  return { useAtomValue: <A>(atom: Atom.Atom<A>) => appAtomRegistry.get(atom) };
+  return {
+    // fork: inbox
+    useAtomValue: <A, B = A>(atom: Atom.Atom<A>, select?: (value: A) => B) =>
+      select ? select(appAtomRegistry.get(atom)) : appAtomRegistry.get(atom),
+  };
 });
 vi.mock("./entities", () => ({ useEnvironmentServerConfig: () => null }));
 vi.mock("./orchestration", () => ({ orchestrationEnvironment: {} }));
 vi.mock("./query", () => ({ useEnvironmentQuery: () => ({ data: undefined }) }));
 vi.mock("./session", () => ({
+  useEnvironmentScope: (environmentId: string, scope: string) =>
+    scope === AuthOrchestrationOperateScope && state.grantedEnvironments.has(environmentId), // fork: inbox
   readEnvironmentScope: (environmentId: string, scope: string) =>
     scope === AuthOrchestrationOperateScope && state.grantedEnvironments.has(environmentId),
 }));
+// fork: inbox
+vi.mock("./server", async () => {
+  const { Atom } = await import("effect/reactivity");
+  const permissionAtom = (environmentId: string) =>
+    Atom.make(state.grantedEnvironments.has(environmentId));
+  return {
+    serverEnvironment: {
+      answerSecretRequest: { permissionAtom },
+      actOnCommaDraft: { permissionAtom },
+    },
+  };
+});
 vi.mock("./use-thread-selection", () => ({
   useThreadSelection: () => ({
     selectedThread: state.thread,
@@ -187,6 +206,7 @@ vi.mock("./threads", async () => {
       checkpointSummariesAtom: () => Atom.make([]),
       sequenceAtom: () => Atom.make(0),
       pendingRequestsAtom: () => Atom.make(state.pendingRequests),
+      timelineVisibleTurnItemsAtom: () => Atom.make([]), // fork: inbox
     },
     threadEnvironment: {
       respondToApproval: state.approve,
@@ -253,6 +273,7 @@ vi.mock("../lib/copyTextWithHaptic", () => ({ copyTextWithHaptic: vi.fn() }));
 vi.mock("./use-remote-environment-registry", () => ({ setPendingConnectionError: vi.fn() }));
 
 import { Alert } from "react-native";
+import { forkInboxAnswerCases } from "./forkInboxAnswerCases"; // fork: inbox
 import { useThreadComposerState } from "./use-thread-composer-state";
 import { useSelectedThreadRequests } from "./use-selected-thread-requests";
 import { appAtomRegistry } from "./atom-registry";
@@ -303,6 +324,7 @@ beforeEach(() => {
 });
 
 describe("mobile task permissions", () => {
+  forkInboxAnswerCases(state); // fork: inbox
   it("consumes an approval reply without queueing a parent message", async () => {
     state.grantedEnvironments.add("secondary");
     const composer = useThreadComposerState(NO_SIDE_CHATS);

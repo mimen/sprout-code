@@ -1,3 +1,4 @@
+import { isPullRequestWatchTask } from "@t3tools/shared/orchestrationV2PendingBackgroundWork"; // fork: bots
 import {
   type EnvironmentId,
   isMovedThreadId,

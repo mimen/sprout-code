@@ -74,6 +74,8 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
+// fork: live-turn-guard
+import { forkMakeShutdownHistoryFlusher } from "./forkTerminalReliability.ts";
 import * as Stream from "effect/Stream";
 import * as SynchronizedRef from "effect/SynchronizedRef";
 
@@ -2840,6 +2842,13 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
   // Flushes run outside the worker's dispatcher; writes stay one at a time, as when it ran them
   // all. Distinct terminal ids can also share a file on case-insensitive filesystems.
   const historyWrites = yield* Semaphore.make(1);
+  // fork: live-turn-guard
+  const flushOnShutdown = forkMakeShutdownHistoryFlusher(
+    fileSystem,
+    historyWrites,
+    persistedHistory,
+    closedHistories,
+  );
   const persistWorker = yield* makeKeyedCoalescingWorker<
     string,
     PersistHistoryRequest,
@@ -3898,6 +3907,8 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         session: TerminalSessionState,
       ) {
         cleanupProcessHandles(session);
+        // fork: live-turn-guard
+        yield* flushOnShutdown(historyPath(session.threadId, session.terminalId), session.history);
         if (!session.process) return;
         yield* clearKillFiber(session.process);
         yield* runKillEscalation(session.process, session.threadId, session.terminalId);
@@ -4253,6 +4264,10 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
             } else if (typeof event.sequence === "number" && event.sequence <= snapshotFloor) {
               return Effect.void;
             }
+          }
+          // fork: live-turn-guard
+          if (event.type === "cleared" && typeof event.sequence === "number") {
+            snapshotFloor = Math.max(snapshotFloor ?? 0, event.sequence);
           }
 
           const attachEvent = terminalEventToAttachEvent(event);

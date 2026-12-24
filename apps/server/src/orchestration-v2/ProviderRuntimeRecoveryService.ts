@@ -1,3 +1,5 @@
+import { activeForkBotLimit } from "@t3tools/contracts/forkBots"; // fork: bots
+import { isForkInboxAnswer } from "@t3tools/contracts/forkInbox"; // fork: inbox
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import {
   CommandId,
@@ -23,6 +25,8 @@ import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import * as ServerConfig from "../config.ts"; // fork: live-turn-guard
+import { isRestartContinuationDisabled } from "../forkLiveTurnGuard.ts"; // fork: live-turn-guard
 import * as ServerSettings from "../serverSettings.ts";
 import {
   restartContinuationBlocked,
@@ -434,6 +438,7 @@ export const make = Effect.gen(function* () {
           .filter(
             (message) =>
               message.createdBy === "user" &&
+              !isForkInboxAnswer(message) && // fork: inbox. Nobody reviews its queue.
               message.scheduledTaskId === undefined &&
               message.notification === undefined &&
               message.delegatedCompletion === undefined,
@@ -453,7 +458,9 @@ export const make = Effect.gen(function* () {
                 !retryableMessageIds.has(message.id) &&
                 message.notification === undefined &&
                 message.delegatedCompletion === undefined &&
-                (message.scheduledTaskId !== undefined || message.creationSource === "mcp"),
+                (message.scheduledTaskId !== undefined ||
+                  message.creationSource === "mcp" ||
+                  isForkInboxAnswer(message)), // fork: inbox
             ),
           )
         : [];
@@ -589,6 +596,9 @@ export const make = Effect.gen(function* () {
           runs.push(run);
           continue;
         }
+        // fork: bots. These wait for a subscription, which starts them; a hold would strand them.
+        if (activeForkBotLimit(projection.thread)?.on === null && queuedRuns.includes(run))
+          continue;
         if (run.queueHeld === true && retryableRuns.length === 0) continue;
         events.push({
           id: yield* allocateEventId(),
@@ -1116,7 +1126,12 @@ export const make = Effect.gen(function* () {
   const reconcile = Effect.fn("ProviderRuntimeRecoveryService.reconcile")(function* (
     trigger: "startup" | "shutdown",
   ) {
-    const continueAfterRestart = yield* settings.getSettings.pipe(Effect.orElseSucceed(() => null));
+    const serverConfig = Option.getOrUndefined(
+      yield* Effect.serviceOption(ServerConfig.ServerConfig),
+    );
+    const continueAfterRestart = isRestartContinuationDisabled(serverConfig)
+      ? null
+      : yield* settings.getSettings.pipe(Effect.orElseSucceed(() => null)); // fork: live-turn-guard
     const threadIds = yield* projections
       .getRecoveryThreadIds("runtime")
       .pipe(
@@ -1201,6 +1216,10 @@ export const make = Effect.gen(function* () {
   });
 
   const prepareForShutdown = Effect.gen(function* () {
+    const serverConfig = Option.getOrUndefined(
+      yield* Effect.serviceOption(ServerConfig.ServerConfig),
+    );
+    if (isRestartContinuationDisabled(serverConfig)) return; // fork: live-turn-guard
     const enabled = yield* settings.getSettings.pipe(Effect.orElseSucceed(() => null));
     if (!enabled) return;
     const enabledProjects = Object.entries(enabled.projectSettingsOverrides)

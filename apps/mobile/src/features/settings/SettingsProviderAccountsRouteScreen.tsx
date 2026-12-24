@@ -1,3 +1,7 @@
+import {
+  forkSignInInput,
+  type ForkSignInTarget,
+} from "@t3tools/client-runtime/state/thread-requests"; // fork: inbox
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { T, useGT, Var } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
@@ -146,11 +150,14 @@ function canManageProvider(provider: ServerProvider) {
   );
 }
 
-function ProviderAccount({
+// fork: inbox. Exported, and opened for one question with `inbox`.
+export function ProviderAccount({
+  inbox, // fork: inbox
   environment,
   provider,
   divider,
 }: {
+  readonly inbox?: ForkSignInTarget; // fork: inbox
   readonly environment: SettingsTarget;
   readonly provider: ServerProvider;
   readonly divider: boolean;
@@ -259,7 +266,7 @@ function ProviderAccount({
     provider.installed;
   const signInDisabled = disabled || state === null;
   const canSignOut =
-    !active && signedIn && (provider.auth.canLogout ?? provider.setup?.canAuthenticate);
+    !inbox && !active && signedIn && (provider.auth.canLogout ?? provider.setup?.canAuthenticate);
   const showCallback =
     Boolean(url) && (interaction?.type === "browser" ? interaction.acceptsCallback : !interaction);
   const usesCredentials =
@@ -302,7 +309,13 @@ function ProviderAccount({
       ]
     : [];
   function startSignIn(methodId?: string) {
-    void run(() => start(methodId ? { environmentId, input: { instanceId, methodId } } : target));
+    void run(
+      () =>
+        start({
+          environmentId,
+          input: { instanceId, ...(methodId ? { methodId } : {}), ...forkSignInInput(inbox) },
+        }), // fork: inbox
+    );
   }
   function signOut() {
     Dialog.alert(
@@ -363,6 +376,7 @@ function ProviderAccount({
         ]
       : []),
   ];
+  const showSignIn = canSignIn && (!signedIn || inbox !== undefined); // fork: inbox
   const trailing = pending ? (
     <View className="h-11 w-11 items-center justify-center">
       <AppActivityIndicator colorClassName="accent-icon" />
@@ -387,7 +401,7 @@ function ProviderAccount({
         void run(() => cancel({ environmentId, input: { instanceId, flowId: state.flowId! } }));
       }}
     />
-  ) : signedIn && !active && accountActions.length > 0 ? (
+  ) : !inbox && signedIn && !active && accountActions.length > 0 ? (
     <Menu
       accessible
       accessibilityRole="button"
@@ -398,29 +412,31 @@ function ProviderAccount({
     >
       <ControlPill icon="ellipsis" accessibilityLabel={gt`${{ provider: name }} account options`} />
     </Menu>
-  ) : canSignIn && !signedIn && methodActions.length > 1 && !signInDisabled ? (
+  ) : showSignIn && methodActions.length > 1 && !signInDisabled ? (
     <Menu
       accessible
       accessibilityRole="button"
-      accessibilityLabel={gt`Sign in to ${{ provider: name }}`}
-      title={gt`Sign in with`}
-      actions={[...methodActions, ...removeActions]}
+      accessibilityLabel={signedIn ? gt`Change account` : gt`Sign in to ${{ provider: name }}`}
+      title={signedIn ? gt`Change account` : gt`Sign in with`}
+      actions={inbox ? methodActions : [...methodActions, ...removeActions]}
       onPressAction={({ nativeEvent }) => onMenuAction(nativeEvent.event)}
     >
       <ControlPill
         variant="primary"
-        label={gt`Sign in`}
-        accessibilityLabel={gt`Sign in to ${{ provider: name }}`}
+        label={signedIn ? gt`Change account` : gt`Sign in`}
+        accessibilityLabel={signedIn ? gt`Change account` : gt`Sign in to ${{ provider: name }}`}
       />
     </Menu>
-  ) : canSignIn && !signedIn ? (
+  ) : showSignIn ? (
     <ControlPill
       variant="primary"
-      label={usesCredentials ? gt`Connect` : gt`Sign in`}
+      label={signedIn ? gt`Change account` : usesCredentials ? gt`Connect` : gt`Sign in`}
       accessibilityLabel={
-        usesCredentials
-          ? gt`Connect to ${{ provider: name }}`
-          : gt`Sign in to ${{ provider: name }}`
+        signedIn
+          ? gt`Change account`
+          : usesCredentials
+            ? gt`Connect to ${{ provider: name }}`
+            : gt`Sign in to ${{ provider: name }}`
       }
       disabled={signInDisabled}
       onPress={() => startSignIn()}
