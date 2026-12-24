@@ -117,7 +117,7 @@ export const MOBILE_DEFAULT_STORED_LAYOUT: DefaultStoredSidebarRowLayout = {
 };
 
 export function resolveSidebarRowLayout(
-  savedLayout: StoredSidebarRowLayout,
+  savedLayout: StoredSidebarRowLayout, // fork: pin-chip, owner-item
   defaults: DefaultStoredSidebarRowLayout = DEFAULT_STORED_SIDEBAR_ROW_LAYOUT,
 ): SidebarRowLayout {
   const stored = forkOwnerStoredLayout(forkPinStoredLayout(savedLayout, defaults), defaults); // fork: pin-chip, owner-item
