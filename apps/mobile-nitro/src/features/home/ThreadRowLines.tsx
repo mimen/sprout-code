@@ -1,4 +1,5 @@
 import { ForkBotTitle, ForkThreadOwners } from "./ForkBotIcon.tsx"; // fork: bots, owner-item
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { ThreadRowProviderInstance } from "@t3tools/client-runtime/state/thread-provider-instance";
 import {
@@ -6,7 +7,7 @@ import {
   type SidebarRowLayout,
   type SidebarRowToken,
 } from "@t3tools/client-runtime/thread-row-layout";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
 import {
   findSearchTokenRanges,

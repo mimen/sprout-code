@@ -1,4 +1,6 @@
 import { openFormsAtom } from "../../state/forkOpenForms.ts"; // fork: inbox
+import { threadTakesListActions } from "@t3tools/client-runtime/state/thread-list";
+import { settleThread } from "../home/threadListActions.ts"; // fork: settle-command
 import { useAtomValue } from "@effect/atom-react";
 import { FORK_UNAVAILABLE } from "@t3tools/client-runtime/state/composer-dispatch";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/models";
@@ -10,7 +12,6 @@ import {
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { threadTakesListActions } from "@t3tools/client-runtime/state/thread-list";
 import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
 import {
   type CodexFeedbackSubmission,
@@ -43,7 +44,6 @@ import { confirm, showAlert } from "../../ui/uikit.ts";
 import { useForkFromRun } from "./ForkButton.tsx";
 import { useThreadPicks } from "../modelPicker/ModelPicker.tsx";
 import { m as mNow, useMessages } from "../../i18n/messages.ts";
-import { settleThread } from "../home/threadListActions.ts"; // fork: settle-command
 import { randomUUID, t3Platform } from "../../platform/native.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { useEnvironmentScope } from "../../state/server.ts";

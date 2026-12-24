@@ -1,5 +1,6 @@
 import { useForkQuestions } from "../../state/use-fork-questions"; // fork: inbox
 import { useSelectedThreadPendingRequests } from "../../state/use-thread-detail"; // fork: inbox
+import { forkBotWaitingLine } from "@t3tools/client-runtime/state/fork-bots-section"; // fork: bots
 import * as Dialog from "../../components/ui/Dialog";
 import { projectPanelPath } from "@t3tools/client-runtime/project-entry-path";
 import { type EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
@@ -41,7 +42,6 @@ import {
   AuthTerminalOperateScope,
   AuthTerminalReadScope,
 } from "@t3tools/contracts/auth";
-import { forkBotWaitingLine } from "@t3tools/client-runtime/state/fork-bots-section"; // fork: bots
 import { EnvironmentId, MessageId, ThreadId, type RunId } from "@t3tools/contracts/baseSchemas";
 import { isProviderNativeSubagentThread } from "@t3tools/contracts/orchestrationV2";
 import type { ProjectScript } from "@t3tools/contracts/project";

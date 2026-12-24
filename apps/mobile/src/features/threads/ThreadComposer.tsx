@@ -42,6 +42,7 @@ import {
 } from "react";
 import { Keyboard, Platform, View } from "react-native";
 import { isSettleComposerCommand } from "@t3tools/shared/composerTrigger"; // fork: settle-command
+import { ForkQuestionsButton, sendForkReply } from "./forkComposer"; // fork: questions-button, inbox
 import { composerImageGallery } from "../../lib/composerImageGallery";
 import { filePreviewGallery } from "../../lib/filePreviewGallery";
 import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
@@ -91,7 +92,6 @@ import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ComposerAttachmentButton } from "./ComposerAttachmentButton";
-import { ForkQuestionsButton, sendForkReply } from "./forkComposer"; // fork: questions-button, inbox
 import { ComposerAddSecretSheet } from "./ComposerAddSecretSheet";
 import { useSecurePastedKeys } from "./useSecurePastedKeys";
 import { pastedSecretReferenceFiles } from "@t3tools/client-runtime/secret-request";
@@ -362,17 +362,16 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     props.isDraft || getQueuedRunEdit(composerOwnerKey)?.runId === queuedEdit?.edit.runId;
   const queuedEditAttachments =
     queuedEdit === null ? [] : keptQueuedEditAttachments(queuedEdit.edit, draftContext);
-  const holdsContent =
+  const hasContent =
     props.forkReply?.ready || // fork: inbox. A picked option is an answer too.
     draftMessage.trim().length > 0 ||
     draftAttachments.length > 0 ||
     queuedEditAttachments.length > 0;
-  const hasContent = props.forkReply ? props.forkReply.ready : holdsContent; // fork: inbox
-  const showStopAction = !holdsContent && props.canStopThread && queuedEdit === null;
+  const showStopAction = !hasContent && props.canStopThread && queuedEdit === null;
   const onResumeQueue = props.onResumeQueue;
   const [resumingQueue, setResumingQueue] = useState(false);
   const showResumeAction =
-    !holdsContent && !showStopAction && queuedEdit === null && onResumeQueue !== null; // fork: inbox
+    !hasContent && !showStopAction && queuedEdit === null && onResumeQueue !== null;
   const handleResumeQueue = async () => {
     if (resumingQueue || onResumeQueue === null) return;
     setResumingQueue(true);
@@ -737,7 +736,10 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     queuedEdit?.saving !== true &&
     sendBlockedReason === null &&
     !modelUnavailable;
-  const canSend = canSendAfterDictation && hasContent && !isSubmissionLocked;
+  const canSend =
+    canSendAfterDictation &&
+    (props.forkReply?.ready ?? hasContent) && // fork: inbox
+    !isSubmissionLocked;
   const canTapSend = isRecordingDictation
     ? canSendAfterDictation && pendingNativeImageCount === 0 && !voiceInput.sendPending
     : canSend;

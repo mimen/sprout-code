@@ -1,5 +1,10 @@
-import { ForkDecisionBody, ForkDecisionLink } from "./ForkDecisionLink"; // fork: inbox
-import { ForkQuestionLead, forkQuestionLead } from "./ForkDecisionLink"; // fork: inbox
+import {
+  ForkDecisionBody,
+  ForkDecisionLink,
+  ForkQuestionLead,
+  forkQuestionLead,
+} from "./ForkDecisionLink"; // fork: inbox
+import { forkInboxDetail } from "@t3tools/client-runtime/work-log/thread-feed"; // fork: inbox
 import { ProviderIcon } from "../../components/ProviderIcon";
 import { Button } from "../../components/ui/Button";
 import { ProposedPlanCard } from "./ProposedPlanCard";
@@ -89,7 +94,6 @@ import { cn } from "../../lib/cn";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { THREAD_WORK_ROW_MIN_HEIGHT, type deriveThreadWorkLogSizing } from "../../lib/layout";
 import {
-  forkInboxDetail, // fork: inbox
   formatItemFullDetail,
   formatLiveThoughtPreview,
   type ThreadFeedActivity,

@@ -1,5 +1,4 @@
-import { withPaletteBots } from "./forkPaletteBots"; // fork: bots
-import { useForkBots } from "../../state/forkBots"; // fork: bots
+import { useForkPaletteItems } from "./forkPaletteBots"; // fork: bots, today
 import { ForkBotIcon } from "../threads/forkBotIcon"; // fork: bots
 import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 import { useAtomValue } from "@effect/atom-react";
@@ -12,7 +11,6 @@ import {
   type EnvironmentThreadSearchMatch,
   type ShownOrder,
 } from "@t3tools/client-runtime/state/thread-search";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas"; // fork: bots
 import { THREAD_JUMP_KEYBINDING_COMMANDS } from "@t3tools/contracts/keybindings";
 import {
   foldSearchQuery,
@@ -345,8 +343,8 @@ export function CommandPalette(props: {
       ),
     [search.matches],
   );
-  const botFiles = useForkBots(threads); // fork: bots
-  const items = useMemo(() => {
+  const listed = useMemo(() => {
+    // fork: bots, today
     const actions: CommandPaletteItem[] = [
       {
         key: "newTask",
@@ -361,14 +359,6 @@ export function CommandPalette(props: {
         title: gt`Add project`,
         searchTerms: ["folder", "clone", "repository", "git"],
         run: () => navigation.navigate("AddProject"),
-      },
-      {
-        // fork: today
-        key: "today",
-        kind: "action",
-        title: gt`Open Today`,
-        searchTerms: ["daily", "briefing", "priorities"],
-        run: () => navigation.navigate("ForkInboxToday"),
       },
       {
         key: "settings",
@@ -610,12 +600,9 @@ export function CommandPalette(props: {
         (right.threadSearch ? threadRecentUse(right.threadSearch) : 0) -
         (left.threadSearch ? threadRecentUse(left.threadSearch) : 0),
     );
-    const labelOf = (id: EnvironmentId) => savedConnectionsById[id]?.environmentLabel ?? id;
-    const threadRows = withPaletteBots(threadItems, threads, botFiles, labelOf); // fork: bots
-    return [...actions, ...projectItems, ...threadRows];
+    return [...actions, ...projectItems, ...threadItems];
   }, [
     selectTab,
-    botFiles,
     activeThread,
     activeThreadRef,
     boringSidebarEnabled,
@@ -636,6 +623,7 @@ export function CommandPalette(props: {
     triageEnvironmentId,
     gt,
   ]);
+  const items = useForkPaletteItems(listed, threads, savedConnectionsById); // fork: bots, today
   const rankedMessageKeys = useMemo(() => {
     const subjectByKey = new Map(
       items.flatMap((item) => (item.threadSearch ? [[item.key, item.threadSearch] as const] : [])),

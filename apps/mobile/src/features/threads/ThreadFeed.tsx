@@ -89,6 +89,7 @@ import { LinkRequestCard } from "./LinkRequestCard";
 import { FeedbackRequestCard } from "./FeedbackRequestCard";
 import { renderForkFeedRow } from "./forkFeedRow"; // fork: inbox, comma-drafts
 import { useForkQuestionPlaces } from "./forkQuestionPlaces"; // fork: inbox
+import { isForkQuestionItem } from "@t3tools/client-runtime/work-log/thread-feed"; // fork: inbox
 import { HandoffRequestCard } from "./HandoffRequestCard";
 import { SecretRequestCard } from "./SecretRequestCard";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
@@ -308,7 +309,6 @@ import {
   isContextHandoffActivityGroup,
   isLinkRequestActivityGroup,
   isFeedbackRequestActivityGroup,
-  isForkQuestionItem, // fork: inbox
   isHandoffRequestActivityGroup,
   isSecretRequestActivityGroup,
   type ThreadFeedDisplay,

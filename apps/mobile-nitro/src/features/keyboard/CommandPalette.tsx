@@ -1,5 +1,4 @@
-import { withPaletteBots } from "./forkPaletteBots.ts"; // fork: bots
-import { useForkBots } from "../../state/forkBots.ts"; // fork: bots
+import { useForkPaletteItems } from "./forkPaletteBots.ts"; // fork: bots, today
 import { ForkBotIcon } from "../home/ForkBotIcon.tsx"; // fork: bots
 import { canShareWithGuest } from "@t3tools/client-runtime/state/guest-share";
 import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
@@ -413,8 +412,8 @@ function OpenCommandPaletteContent() {
     [search.matches],
   );
 
-  const botFiles = useForkBots(threads); // fork: bots
-  const items = useMemo((): CommandPaletteItem[] => {
+  const listed = useMemo((): CommandPaletteItem[] => {
+    // fork: bots, today
     const runCommand = (cmd: HardwareKeyboardCommand) => paletteCommandRunner?.(cmd);
     const actions: CommandPaletteItem[] = [
       {
@@ -423,14 +422,6 @@ function OpenCommandPaletteContent() {
         title: m(msg("New thread in…")),
         searchTerms: ["new task", "chat", "create", "project"],
         run: () => runCommand("newTask"),
-      },
-      // fork: today
-      {
-        key: "forkToday",
-        kind: "action",
-        title: m(msg("Open Today")),
-        searchTerms: ["daily", "briefing", "agenda"],
-        run: () => openAppLink({ kind: "today", view: "overview" }),
       },
       {
         key: "addProject",
@@ -681,11 +672,8 @@ function OpenCommandPaletteContent() {
         (right.threadSearch ? threadRecentUse(right.threadSearch) : 0) -
         (left.threadSearch ? threadRecentUse(left.threadSearch) : 0),
     );
-    const labelOf = (id: EnvironmentId) => labelByEnvironmentId.get(id) ?? String(id);
-    const threadRows = withPaletteBots(threadItems, threads, botFiles, labelOf); // fork: bots
-    return [...actions, ...projectItems, ...threadRows];
+    return [...actions, ...projectItems, ...threadItems];
   }, [
-    botFiles,
     activeThread,
     activeThreadRef,
     boringSidebarEnabled,
@@ -700,6 +688,7 @@ function OpenCommandPaletteContent() {
     threads,
     triageEnvironmentId,
   ]);
+  const items = useForkPaletteItems(listed, threads, labelByEnvironmentId); // fork: bots, today
 
   const rankedMessageKeys = useMemo(() => {
     const subjectByKey = new Map(

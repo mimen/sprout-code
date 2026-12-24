@@ -1,4 +1,7 @@
 import { refreshInbox } from "../../state/forkInbox.ts"; // fork: inbox
+import { isCommaDraftActivityGroup } from "@t3tools/client-runtime/work-log/thread-feed"; // fork: comma-drafts
+import type { ReactNode } from "react"; // fork: inbox
+import { CommaDraftCard } from "./CommaDraftCard.tsx"; // fork: comma-drafts
 import { useAtomValue } from "@effect/atom-react";
 import {
   feedbackCardPreview,
@@ -31,7 +34,6 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { hasFeatureFlag } from "@t3tools/client-runtime/state/server";
 import {
-  isCommaDraftActivityGroup, // fork: comma-drafts
   isFeedbackRequestActivityGroup,
   isHandoffRequestActivityGroup,
   isLinkRequestActivityGroup,
@@ -48,7 +50,6 @@ import { msg } from "gt-i18n";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Text, View } from "nitro-ui-renderer";
 
-import type { ReactNode } from "react"; // fork: inbox
 import { m as mNow, useMessages } from "../../i18n/messages.ts";
 import { openUrl } from "../../platform/native.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
@@ -60,7 +61,6 @@ import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { alert, confirmAlert, promptSecrets } from "../../ui/uikit.ts";
 import { Switch } from "../settings/controls.tsx";
-import { CommaDraftCard } from "./CommaDraftCard.tsx"; // fork: comma-drafts
 import { HandoffRequestCard } from "./HandoffRequestCard.tsx";
 import { LinkRequestCard } from "./LinkRequestCard.tsx";
 import {

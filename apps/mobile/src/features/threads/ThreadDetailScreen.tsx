@@ -3,6 +3,7 @@ import { ForkThreadInbox } from "./ForkThreadInbox"; // fork: inbox
 import { useForkQuestionJump } from "./forkQuestionPlaces"; // fork: inbox
 import { typingCardAtom } from "../../state/fork-card-typing"; // fork: inbox
 import type { ForkQuestions } from "../../state/use-fork-questions"; // fork: inbox
+import { splitQuestions } from "@t3tools/client-runtime/state/thread-requests"; // fork: inbox
 import { ChildThreadApprovals } from "./ChildThreadApprovals";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
@@ -88,7 +89,6 @@ import {
 import {
   declinePendingApprovals,
   sendApprovalFeedback,
-  splitQuestions, // fork: inbox
   type ApprovalResponder,
   type ThreadUserInputQuestion,
 } from "@t3tools/client-runtime/state/thread-requests";
