@@ -21,8 +21,8 @@ import { proveLostEdits } from "./lostEdits.ts";
 import ts from "typescript-legacy";
 
 import { assertClean, isAssertion, runTests, withFiles, withoutEdits } from "./checkout.ts";
-import { forkEdits, git } from "./edits.ts";
-import { FEATURES, featureOfEdits, forkReasons } from "./features.ts";
+import { type Edit, forkEdits, git } from "./edits.ts";
+import { FEATURES, type Feature, featureOfEdits, forkReasons } from "./features.ts";
 import { resumeOnce } from "./resumeOnce.ts";
 import { resumeFleet } from "./resumeFleet.ts";
 
@@ -30,13 +30,39 @@ const root = NodePath.resolve(NodePath.dirname(NodeURL.fileURLToPath(import.meta
 
 // A single hunk can bring in bindings for several unrelated features. Keep named
 // imports so another feature can still load. Side-effect imports remain removable.
-function bindingsOnly(lines: ReadonlyArray<string>): boolean {
-  if (!lines.some((line) => line.startsWith("import "))) return false;
-  const { statements } = ts.createSourceFile("edit.ts", lines.join("\n"), ts.ScriptTarget.Latest);
+// A package's export map is the same thing seen from the other side.
+function bindingsOnly({ path, added }: Edit): boolean {
+  if (path.endsWith("/package.json"))
+    return added.every((line) => /^\s*"\.\/[^"]+": "\.\/[^"]+",?$/.test(line));
+  if (!added.some((line) => line.startsWith("import "))) return false;
+  const { statements } = ts.createSourceFile("edit.ts", added.join("\n"), ts.ScriptTarget.Latest);
   return (
     statements.length > 0 &&
     statements.every((node) => ts.isImportDeclaration(node) && node.importClause !== undefined)
   );
+}
+
+/** A marked field or `case` that can go by itself and leave code that still parses. */
+const MARKED_LINE = /^\s*(?:\w+: .+,|case .+:)\s*\/\/ fork: ([a-z][a-z0-9-]*)\s*$/;
+
+/** The edits to take out for one feature. */
+function editsOf(feature: Feature, owners: ReturnType<typeof featureOfEdits>): ReadonlyArray<Edit> {
+  return [...owners].flatMap(([edit, owner]) => {
+    // A test file is evidence, so losing an edit in one is not losing the feature.
+    if (/\.(test|story)\.tsx?$/.test(edit.path)) return [];
+    if (edit.removed.length === 0 && bindingsOnly(edit)) return [];
+    if (Array.isArray(owner) && owner.includes(feature)) return [edit];
+
+    // Git groups adjacent additions, so a hunk can hold lines of a feature other than its owner.
+    // Never splice out a replacement.
+    if (edit.removed.length || (feature.paths && !feature.paths.test(edit.path))) return [];
+    return edit.added.flatMap((line, index) => {
+      const label = MARKED_LINE.exec(line)?.[1];
+      return label && feature.labels.includes(label)
+        ? [{ ...edit, line: edit.line + index, added: [line] }]
+        : [];
+    });
+  });
 }
 
 /** Takes each feature's edits out of upstream's files and expects its own tests to notice. */
@@ -65,22 +91,7 @@ function lostFeatures(only: ReadonlyArray<string>): boolean {
   let missed = 0;
   for (const feature of features) {
     const tests = feature.tests;
-    // A test file is evidence, so losing an edit in one is not losing the feature.
-    const edits = [...owners].flatMap(([edit, owner]) => {
-      if (/\.(test|story)\.tsx?$/.test(edit.path)) return [];
-      if (edit.removed.length === 0 && bindingsOnly(edit.added)) return [];
-      if (Array.isArray(owner) && owner.includes(feature)) return [edit];
-
-      // Git groups adjacent additions. A marked field can belong to a different
-      // feature from the surrounding command. Never splice out a replacement.
-      if (edit.removed.length || (feature.paths && !feature.paths.test(edit.path))) return [];
-      return edit.added.flatMap((line, index) => {
-        const label = /^\s*\w+: .+,\s*\/\/ fork: ([a-z][a-z0-9-]*)\s*$/.exec(line)?.[1];
-        return label && feature.labels.includes(label)
-          ? [{ ...edit, line: edit.line + index, added: [line] }]
-          : [];
-      });
-    });
+    const edits = editsOf(feature, owners);
     const run =
       tests.length === 0 || edits.length === 0
         ? undefined

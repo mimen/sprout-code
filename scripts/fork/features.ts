@@ -32,7 +32,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     does: "Collaborators can work together in a shared thread.",
     labels: ["collab"],
     shared: ["server"],
-    tests: [`${v2}/ForkCollabReactor.test.ts`],
+    tests: [`${v2}/ForkCollabReactor.test.ts`, `${server}/mcp/toolkits/thread/forkBots.test.ts`],
   },
   // Inbox
   {
