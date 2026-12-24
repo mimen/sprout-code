@@ -1,4 +1,5 @@
-import type { ForkBotItem, OrchestrationV2UserInputQuestion } from "@t3tools/contracts";
+import type { ForkBotItem } from "@t3tools/contracts/forkBots";
+import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts/orchestrationV2";
 
 /**
  * What an Inbox row says when its bot gave no title or category. A title says what to do, so a

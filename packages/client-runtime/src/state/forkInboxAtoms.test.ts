@@ -1,6 +1,9 @@
-import { EnvironmentId, type ForkInboxRow, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ForkInboxRow } from "@t3tools/contracts/forkInboxList";
 import * as Cause from "effect/Cause";
-import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { expect, it } from "vite-plus/test";
 
 import { createForkInboxListAtoms, forkInboxStanding, viewForkInbox } from "./forkInboxAtoms.ts";

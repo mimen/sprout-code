@@ -4,8 +4,9 @@ import {
   threadRuntimeIsActive,
 } from "@t3tools/client-runtime/state/shell";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
-import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
-import type { Atom } from "effect/reactivity";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type * as Atom from "effect/reactivity/Atom";
 import { getMessages, msg } from "gt-react";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { appAtomRegistry, subscribeAtomChanges } from "../rpc/atomRegistry";

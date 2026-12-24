@@ -1,10 +1,10 @@
-import {
-  type EnvironmentId,
-  forkBotItemDueMs,
-  type ForkInboxHistoryRow,
-  type ForkInboxRow,
-  type ForkInboxUpdateRow,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { forkBotItemDueMs } from "@t3tools/contracts/forkBots";
+import type {
+  ForkInboxHistoryRow,
+  ForkInboxRow,
+  ForkInboxUpdateRow,
+} from "@t3tools/contracts/forkInboxList";
 import * as DateTime from "effect/DateTime";
 
 /**

@@ -1,6 +1,6 @@
 import * as Config from "effect/Config";
 import * as Option from "effect/Option";
-import { Flag } from "effect/cli";
+import * as Flag from "effect/cli/Flag";
 
 export const LIVE_PROVIDERS_DISABLED_MESSAGE =
   "Live providers are disabled in this server instance (--disable-providers / T3CODE_DISABLE_PROVIDERS).";

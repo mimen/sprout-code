@@ -17,12 +17,8 @@ import {
   recommendedOption,
   type ThreadFeedActivity,
 } from "@t3tools/client-runtime/work-log/thread-feed";
-import type {
-  EnvironmentId,
-  OrchestrationV2TurnItem,
-  RuntimeRequestId,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { markdownProseDirection } from "@t3tools/shared/textDirection";
 import { useGT } from "gt-react-native";
 import { use, useState, type ReactNode } from "react";

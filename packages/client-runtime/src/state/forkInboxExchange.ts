@@ -1,10 +1,8 @@
 // oxlint-disable effecttsgo/global-date -- Labels follow the device's own calendar and language.
 
-import type {
-  ChatAttachment,
-  ForkInboxTalkMessage,
-  OrchestrationV2UserInputQuestion,
-} from "@t3tools/contracts";
+import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
+import type { ForkInboxTalkMessage } from "@t3tools/contracts/forkInboxTalk";
+import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts/orchestrationV2";
 import { msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 

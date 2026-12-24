@@ -1,7 +1,10 @@
 import { ForkInboxCount } from "../home/ForkInboxCount"; // fork: inbox
 import { ForkThreadBotMark, ForkThreadOwners } from "./forkBotIcon"; // fork: bots, owner-item
 import { editThreadOwner, threadOwnerChoices } from "./forkThreadOwnersMenu"; // fork: collab
-import type { ThreadGroupRow } from "@t3tools/client-runtime/state/thread-groups";
+import {
+  threadGroupRowLayout,
+  type ThreadGroupRow,
+} from "@t3tools/client-runtime/state/thread-groups";
 import { useAtomValue } from "@effect/atom-react";
 import * as Dialog from "../../components/ui/Dialog";
 import type { ThreadRowProviderInstance } from "./thread-provider-instance";
@@ -36,13 +39,10 @@ import {
   resolveThreadWorkingStartedAt,
   workingDurationShownMs,
 } from "@t3tools/client-runtime/state/models";
-import {
-  type EnvironmentId,
-  type EnvironmentMachineKind,
-  type ThreadGroup,
-  type ThreadId, // fork: owner-item
-  type ThreadIssueLink,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
+import type { ThreadIssueLink } from "@t3tools/contracts/issue";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { issueChoiceLabels } from "@t3tools/client-runtime/issue-presentation";
@@ -2529,8 +2529,11 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     <ThreadRowLines
       content={rowItemContent}
       layout={
-        props.outline?.differences.layout ??
-        (rowItemContent.project ? rowLayout : forkNoProjectLayout(rowLayout)) // fork: no-project-label
+        props.outline
+          ? threadGroupRowLayout(props.outline.differences, rowLayout)
+          : rowItemContent.project
+            ? rowLayout
+            : forkNoProjectLayout(rowLayout) // fork: no-project-label
       }
       projectIconReplacement={
         replacesProjectIcon ? (

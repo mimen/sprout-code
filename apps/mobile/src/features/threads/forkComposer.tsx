@@ -1,10 +1,10 @@
 // fork: questions-button and one-shot, the composer controls web has beside its editor.
 import { useAtomValue } from "@effect/atom-react";
 import { forkQuestionsPrompt, forkSqueezePrompt } from "@t3tools/client-runtime/state/fork-bots";
-import type { OrchestrationMessageContext } from "@t3tools/contracts";
+import type { OrchestrationMessageContext } from "@t3tools/contracts/composerContext";
 import { withOneShotContext } from "@t3tools/shared/forkOneShot";
 import { useGT } from "gt-react-native";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { Pressable, View } from "react-native";
 
 import { ComposerInlineControl } from "../../components/ComposerToolbar";

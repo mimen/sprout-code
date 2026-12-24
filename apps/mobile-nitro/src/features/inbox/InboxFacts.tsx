@@ -4,7 +4,8 @@ import {
   forkInboxDueLabel,
   forkInboxKindLabels,
 } from "@t3tools/client-runtime/state/fork-inbox-text";
-import { forkBotItemDueMs, type ForkInboxFacts } from "@t3tools/contracts";
+import { forkBotItemDueMs } from "@t3tools/contracts/forkBots";
+import type { ForkInboxFacts } from "@t3tools/contracts/forkInboxFacts";
 import { msg } from "gt-i18n";
 import { Text, View } from "nitro-ui-renderer";
 

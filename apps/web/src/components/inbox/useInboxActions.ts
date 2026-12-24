@@ -5,7 +5,7 @@ import {
   type ForkInboxPreparedAnswer,
 } from "@t3tools/client-runtime/state/fork-inbox-actions";
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
-import type { ThreadId } from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { useNavigate } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
 

@@ -1,4 +1,5 @@
-import type { EnvironmentId, ForkBot } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ForkBot } from "@t3tools/contracts/forkBots";
 import { BotIcon } from "lucide-react";
 import { createElement, lazy, Suspense } from "react";
 import { cn } from "../lib/utils";

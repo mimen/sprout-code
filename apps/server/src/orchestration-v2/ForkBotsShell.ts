@@ -1,4 +1,4 @@
-import type { OrchestrationV2ConversationMessage } from "@t3tools/contracts";
+import type { OrchestrationV2ConversationMessage } from "@t3tools/contracts/orchestrationV2";
 import type * as SqlClient from "effect/sql/SqlClient";
 
 /** Another thread's agent sent this message, here or over a link; not the user, not a schedule. */

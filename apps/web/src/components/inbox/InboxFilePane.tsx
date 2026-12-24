@@ -6,7 +6,8 @@ import {
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
 import { formatFilePathForClipboard } from "@t3tools/client-runtime/media-actions";
-import { type ScopedThreadRef, ThreadId } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
 import { useGT } from "gt-react";
 import { XIcon } from "lucide-react";

@@ -1,5 +1,7 @@
-import { EnvironmentId, type ForkBot } from "@t3tools/contracts";
-import { Atom, AsyncResult } from "effect/reactivity";
+import { EnvironmentId, type RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+import type { ForkBot } from "@t3tools/contracts/forkBots";
+import * as Atom from "effect/reactivity/Atom";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type { createForkInboxAtoms } from "./forkBots.ts";
 import type { ThreadPendingUserInput } from "./threadRequests.ts";
 
@@ -24,7 +26,8 @@ export function forkInboxLabel(request: ThreadPendingUserInput) {
   return header && !/^question(\s+\d+)?$/i.test(header) ? header : q?.question;
 }
 
-import type { RuntimeRequestId, ScopedThreadRef, ProviderInstanceId } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 
 export interface ForkSignInTarget {
   readonly threadRef: ScopedThreadRef;

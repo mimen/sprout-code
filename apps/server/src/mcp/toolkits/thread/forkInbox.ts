@@ -1,25 +1,23 @@
+import { CommandId, TurnItemId, RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+import { canonicalJsonDigest } from "@t3tools/contracts/canonicalDigest";
 import {
-  CommandId,
-  TurnItemId,
-  canonicalJsonDigest,
   ForkInboxQuestion,
-  ForkTaskCommitment,
-  ForkBotItem,
   ForkInboxEvidence,
-  ForkInboxFacts,
   ForkInboxWork,
   ForkInboxUpdate,
   forkInboxRequestId,
-  OrchestratorMcpFailure,
-  RuntimeRequestId,
   type ForkInboxCommand,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkInbox";
+import { ForkTaskCommitment, ForkBotItem } from "@t3tools/contracts/forkBots";
+import { ForkInboxFacts } from "@t3tools/contracts/forkInboxFacts";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 
 import * as DateTime from "effect/DateTime";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { McpSchema, Tool } from "effect/ai";
+import * as McpSchema from "effect/ai/McpSchema";
+import * as Tool from "effect/ai/Tool";
 import {
   recentInboxAnswers,
   recentUserMessages,

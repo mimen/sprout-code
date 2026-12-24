@@ -1,5 +1,6 @@
 import { assert, it } from "@effect/vitest";
-import { ForkBotId, isForkBotChatting, ScheduledTaskId, type ThreadId } from "@t3tools/contracts";
+import { ForkBotId, isForkBotChatting } from "@t3tools/contracts/forkBots";
+import { ScheduledTaskId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 
 import { Provider, Story, Thread } from "../testkit/story/Story.ts";

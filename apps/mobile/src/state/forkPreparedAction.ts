@@ -10,14 +10,16 @@ import {
   AuthOrchestrationOperateScope,
   AuthTerminalReadScope,
   AuthTerminalOperateScope,
+  type AuthEnvironmentScope,
+} from "@t3tools/contracts/auth";
+import {
   forkPreparedActionData,
   type ForkPreparedAction,
-  type RuntimeRequestId,
-  type ScopedThreadRef,
-  type AuthEnvironmentScope,
-  type EnvironmentId,
-} from "@t3tools/contracts";
-import { Atom, type AtomRegistry } from "effect/reactivity";
+} from "@t3tools/contracts/forkPreparedAction";
+import type { RuntimeRequestId, EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import * as Atom from "effect/reactivity/Atom";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 export interface ActionProps {
   readonly threadRef: ScopedThreadRef;

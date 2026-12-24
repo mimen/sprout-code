@@ -10,7 +10,8 @@ import {
   resolvedQuestionDraftKeys,
   type ThreadPendingUserInput,
 } from "@t3tools/client-runtime/state/thread-requests";
-import type { ScopedThreadRef, ServerConfig } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ServerConfig } from "@t3tools/contracts/server";
 import { msg } from "gt-i18n";
 import { m } from "../i18n/messages.ts";
 import {

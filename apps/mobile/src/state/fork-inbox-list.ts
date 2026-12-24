@@ -23,7 +23,8 @@ import {
   type AtomCommandOptions,
 } from "@t3tools/client-runtime/state/runtime";
 import { forkInboxDirectory } from "@t3tools/client-runtime/state/thread-requests";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { getMessages, mSource } from "gt-react-native";
 import { useEffect } from "react";
 import { AppState } from "react-native";

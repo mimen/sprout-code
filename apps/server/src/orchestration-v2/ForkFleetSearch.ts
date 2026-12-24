@@ -1,4 +1,4 @@
-import type { ForkThreadSearchAuthor } from "@t3tools/contracts";
+import type { ForkThreadSearchAuthor } from "@t3tools/contracts/forkFleetSearch";
 import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
 

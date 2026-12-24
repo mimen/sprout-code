@@ -1,10 +1,6 @@
-import {
-  EnvironmentId,
-  forkInboxRequestId,
-  CommandId,
-  type OrchestrationV2UserInputQuestion,
-  ThreadId,
-} from "@t3tools/contracts";
+import { EnvironmentId, CommandId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { forkInboxRequestId } from "@t3tools/contracts/forkInbox";
+import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts/orchestrationV2";
 import { expect, it } from "vite-plus/test";
 
 import { forkInboxBefore, forkInboxExchange, forkInboxTint } from "./forkInboxExchange.ts";

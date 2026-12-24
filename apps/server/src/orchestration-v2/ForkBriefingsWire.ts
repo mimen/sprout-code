@@ -1,8 +1,8 @@
-import {
-  forkBotWireReport,
-  type OrchestrationV2AppThread,
-  type OrchestrationV2DomainEvent,
-} from "@t3tools/contracts";
+import { forkBotWireReport } from "@t3tools/contracts/forkBots";
+import type {
+  OrchestrationV2AppThread,
+  OrchestrationV2DomainEvent,
+} from "@t3tools/contracts/orchestrationV2";
 
 /** Months of briefings must not travel with every open thread and each of its events. */
 export function forkBotThreadForWire<Thread extends Pick<OrchestrationV2AppThread, "botReport">>(

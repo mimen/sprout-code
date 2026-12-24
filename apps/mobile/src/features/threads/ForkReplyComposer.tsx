@@ -5,7 +5,7 @@ import {
 import { nextPastedTextFileName } from "@t3tools/client-runtime/text-paste";
 import { clampFileAttachmentUploadBytes } from "@t3tools/client-runtime/state/attachments";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useGT } from "gt-react-native";
 import { useLayoutEffect, type ComponentProps, type ReactNode } from "react";
 import { Keyboard, Pressable, View } from "react-native";

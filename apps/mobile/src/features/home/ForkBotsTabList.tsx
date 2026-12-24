@@ -1,7 +1,7 @@
 import { FORK_TABS_ELSEWHERE } from "../layout/workspace/forkInboxTabPlatform";
 import { useAtomValue } from "@effect/atom-react";
 import { changeBotChoice } from "@t3tools/client-runtime/state/fork-bots-phone";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { ForkInboxCount } from "./ForkInboxCount";
@@ -15,12 +15,8 @@ import {
 import { canSnooze, type SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
 import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
-import {
-  activeForkBotLimit,
-  isForkBotChatting,
-  type EnvironmentId,
-  type ForkBot,
-} from "@t3tools/contracts";
+import { activeForkBotLimit, isForkBotChatting, type ForkBot } from "@t3tools/contracts/forkBots";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { part, plural, useGT, useMessages } from "gt-react-native";
 import { useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { Pressable, TextInput, View } from "react-native";

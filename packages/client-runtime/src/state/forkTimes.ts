@@ -1,14 +1,14 @@
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  type EnvironmentId,
   type ForkCalendar,
   FORK_OFFERS_MAX,
   ForkTimeWindow,
-  type OrchestrationV2UserInputQuestion,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkCalendar";
+import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts/orchestrationV2";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { Atom, type AtomRegistry } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 import { forkOfferedWindows, type ForkWindows, sameForkWindows } from "./forkCalendar.ts";
 import type { ForkInboxQuestionItem } from "./forkInboxText.ts";

@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { ProviderInstanceId } from "@t3tools/contracts";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { T, msg, useGT, useMessages } from "gt-react";
 import { useRef, useState } from "react";
 

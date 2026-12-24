@@ -1,7 +1,8 @@
 // oxlint-disable effecttsgo/global-date -- Snooze times and counts follow the device's own clock.
 
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
-import { Atom, type AtomRegistry } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 

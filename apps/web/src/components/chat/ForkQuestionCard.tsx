@@ -1,6 +1,6 @@
 import { ThreadLanding } from "../inbox/InboxPullRequest";
 import { forkInboxLabel, takesReply } from "@t3tools/client-runtime/state/thread-requests";
-import type { OrchestrationV2TurnItem } from "@t3tools/contracts";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { useGT } from "gt-react";
 import { ChevronDownIcon, CornerDownRightIcon } from "lucide-react";
 import { use, useState, type MouseEvent, type ReactNode } from "react";

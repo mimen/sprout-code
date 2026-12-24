@@ -10,7 +10,8 @@ import {
   type ThreadRequestsResolved,
   userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
-import { RuntimeRequestId, type ScopedThreadRef } from "@t3tools/contracts";
+import { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import * as Schema from "effect/Schema";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";

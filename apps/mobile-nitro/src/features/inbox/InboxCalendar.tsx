@@ -37,7 +37,7 @@ import {
   type ForkTimeWindow,
   forkWallDay,
   forkWallMinutes,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkCalendar";
 import { msg } from "gt-i18n";
 import { type ReactNode, useState } from "react";
 import { Text, View, type ViewProps } from "nitro-ui-renderer";

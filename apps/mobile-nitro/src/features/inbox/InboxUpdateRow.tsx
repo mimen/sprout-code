@@ -4,7 +4,7 @@ import {
 } from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import type { ForkInboxUpdateEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { forkInboxLessReasons } from "@t3tools/client-runtime/state/fork-inbox-text";
-import { forkInboxReply } from "@t3tools/contracts";
+import { forkInboxReply } from "@t3tools/contracts/forkBots";
 import { msg } from "gt-i18n";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 import { Text, View } from "nitro-ui-renderer";

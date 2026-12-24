@@ -6,14 +6,14 @@ import {
   userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ForkInboxItemResult } from "@t3tools/contracts/forkInboxList";
 import type {
-  EnvironmentId,
-  ForkInboxItemResult,
   ProviderUserInputAnswers,
-  ScopedThreadRef,
   UserInputAttachments,
-} from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+} from "@t3tools/contracts/providerPolicy";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import * as Atom from "effect/reactivity/Atom";
 import { useGT } from "gt-react-native";
 import { useLayoutEffect } from "react";
 

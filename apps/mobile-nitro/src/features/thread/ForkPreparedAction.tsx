@@ -19,7 +19,7 @@ import { InboxCard, InboxFootAction } from "../inbox/InboxCard.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import monoFont from "../../assets/fonts/MesloLGS-NF-Regular.ttf";
 import { useAtomValue } from "@effect/atom-react";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import {
   usePreparedAction,
   type ActionProps,

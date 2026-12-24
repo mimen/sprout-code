@@ -15,12 +15,10 @@ import {
   type ForkInboxHistoryEntry,
   forkInboxTalkId,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
-import type {
-  ChatAttachment,
-  EnvironmentId,
-  ForkInboxTalkRun,
-  ScopedThreadRef,
-} from "@t3tools/contracts";
+import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ForkInboxTalkRun } from "@t3tools/contracts/forkInboxTalk";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useGT, useLocale, useMessages } from "gt-react";
 import { ArrowRightIcon, ChevronRightIcon, PaperclipIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";

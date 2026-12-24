@@ -9,7 +9,7 @@ import {
   forkInboxBotKey,
   type ForkInboxUpdateEntry,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
-import { forkInboxReply } from "@t3tools/contracts";
+import { forkInboxReply } from "@t3tools/contracts/forkBots";
 import { useGT } from "gt-react-native";
 import { useRef, useState } from "react";
 import { Keyboard, View } from "react-native";

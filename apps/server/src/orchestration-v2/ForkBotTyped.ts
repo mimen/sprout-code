@@ -1,4 +1,5 @@
-import { isForkBotChatMessage, MessageId, ThreadId } from "@t3tools/contracts";
+import { isForkBotChatMessage } from "@t3tools/contracts/forkBots";
+import { MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";

@@ -1,7 +1,8 @@
 import { forkAttachmentQuestionId, forkPriorDrafts } from "@t3tools/client-runtime/state/fork-bots";
 import { userInputDraftKey } from "@t3tools/client-runtime/state/thread-requests";
 import type { PendingUserInputQuestion } from "@t3tools/client-runtime/state/pending-user-input";
-import type { ScopedThreadRef, RuntimeRequestId } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import { useGT } from "gt-react";
 import { useShallow } from "zustand/react/shallow";
 import { useComposerDraftStore } from "../../composerDraftStore";

@@ -18,8 +18,8 @@ import IconArrowDown from "@tabler/icons-react-native/IconArrowDown";
 import IconArrowForwardUp from "@tabler/icons-react-native/IconArrowForwardUp";
 import IconArrowLeft from "@tabler/icons-react-native/IconArrowLeft";
 import IconArrowRight from "@tabler/icons-react-native/IconArrowRight";
-import IconDroplet from "@tabler/icons-react-native/IconDroplet";
-import IconArrowDownCircle from "@tabler/icons-react-native/IconArrowDownCircle";
+import IconDroplet from "@tabler/icons-react-native/IconDroplet"; // fork: questions-button
+import IconCircleArrowDown from "@tabler/icons-react-native/IconCircleArrowDown";
 import IconArrowRightCircle from "@tabler/icons-react-native/IconArrowRightCircle";
 import IconArrowUp from "@tabler/icons-react-native/IconArrowUp";
 import IconArrowUpCircle from "@tabler/icons-react-native/IconArrowUpCircle";
@@ -89,7 +89,7 @@ import IconGitPullRequest from "@tabler/icons-react-native/IconGitPullRequest";
 import IconHammer from "@tabler/icons-react-native/IconHammer";
 import IconHome from "@tabler/icons-react-native/IconHome";
 import IconInfoCircle from "@tabler/icons-react-native/IconInfoCircle";
-import IconKey from "@tabler/icons-react-native/IconKey"; // fork: inbox
+import IconKey from "@tabler/icons-react-native/IconKey";
 import { FORK_INBOX_SYMBOLS } from "./forkInboxSymbols"; // fork: inbox
 import IconSquareCheck from "@tabler/icons-react-native/IconSquareCheck"; // fork: inbox
 import IconCornerDownRight from "@tabler/icons-react-native/IconCornerDownRight"; // fork: inbox
@@ -182,7 +182,7 @@ const ANDROID_ICON_BY_SF_SYMBOL = {
   "arrow.triangle.2.circlepath": IconRefresh,
   "arrow.down": IconArrowDown,
   drop: IconDroplet, // fork: questions-button
-  "arrow.down.circle": IconArrowDownCircle,
+  "arrow.down.circle": IconCircleArrowDown,
   "arrow.right.circle": IconArrowRightCircle,
   "arrow.triangle.branch": IconGitBranch,
   "arrow.triangle.merge": IconGitMerge,
@@ -213,7 +213,6 @@ const ANDROID_ICON_BY_SF_SYMBOL = {
   "checkmark.square": IconSquareCheck,
   "arrow.turn.down.right": IconCornerDownRight,
   tray: IconInbox,
-  key: IconKey,
   envelope: IconMail,
   checkmark: IconCheck,
   "checkmark.circle": IconCircleCheck,
@@ -275,6 +274,7 @@ const ANDROID_ICON_BY_SF_SYMBOL = {
   "line.3.horizontal.decrease": IconFilter,
   "line.3.horizontal.decrease.circle": IconFilter,
   "line.3.horizontal.decrease.circle.fill": IconFilterFilled,
+  key: IconKey,
   macmini: IconServer,
   macstudio: IconDeviceDesktop,
   magnifyingglass: IconSearch,

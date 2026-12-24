@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest";
-import type { ForkBotItem } from "@t3tools/contracts";
+import type { ForkBotItem } from "@t3tools/contracts/forkBots";
 
 import {
   inboxCategory,

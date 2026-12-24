@@ -6,15 +6,17 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   forkCommaDraftState,
-  type EnvironmentId,
   type ForkCommaDraftAction,
   type ForkCommaDraftPlatform,
-  type OrchestrationV2ProjectedTurnItem,
-  type OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkCommaDrafts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2ProjectedTurnItem,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
 import { T, msg, useGT, useMessages } from "gt-react-native";
 import { type ComponentRef, useEffect, useEffectEvent, useRef, useState } from "react";
-import { AuthOrchestrationOperateScope, type ThreadId } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import {
   commaDraftEdits,
   commaDraftBusy,

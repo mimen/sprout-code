@@ -7,7 +7,7 @@ import {
   forkInboxEntryMenu,
   type ForkInboxMenuItem,
 } from "@t3tools/client-runtime/state/fork-inbox-phone";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { MenuAction } from "@react-native-menu/menu";
 import { useMessages } from "gt-react-native";
 

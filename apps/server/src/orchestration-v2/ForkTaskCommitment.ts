@@ -1,8 +1,8 @@
 import type {
   OrchestrationV2ThreadProjection,
   OrchestrationV2TurnItem,
-  TurnItemId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { TurnItemId } from "@t3tools/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
 import { isForkAgentSentMessage } from "./ForkBotsShell.ts";
 

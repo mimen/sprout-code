@@ -2,7 +2,8 @@ import { forkInboxKind } from "@t3tools/client-runtime/state/thread-requests";
 import { ForkInboxJump, ForkInboxWorkLink } from "./ForkInboxJump"; // fork: inbox
 import { ForkRequestIcon } from "./ForkRequestIdentity";
 import { CircleCheckIcon, CircleMinusIcon, HistoryIcon, ChevronDownIcon } from "lucide-react";
-import { forkInboxHistory, type OrchestrationV2TurnItem } from "@t3tools/contracts";
+import { forkInboxHistory } from "@t3tools/contracts/forkInbox";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { use } from "react";
 import { useGT } from "gt-react";
 import { forkInboxAuthor } from "@t3tools/client-runtime/work-log/thread-feed";

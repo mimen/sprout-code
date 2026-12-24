@@ -1,16 +1,16 @@
+import { CommandId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ForkBotReport } from "@t3tools/contracts/forkBots";
+import { forkInboxItemRequestId } from "@t3tools/contracts/forkInbox";
 import {
-  CommandId,
-  ForkBotReport,
-  forkInboxItemRequestId,
   forkInboxPullRequest,
   type ForkInboxPullRequest,
   forkPullRequestEnding,
   forkPullRequestEnds,
+} from "@t3tools/contracts/forkInboxPullRequest";
+import {
   type OrchestrationV2DomainEvent,
   OrchestrationV2UserInputQuestion,
-  RuntimeRequestId,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";

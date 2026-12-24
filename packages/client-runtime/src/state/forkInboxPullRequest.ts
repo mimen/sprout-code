@@ -1,13 +1,12 @@
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ForkInboxLand } from "@t3tools/contracts/forkInboxFacts";
+import { forkInboxPullRequest } from "@t3tools/contracts/forkInboxPullRequest";
 import {
-  type EnvironmentId,
-  type ForkInboxLand,
-  forkInboxPullRequest,
-  type ProjectId,
   PullRequestOperationError,
   type PullRequestRef,
   PullRequestUnavailableError,
-  type RepositoryIdentity,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/pullRequest";
+import type { RepositoryIdentity } from "@t3tools/contracts/environment";
 import * as Schema from "effect/Schema";
 import { msg } from "gt-i18n";
 import type { M } from "gt-i18n";

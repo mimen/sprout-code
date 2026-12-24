@@ -1,5 +1,5 @@
-import type { EnvironmentId } from "@t3tools/contracts";
-import { Schema } from "effect";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import * as Schema from "effect/Schema";
 
 import { getLocalStorageItem, setLocalStorageItem } from "./useLocalStorage";
 

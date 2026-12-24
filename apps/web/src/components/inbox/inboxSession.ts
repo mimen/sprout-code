@@ -1,6 +1,6 @@
 import type { ForkInboxJob } from "@t3tools/client-runtime/state/fork-inbox-actions";
 import { createForkInboxSession } from "@t3tools/client-runtime/state/fork-inbox-session";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { create } from "zustand";
 
 import { appAtomRegistry } from "../../rpc/atomRegistry";

@@ -1,11 +1,11 @@
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { composerDraftsAtom } from "./composerDrafts.ts";
 import { environmentThreadShells } from "./threads.ts";
 import { useAtomValue } from "@effect/atom-react";
 import { botEnvironments, phoneBotAtoms } from "@t3tools/client-runtime/state/fork-bots-phone";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { forkInbox } from "./forkInbox.ts";
 

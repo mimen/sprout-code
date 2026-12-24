@@ -2,7 +2,7 @@ import {
   ComposerContextId,
   type ComposerContextRecord,
   type OrchestrationMessageContext,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/composerContext";
 
 /**
  * Fork: a one-shot thread settles when its first run completes. The flag rides on that run's

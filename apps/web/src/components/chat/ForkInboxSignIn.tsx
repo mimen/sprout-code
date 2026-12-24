@@ -1,9 +1,6 @@
 import { useGT } from "gt-react";
-import {
-  AuthOrchestrationOperateScope,
-  AuthProvidersManageScope,
-  isManagedDriverAllowed,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope, AuthProvidersManageScope } from "@t3tools/contracts/auth";
+import { isManagedDriverAllowed } from "@t3tools/contracts/managedPolicy";
 import type { ForkSignInTarget } from "@t3tools/client-runtime/state/thread-requests";
 import { useEnvironment, useEnvironmentProviders } from "../../state/environments";
 import { useEnvironmentScope } from "../../state/session";

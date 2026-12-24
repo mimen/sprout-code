@@ -1,6 +1,6 @@
 import { type ComponentRef, type RefObject, useEffect } from "react";
 import { Keyboard, type View } from "react-native";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { appAtomRegistry } from "./atom-registry";
 
 /** The card in a thread's conversation whose text the person is editing. */

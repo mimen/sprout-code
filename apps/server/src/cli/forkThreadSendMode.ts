@@ -1,5 +1,5 @@
 import * as Option from "effect/Option";
-import { Flag } from "effect/cli";
+import * as Flag from "effect/cli/Flag";
 
 const FORK_THREAD_SEND_MODES = ["auto", "queue", "inbox"] as const;
 type ForkThreadSendMode = (typeof FORK_THREAD_SEND_MODES)[number];

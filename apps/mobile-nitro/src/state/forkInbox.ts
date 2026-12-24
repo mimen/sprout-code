@@ -1,11 +1,8 @@
 import { createForkInboxAtoms } from "@t3tools/client-runtime/state/fork-bots";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import {
-  AuthOrchestrationOperateScope,
-  type EnvironmentId,
-  MessageId,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { type EnvironmentId, MessageId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
 import { connectionAtomRuntime } from "../connection/runtime.ts";
 import { randomUUID } from "../platform/native.ts";

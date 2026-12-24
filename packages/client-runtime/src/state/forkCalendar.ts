@@ -10,7 +10,7 @@ import {
   forkWallDay,
   forkWallMinutes,
   isForkAllDay,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkCalendar";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 

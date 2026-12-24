@@ -17,7 +17,8 @@ import {
   runAtomCommand,
 } from "@t3tools/client-runtime/state/runtime";
 import { forkInboxDirectory } from "@t3tools/client-runtime/state/thread-requests";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
 import { useEffect } from "react";
 

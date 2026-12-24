@@ -1,11 +1,9 @@
 import {
   forkPreparedActionData,
-  TerminalProcessChangedError,
-  ThreadId,
-  TurnItemId,
   type ForkPreparedAction,
-  type TerminalWriteInput,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkPreparedAction";
+import { TerminalProcessChangedError, type TerminalWriteInput } from "@t3tools/contracts/terminal";
+import { ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";

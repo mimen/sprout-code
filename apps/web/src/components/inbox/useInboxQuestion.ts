@@ -11,11 +11,9 @@ import {
   seedUserInputDraftAnswers,
   userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
-import {
-  AuthOrchestrationOperateScope,
-  type ForkInboxItemResult,
-  type OrchestrationV2UserInputQuestion,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { ForkInboxItemResult } from "@t3tools/contracts/forkInboxList";
+import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts/orchestrationV2";
 import { useGT } from "gt-react";
 
 import { usePendingUserInputAnswers } from "../../questionAttachments";

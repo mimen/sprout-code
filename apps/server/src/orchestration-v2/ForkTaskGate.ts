@@ -1,11 +1,10 @@
-import {
-  canonicalJsonDigest,
-  forkBotReport,
-  type ForkTaskCommitment,
-  type OrchestrationV2AppThread,
-  type OrchestrationV2ServerCommand,
-  type OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
+import { canonicalJsonDigest } from "@t3tools/contracts/canonicalDigest";
+import { forkBotReport, type ForkTaskCommitment } from "@t3tools/contracts/forkBots";
+import type {
+  OrchestrationV2AppThread,
+  OrchestrationV2ServerCommand,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { commitmentAction, taskCommitments } from "./ForkTaskCommitment.ts";

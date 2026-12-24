@@ -2,7 +2,7 @@ import {
   userInputDraftKey,
   type ThreadPendingUserInput,
 } from "@t3tools/client-runtime/state/thread-requests";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
 export const answerDraftPrefix = (ref: ScopedThreadRef) =>
   "inbox:" + JSON.stringify([ref.environmentId, ref.threadId]) + ":";

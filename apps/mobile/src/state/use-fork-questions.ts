@@ -11,16 +11,16 @@ import {
   userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import {
-  AuthOrchestrationOperateScope,
   type EnvironmentId,
   MessageId,
-  type ModelSelection,
-  type OrchestrationV2ProjectedTurnItem,
   type RuntimeRequestId,
   type ThreadId,
-} from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+} from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
+import * as Atom from "effect/reactivity/Atom";
 import { useGT } from "gt-react-native";
 import { createContext, useLayoutEffect, useRef } from "react";
 import { Keyboard } from "react-native";

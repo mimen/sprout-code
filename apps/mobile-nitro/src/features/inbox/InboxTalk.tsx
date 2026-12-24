@@ -15,7 +15,8 @@ import {
   forkInboxEntryId,
   type ForkInboxHistoryEntry,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
-import type { ForkInboxItemResult, ForkInboxTalkRun } from "@t3tools/contracts";
+import type { ForkInboxItemResult } from "@t3tools/contracts/forkInboxList";
+import type { ForkInboxTalkRun } from "@t3tools/contracts/forkInboxTalk";
 import { msg } from "gt-i18n";
 import { type ReactNode, useState } from "react";
 import { ScrollView, ScrollViewContent, Text, View } from "nitro-ui-renderer";

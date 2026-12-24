@@ -5,7 +5,8 @@ import type {
 } from "@t3tools/client-runtime/state/fork-inbox-actions";
 import { forkInboxVersionId } from "@t3tools/client-runtime/state/fork-inbox-list";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { AuthOrchestrationOperateScope, forkInboxReply } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { forkInboxReply } from "@t3tools/contracts/forkBots";
 import { useGT } from "gt-react-native";
 import { type ReactNode, type RefObject, useRef } from "react";
 

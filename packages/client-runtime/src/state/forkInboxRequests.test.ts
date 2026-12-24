@@ -1,13 +1,14 @@
 import {
   EnvironmentId,
-  type ForkInboxItemResult,
   NodeId,
   RuntimeRequestId,
   ThreadId,
   TurnItemId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type { ForkInboxItemResult } from "@t3tools/contracts/forkInboxList";
 import * as DateTime from "effect/DateTime";
-import { AsyncResult, AtomRegistry } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { expect, it } from "vite-plus/test";
 
 import type { ForkInboxBriefingEntry } from "./forkInboxBriefings.ts";

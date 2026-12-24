@@ -1,35 +1,39 @@
+import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import {
-  type ChatAttachment,
   CommandId,
   type EnvironmentId,
-  type ForkCommaDraftAction,
-  type ForkCommaDraftActInput,
-  type ForkCommaDraftActResult,
-  type ForkInboxAct,
-  type ForkInboxItemResult,
-  type ForkInboxLand,
-  type ForkOfferTimes,
-  type ForkInboxTalkRun,
-  type ForkInboxTalkSend,
-  forkInboxReply,
+  MessageId,
+  RuntimeRequestId,
+  ThreadId,
+  type TurnItemId,
+} from "@t3tools/contracts/baseSchemas";
+import type {
+  ForkCommaDraftAction,
+  ForkCommaDraftActInput,
+  ForkCommaDraftActResult,
+} from "@t3tools/contracts/forkCommaDrafts";
+import type { ForkInboxAct } from "@t3tools/contracts/forkInbox";
+import type { ForkInboxItemResult } from "@t3tools/contracts/forkInboxList";
+import type { ForkInboxLand, ForkUpdateRating } from "@t3tools/contracts/forkInboxFacts";
+import type { ForkOfferTimes } from "@t3tools/contracts/forkCalendar";
+import type { ForkInboxTalkRun, ForkInboxTalkSend } from "@t3tools/contracts/forkInboxTalk";
+import { forkInboxReply } from "@t3tools/contracts/forkBots";
+import {
   type ForkPullRequestState,
   forkPullRequestEnding,
   forkPullRequestEnds,
-  type ForkUpdateRating,
-  MessageId,
-  type ModelSelection,
-  type OrchestrationV2TurnItem,
-  type ProviderInteractionMode,
-  type ProviderUserInputAnswers,
-  type RuntimeMode,
-  RuntimeRequestId,
-  type ScheduledTaskUpsertInput,
-  type ScopedThreadRef,
-  type SecretRequestAnswerInput,
-  ThreadId,
-  type TurnItemId,
-  type UserInputAttachments,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkInboxPullRequest";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
+import type {
+  ProviderInteractionMode,
+  ProviderUserInputAnswers,
+  RuntimeMode,
+  UserInputAttachments,
+} from "@t3tools/contracts/providerPolicy";
+import type { ScheduledTaskUpsertInput } from "@t3tools/contracts/scheduledTask";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { SecretRequestAnswerInput } from "@t3tools/contracts/secretRequest";
 import * as Schema from "effect/Schema";
 import { msg } from "gt-i18n";
 import type { M } from "gt-i18n";

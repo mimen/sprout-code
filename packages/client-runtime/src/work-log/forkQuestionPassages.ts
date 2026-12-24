@@ -1,5 +1,6 @@
 import { isSubstantiveReply } from "@t3tools/shared/turnFoldReplies";
-import type { OrchestrationV2TurnItem, RuntimeRequestId } from "@t3tools/contracts";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
+import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 
 /** An async question keeps its own row, open or closed. A provider form stays by the composer. */
 export function isForkQuestionItem(item: OrchestrationV2TurnItem) {

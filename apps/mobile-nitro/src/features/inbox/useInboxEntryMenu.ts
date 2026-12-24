@@ -7,7 +7,7 @@ import {
   forkInboxEntryMenu,
   type ForkInboxMenuItem,
 } from "@t3tools/client-runtime/state/fork-inbox-phone";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 
 import { useMessages } from "../../i18n/messages.ts";
 import { inboxActions, type InboxBots } from "../../state/forkInboxList.ts";

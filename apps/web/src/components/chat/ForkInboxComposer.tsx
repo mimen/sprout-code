@@ -1,11 +1,8 @@
-import {
-  type EnvironmentId,
-  type ServerProvider,
-  type ThreadId,
-  PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import { PROVIDER_SEND_TURN_MAX_IMAGE_BYTES } from "@t3tools/contracts/chatAttachment";
 import { isPasteAsTextShortcut } from "@t3tools/client-runtime/text-paste";
-import { Option } from "effect";
+import * as Option from "effect/Option";
 import { useGT } from "gt-react";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {

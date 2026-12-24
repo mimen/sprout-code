@@ -1,11 +1,8 @@
 import type { SecretRequestItem } from "@t3tools/client-runtime/secret-request";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
-import type {
-  OrchestrationV2TurnItem,
-  ScopedThreadRef,
-  ThreadId,
-  TurnItemId,
-} from "@t3tools/contracts";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { TurnItemId } from "@t3tools/contracts/baseSchemas";
 
 export type ForkCredentialRef = ScopedThreadRef & { readonly turnItemId?: TurnItemId };
 
@@ -15,12 +12,10 @@ export function forkCredentialKey(ref: ForkCredentialRef) {
 
 export type ForkDraftItem = Extract<OrchestrationV2TurnItem, { type: "comma_draft" }>;
 
-export function forkPendingCards(
-  projection: ThreadStructure | null | undefined,
-  threadId: ThreadId | null,
-) {
+export function selectForkPendingCards(projection: ThreadStructure | null) {
   const cards: (SecretRequestItem | ForkDraftItem)[] = [];
-  if (!projection || projection.thread.id !== threadId) return cards;
+  if (!projection) return cards;
+  const threadId = projection.thread.id;
   for (const { item, visibility, sourceThreadId } of projection.visibleTurnItems) {
     if (
       visibility === "local" &&

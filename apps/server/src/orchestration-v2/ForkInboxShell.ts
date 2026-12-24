@@ -1,4 +1,4 @@
-import type { OrchestrationV2DomainEvent } from "@t3tools/contracts";
+import type { OrchestrationV2DomainEvent } from "@t3tools/contracts/orchestrationV2";
 
 // An open Inbox refetches on the shell timestamp. Editing a card or closing a
 // non-leading request may leave every other shell field unchanged.

@@ -2,7 +2,8 @@ import {
   forkInboxFactAction,
   forkInboxFactLines,
 } from "@t3tools/client-runtime/state/fork-inbox-text";
-import type { ForkInboxFacts, OrchestrationV2UserInputQuestion } from "@t3tools/contracts";
+import type { ForkInboxFacts } from "@t3tools/contracts/forkInboxFacts";
+import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts/orchestrationV2";
 import { useGT, useLocale } from "gt-react";
 import { ArrowUpRightIcon, CheckIcon, MapPinIcon, PhoneIcon, Undo2Icon } from "lucide-react";
 import type { ReactNode } from "react";

@@ -1,5 +1,5 @@
 import { withoutCalendarInput } from "./ForkInboxCalendar.ts"; // fork: inbox
-import type { OrchestrationV2TurnItem } from "@t3tools/contracts";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { limitCommandOutput } from "@t3tools/provider-core/server/handoffBudget";
 import { MCP_APP_OUTPUT_KEY } from "@t3tools/shared/mcpApp";
 import {

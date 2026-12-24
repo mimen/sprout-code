@@ -1,16 +1,13 @@
 import { T } from "gt-react-native";
 import { AppText } from "../../components/ui/AppText";
-import {
-  AuthOrchestrationOperateScope,
-  AuthProvidersManageScope,
-  isManagedDriverAllowed,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope, AuthProvidersManageScope } from "@t3tools/contracts/auth";
+import { isManagedDriverAllowed } from "@t3tools/contracts/managedPolicy";
 import type { ForkSignInTarget } from "@t3tools/client-runtime/state/thread-requests";
 import { useAtomValue } from "@effect/atom-react";
 import { environmentPresentations } from "../../state/presentation";
 import { useEnvironmentScope } from "../../state/session";
 import { useEnvironments } from "../../state/environments";
-import { ProviderAccount } from "../settings/SettingsProviderAccountsRouteScreen";
+import { ProviderAccount } from "../settings/ProviderAccount";
 export function ForkInboxSignIn(inbox: ForkSignInTarget) {
   const { environmentId } = inbox.threadRef;
   const environment = useEnvironments().environments.find((t) => t.environmentId === environmentId);
@@ -42,8 +39,7 @@ export function ForkInboxSignIn(inbox: ForkSignInTarget) {
       key={inbox.instanceId}
       provider={provider}
       inbox={inbox}
-      environment={{ ...environment, serverConfig: environment.serverConfig }}
-      divider={false}
+      environment={environment}
     />
   );
 }

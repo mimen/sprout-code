@@ -1,6 +1,6 @@
 import { isForkQuestionItem } from "@t3tools/client-runtime/work-log/thread-feed";
 import { isSubstantiveReply } from "@t3tools/shared/turnFoldReplies";
-import type { RuntimeRequestId } from "@t3tools/contracts";
+import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import type { WorkLogEntry } from "../../session-logic";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 

@@ -1,4 +1,8 @@
-import { ForkBotReport, type ForkBotQueueEntry, type ForkBotQueueResult } from "@t3tools/contracts";
+import {
+  ForkBotReport,
+  type ForkBotQueueEntry,
+  type ForkBotQueueResult,
+} from "@t3tools/contracts/forkBots";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";

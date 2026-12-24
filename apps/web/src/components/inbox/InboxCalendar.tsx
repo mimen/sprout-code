@@ -18,7 +18,11 @@ import {
   forkWriteLabel,
 } from "@t3tools/client-runtime/state/fork-calendar-text";
 import type { ForkRequestTimes } from "@t3tools/client-runtime/state/fork-times";
-import { type ForkCalendar, type ForkTimeWindow, forkWallDay } from "@t3tools/contracts";
+import {
+  type ForkCalendar,
+  type ForkTimeWindow,
+  forkWallDay,
+} from "@t3tools/contracts/forkCalendar";
 import { useGT, useLocale, useMessages } from "gt-react";
 import { ChevronLeftIcon, ChevronRightIcon, Undo2Icon } from "lucide-react";
 import { type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";

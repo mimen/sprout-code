@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import { type EnvironmentId, PROVIDER_SEND_TURN_MAX_INPUT_CHARS } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { PROVIDER_SEND_TURN_MAX_INPUT_CHARS } from "@t3tools/contracts/chatAttachment";
 import { msg } from "gt-i18n";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Text, View } from "nitro-ui-renderer";

@@ -1,10 +1,9 @@
-import {
-  type OrchestrationV2TurnItem,
-  type OrchestrationV2UserInputQuestion,
-  readForkPullRequestEnding,
-  type RuntimeRequestId,
-  type ThreadId,
-} from "@t3tools/contracts";
+import type {
+  OrchestrationV2TurnItem,
+  OrchestrationV2UserInputQuestion,
+} from "@t3tools/contracts/orchestrationV2";
+import { readForkPullRequestEnding } from "@t3tools/contracts/forkInboxPullRequest";
+import type { RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
 import { directHuman } from "./ForkTaskCommitment.ts";
 
