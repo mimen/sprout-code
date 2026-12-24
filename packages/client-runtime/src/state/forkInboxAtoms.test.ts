@@ -6,6 +6,7 @@ import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { expect, it } from "vite-plus/test";
 
+import { forkToday } from "./forkToday.ts";
 import { createForkInboxListAtoms, forkInboxStanding, viewForkInbox } from "./forkInboxAtoms.ts";
 import { type ForkInboxBriefingEntry, forkInboxStopsAround } from "./forkInboxBriefings.ts";
 import { type ForkInboxEntry, forkInboxNeighbors, forkInboxVersionId } from "./forkInboxList.ts";
@@ -140,4 +141,48 @@ it("goes on from the requests to the reports, and never back to the top", () => 
   expect(forkInboxStopsAround([first], [newer], last, 1).next).toBe(newer);
   // A report finished elsewhere leads back to the unread ones.
   expect(around(report("gone"))).toEqual({ previous: undefined, next: newer });
+});
+
+it("keeps Today links on the publishing machine, follows the item and only crosses off confirmed answers", () => {
+  const view = inbox({
+    mini: { read: [row("hold")] },
+    m5: { read: [row("next", { itemId: "hold" })] },
+  });
+  const environmentId = EnvironmentId.make("m5");
+  const ref = { threadId: ThreadId.make("bot"), key: "hold" };
+  const issue = {
+    threadId: ThreadId.make("chief"),
+    botId: "chief",
+    environmentId,
+    day: "2027-01-11",
+    timeZone: "UTC",
+    at: "2027-01-11T08:00:00Z",
+    headline: "Your morning",
+    closed: [],
+    lines: [
+      {
+        id: "check",
+        section: "priority" as const,
+        title: "Make a call",
+        project: "Festival",
+        why: "The hold expires",
+        links: [ref],
+      },
+    ],
+  };
+  const today = { ...view, nowMs: Date.parse("2027-01-11T12:00:00Z"), issues: [issue] };
+  const page = forkToday(today, "projects");
+  expect(page.sections[0]?.lines[0]?.entries.map((e) => e.key)).toEqual(["next"]);
+  const missing = { ...today, open: today.open.filter((e) => e.environmentId !== environmentId) };
+  expect(forkToday(missing, "overview").sections[0]?.lines[0]).toMatchObject({
+    done: false,
+    missing: 1,
+  });
+  expect(
+    forkToday({ ...missing, issues: [{ ...issue, closed: [ref] }] }, "overview").sections[0]
+      ?.lines[0],
+  ).toMatchObject({ done: true, missing: 0 });
+  expect(
+    forkToday({ ...today, nowMs: Date.parse("2027-01-12T00:00:00Z") }, "overview").source,
+  ).toBeUndefined();
 });

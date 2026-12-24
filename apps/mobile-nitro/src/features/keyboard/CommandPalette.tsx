@@ -118,6 +118,7 @@ const openedAtAtom = Atom.make(0).pipe(Atom.keepAlive);
 const selectionAtom = Atom.make<string | null>(null).pipe(Atom.keepAlive);
 
 const ACTION_ICONS: Readonly<Record<string, string>> = {
+  forkToday: "sun.max", // fork: today
   newTask: "square.and.pencil",
   newThread: "square.and.pencil",
   addProject: "folder.badge.plus",
@@ -419,6 +420,14 @@ function OpenCommandPaletteContent() {
         title: m(msg("New thread in…")),
         searchTerms: ["new task", "chat", "create", "project"],
         run: () => runCommand("newTask"),
+      },
+      // fork: today
+      {
+        key: "forkToday",
+        kind: "action",
+        title: m(msg("Open Today")),
+        searchTerms: ["daily", "briefing", "agenda"],
+        run: () => openAppLink({ kind: "today", view: "overview" }),
       },
       {
         key: "addProject",

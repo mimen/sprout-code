@@ -95,6 +95,10 @@ A bot's brief lives in a folder you choose. Find bots in the sidebar on desktop 
 - Open **Bots** in a thread's menu to choose collaborators. Collaborators share a thread. Each gets one note about new activity on its next run. <!-- features: owner-item collab -->
 - An agent can leave a bot a message without waking it. A bot that hits a subscription limit can move to another subscription.
 
+### Today
+
+A bot writes a short briefing around your schedule. See what needs a decision, who's waiting, which projects it affects and what keeps slipping. Open a recommendation to review the original Inbox items together. Today crosses it off when you answer the last one. <!-- features: today -->
+
 ### Inbox
 
 Answer in the Inbox or in the conversation on desktop, web and mobile. The agent can keep working on anything independent of your answer. <!-- features: inbox -->

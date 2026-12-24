@@ -2,6 +2,7 @@ import { InboxHistoryScreen } from "../features/inbox/InboxHistoryScreen.tsx"; /
 import { InboxItemScreen } from "../features/inbox/InboxItemScreen.tsx"; // fork: inbox
 import { InboxScreen } from "../features/inbox/InboxScreen.tsx"; // fork: inbox
 import { InboxUpdatesScreen } from "../features/inbox/InboxUpdatesScreen.tsx"; // fork: inbox
+import { TodayScreen } from "../features/inbox/TodayScreen.tsx"; // fork: today
 import { msg } from "gt-i18n";
 import { createStackNavigator } from "nitro-ui-navigation";
 
@@ -353,6 +354,12 @@ export function detailScreens(m: MessageResolver) {
         options={({ route }) => ({
           title: route.params.title ?? m(msg`Thread on ${{ label: route.params.label }}`),
         })}
+      />
+      {/* fork: today */}
+      <DetailStack.Screen
+        name="ForkToday"
+        component={TodayScreen}
+        options={{ title: m(msg("Today")) }}
       />
       {/* fork: inbox */}
       <DetailStack.Screen

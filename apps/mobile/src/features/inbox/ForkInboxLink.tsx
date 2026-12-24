@@ -9,22 +9,44 @@ import { FORK_TABS_ELSEWHERE } from "../layout/workspace/forkInboxTabPlatform";
 
 /** fork: inbox. The way in from Chats where the Inbox has no tab, as bots are found there too. */
 export function ForkInboxLink() {
-  return FORK_TABS_ELSEWHERE.includes("inbox") ? <InboxLink /> : null;
+  return FORK_TABS_ELSEWHERE.includes("inbox") ? (
+    <>
+      <TodayLink />
+      <InboxLink />
+    </>
+  ) : null;
+}
+
+export function TodayLink() {
+  const gt = useGT();
+  return <PageLink route="ForkInboxToday" label={gt`Today`} icon="sun.max" />;
 }
 
 function InboxLink() {
   const gt = useGT();
+  return <PageLink route="ForkInbox" label={gt`Inbox`} icon="tray" count={useForkInboxCount()} />;
+}
+
+function PageLink({
+  label,
+  route,
+  icon,
+  count = 0,
+}: {
+  readonly label: string;
+  readonly route: "ForkInbox" | "ForkInboxToday";
+  readonly icon: "sun.max" | "tray";
+  readonly count?: number;
+}) {
   const navigation = useNavigation();
-  const count = useForkInboxCount();
-  const label = gt`Inbox`;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={count > 0 ? `${label}, ${count}` : label}
-      className="min-h-12 flex-row items-center gap-3 px-5 active:opacity-60"
-      onPress={() => navigation.navigate("ForkInbox")}
+      className="min-h-[44px] flex-row items-center gap-3 px-5 active:opacity-60"
+      onPress={() => navigation.navigate(route)}
     >
-      <SymbolView name="tray" size={20} tintColorClassName="accent-icon" />
+      <SymbolView name={icon} size={20} tintColorClassName="accent-icon" />
       <AppText textRole="body" className="flex-1 font-t3-medium">
         {label}
       </AppText>

@@ -40,6 +40,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 
+import { isToday, readToday, type TodayPublication } from "./ForkToday.ts";
 import { offerLabel } from "./ForkInboxCalendar.ts";
 import { reportItemRequest, withdrawnItemRequest } from "./ForkInboxAct.ts";
 import { talkRunOf } from "./ForkInboxTalk.ts";
@@ -197,7 +198,8 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       json_extract(t.payload_json, '$.botReport.reportedAt') DESC`;
 
   const list = Effect.fn("ForkInboxIndex.list")(function* () {
-    const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+    const now = yield* DateTime.now;
+    const nowMs = DateTime.toEpochMillis(now);
     const [bots, questions, drafts, secrets] = yield* Effect.all([
       // A bot's live thread speaks for it even with nothing to report. A settled helper never does.
       botReports(sql`TRUE`),
@@ -268,12 +270,18 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         ...rowTalk(row.talk),
       });
     }
+    let today: TodayPublication | undefined;
+    const resolved = new Map<string, Set<string>>();
     const seen = new Set<string>();
     for (const { threadId: id, botId, report } of bots) {
       if (seen.has(botId)) continue;
       seen.add(botId);
       const decoded = Option.getOrUndefined(decodeReport(report));
       const threadId = ThreadId.make(id);
+      if (decoded?.today && (!today || today.at < decoded.today.at) && isToday(decoded.today, now))
+        today = { ...decoded.today, threadId, botId };
+      if (decoded?.resolvedItems?.length)
+        resolved.set(id, new Set(decoded.resolvedItems.map(({ itemId }) => itemId)));
       for (const update of decoded?.updates ?? []) updates.push({ ...update, threadId, botId });
       for (const briefing of unreadForkBriefings(decoded?.briefings))
         briefings.push({ ...briefing, threadId, botId });
@@ -339,6 +347,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         )
       : new Set<string>();
     const list: ForkInboxListResult = {
+      ...(today ? { today: yield* readToday(sql, today, rows, resolved) } : {}),
       rows: rows.map(({ startedThreadId, ...row }) =>
         startedThreadId && open.has(startedThreadId) ? { ...row, startedThreadId } : row,
       ),

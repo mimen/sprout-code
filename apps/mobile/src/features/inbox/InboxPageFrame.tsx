@@ -32,7 +32,7 @@ export function InboxPageFrame({
 }: {
   readonly bot: string;
   readonly kind: string;
-  readonly title: string;
+  readonly title?: string;
   readonly facts?: ReactNode;
   readonly actions?: readonly AppBarAction[];
   readonly menus?: readonly AppBarMenu[];
@@ -103,12 +103,14 @@ export function InboxPageFrame({
                 paddingBottom: covered + (props.pinned ? 0 : 20),
               }}
             >
-              <View className="gap-1 px-1 pb-3.5">
-                <AppText accessibilityRole="header" textRole="title" className="font-t3-medium">
-                  {props.title}
-                </AppText>
-                {props.facts}
-              </View>
+              {props.title !== undefined ? (
+                <View className="gap-1 px-1 pb-3.5">
+                  <AppText accessibilityRole="header" textRole="title" className="font-t3-medium">
+                    {props.title}
+                  </AppText>
+                  {props.facts}
+                </View>
+              ) : null}
               <InboxCovered value={covered}>{props.children}</InboxCovered>
             </NativeScrollView>
           </InboxSwipeArea>

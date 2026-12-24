@@ -49,6 +49,7 @@ import { InboxItemScreen } from "./features/inbox/InboxItemScreen"; // fork: inb
 import { InboxPastReportsScreen } from "./features/inbox/InboxReportScreen"; // fork: inbox
 import { InboxRouteScreen } from "./features/inbox/ForkInboxTab"; // fork: inbox
 import { InboxUpdatesScreen } from "./features/inbox/InboxUpdatesScreen"; // fork: inbox
+import { TodayScreen } from "./features/inbox/TodayScreen"; // fork: today
 import { IssueRouteScreen } from "./features/issues/IssueRouteScreen";
 import {
   RenderErrorBoundary,
@@ -723,6 +724,12 @@ const RootStackConfig = createWorkspaceStackNavigator({
       screen: IssueRouteScreen,
       linking: "issues/:environmentId/:projectId/:tracker/:scope/:issueKey",
       options: pageRoute({ duoMinimize: "never" }),
+    }),
+    // fork: today. Keep the Inbox under a briefing, and the briefing under a linked request.
+    ForkInboxToday: createNativeStackScreen({
+      screen: TodayScreen,
+      linking: "bots/today",
+      options: pageRoute(),
     }),
     // fork: inbox, reached from its tab, from Chats on Android, or by link
     ForkInbox: createNativeStackScreen({

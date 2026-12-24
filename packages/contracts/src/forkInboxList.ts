@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 
 import { IsoDateTime, NonNegativeInt, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import { ForkBotItemId } from "./forkBots.ts";
+import { ForkTodayRow } from "./forkToday.ts";
 import { ForkBriefing } from "./forkBriefings.ts";
 import { ForkBotItemDue, ForkBotUpdate, ForkInboxFactFields } from "./forkInboxFacts.ts";
 import { ForkInboxTalkRun } from "./forkInboxTalk.ts";
@@ -62,6 +63,7 @@ export const ForkInboxBriefingRow = Schema.Struct({
 export type ForkInboxBriefingRow = typeof ForkInboxBriefingRow.Type;
 
 export const ForkInboxListResult = Schema.Struct({
+  today: Schema.optional(ForkTodayRow),
   rows: Schema.Array(ForkInboxRow),
   updates: Schema.Array(ForkInboxUpdateRow),
   /** Unread only. Absent from a server without them. */

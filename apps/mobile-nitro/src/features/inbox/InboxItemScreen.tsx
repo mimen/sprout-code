@@ -114,11 +114,11 @@ interface OpenPage {
 
 /** fork: inbox. One entry on a page of its own. */
 export function InboxItemScreen() {
-  const { item, past } = useRoute().params as DetailRoutes["ForkInboxItem"];
-  return past ? <PastItem id={item} /> : <QueueItem id={item} />;
+  const { item, past, fromToday } = useRoute().params as DetailRoutes["ForkInboxItem"];
+  return past ? <PastItem id={item} /> : <QueueItem id={item} fromToday={!!fromToday} />;
 }
 
-function QueueItem({ id }: { readonly id: string }) {
+function QueueItem({ id, fromToday }: { readonly id: string; readonly fromToday: boolean }) {
   const m = useMessages();
   const go = useInboxNavigation();
   const inbox = useForkInboxView();
@@ -135,7 +135,10 @@ function QueueItem({ id }: { readonly id: string }) {
   const { entry, replaced, remember } = followForkInboxEntry(all, id, known);
   if (remember && remember !== known) setSeen({ id, entry: remember });
   const { data: detail, failed } = useForkInboxItem(entry);
-  const order = groupForkInbox(inbox.open, grouping, inbox.nowMs).flatMap(({ entries }) => entries);
+  // An item opened over Today goes back there, even if the Inbox has more to answer.
+  const order = fromToday
+    ? []
+    : groupForkInbox(inbox.open, grouping, inbox.nowMs).flatMap(({ entries }) => entries);
   const at = order.findIndex(
     (other) => entry && forkInboxEntryId(other) === forkInboxEntryId(entry),
   );

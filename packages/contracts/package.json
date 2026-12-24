@@ -36,6 +36,7 @@
     "./filesystem": "./src/filesystem.ts",
     "./forkBotQuestions": "./src/forkBotQuestions.ts",
     "./forkBots": "./src/forkBots.ts",
+    "./forkToday": "./src/forkToday.ts",
     "./forkBriefings": "./src/forkBriefings.ts",
     "./forkCalendar": "./src/forkCalendar.ts",
     "./forkCollab": "./src/forkCollab.ts",

@@ -1,5 +1,7 @@
 import { ForkBotReportedItems } from "@t3tools/contracts/forkBots";
 import { ForkBotUpdateInputs, withForkFacts } from "@t3tools/contracts/forkInboxFacts";
+import { ForkTodayInput } from "@t3tools/contracts/forkToday";
+import { checkedToday } from "./forkToday.ts";
 import { ForkBriefingInputs } from "@t3tools/contracts/forkBriefings";
 import { OrchestrationV2DispatchCommandResult } from "@t3tools/contracts/orchestrationV2";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
@@ -37,6 +39,10 @@ export const ForkBotStatusTool = Tool.make("t3_bot_status", {
     }),
     updates: Schema.optional(ForkBotUpdateInputs),
     reports: Schema.optional(ForkBriefingInputs),
+    today: Schema.optional(Schema.NullOr(ForkTodayInput)).annotate({
+      description:
+        "Only the bot assigned Today. Replace the day in its IANA timeZone (YYYY-MM-DD, schedule HH:mm). Stable line ids. Link each insight to real Inbox items by owning threadId and key (report item id, request id or draft turn item id), or to a bot threadId. Omit to keep, null to withdraw.",
+    }),
     status: Schema.String.check(Schema.isMaxLength(2000)),
   }),
   success: OrchestrationV2DispatchCommandResult,
@@ -58,6 +64,7 @@ export const forkBotStatusHandler = McpToolAccess.actsAsCaller(
     readonly items?: typeof ForkBotReportedItems.Type | undefined;
     readonly clearItems?: boolean | undefined;
     readonly updates?: typeof ForkBotUpdateInputs.Type | undefined;
+    readonly today?: ForkTodayInput | null | undefined;
     readonly reports?: typeof ForkBriefingInputs.Type | undefined;
     readonly status: string;
   }) =>
@@ -83,6 +90,7 @@ export const forkBotStatusHandler = McpToolAccess.actsAsCaller(
         });
       }
       const { botReport } = projection.thread;
+      const today = yield* checkedToday(botId, input.today);
       const briefings = yield* checkedForkBriefings({ id, botId }, input.reports ?? [], {
         items: input.items ?? botReport?.items ?? [],
         carried: (botReport?.briefings ?? []).flatMap(({ requests }) => requests ?? []),
@@ -104,6 +112,7 @@ export const forkBotStatusHandler = McpToolAccess.actsAsCaller(
           status: input.status,
           due: false,
           ...(input.updates?.length ? { updates: input.updates } : {}),
+          ...(today !== undefined ? { today } : {}),
           ...(briefings.length ? { briefings } : {}),
           ...(input.items === undefined
             ? { preserveItems: true }

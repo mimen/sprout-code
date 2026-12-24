@@ -25,6 +25,8 @@ import { expandHomePath } from "../os-jank.ts";
 import { CODEX_ADDITIONAL_CONTEXT_VALUE_MAX_BYTES } from "../provider/CodexDeveloperInstructions.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { loadForkBotTyped } from "./ForkBotTyped.ts";
+import { makeForkInboxIndex } from "./ForkInboxIndex.ts";
+import type { ForkInboxRow, ForkInboxReadError } from "@t3tools/contracts/forkInboxList";
 import { findForkBriefingRender } from "./ForkBriefings.ts";
 
 const FRONTMATTER_PATTERN = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
@@ -772,6 +774,13 @@ export interface ForkBotsShape {
   readonly readCharter: Effect.Effect<string | undefined>;
   /** The names under `reports` in the bot file. */
   readonly readReports: (botId: string) => Effect.Effect<readonly string[]>;
+  readonly todaySources?: Effect.Effect<
+    {
+      readonly rows: readonly ForkInboxRow[];
+      readonly threads: ReadonlyMap<string, string>;
+    },
+    ForkInboxReadError
+  >;
   readonly findRender: (
     threadId: ThreadId,
     attachmentId: string,
@@ -955,6 +964,15 @@ const make = Effect.gen(function* () {
     readBrief,
     readCharter,
     readReports,
+    ...(sql
+      ? {
+          todaySources: Effect.gen(function* () {
+            const inbox = yield* makeForkInboxIndex;
+            const { rows } = yield* inbox.list();
+            return { rows, threads: yield* loadThreadToBotId };
+          }).pipe(Effect.provideService(SqlClient.SqlClient, sql)),
+        }
+      : {}),
     findRender: findForkBriefingRender(sql, mcpSessions),
   });
 });

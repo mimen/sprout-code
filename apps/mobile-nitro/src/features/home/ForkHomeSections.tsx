@@ -61,6 +61,7 @@ export interface ForkBotRow {
 }
 
 export interface ForkInboxRow {
+  readonly page: "today" | "inbox";
   readonly count: number;
   readonly sidebarPane: boolean;
   readonly onPress: () => void;
@@ -100,6 +101,7 @@ export function useForkHomeSections(input: {
   readonly sidebarPane: boolean;
   readonly onOpen: (thread: Shell) => void;
   readonly onOpenInbox: () => void;
+  readonly onOpenToday: () => void;
 }) {
   const { threads, enabled, environmentId, projectRefs, now, inboxCount } = input;
   const { selectedThreadKey, sidebarPane, onOpen } = input;
@@ -237,22 +239,27 @@ export function useForkHomeSections(input: {
     onOpen,
   ]);
   const total = useForkInboxCount();
-  const { onOpenInbox } = input;
+  const { onOpenInbox, onOpenToday } = input;
   const inboxRows = useMemo(
     (): readonly ForkHomeRow[] =>
       enabled
         ? [
             {
               type: "forkInbox",
+              key: "fork-today",
+              data: { page: "today", count: 0, sidebarPane, onPress: onOpenToday },
+            },
+            {
+              type: "forkInbox",
               key: "fork-inbox",
-              data: { count: total, sidebarPane, onPress: onOpenInbox },
+              data: { page: "inbox", count: total, sidebarPane, onPress: onOpenInbox },
             },
           ]
         : NO_ROWS,
-    [enabled, total, sidebarPane, onOpenInbox],
+    [enabled, total, sidebarPane, onOpenInbox, onOpenToday],
   );
   return {
-    /** The way to the Inbox, which leads the list. */
+    /** Today and the Inbox lead the list. */
     inboxRows,
     /** The list without them. */
     rest,
@@ -266,6 +273,7 @@ export const sameForkInbox = (
   left: { readonly data: ForkInboxRow },
   right: { readonly data: ForkInboxRow },
 ) =>
+  left.data.page === right.data.page &&
   left.data.count === right.data.count &&
   left.data.sidebarPane === right.data.sidebarPane &&
   left.data.onPress === right.data.onPress;
@@ -318,7 +326,7 @@ export function sameForkBot(
   );
 }
 
-/** The way to the Inbox, from the list that also leads to the bots. */
+/** Shortcuts above the bots in Chats. */
 export function ForkInboxLink(props: ForkInboxRow) {
   const m = useMessages();
   const theme = useTheme();
@@ -335,14 +343,14 @@ export function ForkInboxLink(props: ForkInboxRow) {
         paddingRight: inset,
       }}
     >
-      <Icon name="tray" size={20} color={theme.icon} />
+      <Icon name={props.page === "today" ? "sun.max" : "tray"} size={20} color={theme.icon} />
       <Text
         fontSize={16}
         fontWeight="medium"
         color={props.sidebarPane ? theme.drawerForeground : theme.foreground}
         layout={{ flex: 1 }}
       >
-        {m(msg("Inbox"))}
+        {props.page === "today" ? m(msg("Today")) : m(msg("Inbox"))}
       </Text>
       {props.count > 0 ? (
         <View
