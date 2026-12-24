@@ -1,4 +1,4 @@
-import { forkPaletteBotIdentity } from "@t3tools/client-runtime/state/fork-bot-search"; // fork: bots
+import { withPaletteBots } from "./forkPaletteBots.ts"; // fork: bots
 import { useForkBots } from "../../state/forkBots.ts"; // fork: bots
 import { ForkBotIcon } from "../home/ForkBotIcon.tsx"; // fork: bots
 import { canShareWithGuest } from "@t3tools/client-runtime/state/guest-share";
@@ -165,6 +165,9 @@ type PaletteListRow = {
   status: { readonly text: string; readonly footer: boolean };
 };
 
+/** fork: bots. After "@" only bots are listed, so no environment is asked for messages. */
+const NO_SEARCH_SCOPE = { projectIdsByEnvironment: {} };
+
 type PaletteHandlers = {
   readonly select: (item: CommandPaletteResult) => void;
 };
@@ -204,9 +207,7 @@ function PaletteRowView(props: PaletteListRow["item"]) {
         <View layout={{ flex: 1 }}>
           <View layout={{ flexDirection: "row", alignItems: "center" }}>
             <View layout={{ width: 40, paddingRight: 12, alignItems: "center" }}>
-              {item.botId ? (
-                <ForkBotIcon bot={item.bot ?? null} size={20} />
-              ) : item.project ? (
+              {item.project ? (
                 <ProjectFavicon
                   environmentId={item.project.environmentId}
                   faviconPath={item.project.faviconPath}
@@ -215,6 +216,8 @@ function PaletteRowView(props: PaletteListRow["item"]) {
                   size={20}
                   workspaceRoot={item.project.workspaceRoot}
                 />
+              ) : item.botId ? ( // fork: bots
+                <ForkBotIcon bot={item.bot ?? null} size={20} />
               ) : (
                 <Icon name={itemIcon(item)} size={20} color={theme.icon} />
               )}
@@ -370,8 +373,8 @@ function OpenCommandPaletteContent() {
 
   const search = useThreadSearch(
     searchEnvironmentIds,
-    query.startsWith(">") || query.startsWith("@") ? "" : query,
-    environmentLabels ? { environmentLabels } : {},
+    query.startsWith(">") ? "" : query,
+    query.startsWith("@") ? NO_SEARCH_SCOPE : environmentLabels ? { environmentLabels } : {}, // fork: bots
   );
 
   const draftEnvironmentId = activeRoute.name === "NewChat" ? (draft?.environmentId ?? null) : null;
@@ -643,20 +646,15 @@ function OpenCommandPaletteContent() {
       });
 
     const threadItems: CommandPaletteItem[] = filterSearchableThreads(threads).map((thread) => {
-      const identity = forkPaletteBotIdentity(thread, botFiles); // fork: bots
       const project = projectByKey.get(scopedKey(thread.environmentId, thread.projectId));
       const environment =
         labelByEnvironmentId.get(thread.environmentId) ?? String(thread.environmentId);
       return {
         key: scopedKey(thread.environmentId, thread.id),
         kind: "thread",
-        ...identity,
         title: thread.title || m(msg("Untitled thread")),
         // First-strong isolates keep right-to-left names from reordering across the dot.
-        detail: [
-          thread.botId ? (identity.botParentName ?? identity.bot?.group) : project?.title,
-          environment,
-        ]
+        detail: [project?.title, environment]
           .filter(Boolean)
           .map((label) => `\u2068${label}\u2069`)
           .join(" · "),
@@ -683,7 +681,9 @@ function OpenCommandPaletteContent() {
         (right.threadSearch ? threadRecentUse(right.threadSearch) : 0) -
         (left.threadSearch ? threadRecentUse(left.threadSearch) : 0),
     );
-    return [...actions, ...projectItems, ...threadItems];
+    const labelOf = (id: EnvironmentId) => labelByEnvironmentId.get(id) ?? String(id);
+    const threadRows = withPaletteBots(threadItems, threads, botFiles, labelOf); // fork: bots
+    return [...actions, ...projectItems, ...threadRows];
   }, [
     botFiles,
     activeThread,
