@@ -1,11 +1,11 @@
-import { ForkInboxCount } from "./ForkInboxCount.tsx"; // fork: inbox
-import { ForkThreadBotMark, ForkThreadOwners } from "./ForkBotIcon.tsx"; // fork: bots, owner-item
-import { editThreadOwner, threadOwnerChoices } from "./forkThreadOwnersMenu.ts"; // fork: collab
 import { ThreadGroupTint } from "./ThreadGroupEditSheet.tsx";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import { issueChoiceLabels } from "@t3tools/client-runtime/issue-presentation";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import { canShareWithGuest } from "@t3tools/client-runtime/state/guest-share";
+import { ForkInboxCount } from "./ForkInboxCount.tsx"; // fork: inbox
+import { ForkThreadBotMark, ForkThreadOwners } from "./ForkBotIcon.tsx"; // fork: bots, owner-item
+import { editThreadOwner, forkOwnerActions } from "./forkThreadOwnersMenu.ts"; // fork: collab
 import {
   formatWorkingDurationLabel,
   resolveThreadWorkingStartedAt,
@@ -55,7 +55,6 @@ import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import {
   forkNoProjectLayout, // fork: no-project-label
   forkShownProject, // fork: no-project-label
-  forkOwnerMenuId, // fork: collab
   forkThreadOwnerIds, // fork: owner-item
   isDefaultSidebarRowLayout,
   MOBILE_DEFAULT_STORED_LAYOUT,
@@ -855,10 +854,11 @@ export function threadCardLines(props: ThreadCardProps, theme: Theme, m: Message
   const fadeStyle = card.fade ? OPACITY_DIM_STYLE : OPACITY_FULL_STYLE;
   const hostPressure = live?.hostPressure ?? null;
   const project = forkShownProject(context.project, props.projectIconReplacement !== undefined); // fork: no-project-label
+  const statusCompact = sidebarRowStatusCompact(context.rowLayout); // fork: compact-status
+  const pinned = props.pinned && !outline; // fork: pin-chip. A pinned group's heading carries the pin.
   const tone = props.tone ?? themeRowStyles(theme).screenTone;
   const statusColor =
     tone.status ?? (card.showsWoke ? theme.working : (card.entry?.color(theme) ?? tone.time));
-  const statusCompact = sidebarRowStatusCompact(context.rowLayout); // fork: compact-status
   return (
     <ThreadRowLines
       layout={
@@ -954,14 +954,14 @@ export function threadCardLines(props: ThreadCardProps, theme: Theme, m: Message
         ) : undefined
       }
       topTrailing={
-        context.inboxCount || props.hasQueuedMessages || props.pinned || hostPressure !== null ? ( // fork: inbox
+        context.inboxCount || props.hasQueuedMessages || pinned || hostPressure !== null ? ( // fork: inbox
           <>
             {/* fork: inbox */}
             <ForkInboxCount count={context.inboxCount} color={tone.muted} />
             {props.hasQueuedMessages ? (
               <Icon name="tray.and.arrow.up" size={12} color={tone.muted} opacity={fadeOpacity} />
             ) : null}
-            {props.pinned ? (
+            {pinned ? ( // fork: pin-chip
               <Icon name="pin" size={11} color={tone.muted} opacity={fadeOpacity} />
             ) : null}
             {hostPressure === null ? null : (
@@ -1492,7 +1492,6 @@ function ThreadListRowView(props: ThreadRowData) {
           snoozedUntil === undefined ? false : Actions.snoozeThread(thread, snoozedUntil),
         );
     }
-    if (editThreadOwner(thread, id)) return; // fork: collab
     if (id.startsWith("group:join:")) {
       const groupId = id.slice("group:join:".length);
       const group = appAtomRegistry
@@ -1518,6 +1517,7 @@ function ThreadListRowView(props: ThreadRowData) {
       );
       return Promise.resolve(false);
     }
+    editThreadOwner(thread, id); // fork: collab
   };
 
   const menuItems = () => {
@@ -1724,9 +1724,9 @@ function ThreadListRowView(props: ThreadRowData) {
     variant !== "card" &&
     firstIssue !== undefined &&
     !context.rowLayout.hidden.some((token) => token.id === "issues");
-  const shownProject = forkShownProject(project); // fork: no-project-label
   const showsSlimProjectIcon =
-    shownProject !== null && !context.rowLayout.hidden.some((token) => token.id === "projectIcon");
+    forkShownProject(project) !== null && // fork: no-project-label
+    !context.rowLayout.hidden.some((token) => token.id === "projectIcon");
   const grouped = outline !== undefined;
   const replacesProjectIcon =
     selectionMode &&
@@ -1756,7 +1756,7 @@ function ThreadListRowView(props: ThreadRowData) {
             {
               thread,
               wokeAt: item.item.wokeAt,
-              pinned: false, // fork: pin-chip. A pinned group's heading carries the pin.
+              pinned: item.item.pinned,
               hasQueuedMessages: item.hasQueuedMessages,
               timeLabel: item.timeLabel,
               context,
@@ -2141,27 +2141,8 @@ function threadRowMenu(input: {
         },
       ]
     : [];
-  const owners = threadOwnerChoices(thread); // fork: collab
   const secondaryMeta: RowMenuAction[] = [
-    // fork: collab
-    ...(owners.length === 0
-      ? []
-      : [
-          {
-            id: "bots",
-            title: m(msg("Bots")),
-            image: "person.2",
-            subactions: [
-              { id: "bot:collaborators", title: m(msg("Collaborators")), disabled: true },
-              ...owners.map((bot) => ({
-                id: forkOwnerMenuId(bot.id),
-                title: bot.title,
-                on: bot.owns,
-              })),
-              { id: "bot:make", title: m(msg("Make this thread a bot…")), image: "plus" },
-            ],
-          },
-        ]),
+    ...forkOwnerActions(thread, m), // fork: collab
     ...(canMarkThreadUnread(thread)
       ? [{ id: "mark-unread", title: m(msg("Mark unread")), image: "envelope.badge" }]
       : []),
