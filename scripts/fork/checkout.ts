@@ -216,10 +216,24 @@ export interface TestRun {
  * ran out says the code broke, not that anyone would notice the feature missing. A failed
  * `expect.element` says "Cannot find element". A click on something missing only times out.
  */
-export const isAssertion = (reason: string) =>
+const isAssertion = (reason: string) =>
   /^(AssertionError|StoryFailure|VitestBrowserElementError|Error: (expect\(|Cannot find element with locator))/.test(
     reason,
   ) && !/is not a function|is not defined|Cannot read propert|timed out/i.test(reason);
+
+/**
+ * Whether a failed test shows what someone would miss. When nothing in a file of several tests can
+ * find its element any more, the app itself did not open, and that says nothing about the feature.
+ */
+export function isEvidence(name: string, intact: TestRun, run: TestRun): boolean {
+  const reason = run.reasons.get(name) ?? "";
+  if (!isAssertion(reason)) return false;
+  if (!reason.includes("Cannot find element")) return true;
+  const file = name.slice(0, name.indexOf(" > ") + 3);
+  const count = (names: Iterable<string>) =>
+    [...names].filter((test) => test.startsWith(file)).length;
+  return count(intact.passed) === 1 || count(run.passed) > 0;
+}
 
 interface JsonReport {
   readonly numUnhandledErrors?: number;

@@ -22,7 +22,7 @@ import { proveLostEdits } from "./lostEdits.ts";
 import {
   assertClean,
   editsOf,
-  isAssertion,
+  isEvidence,
   runTests,
   withFiles,
   withoutEdits,
@@ -78,7 +78,7 @@ function lostFeatures(only: ReadonlyArray<string>, byFile = false): boolean {
         }
         const run = withFiles(root, withoutEdits(root, "HEAD", edits), () => runTests(root, tests));
         const by = run.failed.find(
-          (name) => intact.passed.has(name) && isAssertion(run.reasons.get(name) ?? ""),
+          (name) => intact.passed.has(name) && isEvidence(name, intact, run),
         );
         if (by !== undefined) seen += 1;
         const broke = run.failed.length + run.errors.length;
@@ -101,7 +101,7 @@ function lostFeatures(only: ReadonlyArray<string>, byFile = false): boolean {
         : withFiles(root, withoutEdits(root, "HEAD", edits), () => runTests(root, tests));
     const broken = run?.failed.filter((name) => intact.passed.has(name)) ?? [];
     const said = (name: string) => `${name}\n      ${run?.reasons.get(name)?.slice(0, 300)}`;
-    const evidence = broken.filter((name) => isAssertion(run?.reasons.get(name) ?? ""));
+    const evidence = broken.filter((name) => run !== undefined && isEvidence(name, intact, run));
     const noticed = evidence.length > 0 && run?.errors.length === 0;
     if (!noticed) missed += 1;
     const why =
@@ -151,7 +151,7 @@ const command = Command.make("prove").pipe(
       "lost-features",
       {
         ids: Argument.String("feature").pipe(Argument.variadic()),
-        byFile: Flag.Boolean("by-file"),
+        byFile: Flag.Boolean("by-file").pipe(Flag.withDefault(false)),
       },
       ({ ids, byFile }) => runTrial(() => lostFeatures(ids, byFile)),
     ),

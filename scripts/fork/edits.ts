@@ -18,7 +18,7 @@ export interface LostEdit {
   readonly edit: Edit;
   /** The fork lines that are gone, or upstream's old lines that came back. */
   readonly lost: ReadonlyArray<string>;
-  readonly reason: "gone" | "file-gone" | "old-lines-back";
+  readonly reason: "gone" | "file-gone" | "old-lines-back" | "displaced" | "twice";
 }
 
 /** Written by a generator that has its own check, so a merge rebuilds them. */
@@ -296,6 +296,109 @@ const returned = (edit: Edit, at: Versions) =>
     return count(at.after) > count(at.before) + upstreamAdded;
   });
 
+/** How many upstream lines on each side of an edit say where it belongs, and how far up to look for more when those repeat. */
+const SPOT_LINES = 3;
+const MAX_SPOT_LINES = 12;
+
+interface Layout {
+  /** The lines that say something, as compared. */
+  readonly text: ReadonlyArray<string>;
+  /** The same lines with their indentation, which changes when upstream wraps them in a block. */
+  readonly raw: ReadonlyArray<string>;
+  /** Their line numbers in the file. */
+  readonly number: ReadonlyArray<number>;
+}
+
+function layoutOf(source: string): Layout {
+  const rows = source
+    .split("\n")
+    .map((line, index) => ({ text: plain(line), raw: line.trimEnd(), number: index + 1 }))
+    .filter(({ text }) => text !== "");
+  return {
+    text: rows.map((row) => row.text),
+    raw: rows.map((row) => row.raw),
+    number: rows.map((row) => row.number),
+  };
+}
+
+function indexesOf(text: ReadonlyArray<string>, wanted: ReadonlyArray<string>, from = 0) {
+  const found: Array<number> = [];
+  for (let at = from; at + wanted.length <= text.length; at += 1)
+    if (wanted.every((line, offset) => text[at + offset] === line)) found.push(at);
+  return found;
+}
+
+/**
+ * Whether an edit whose text is all still in the file has left its place, or stands there twice.
+ * Asked only where upstream left the lines around it alone: then the edit has to come through where
+ * it was, and anything else is a merge that put it out of reach. Says nothing when it can't tell.
+ */
+function outOfPlace(
+  edit: Edit,
+  at: Versions,
+  layouts: { readonly before: Layout; readonly newUpstream: Layout; readonly after: Layout },
+  isFork: (line: number) => boolean,
+): { readonly reason: "displaced" | "twice"; readonly lost: ReadonlyArray<string> } | undefined {
+  const { before, newUpstream, after } = layouts;
+  const own = forkLines(edit);
+  if (own.every((line) => /^\s*(import|export) /.test(line.text))) return undefined;
+  const first = before.number.findIndex((line) => line >= edit.line);
+  const past = before.number.findIndex((line) => line >= edit.line + edit.added.length);
+  if (first < 0 || past < 0) return undefined;
+  const above: Array<string> = [];
+  for (let row = first - 1; row >= 0 && above.length < MAX_SPOT_LINES; row -= 1) {
+    if (isFork(before.number[row]!)) break;
+    if (above.length >= SPOT_LINES && indexesOf(before.text, above).length === 1) break;
+    above.unshift(before.text[row]!);
+  }
+  const below: Array<string> = [];
+  for (let row = past; row < before.text.length && below.length < SPOT_LINES; row += 1) {
+    if (isFork(before.number[row]!)) break;
+    below.push(before.text[row]!);
+  }
+  if (!above.some(isSignificant) || below.length === 0) return undefined;
+
+  const untouched = [
+    ...before.raw.slice(first - above.length, first),
+    ...edit.removed.map((line) => line.trimEnd()).filter((line) => plain(line) !== ""),
+    ...before.raw.slice(past, past + below.length),
+  ];
+  if (indexesOf(newUpstream.raw, untouched).length !== 1) return undefined;
+  const starts = indexesOf(after.text, above);
+  if (starts.length !== 1) return undefined;
+  const start = starts[0]! + above.length;
+  const added = edit.added.map(plain).filter((line) => line !== "");
+  // The edit can hold the same lines itself, and those don't end its place.
+  const end =
+    indexesOf(after.text, below, start)[indexesOf(added, below).length] ??
+    (added.includes(below[0]!) ? undefined : indexesOf(after.text, below.slice(0, 1), start)[0]);
+  if (end === undefined) return undefined;
+  const spot = after.text.slice(start, end);
+  const spotText = spot.join("\n");
+
+  const left = own.filter((line) => {
+    const words = forkWords(line, at);
+    return words.length > 0 && !words.some((word) => spotText.includes(word));
+  });
+  if (left.length > 0) return { reason: "displaced", lost: left.map((line) => line.text) };
+
+  const times = (lines: ReadonlyArray<string>, text: string) =>
+    lines.filter((line) => line === text).length;
+  const twice = own.filter(
+    (line) =>
+      forkWords(line, at).length > 0 &&
+      times(spot, plain(line.text)) > times(added, plain(line.text)),
+  );
+  if (twice.length > 0) return { reason: "twice", lost: twice.map((line) => line.text) };
+
+  // Lines found once on both sides keep their order: a hook after the `return` it stood above is lost.
+  const placed = own
+    .filter((line) => times(added, plain(line.text)) === 1 && times(spot, plain(line.text)) === 1)
+    .map((line) => ({ line, row: spot.indexOf(plain(line.text)) }));
+  const swapped = placed.find(({ row }, index) => index > 0 && row < placed[index - 1]!.row);
+  return swapped === undefined ? undefined : { reason: "displaced", lost: [swapped.line.text] };
+}
+
 export interface Merge {
   /** The fork before the merge, and the result. */
   readonly before: string;
@@ -305,8 +408,15 @@ export interface Merge {
   readonly newUpstream: string;
 }
 
-/** Every fork edit in `before` that `after` no longer has. */
-export function lostEdits(cwd: string, merge: Merge): ReadonlyArray<LostEdit> {
+/**
+ * Every fork edit in `before` that `after` no longer has. With `inPlace` also the ones that are
+ * there but not where they were, which is right for a merge and too strict for a change on purpose.
+ */
+export function lostEdits(
+  cwd: string,
+  merge: Merge,
+  options: { readonly inPlace?: boolean } = {},
+): ReadonlyArray<LostEdit> {
   const edits = forkEdits(cwd, merge.oldUpstream, merge.before).filter(
     (edit) => !isGenerated(edit.path),
   );
@@ -347,6 +457,23 @@ export function lostEdits(cwd: string, merge: Merge): ReadonlyArray<LostEdit> {
     return made;
   };
 
+  const byPath = Map.groupBy(edits, (edit) => edit.path);
+  const layouts = new Map<string, Parameters<typeof outOfPlace>[2] | undefined>();
+  const layoutsOf = (path: string) => {
+    if (!layouts.has(path)) {
+      const sources = [before.get(path), newUpstream.get(nowAt(path)), after.get(nowAt(path))];
+      const [was, theirs, now] = sources.map((text) => text && layoutOf(text));
+      layouts.set(
+        path,
+        // An untouched file has every edit where it was.
+        was && theirs && now && sources[0] !== sources[2]
+          ? { before: was, newUpstream: theirs, after: now }
+          : undefined,
+      );
+    }
+    return layouts.get(path);
+  };
+
   const suspects: Array<LostEdit> = [];
   for (const edit of edits) {
     const at = versions(edit.path);
@@ -360,7 +487,20 @@ export function lostEdits(cwd: string, merge: Merge): ReadonlyArray<LostEdit> {
       continue;
     }
     const back = returned(edit, at);
-    if (back.length > 0) suspects.push({ edit, lost: back, reason: "old-lines-back" });
+    if (back.length > 0) {
+      suspects.push({ edit, lost: back, reason: "old-lines-back" });
+      continue;
+    }
+    const checked = options.inPlace && isScript(edit.path) && !isTest(edit.path);
+    const files = checked ? layoutsOf(edit.path) : undefined;
+    const misplaced =
+      files &&
+      outOfPlace(edit, at, files, (line) =>
+        byPath
+          .get(edit.path)!
+          .some((other) => line >= other.line && line < other.line + other.added.length),
+      );
+    if (misplaced) suspects.push({ edit, ...misplaced });
   }
   if (suspects.length === 0) return [];
   // A move changes its destination and leaves a difference from the new upstream file.
@@ -395,7 +535,7 @@ export function lostEdits(cwd: string, merge: Merge): ReadonlyArray<LostEdit> {
   };
   /** Upstream often splits a file, and the edit follows its code into another one. */
   const moved = ({ edit, reason }: LostEdit): boolean => {
-    if (reason === "old-lines-back") return false;
+    if (reason !== "gone" && reason !== "file-gone") return false;
     const here = versions(edit.path);
     return forkLines(edit)
       .filter((line) => !lineSurvives(line, here))
