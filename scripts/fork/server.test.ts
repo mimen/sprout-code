@@ -22,12 +22,12 @@ describe("the fork's jobs run in a real server", () => {
   it("tells the assigner's thread about a new thread", async () => {
     const assigner = await server.start(project, "Assign threads");
     server.updateSettings({ forkNewThreadNotifyThreadId: assigner });
-    const created = await until("the new thread to be announced", async () => {
-      const id = await server.start(project, "Plan the trip");
+    const created = await server.start(project, "Plan the trip");
+    const notice = await until("the new thread to be announced", async () => {
       const { texts } = await server.show(assigner);
-      return texts.some((text) => text.includes("Plan the trip")) ? id : undefined;
+      return texts.find((text) => text.includes(created));
     });
-    expect((await server.show(assigner)).texts.join("\n")).toContain(created);
+    expect(notice).toContain("Plan the trip");
   }, 90_000);
 
   it("brings back an agent whose process is killed mid-turn", async () => {
@@ -36,9 +36,16 @@ describe("the fork's jobs run in a real server", () => {
       provider: "forkReplay",
       model: "bench-stream",
     });
-    const agent = await until("the agent to start", () =>
-      server.agents().find((pid) => !before.has(pid)),
-    );
+    // A launch record can precede the first turn. Wait for Replay to stream into
+    // this thread so the test cannot kill a provider probe or a starting session.
+    const agent = await until("the first Replay response", async () => {
+      const { texts } = await server.show(thread);
+      if (!texts.some((text) => text.includes("Step 1:"))) return undefined;
+      const started = server.agents().filter((pid) => !before.has(pid));
+      return started.length === 1 && server.runs(thread)[0]?.status === "running"
+        ? started[0]
+        : undefined;
+    });
     expect(server.agents()).toContain(agent);
     process.kill(agent, "SIGKILL");
     const resumed = await until("the thread to resume", () => {
