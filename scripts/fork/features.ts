@@ -17,6 +17,8 @@ export interface Feature {
   readonly shared?: ReadonlyArray<string>;
   /** Tests that must fail once every one of those edits is gone. */
   readonly tests: ReadonlyArray<string>;
+  /** Its other tests. They cover the fork's own files, so the release check runs them too. */
+  readonly also?: ReadonlyArray<string>;
 }
 
 const server = "apps/server/src";
@@ -106,6 +108,11 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${web}/ChatView.forkQuestions.browser.test.tsx`,
       `${web}/chat/ForkInboxComposer.browser.test.tsx`,
     ],
+    also: [
+      `${web}/inbox/InboxCalendar.browser.test.tsx`,
+      `${web}/inbox/inboxEntryMenu.test.ts`,
+      `${runtime}/state/threadRequests.test.ts`,
+    ],
   },
   {
     id: "inbox-phone-tab",
@@ -124,6 +131,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     labels: ["inbox"],
     paths: /^apps\/mobile\//,
     tests: ["apps/mobile/src/state/thread-task-permissions.test.ts"],
+    also: [`${runtime}/state/forkInboxSwipe.test.ts`],
   },
   {
     id: "inbox-next-phone",
@@ -138,6 +146,21 @@ export const FEATURES: ReadonlyArray<Feature> = [
     labels: ["inbox", "true", "request", "ask", "wait", "async", "only", "null", "false", "number"],
     shared: ["server"],
     tests: ["apps/server/stories/ForkInbox.story.ts", "apps/server/stories/ForkInboxTalk.story.ts"],
+    also: [
+      `${v2}/ForkInboxCalendar.test.ts`,
+      `${v2}/ForkInboxIndex.test.ts`,
+      `${v2}/ForkInboxTitles.test.ts`,
+      `${v2}/ForkTaskCommitment.test.ts`,
+      `${v2}/ShellStream.test.ts`,
+      `${server}/mcp/forkUpdateRatings.test.ts`,
+      "apps/server/stories/ForkInboxCalendar.story.ts",
+      `${runtime}/state/forkCalendar.test.ts`,
+      `${runtime}/state/forkInboxActions.test.ts`,
+      `${runtime}/state/forkInboxExchange.test.ts`,
+      `${runtime}/state/forkInboxList.test.ts`,
+      `${runtime}/state/forkInboxRequests.test.ts`,
+      `${runtime}/state/forkInboxSession.test.ts`,
+    ],
   },
 
   // Bots
@@ -156,6 +179,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       /ProviderRuntimeRecovery|ProviderTurnStart|RunExecution|UsageLimit|contextBoundary|testkit/,
     shared: ["server"],
     tests: ["apps/server/stories/ForkBotLimits.story.ts"],
+    also: [`${v2}/ForkBotRetryReactor.test.ts`],
   },
   {
     id: "bots-memory",
@@ -178,6 +202,13 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${web}/threadActionMenu.forkBots.test.ts`,
       `${web}/ChatView.forkQuestions.browser.test.tsx`,
     ],
+    also: [
+      `${web}/settings/ForkBotsMap.logic.test.ts`,
+      "apps/web/src/state/forkCheckIns.test.ts",
+      `${runtime}/state/forkBots.test.ts`,
+      `${runtime}/state/forkBotsSection.test.ts`,
+      `${runtime}/state/forkLaunchBot.test.ts`,
+    ],
   },
   {
     id: "bots-phone",
@@ -196,6 +227,16 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${server}/mcp/forkBotInbox.test.ts`,
       `${server}/mcp/forkThreadOwners.test.ts`,
       `${server}/mcp/toolkits/thread/forkBots.test.ts`,
+    ],
+    also: [
+      `${v2}/ForkBotHubReporter.test.ts`,
+      `${v2}/ForkBotInboxReactor.test.ts`,
+      `${v2}/ForkBotQueue.test.ts`,
+      `${v2}/ForkBotReplyReactor.test.ts`,
+      `${v2}/ThreadForkService.test.ts`,
+      `${v2}/threadGroups.forkBots.test.ts`,
+      "apps/server/stories/ForkBotChat.story.ts",
+      "apps/server/stories/ForkBotSessionContinuity.story.ts",
     ],
   },
   {
@@ -240,6 +281,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${v2}/ThreadSearch.test.ts`,
       `${server}/mcp/toolkits/core.test.ts`,
     ],
+    also: [`${server}/persistence/Migrations/069_ThreadMessageSearch.test.ts`],
   },
   {
     id: "comma-drafts",
@@ -295,6 +337,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       "apps/server/stories/DelegatedTasks.story.ts",
       "apps/server/stories/QueueAndHolds.story.ts",
     ],
+    also: [`${v2}/forkFinalizationRetry.test.ts`],
   },
   {
     id: "delegates-recover",
@@ -429,12 +472,17 @@ export const FEATURES: ReadonlyArray<Feature> = [
     does: "Only one audio preview plays at a time.",
     labels: ["single-audio"],
     tests: [`${web}/files/forkSingleAudio.browser.test.tsx`],
+    also: ["apps/mobile/src/lib/forkSingleAudio.test.ts"],
   },
   {
     id: "auto-update",
     does: "A downloaded update installs when the app quits.",
     labels: ["auto-update"],
     tests: ["apps/desktop/src/updates/DesktopUpdates.test.ts"],
+    also: [
+      "apps/desktop/src/electron/forkMacPrepareInstall.test.ts",
+      "apps/desktop/src/updates/forkPendingInstall.test.ts",
+    ],
   },
   {
     id: "identity",
@@ -482,6 +530,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${web}/ForkSnoozeField.browser.test.tsx`,
       `${web}/ChatView.forkQuestions.browser.test.tsx`,
     ],
+    also: [`${runtime}/state/forkNaturalSnooze.test.ts`],
   },
   {
     id: "text-generation-fallbacks",

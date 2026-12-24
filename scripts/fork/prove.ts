@@ -157,7 +157,9 @@ const command = Command.make("prove").pipe(
     ),
     Command.make("feature-tests", {}, () =>
       runTrial(() => {
-        const files = [...new Set(FEATURES.flatMap((feature) => feature.tests))];
+        const files = [
+          ...new Set(FEATURES.flatMap((feature) => [...feature.tests, ...(feature.also ?? [])])),
+        ];
         if (files.length === 0) return false;
         const result = runTests(root, files, 1);
         for (const error of [...result.errors, ...result.failed]) console.error(error);

@@ -82,7 +82,9 @@ export function ruleProblems(
   const before = options.before ?? lastRelease(cwd, upstream);
   const base = (ref: string) => git(cwd, "merge-base", ref, upstream).trim();
   const problems: Array<Problem> = FEATURES.flatMap((feature) => {
-    const missing = feature.tests.filter((path) => !NodeFS.existsSync(NodePath.join(root, path)));
+    const missing = [...feature.tests, ...(feature.also ?? [])].filter(
+      (path) => !NodeFS.existsSync(NodePath.join(root, path)),
+    );
     return feature.tests.length > 0 && missing.length === 0
       ? []
       : [
@@ -108,8 +110,24 @@ export function ruleProblems(
       });
     }
   }
-  // An update moves every edit it touches, so scripts/fork/guard.ts judges those instead.
   const newUpstream = base("HEAD");
+  const listed = new Set(FEATURES.flatMap(({ tests, also }) => [...tests, ...(also ?? [])]));
+  for (const path of git(
+    cwd,
+    "diff",
+    "--name-only",
+    "--no-renames",
+    "--diff-filter=A",
+    newUpstream,
+    "HEAD",
+  ).split("\n"))
+    if (/\.(test|story)\.tsx?$/.test(path) && !path.startsWith("scripts/") && !listed.has(path))
+      problems.push({
+        where: path,
+        problem: "is a test only the fork has, and no feature names it, so no release runs it",
+        fix: "Add it in scripts/fork/features.ts: under `tests` if it fails once the feature's edits are gone, else under `also`.",
+      });
+  // An update moves every edit it touches, so scripts/fork/guard.ts judges those instead.
   if (base(before) !== newUpstream) return problems;
 
   const known = new Set(forkEdits(cwd, newUpstream, before).map((edit) => edit.id));

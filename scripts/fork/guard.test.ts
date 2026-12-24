@@ -288,6 +288,15 @@ describe("contributing a fork hook", () => {
     ]);
   });
 
+  it("rejects a fork test that no feature names, since no release would run it", () => {
+    using repo = new Repo();
+    repo.setUp({}, {});
+    repo.commit({ "apps/forkLost.test.ts": "it('works', () => {});\n" }, "add a test");
+    expect(problems(repo)).toMatchObject([
+      { where: "apps/forkLost.test.ts", problem: expect.stringContaining("no feature names it") },
+    ]);
+  });
+
   it("allows a small registered hook and a separate implementation", () => {
     using repo = new Repo();
     repo.setUp({}, {});
