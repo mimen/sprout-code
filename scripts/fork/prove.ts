@@ -18,6 +18,8 @@ import * as Argument from "effect/cli/Argument";
 import * as Command from "effect/cli/Command";
 
 import { proveLostEdits } from "./lostEdits.ts";
+import ts from "typescript-legacy";
+
 import { assertClean, runTests, withFiles, withoutEdits } from "./checkout.ts";
 import { forkEdits, git } from "./edits.ts";
 import { FEATURES, featureOfEdits, forkReasons } from "./features.ts";
@@ -25,6 +27,17 @@ import { resumeOnce } from "./resumeOnce.ts";
 import { resumeFleet } from "./resumeFleet.ts";
 
 const root = NodePath.resolve(NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)), "../..");
+
+// A single hunk can bring in bindings for several unrelated features. Keep named
+// imports so another feature can still load. Side-effect imports remain removable.
+function bindingsOnly(lines: ReadonlyArray<string>): boolean {
+  if (!lines.some((line) => line.startsWith("import "))) return false;
+  const { statements } = ts.createSourceFile("edit.ts", lines.join("\n"), ts.ScriptTarget.Latest);
+  return (
+    statements.length > 0 &&
+    statements.every((node) => ts.isImportDeclaration(node) && node.importClause !== undefined)
+  );
+}
 
 /** Takes each feature's edits out of upstream's files and expects its own tests to notice. */
 function lostFeatures(only: ReadonlyArray<string>): boolean {
@@ -57,6 +70,7 @@ function lostFeatures(only: ReadonlyArray<string>): boolean {
         ([edit, owner]) =>
           Array.isArray(owner) &&
           owner.includes(feature) &&
+          !(edit.removed.length === 0 && bindingsOnly(edit.added)) &&
           !/\.(test|story)\.tsx?$/.test(edit.path),
       )
       .map(([edit]) => edit);
