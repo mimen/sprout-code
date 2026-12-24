@@ -1,20 +1,3 @@
-import * as ForkBotLimits from "./ForkBotLimits.ts"; // fork: bots
-import { checkedBotReport } from "./ForkTaskGate.ts"; // fork: inbox
-import { actOnInbox, inboxPromotion } from "./ForkInboxAct.ts"; // fork: inbox
-import { readLanding } from "./ForkInboxLanding.ts"; // fork: inbox
-import { readOffer } from "./ForkInboxCalendar.ts"; // fork: inbox
-import { carriedInboxTalk, sendInboxTalk } from "./ForkInboxTalk.ts"; // fork: inbox
-import { inboxReplyLabel, recordInbox, settleBotReply, snoozeInbox } from "./ForkInbox.ts"; // fork: inbox
-import {
-  endForkBotChat,
-  forkBotInbox,
-  forkBotSnoozeItem,
-  isForkBotChatMessage,
-  isForkBotChatting,
-  reopenedForkBotChat,
-  startForkBotChat,
-} from "@t3tools/contracts/forkBots"; // fork: bots
-import { editForkOwners, forkOwnerFields } from "@t3tools/contracts/forkCollab"; // fork: collab
 import { graphemeSegmenter } from "@t3tools/shared/graphemes";
 
 import {
@@ -184,6 +167,22 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
+import * as ForkBotLimits from "./ForkBotLimits.ts"; // fork: bots
+import { checkedBotReport } from "./ForkTaskGate.ts"; // fork: inbox
+import { actOnInbox, inboxPromotion } from "./ForkInboxAct.ts"; // fork: inbox
+import { carriedInboxTalk, sendInboxTalk } from "./ForkInboxTalk.ts"; // fork: inbox
+import { readInboxAnswer } from "./ForkInboxAnswer.ts"; // fork: inbox
+import { recordInbox, settleBotReply, snoozeInbox } from "./ForkInbox.ts"; // fork: inbox
+import {
+  endForkBotChat,
+  forkBotInbox,
+  forkBotSnoozeItem,
+  isForkBotChatMessage,
+  isForkBotChatting,
+  reopenedForkBotChat,
+  startForkBotChat,
+} from "@t3tools/contracts/forkBots"; // fork: bots
+import { editForkOwners, forkOwnerFields } from "@t3tools/contracts/forkCollab"; // fork: collab
 import * as ProjectStore from "./ProjectStore.ts";
 import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
 import { remoteQuestionMessagePrefix } from "../peer/remoteQuestion.ts";
@@ -14207,24 +14206,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         );
       }
 
+      // fork: inbox
+      const inbox = yield* readInboxAnswer(
+        command,
+        context.item,
+        runtimeRequest.responseCapability.type === "message",
+      ).pipe(mapDispatchError(command));
+      if (inbox.answers) answers = inbox.answers;
       const approvalTurnItem = context.item;
-      // fork: inbox. Old dismissals carry no revision. Answers carry it in their question id.
-      if (
-        approvalTurnItem?.type === "user_input_request" &&
-        approvalTurnItem.questions[0]?.forkRevision &&
-        (command.decision === "decline" || command.decision === "cancel") &&
-        (command.forkRevision ?? 1) !== approvalTurnItem.questions[0].forkRevision
-      ) {
-        return yield* new OrchestratorDispatchError({
-          commandId: command.commandId,
-          commandType: command.type,
-          cause: "The question changed. Review the latest revision before dismissing.",
-        });
-      }
-      const landing = yield* readLanding(command, approvalTurnItem).pipe(mapDispatchError(command)); // fork: inbox
-      if (landing) answers = landing.answers; // fork: inbox
-      const offer = yield* readOffer(command, approvalTurnItem).pipe(mapDispatchError(command)); // fork: inbox
-      if (offer) answers = offer.answers; // fork: inbox
       if (
         command.decision === "acceptAlways" &&
         approvalTurnItem?.type === "approval_request" &&
@@ -14272,17 +14261,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             cause: "The question for this request was not found.",
           });
         }
-        // fork: inbox. Client provenance is stamped as user even if it claims server origin.
-        if (
-          approvalTurnItem.questions[0]?.forkSignInInstanceId &&
-          (command.createdBy !== "system" || command.creationSource !== "server")
-        ) {
-          return yield* new OrchestratorDispatchError({
-            commandId: command.commandId,
-            commandType: command.type,
-            cause: "Complete the provider sign-in or dismiss the request.",
-          });
-        }
         const { thread, runs } = yield* projectionStore
           .getThreadRecords(command.threadId, ["runs"], {
             runStatuses: command.modelSelection
@@ -14319,7 +14297,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             cause: "Answer each question before sending.",
           });
         }
-        for (const question of approvalTurnItem.questions) {
+        // fork: inbox
+        for (const question of inbox.labelled(approvalTurnItem.questions)) {
           const answer = answers?.[question.id];
           if (
             question.multiSelect === true &&
@@ -14327,7 +14306,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             Array.isArray(answer) &&
             answer.length === 0
           ) {
-            replies.push(`${inboxReplyLabel(question, command.requestId)}\nNone selected`); // fork: inbox
+            replies.push(`${question.question}\nNone selected`);
             continue;
           }
           const answered = isMessageQuestionAnswer(answer);
@@ -14341,13 +14320,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             });
           }
           if (!answered) {
-            replies.push(inboxReplyLabel(question, command.requestId)); // fork: inbox
+            replies.push(question.question);
             continue;
           }
-          replies.push(
-            // fork: inbox
-            `${inboxReplyLabel(question, command.requestId, landing !== undefined)}\n${formatQuestionReplyText(question, answer)}`,
-          );
+          replies.push(`${question.question}\n${formatQuestionReplyText(question, answer)}`);
         }
         if (replies.length === 0) {
           return yield* new OrchestratorDispatchError({
@@ -14513,14 +14489,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           occurredAt: now,
           payload: {
             ...approvalTurnItem,
-            // fork: inbox. Only use the responder stamped at intake.
-            ...(approvalTurnItem.type === "user_input_request" &&
-            approvalTurnItem.questions[0]?.forkRevision &&
-            command.createdBy
-              ? { forkResolvedBy: command.createdBy }
-              : {}),
-            ...(landing ? { forkLanding: landing.landing } : {}), // fork: inbox
-            ...(offer ? { forkOffered: offer.offered } : {}), // fork: inbox
+            ...inbox.recorded, // fork: inbox
             ...(approvalTurnItem.type === "user_input_request" && answers !== undefined
               ? {
                   questionAnswer: {
@@ -14585,12 +14554,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           messageId: MessageId.make(`async-answer:${command.requestId}`),
           text: replies.join("\n\n"),
           attachments: Object.values(command.attachmentsByQuestionId ?? {}).flat(),
-          createdBy: command.createdBy ?? ("user" as const), // fork: inbox. Preserve verified system completions.
+          createdBy: "user" as const,
           // A person's answer keeps their client so it counts like a typed reply.
           creationSource:
             command.createdBy === "user" ? (command.creationSource ?? "server") : "server",
           ...(answerModel === undefined ? {} : { modelSelection: answerModel }),
           dispatchMode,
+          ...(command.createdBy ? { createdBy: command.createdBy } : {}), // fork: inbox. Preserve verified system completions.
         };
         yield* dispatchMessage(answer, events, effects, {
           preserveQueueHold: true,
