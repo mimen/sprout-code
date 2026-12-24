@@ -1,10 +1,14 @@
 # An unofficial fork of T3 Code
 
-This is [@mimen](https://github.com/mimen)'s personal fork of [T3 Code](https://github.com/pingdotgg/t3code), the open source app for running coding agents. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.
+I'm [Milad](https://github.com/mimen). This is my personal fork of [T3 Code](https://github.com/pingdotgg/t3code), the app I use every day to run coding agents. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.
 
-**You probably want the original.** Get it from [t3.codes](https://t3.codes/download) and read [its README](../README.md). This fork is built for one person's setup, comes with no support, and changes daily.
+I try changes here on real projects and share the ones that might help other people. This fork follows my setup and comes without support. For the original app, see [downloads](https://t3.codes/download) and [the upstream README](../README.md).
 
-It follows upstream closely: each night it merges the newest upstream nightly. Everything below is what it adds on top.
+**For T3 Code maintainers**
+
+Start with [`/settle`](UPSTREAM.md#settle-from-the-composer). It calls the same action as the Settle button. You can take that commit on its own, without the bots or Inbox below.
+
+[Browse the feature log and patches](UPSTREAM.md) or [see how I bring in nightly updates](UPGRADES.md).
 
 ## Bots
 
@@ -33,12 +37,12 @@ Agents can draft a message in Comma, a messaging app. You edit, send or discard 
 ## Threads
 
 - **Settled threads** appear as individual rows. Unsettle a thread and it returns to its group. <!-- features: flat-settled -->
-- **`/settle`** settles the current thread from the composer. <!-- features: settle-command -->
-- **One-shot threads** settle themselves when the agent finishes. <!-- features: one-shot -->
+- **`/settle`** settles the current thread from the composer. Pick it from the slash menu or send it as the whole message. <!-- features: settle-command -->
+- **One-shot threads** settle after a successful run. They stay open if pinned, still busy or waiting for an answer. <!-- features: one-shot -->
 - **A `/q` button** in the composer asks the agent to work through your open questions. It needs your own `/q` skill. <!-- features: questions-button -->
 - **Threads without a project** can start on a machine you choose, and can move into a project later. <!-- features: scratch-machine thread-project-move -->
 - **Thread rows** can show the pin as its own item and the status as an icon, and leave out the project when there is none. <!-- features: pin-chip compact-status no-project-label -->
-- **Audio** in a chat can be scrubbed, and only one player plays at a time. <!-- features: audio-seek single-audio -->
+- **Audio attachments** have a seek bar in chat. Playing another preview pauses the first and keeps its place. <!-- features: audio-seek single-audio -->
 
 ## Tools for agents
 
@@ -52,12 +56,9 @@ Agents can draft a message in Comma, a messaging app. You edit, send or discard 
 
 ## How it is maintained
 
-- [FORK.md](../FORK.md) lists every upstream file the fork touches, and why.
-- New code goes in its own files. Upstream files get small hooks marked `fork:`, so upstream merges stay cheap.
-- Every push to `main` is checked, built and released. The [release notes](https://github.com/mimen/t3code/releases) list what changed.
-- A release fails if a feature in FORK.md is missing from this page.
+The fork follows upstream nightly tags. [How updates work](UPGRADES.md) walks through a merge, the release checks and the work underway to catch features lost in a merge. [FORK.md](../FORK.md) records why each upstream file changed.
 
-I try to write fixes and small features so they could go back upstream.
+The [feature log](UPSTREAM.md) links each change to its code and explains what it would take to bring it upstream. The [release history](https://github.com/mimen/t3code/releases) tracks what shipped in each build.
 
 ## License
 
