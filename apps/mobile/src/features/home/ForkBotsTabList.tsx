@@ -320,7 +320,10 @@ function ForkBotsHeader(props: {
     <View className={gutter}>
       <View className="min-h-11 flex-row items-center gap-2">
         {props.inline && !props.directory ? (
-          <Text className="font-t3-medium text-foreground">{gt`Bots`}</Text>
+          <View className="flex-row items-center gap-1.5">
+            <ForkBotIcon bot={null} size={15} />
+            <Text className="font-t3-medium text-foreground">{gt`Bots`}</Text>
+          </View>
         ) : null}
         {props.working ? (
           <View accessible accessibilityLabel={gt`A bot is working`}>
