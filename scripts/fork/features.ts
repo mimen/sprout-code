@@ -384,7 +384,10 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "natural-snooze",
     does: "Snooze takes a time typed in words, such as tomorrow 9am.",
     labels: ["natural-snooze"],
-    tests: [`${web}/ForkSnoozeField.browser.test.tsx`],
+    tests: [
+      `${web}/ForkSnoozeField.browser.test.tsx`,
+      `${web}/ChatView.forkQuestions.browser.test.tsx`,
+    ],
   },
   {
     id: "text-generation-fallbacks",

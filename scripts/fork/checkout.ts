@@ -66,11 +66,13 @@ export interface TestRun {
 
 /**
  * Whether a test failed because what it saw was wrong. A name that no longer exists or a wait that
- * ran out says the code broke, not that anyone would notice the feature missing.
+ * ran out says the code broke, not that anyone would notice the feature missing. A failed
+ * `expect.element` says "Cannot find element". A click on something missing only times out.
  */
 export const isAssertion = (reason: string) =>
-  /^(AssertionError|StoryFailure|VitestBrowserElementError|Error: expect\()/.test(reason) &&
-  !/is not a function|is not defined|Cannot read propert|timed out/i.test(reason);
+  /^(AssertionError|StoryFailure|VitestBrowserElementError|Error: (expect\(|Cannot find element with locator))/.test(
+    reason,
+  ) && !/is not a function|is not defined|Cannot read propert|timed out/i.test(reason);
 
 interface JsonReport {
   readonly numUnhandledErrors?: number;
