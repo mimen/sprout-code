@@ -100,20 +100,25 @@ const overlaps = (a: ForkTimeWindow, b: ForkTimeWindow) => a.start < b.end && b.
 const clashes = (window: ForkTimeWindow, events: readonly ForkCalendarEvent[]) =>
   events.find((event) => blocksForkOffer(event) && overlaps(window, event));
 
+const isValidWallTime = (value: string, allowMidnight: boolean) => {
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})$/.exec(value);
+  if (!match || !isDay(match[1]!)) return false;
+  const hour = Number(match[2]);
+  const minute = Number(match[3]);
+  return minute <= 59 && (hour <= 23 || (allowMidnight && hour === 24 && minute === 0));
+};
+
 /** Why a window cannot be offered, or undefined. */
 function windowProblem(
   { start, end }: ForkTimeWindow,
   calendar: Pick<ForkCalendar, "from" | "to" | "minutes">,
 ) {
+  if (!isValidWallTime(start, false) || !isValidWallTime(end, true))
+    return "starts and ends on a quarter hour";
   const day = forkWallDay(start);
   if (day !== forkWallDay(end)) return "stays inside one day";
   if (day < calendar.from || day > calendar.to) return "falls on a day from `from` to `to`";
-  if (
-    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(start) ||
-    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(end) ||
-    forkWallMinutes(start) % FORK_CALENDAR_STEP ||
-    forkWallMinutes(end) % FORK_CALENDAR_STEP
-  )
+  if (forkWallMinutes(start) % FORK_CALENDAR_STEP || forkWallMinutes(end) % FORK_CALENDAR_STEP)
     return "starts and ends on a quarter hour";
   if (
     forkWallMinutes(end) > 24 * 60 ||
@@ -143,13 +148,29 @@ export const readCalendar = Effect.fn("ForkInboxCalendar.read")(function* (
   const events: ForkCalendarEvent[] = [];
   for (const [index, event] of input.events.entries()) {
     const allDay = DAY.test(event.start);
-    const start = allDay ? event.start : wallOf(event.start, timeZone);
-    const end = allDay ? event.end : wallOf(event.end, timeZone);
+    let start = allDay ? event.start : wallOf(event.start, timeZone);
+    let end = allDay ? event.end : wallOf(event.end, timeZone);
+    const ordered = allDay
+      ? start !== undefined && end !== undefined && end >= start
+      : !Number.isNaN(Date.parse(event.start)) &&
+        !Number.isNaN(Date.parse(event.end)) &&
+        Date.parse(event.end) >= Date.parse(event.start);
     // The message says which one, never what it is called: a refusal can end up in a log.
-    if (!start || !end || (allDay && (!isDay(start) || !isDay(end))) || end < start)
+    if (!start || !end || (allDay && (!isDay(start) || !isDay(end))) || !ordered)
       return yield* Effect.fail(
         `calendar.events[${index}] needs a start and an end, both date-times or both dates.`,
       );
+    // A DST fall-back event has end <= start in wall clock; block the full repeated hour.
+    if (!allDay && end <= start && Date.parse(event.end) > Date.parse(event.start)) {
+      const earlyHour = Math.min(Number(start.slice(11, 13)), Number(end.slice(11, 13)));
+      const lateHour = Math.min(
+        24,
+        Math.max(Number(start.slice(11, 13)), Number(end.slice(11, 13))) + 1,
+      );
+      const day = forkWallDay(start);
+      start = `${day}T${String(earlyHour).padStart(2, "0")}:00`;
+      end = `${day}T${String(lateHour).padStart(2, "0")}:00`;
+    }
     // An all-day event of one day is sometimes given its own day as its end.
     const until = allDay && end === start ? dayAfter(start) : end;
     if (forkWallDay(start) > to || forkWallDay(until) < from || (allDay && until <= from)) continue;

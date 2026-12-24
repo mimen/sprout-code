@@ -107,9 +107,19 @@ export const writeInboxAction = Effect.fn("ForkInboxAction.write")(function* (
   const key = threadId.length + ":" + threadId + target.requestId;
   if (active.has(key)) return yield* stale();
   active.set(key, { terminalId, pid: expectedPid });
-  const written = yield* terminals.writeAuthorized(
-    { threadId, terminalId, expectedPid, data: shellLine(action) },
-    read.pipe(Effect.map(Boolean)),
-  );
+  const written = yield* terminals
+    .writeAuthorized(
+      { threadId, terminalId, expectedPid, data: shellLine(action) },
+      read.pipe(Effect.map(Boolean)),
+    )
+    .pipe(
+      Effect.onExit((exit) =>
+        exit._tag === "Success" && exit.value === true
+          ? Effect.void
+          : Effect.sync(() => {
+              active.delete(key);
+            }),
+      ),
+    );
   if (!written) return yield* stale();
 });

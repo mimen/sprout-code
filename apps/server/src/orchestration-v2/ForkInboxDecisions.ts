@@ -10,6 +10,7 @@ import { directHuman } from "./ForkTaskCommitment.ts";
 type Request = Extract<OrchestrationV2TurnItem, { type: "user_input_request" }>;
 
 function humanAnswer(item: Request) {
+  if (item.forkReopenedAs) return;
   const q = item.questions[0];
   // The user's typed words closed it, as its bot read them.
   if (item.forkSettledAs && q?.forkRevision && item.completedAt)

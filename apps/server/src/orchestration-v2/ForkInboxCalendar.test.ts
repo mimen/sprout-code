@@ -104,6 +104,33 @@ describe("readCalendar", () => {
       expect(yield* refusal(change as Partial<ForkCalendarInput>)).toMatch(message);
     }),
   );
+
+  it.effect("accepts DST fall-back events and blocks the repeated hour (G7)", () =>
+    Effect.gen(function* () {
+      const dstEvent = {
+        title: "Overnight maintenance",
+        start: "2026-11-01T01:30:00-07:00",
+        end: "2026-11-01T01:15:00-08:00",
+      };
+      const calendar = yield* readCalendar(
+        {
+          minutes: 30,
+          timeZone: "America/Los_Angeles",
+          readAt: "2026-10-31T12:00:00-07:00",
+          from: "2026-11-01",
+          to: "2026-11-02",
+          events: [dstEvent],
+          offers: [{ start: "2026-11-01T10:00", end: "2026-11-01T11:00" }],
+        },
+        Date.parse("2026-10-31T12:00:00-07:00"),
+      );
+      expect(calendar.events).toHaveLength(1);
+      expect(calendar.events[0]).toMatchObject({
+        start: "2026-11-01T01:00",
+        end: "2026-11-01T02:00",
+      });
+    }),
+  );
 });
 
 it("keeps a calendar out of a recorded tool call and a provider event", () => {

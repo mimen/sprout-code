@@ -179,7 +179,7 @@ const make = Effect.gen(function* () {
       const reference = pullRequestReference(review.pullRequest.url, known);
       // A machine that can read it tells this one when someone looks at the request there.
       if (!reference) return;
-      const summary = yield* pullRequests.summary(reference).pipe(
+      const summary = yield* pullRequests.summary(reference, { bypassCache: true }).pipe(
         // The next look tries again, so a host that is down says so once a look and no louder.
         Effect.tapError((cause) => Effect.logDebug("inbox: pull request not read", { cause })),
         Effect.option,

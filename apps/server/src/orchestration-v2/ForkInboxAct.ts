@@ -291,7 +291,11 @@ const handOff = Effect.fn("ForkInboxAct.handOff")(function* (
       threadId,
       itemId: TurnItemId.make(change.requestId),
     });
-    if (item?.type !== "comma_draft" || item.draftStatus !== "open") {
+    if (
+      item?.type !== "comma_draft" ||
+      item.draftStatus !== "open" ||
+      item.forkSettledAs !== undefined
+    ) {
       return yield* Effect.fail("This draft changed or closed. Open the current version.");
     }
     const { forkThreadId: _previous, ...rest } = item;

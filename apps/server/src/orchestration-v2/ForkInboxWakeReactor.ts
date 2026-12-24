@@ -13,8 +13,8 @@ import { forkParked } from "../serverActivation.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 
-// Cap each sleep to stay inside Node's 32-bit signed setTimeout range (~24.8 days).
-const MAX_SLEEP_MS = 24 * 60 * 60 * 1_000;
+// Re-check every 15 minutes so host sleep cannot delay a waking snooze for hours.
+const MAX_SLEEP_MS = 15 * 60 * 1_000;
 
 interface SnoozedRow {
   readonly threadId: string;
@@ -92,11 +92,14 @@ const make = Effect.gen(function* () {
         r.thread_id AS "threadId",
         r.runtime_request_id AS "requestId"
       FROM orchestration_v2_projection_runtime_requests r
+      JOIN orchestration_v2_projection_threads t ON t.thread_id = r.thread_id
       JOIN orchestration_v2_projection_turn_items i
         ON i.thread_id = r.thread_id AND i.node_id = r.node_id
         AND i.type = 'user_input_request'
         AND json_extract(i.payload_json, '$.requestId') = r.runtime_request_id
       WHERE r.status = 'pending'
+        AND t.archived_at IS NULL
+        AND t.deleted_at IS NULL
         AND r.kind = 'user_input'
         AND r.runtime_request_id GLOB 'fork:inbox:*'
         AND json_type(i.payload_json, '$.questions[0].forkSnoozedUntil') = 'text'
