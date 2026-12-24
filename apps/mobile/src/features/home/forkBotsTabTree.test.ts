@@ -43,6 +43,15 @@ const files = new Map([
   ["env\nemail", { id: "email", name: "Email", group: "Office", path: "email.md" }],
   ["env\nnotes", { id: "notes", name: "Notes", group: "Office", path: "notes.md" }],
 ]);
+const defaultLists = [
+  {
+    environmentId: "env" as never,
+    recommendations: [
+      { botId: "notes", reason: "Summarize today's notes", expiresAt: "2026-12-02T12:00:00.000Z" },
+      { botId: "music", reason: "Review tracklist", expiresAt: "2026-12-02T12:00:00.000Z" },
+    ],
+  },
+];
 
 const resolve = (options: Partial<Parameters<typeof resolveForkBotsTab>[1]> = {}) =>
   resolveForkBotsTab(threads, {
@@ -52,8 +61,7 @@ const resolve = (options: Partial<Parameters<typeof resolveForkBotsTab>[1]> = {}
     teams: new Set(),
     directory: false,
     query: "",
-    lists: [],
-    ranked: "env:Notes\nenv:Email\nenv:Chief",
+    lists: defaultLists,
     routeThreadKey: null,
     resolve: mSource,
     nowMs: Date.parse("2026-12-01T12:00:00.000Z"),
@@ -81,12 +89,22 @@ describe("resolveForkBotsTab", () => {
       "Chief",
       "Suggested",
       "Notes",
+      "Music",
     ]);
     expect(rows.find((entry) => entry.key === "env:Chief")).toMatchObject({
       kind: "bot",
       inboxCount: 2,
     });
     expect(outline(resolve({ open: new Set(["env:Email"]) }))).toContain("Draft");
+    expect(outline(resolve({ collapsed: new Set(["open", "suggested"]) }))).toEqual([
+      "Needs you",
+      "Email",
+      "Reply",
+      "Finance",
+      "Open chats",
+      "Suggested",
+    ]);
+    expect(outline(resolve({ lists: [] }))).not.toContain("Suggested");
   });
   it("preserves the active route and waiting work when a suggestion is dismissed", () => {
     const choices = {

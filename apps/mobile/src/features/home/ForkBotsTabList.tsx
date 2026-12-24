@@ -60,7 +60,13 @@ export function forkBotsTabItemsEqual(
     return false;
   const { entry } = item;
   const before = previous.entry;
-  if (entry.kind === "heading") return before.kind === "heading" && entry.label === before.label;
+  if (entry.kind === "heading")
+    return (
+      before.kind === "heading" &&
+      entry.label === before.label &&
+      entry.count === before.count &&
+      entry.expanded === before.expanded
+    );
   if (entry.kind === "team")
     return (
       before.kind === "team" &&
@@ -89,6 +95,7 @@ export function forkBotsTabItemsEqual(
 let tabState = {
   open: new Set<string>() as ReadonlySet<string>,
   teams: new Set<string>() as ReadonlySet<string>,
+  collapsed: new Set<string>() as ReadonlySet<string>,
   directory: false,
   query: "",
 };
@@ -108,6 +115,7 @@ const toggled = (keys: ReadonlySet<string>, key: string) => {
 };
 const toggleOpen = (key: string) => update({ open: toggled(tabState.open, key) });
 const toggleTeam = (key: string) => update({ teams: toggled(tabState.teams, key) });
+const toggleSection = (key: string) => update({ collapsed: toggled(tabState.collapsed, key) });
 
 const DEPTH_SUFFIX = ":depth:";
 const keyOf = (thread: Pick<Shell, "environmentId" | "id">) =>
@@ -145,10 +153,7 @@ export function useForkBotsTab(input: {
   const showStatus = [...rowLayout.middle, ...rowLayout.bottom].some(
     (token) => token.id !== "spacer",
   );
-  const { ranked, lists } = useForkBotRanking(
-    active ? input.threads : [],
-    active && !state.directory,
-  );
+  const { lists } = useForkBotRanking(active ? input.threads : [], active && !state.directory);
   const nowMs = Date.parse(input.now);
   // Home re-renders while scrolling. Keep the list stable across scroll frames.
   const threads = useMemo(() => {
@@ -162,7 +167,6 @@ export function useForkBotsTab(input: {
       resolveForkBotsTab(threads, {
         files,
         ...(choices && { choices }),
-        ranked,
         lists,
         resolve: messages,
         routeThreadKey: input.routeThreadKey,
@@ -170,6 +174,7 @@ export function useForkBotsTab(input: {
         inboxCount,
         open: state.open,
         teams: state.teams,
+        collapsed: state.collapsed,
         directory: state.directory,
         query: state.query,
         nowMs,
@@ -178,7 +183,6 @@ export function useForkBotsTab(input: {
       threads,
       files,
       choices,
-      ranked,
       lists,
       messages,
       input.routeThreadKey,
@@ -378,7 +382,25 @@ function ForkBotsLabel(props: {
 }) {
   const { entry } = props;
   const gutter = props.pane === "sidebar" ? "px-3" : "px-5";
-  if (entry.kind === "heading")
+  if (entry.kind === "heading") {
+    if (entry.expanded !== undefined) {
+      return (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: entry.expanded }}
+          onPress={() => toggleSection(entry.key)}
+          className={cn("min-h-10 flex-row items-center gap-2 pb-1 pt-4 active:opacity-60", gutter)}
+        >
+          <Chevron open={entry.expanded} />
+          <Text className="min-w-0 flex-1 text-sm font-t3-medium text-foreground-muted">
+            {entry.label}
+          </Text>
+          {entry.count !== undefined ? (
+            <Text className="text-xs tabular-nums text-foreground-muted">{entry.count}</Text>
+          ) : null}
+        </Pressable>
+      );
+    }
     return (
       <Text
         accessibilityRole="header"
@@ -387,6 +409,7 @@ function ForkBotsLabel(props: {
         {entry.label}
       </Text>
     );
+  }
   return (
     <Pressable
       accessibilityRole="button"

@@ -19,7 +19,7 @@ import { primaryServerKeybindingsAtom } from "../../state/server";
 import { cn } from "../../lib/utils";
 import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
 import { sproutLandscapeVariant } from "../SproutLandscape"; // fork: branding
-import { SproutBrand as SidebarBrandMark } from "../SproutBrand"; // fork: branding
+import { SproutSidebarBrand } from "../SproutBrand"; // fork: branding
 import {
   resolveEnvironmentIdentificationPillLabel,
   SidebarStageBackdrop,
@@ -118,7 +118,7 @@ export function SidebarBrandWidthProbe({
       ref={observeWidth}
     >
       <div className="ml-[var(--workspace-titlebar-content-left)] flex gap-1">
-        <SidebarBrandMark onBackdrop={false} />
+        <SproutSidebarBrand />
         {isElectron ? <div className="w-[calc(2*var(--workspace-titlebar-control-size))]" /> : null}
       </div>
     </div>
@@ -187,7 +187,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
       }}
       to="/"
     >
-      <SidebarBrandMark onBackdrop={onBackdrop} />
+      <SproutSidebarBrand />
     </Link>
   );
 }

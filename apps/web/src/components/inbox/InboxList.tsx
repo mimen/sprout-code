@@ -29,6 +29,7 @@ import { ForkBotIcon } from "../Sidebar.forkBots";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Spinner } from "../ui/spinner";
+import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { InboxNews } from "./InboxTalk";
 import { InboxDue, InboxKindIcon, InboxQuick, InboxWaiting, useInboxKinds } from "./InboxFacts";
 
@@ -276,27 +277,25 @@ export function InboxList(props: {
     <div className="flex min-h-0 flex-1 flex-col">
       {nothingOpen && props.reports}
       <div className="flex shrink-0 items-center gap-1 px-3 pt-3 pb-2">
-        <Button
-          size="xs"
-          variant={props.quickOnly ? "ghost-muted" : "secondary"}
-          aria-pressed={!props.quickOnly}
-          onClick={() => props.onQuickOnly(false)}
+        <ToggleGroup
+          aria-label={gt`Filter inbox`}
+          value={[props.quickOnly ? "quick" : "all"]}
+          onValueChange={([next]) => {
+            if (next === "all" || next === "quick") props.onQuickOnly(next === "quick");
+          }}
         >
-          {gt({ context: "every inbox item" })`All`}
-          <span className="tabular-nums text-muted-foreground">{inbox.open.length}</span>
-        </Button>
-        {(quick.length > 0 || props.quickOnly) && (
-          <Button
-            size="xs"
-            variant={props.quickOnly ? "secondary" : "ghost-muted"}
-            aria-pressed={props.quickOnly}
-            onClick={() => props.onQuickOnly(true)}
-          >
-            <InboxQuick />
-            {gt`Quick`}
-            <span className="tabular-nums text-muted-foreground">{quick.length}</span>
-          </Button>
-        )}
+          <ToggleGroupItem value="all">
+            {gt({ context: "every inbox item" })`All`}
+            <span className="tabular-nums text-muted-foreground">{inbox.open.length}</span>
+          </ToggleGroupItem>
+          {(quick.length > 0 || props.quickOnly) && (
+            <ToggleGroupItem value="quick">
+              <InboxQuick />
+              {gt`Quick`}
+              <span className="tabular-nums text-muted-foreground">{quick.length}</span>
+            </ToggleGroupItem>
+          )}
+        </ToggleGroup>
         <span className="flex-1" />
         <Menu>
           <MenuTrigger

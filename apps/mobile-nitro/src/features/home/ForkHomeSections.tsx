@@ -57,6 +57,7 @@ export interface ForkBotRow {
   readonly sidebarPane: boolean;
   readonly onOpen: (thread: Shell) => void;
   readonly onToggleGroup: (name: string) => void;
+  readonly onToggleSection: (key: string) => void;
 }
 
 export interface ForkInboxRow {
@@ -108,6 +109,7 @@ export function useForkHomeSections(input: {
   const choices = useAtomValue(preferencesAtom);
   const resolve = useMessages();
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(() => new Set());
+  const [collapsedSections, setCollapsedSections] = useState<ReadonlySet<string>>(() => new Set());
   const { waiting, rest, bots } = useMemo(() => {
     if (!enabled) return { waiting: NO_THREADS, rest: threads, bots: NO_THREADS };
     const split = splitBotThreads(threads);
@@ -136,7 +138,7 @@ export function useForkHomeSections(input: {
     };
   }, [enabled, threads, environmentId, projectRefs, now]);
   const files = useForkBots(bots);
-  const { ranked, lists } = useForkBotRanking(bots, input.visible && !botsOpen);
+  const { lists } = useForkBotRanking(bots, input.visible && !botsOpen);
   const nowMs = Date.parse(now);
   const needsRows = useMemo(
     (): readonly ForkHomeRow[] =>
@@ -165,9 +167,9 @@ export function useForkHomeSections(input: {
       waitingElsewhere: waiting,
       query,
       teams: openGroups,
+      collapsed: collapsedSections,
       choices,
       files,
-      ranked,
       lists,
       nowMs,
       resolve,
@@ -212,6 +214,7 @@ export function useForkHomeSections(input: {
             sidebarPane,
             onOpen,
             onToggleGroup: (key) => setOpenGroups((open) => toggled(open, key)),
+            onToggleSection: (key) => setCollapsedSections((closed) => toggled(closed, key)),
           },
         };
       }),
@@ -222,9 +225,9 @@ export function useForkHomeSections(input: {
     waiting,
     query,
     openGroups,
+    collapsedSections,
     choices,
     files,
-    ranked,
     lists,
     nowMs,
     resolve,
@@ -292,7 +295,13 @@ export function sameForkBot(
   )
     return false;
   const [x, y] = [a.entry, b.entry];
-  if (x.kind === "heading") return y.kind === "heading" && x.label === y.label;
+  if (x.kind === "heading")
+    return (
+      y.kind === "heading" &&
+      x.label === y.label &&
+      x.count === y.count &&
+      x.expanded === y.expanded
+    );
   if (x.kind === "team")
     return (
       y.kind === "team" && x.name === y.name && x.count === y.count && x.expanded === y.expanded
@@ -429,7 +438,32 @@ export function ForkBotListRow(props: ForkBotRow) {
   const foreground = props.sidebarPane ? theme.drawerForeground : theme.foreground;
   const muted = props.sidebarPane ? theme.drawerForegroundMuted : theme.muted;
   const inset = props.sidebarPane ? 12 : 20;
-  if (entry.kind === "heading")
+  if (entry.kind === "heading") {
+    if (entry.expanded !== undefined) {
+      return (
+        <Pressable
+          onPress={() => props.onToggleSection(entry.key)}
+          layout={{
+            flexDirection: "row",
+            alignItems: "center",
+            paddingHorizontal: inset,
+            paddingTop: 12,
+            paddingBottom: 6,
+            gap: 6,
+          }}
+        >
+          <Icon name={entry.expanded ? "chevron.down" : "chevron.right"} size={11} color={muted} />
+          <Text fontSize={13} fontWeight="medium" color={muted} layout={{ flex: 1 }}>
+            {entry.label}
+          </Text>
+          {entry.count !== undefined ? (
+            <Text fontSize={12} color={muted}>
+              {String(entry.count)}
+            </Text>
+          ) : null}
+        </Pressable>
+      );
+    }
     return (
       <View layout={{ paddingHorizontal: inset, paddingTop: 12, paddingBottom: 6 }}>
         <Text fontSize={13} fontWeight="medium" color={muted}>
@@ -437,6 +471,7 @@ export function ForkBotListRow(props: ForkBotRow) {
         </Text>
       </View>
     );
+  }
   if (entry.kind === "team")
     return (
       <Pressable
