@@ -98,7 +98,11 @@ export function cardChange(
   const failed = item.draftDelivery?.state === "failed";
   if (!failed && status.draft === "replaced") return { type: "replaced" };
   if (item.baseline !== undefined) {
-    const untouched = status.direct && item.kept === undefined && status.edited !== true;
+    const untouched =
+      status.direct &&
+      !item.forkQuestion?.forkFacts?.replyConversationId &&
+      item.kept === undefined &&
+      status.edited !== true;
     const answered = mine !== null && (untouched || (!failed && status.draft === "gone"));
     if (answered) return { type: "replied", at: mine.at };
   }

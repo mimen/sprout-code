@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 
-import { IsoDateTime, PositiveInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { IsoDateTime, NonNegativeInt, PositiveInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
 
 /** An ISO date (`2026-12-05`) or date-time. */
 export const ForkBotItemDue = Schema.String.check(
@@ -36,8 +36,14 @@ const someoneElse = text(60).check(
   ),
 );
 
+export const ForkReplyConversationId = text(64).check(Schema.isPattern(/^[a-z0-9]{16,64}$/));
+
 /** Facts a bot supplies about a request. T3 works out the order from them; none is a priority. */
 const requestFacts = {
+  replyConversationId: Schema.optional(Schema.NullOr(ForkReplyConversationId)).annotate({
+    description:
+      "Bot questions a reply could settle: link the exact verified Comma conversation ID for Messages or Slack, even without a draft. Never guess or use a name or channel ID. Null unlinks.",
+  }),
   title: Schema.optional(text(80)),
   /** What happens once `due` has passed. With it the date is a hard one and the request expires. */
   afterDue: Schema.optional(text(160)),
@@ -103,6 +109,8 @@ export const ForkInboxPullRequestField = {
 /** The same facts as stored and sent. The category stays open so an older client reads a new one. */
 export const ForkInboxFactFields = {
   ...requestFacts,
+  /** Server time when this question first started following this conversation. */
+  replySince: Schema.optional(NonNegativeInt),
   ...taskFacts,
   pullRequest: Schema.optional(ForkInboxPullRequestRef),
   category: Schema.optional(TrimmedNonEmptyString),
@@ -117,11 +125,28 @@ export type ForkInboxFacts = typeof ForkInboxFacts.Type;
 
 type FactInput = { readonly [K in keyof typeof ForkInboxFactFields]?: unknown };
 
+/** Keep the start across edits and promotions. A different conversation starts at the change. */
+export function forkReplyLink(
+  id: string | null | undefined,
+  prior: ForkInboxFacts | undefined,
+  now: number,
+) {
+  const replyConversationId = id === undefined ? prior?.replyConversationId : id;
+  if (!replyConversationId) return {};
+  return {
+    replyConversationId,
+    replySince:
+      replyConversationId === prior?.replyConversationId ? (prior.replySince ?? now) : now,
+  };
+}
+
 /** The facts in a tool input or stored item, without the rest of it. */
 export function forkInboxFacts(input: FactInput): ForkInboxFacts {
   const { title, afterDue, waiting, quick, category, facts, outcome, pullRequest } = input;
   return Object.fromEntries(
     Object.entries({
+      replyConversationId: input.replyConversationId,
+      replySince: input.replySince,
       title,
       afterDue,
       waiting,

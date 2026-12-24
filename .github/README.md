@@ -32,6 +32,7 @@ A bot is a long-lived thread with a standing job, written as a Markdown file in 
 One place to answer everything your agents need from you, on web, desktop and mobile. <!-- features: inbox -->
 
 - **Questions that don't block.** An agent can ask and keep working. Answer from the Inbox or inside the conversation.
+- **Replies outside SproutCode.** When a bot links a question to Messages or Slack, replying there prompts it to check what you settled. An unclear reply leaves the question open. Sending still needs your approval.
 - **Meeting times.** See suggested times alongside your calendar. A circle marks today. Adjust the times and ask the bot to draft a message. Picking times sends nothing to the other person.
 - **Tasks, sign-ins and pull requests** are handled in the item itself, including reviewing and merging a pull request.
 - **Updates and reports** from bots, with ratings that teach them what is worth sending.
@@ -47,10 +48,14 @@ Agents can draft a message in Comma, a messaging app. You edit, send or discard 
 - **Settled threads** appear as individual rows. Unsettle a thread and it returns to its group. <!-- features: flat-settled -->
 - **`/settle`** settles the current thread from the composer. Pick it from the slash menu or send it as the whole message. <!-- features: settle-command -->
 - **One-shot threads** settle after a successful run. They stay open if pinned, still busy or waiting for an answer. <!-- features: one-shot -->
-- **Composer shortcuts.** Use `/q` for open questions and the droplet (`/squeeze`) to find work still worth pursuing. Nitro offers Squeeze thread under +. Install the matching personal skills first. <!-- features: questions-button -->
+- **Composer shortcuts.** Use `/q` for open questions and the droplet (`/squeeze`) to find work still worth pursuing. Codex receives `$q` and `$squeeze` automatically. Nitro offers Squeeze thread under +. Install the matching personal skills first. <!-- features: questions-button -->
 - **Threads without a project** can start on a machine you choose, and can move into a project later. <!-- features: scratch-machine thread-project-move -->
 - **Thread rows** can show the pin as its own item and the status as an icon, and leave out the project when there is none. <!-- features: pin-chip compact-status no-project-label -->
 - **Audio attachments** have a seek bar in chat. Playing another preview pauses the first and keeps its place. <!-- features: audio-seek single-audio -->
+
+## Sidebar header
+
+On desktop and web, the pixel forest shows the sun from 6 AM to 6 PM and the moon at night, in your local time. In **Settings → Appearance → Advanced → Sidebar header**, choose **Day** or **Night** to keep one scene, or **Automatic** to switch with the clock. <!-- features: branding -->
 
 ## Tools for agents
 

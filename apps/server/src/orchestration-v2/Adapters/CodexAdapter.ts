@@ -162,7 +162,7 @@ import {
   isCodexAudio,
 } from "../../provider/CodexAudio.ts";
 import { buildCodexAdditionalContext } from "../../provider/CodexDeveloperInstructions.ts";
-import { forkBotCodexContext } from "../ForkBots.ts"; // fork: bots
+import { forkBotCodexContext, forkCodexShortcut } from "../ForkBots.ts"; // fork: bots
 import {
   describeMcpElicitation,
   persistableCodexMcpTool,
@@ -543,7 +543,7 @@ function codexItemStatus(status: "inProgress" | "completed" | "failed" | "declin
  * Codex only parses `$name` as a skill mention.
  */
 function codexSkillMentionText(text: string): string {
-  return text.replace(SKILL_MENTION_PATTERN, "$1$$$2");
+  return forkCodexShortcut(text).replace(SKILL_MENTION_PATTERN, "$1$$$2"); // fork: questions-button
 }
 
 function mentionsCodexSkill(text: string, skillNames: ReadonlySet<string>): boolean {
@@ -2614,7 +2614,9 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
     }),
     needsOwnTurn: Effect.fn("CodexAdapter.needsOwnTurn")(function ({ text, providerThreadId }) {
       const skillNames = skillNamesByCwd.get(threadCwds.get(providerThreadId) ?? "");
-      return Effect.succeed(skillNames !== undefined && mentionsCodexSkill(text, skillNames));
+      return Effect.succeed(
+        skillNames !== undefined && mentionsCodexSkill(forkCodexShortcut(text), skillNames),
+      ); // fork: questions-button
     }),
     openSession: Effect.fn("CodexAdapter.openSession")(
       function* (input) {
@@ -10483,12 +10485,13 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                 );
               }
 
+              const skillText = forkCodexShortcut(turnInput.message.text); // fork: questions-button
               // Codex loads skills only from turn/start; turn/steer ignores even a typed skill item.
               // Declining runs the message as the next turn.
               if (
-                turnInput.message.text.search(SKILL_MENTION_PATTERN) !== -1 &&
+                skillText.search(SKILL_MENTION_PATTERN) !== -1 &&
                 mentionsCodexSkill(
-                  turnInput.message.text,
+                  skillText,
                   yield* readSkillNames(activeTurn.input.runtimePolicy.cwd),
                 )
               ) {

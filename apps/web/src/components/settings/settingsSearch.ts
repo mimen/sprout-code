@@ -447,9 +447,13 @@ const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "environment-identification",
-    title: msg("Environment identification"),
+    title: msg("Sidebar header"), // fork: branding
     to: "/settings/appearance",
-    searchTerms: [msg("dev nightly latest channel artwork pill label hide none")],
+    searchTerms: [
+      msg(
+        "automatic day night sun moon time artwork environment identification dev nightly version pill hide none",
+      ),
+    ],
   },
   {
     id: "interface-font",

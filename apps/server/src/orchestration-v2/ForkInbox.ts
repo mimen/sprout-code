@@ -6,6 +6,8 @@ import {
 } from "@t3tools/contracts/forkInbox";
 import {
   forkInboxFacts,
+  forkReplyLink,
+  ForkReplyConversationId,
   withForkFacts,
   type ForkInboxFacts,
 } from "@t3tools/contracts/forkInboxFacts";
@@ -28,6 +30,7 @@ import type {
 } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { calendarOptions, readCalendar, withoutCalendar } from "./ForkInboxCalendar.ts";
 import { duplicateInboxQuestion } from "./ForkInboxDecisions.ts";
 import {
@@ -40,6 +43,8 @@ import {
 import { taskGate } from "./ForkTaskGate.ts";
 import type { ProviderSessionManagerV2Shape } from "./ProviderSessionManager.ts";
 import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
+
+const isReplyConversationId = Schema.is(ForkReplyConversationId);
 
 const activeSnooze = (until: string | null | undefined, nowMs: number) =>
   until && Date.parse(until) > nowMs ? until : undefined;
@@ -80,6 +85,7 @@ const question = Effect.fn("ForkInbox.question")(function* (
     options,
     multiSelect,
     calendar: read,
+    replyConversationId,
     ...facts
   } = input;
   const now = DateTime.toEpochMillis(yield* DateTime.now);
@@ -116,12 +122,19 @@ const question = Effect.fn("ForkInbox.question")(function* (
       ? yield* gate.claim(text, commitment)
       : undefined;
   // A revision keeps what its bot did not restate. A title names the old wording, so it goes with it.
-  const { title: _title, ...kept } = previous?.facts ?? {};
+  const {
+    title: _title,
+    replySince: _since,
+    replyConversationId: _id,
+    ...kept
+  } = previous?.facts ?? {};
   const { pullRequest } = facts;
   const landed = previous?.facts?.pullRequest;
   const forkFacts = {
-    ...(previous?.title === text ? previous.facts : kept),
+    ...kept,
+    ...(previous?.title === text && previous.facts?.title ? { title: previous.facts.title } : {}),
     ...forkInboxFacts(facts),
+    ...forkReplyLink(replyConversationId, previous?.facts, now),
     ...(calendar ? { category: "date" } : {}),
     // Left out of a rewrite, the flag would hand the user a Merge its bot's own rules forbid.
     ...(pullRequest &&
@@ -322,6 +335,14 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
     const { due: _due, ...asked } = replacement ?? {};
     const thread = yield* store.getThread(threadId);
     const draft = yield* findTalkItem(threadId, change, store);
+    const conversationId =
+      draft?.type === "comma_draft" &&
+      draft.platform !== "gmail" &&
+      isReplyConversationId(draft.conversationId)
+        ? draft.conversationId
+        : undefined;
+    if (replacement?.replyConversationId && replacement.replyConversationId !== conversationId)
+      return yield* Effect.fail("A draft's question follows its own Comma conversation.");
     return yield* answerDraftTalk(draft?.type === "comma_draft" ? draft : undefined, {
       reply,
       settledAs,
@@ -329,7 +350,13 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
         ? {
             question: {
               ...(yield* question(
-                { ...(asked as Omit<typeof replacement, "due">), task: false },
+                {
+                  ...(asked as Omit<typeof replacement, "due">),
+                  ...(replacement.replyConversationId === undefined && conversationId
+                    ? { replyConversationId: conversationId }
+                    : {}),
+                  task: false,
+                },
                 1,
                 taskGate(store, thread),
               )),

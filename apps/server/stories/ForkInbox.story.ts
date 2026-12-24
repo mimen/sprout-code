@@ -612,7 +612,7 @@ it.effect.each(["active", "unread", "recovered"] as const)(
       questions: [
         question,
         { ...question, header: "Timing" },
-        { ...question, header: "Intro" },
+        { ...question, header: "Intro", replyConversationId: "j57sk123abc45d67e89fg012h3ij456k" },
         {
           ...question,
           header: "Sign in",
@@ -666,6 +666,14 @@ it.effect.each(["active", "unread", "recovered"] as const)(
         );
         assert.ok(item?.type === "user_input_request");
         assert.equal(item.questions[0]?.forkSnoozedUntil, expected);
+        assert.equal(
+          item.questions[0]?.forkFacts?.replyConversationId,
+          "j57sk123abc45d67e89fg012h3ij456k",
+        );
+        assert.equal(
+          item.questions[0]?.forkFacts?.replySince,
+          DateTime.toEpochMillis(item.startedAt!),
+        );
       });
     const open = (...indices: number[]) =>
       Story.projection(threadId, (projection) => {

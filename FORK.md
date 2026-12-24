@@ -43,6 +43,15 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 
 | Path | Why |
 | --- | --- |
+| `apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts` | questions-button: verify Codex skill text; inbox: verify direct exposure of T3 questions |
+| `apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts` | questions-button: normalize /q and /squeeze for Codex turns and steers; bots: `t3_code_bot_NN` turn/start entries |
+| `apps/server/src/provider/agentContextBudget.json` | bots: MCP tool list budget for the bot actions and `t3_bot_status`; thread-project-move: `t3_thread_move_project` bytes; on conflict rerun `AgentContextBudget.test.ts`; fleet-search: `t3_thread_search` bytes; comma-drafts: `t3_comma_draft` bytes; inbox: verify the direct question tool; inbox: include the decision tools and provider guidance; inbox: `preview` on options; inbox: what counts as an update, its `kinds`, and the user's ratings; inbox: `calendar` on `t3_ask_user` and `requestId` on `t3_comma_draft`; inbox: conversation links for reply checks |
+| `apps/web/src/components/settings/settingsSearch.ts` | bots: the `/settings/bots` page path, label, nav entry and scope, and its search entries; branding: index sidebar artwork |
+| `apps/web/src/components/AppSidebarLayout.tsx` | branding: match the sidebar toggle contrast to the landscape |
+| `apps/web/src/components/settings/AppearanceSettingsPanel.tsx` | branding: offer automatic and fixed day and night headers |
+| `apps/web/src/components/SidebarStageBackdrop.tsx` | branding: show the sidebar landscape based on local time or a fixed preference |
+| `apps/web/src/components/settings/SettingsPanels.tsx` | branding: show fork attribution in About and label the sidebar header setting |
+| `apps/web/src/components/sidebar/SidebarChrome.tsx` | branding: show the wordmark and selected sidebar landscape |
 | `apps/mobile/src/features/settings/ProviderAccount.tsx` | inbox: reuse account sign-in for Inbox requests |
 | `apps/server/src/mcpApps/McpSignIn.test.ts` | bots: its settings layer goes after the replay harness, which exposes server settings |
 | `packages/contracts/package.json` | bots: exports `forkBots.ts` and `forkBotQuestions.ts`; fleet-search: exports `forkFleetSearch.ts`; comma-drafts: exports `forkCommaDrafts.ts`; inbox: shared async decision schemas, `forkInboxFacts.ts` and `forkInboxList.ts`; collab: exports `forkCollab.ts` |
@@ -80,7 +89,6 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/provider/ProviderAuthService.test.ts` | inbox: verify flow isolation and safe sign-in completion |
 | `packages/contracts/src/providerSetup.ts` | inbox: bind an optional decision to provider sign-in |
 | `AGENTS.md` | fork block at the top |
-| `apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts` | inbox: verify direct exposure of T3 questions |
 | `apps/server/src/orchestration-v2/ShellStream.test.ts` | inbox: propagate decision changes without per-token updates |
 | `apps/server/src/orchestration-v2/ShellStream.ts` | inbox: propagate decision changes without per-token updates |
 | `apps/server/src/mcp/McpToolExposure.ts` | inbox: expose questions to fixed-tool ACP clients |
@@ -214,9 +222,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/orchestration-v2/RunExecutionService.ts` | bots: reads the bot brief into the turn input; collab: a thread several bots own gets `forkCollabInstructions` |
 | `apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts` | bots: role follows the shared operating guidance in `systemPrompt.append`; `t3_bot_status` on the read-only allow list; inbox: prefer T3 questions and route connected Inbox tools in Claude Plan mode |
 | `apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts` | bots: launch helper takes turn overrides; bot brief tests; inbox: prefer T3 questions and route connected Inbox tools in Claude Plan mode |
-| `apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts` | bots: `t3_code_bot_NN` turn/start entries |
 | `apps/server/src/mcp/toolkits/thread/handlers.ts` | bots: `set_bot` and `clear_bot` on `t3_thread_organize`; `t3_bot_status` handler; bots: `set_owner` and `clear_owner` dispatch `thread.owner.set`; inbox: register scoped decision tools and exclude non-blocking message-mode Inbox requests from `t3_pending_request` list; collab: `add_owner` and `remove_owner` dispatch `thread.owner.edit` |
-| `apps/server/src/provider/agentContextBudget.json` | bots: MCP tool list budget for the bot actions and `t3_bot_status`; thread-project-move: `t3_thread_move_project` bytes; on conflict rerun `AgentContextBudget.test.ts`; fleet-search: `t3_thread_search` bytes; comma-drafts: `t3_comma_draft` bytes; inbox: verify the direct question tool; inbox: include the decision tools and provider guidance; inbox: `preview` on options; inbox: what counts as an update, its `kinds`, and the user's ratings; inbox: `calendar` on `t3_ask_user` and `requestId` on `t3_comma_draft` |
 | `packages/provider-core/src/server/ProviderAdapter.ts` | bots: `botInstructions` on the turn input |
 | `packages/provider-acp/src/server/adapter.ts` | bots: passes `botInstructions` to runtime instructions |
 | `packages/provider-cursor/src/server/adapter.ts` | bots: passes `botInstructions` to runtime instructions |
@@ -232,7 +238,6 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/web/src/components/sidebar/SidebarThreadGroup.tsx` | bots: a bot section's groups stay pinnable, since upstream's `threadGroupPinnable` only takes its own sections, and so do its Needs you groups; pin-chip: a pinned group's heading carries the pin |
 | `apps/web/src/components/sidebar/SidebarThreadRow.tsx` | bots: a card with a `bot` view sits on the tray at the old bot row's height, with a fixed-width status slot and an icon-only Settle, draws bot items and status (an asking bot keeps the row status), dims, adds a hover-card line; exported `RelativeTimeLabel`; bots: a bot row's hover action sits beside Settle; compact-status: status words carry `data-status-text` and hide in the icon-only form; bot-rails: a bot row draws `ForkBotRail`; pin-chip: the pin draws where the layout puts the Pin item (folder and outline rows keep it fixed and hide it when Pin is hidden); no-project-label: no icon for a thread without a project; bots: a bot among the threads carries its own icon; owner-item: the Owner item draws the owning bots where the layout puts it; pin-chip: rows of a pinned group draw no pin |
 | `apps/web/src/components/chat/ChatHeader.tsx` | bots: renders the bot breadcrumb; bots: an owned thread's header names its owning bot |
-| `apps/web/src/components/settings/settingsSearch.ts` | bots: the `/settings/bots` page path, label, nav entry and scope, and its search entries |
 | `apps/web/src/components/CommandPaletteThreadActions.tsx` | bots: leaves the Bot submenu out of the palette, where a bare bot name read like a jump to that bot |
 | `apps/web/src/components/settings/SettingsSidebarNav.tsx` | bots: the Bots nav icon |
 | `apps/web/src/routeTree.gen.ts` | bots: generated entries for the fork-owned `/settings/bots`, `/bots/questions`, and `/bots/map` routes |
@@ -432,7 +437,6 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/startup.raw.html` | branding: identify the app during startup |
 | `apps/server/vite.config.ts` | branding: apply the name to packaged interface copy |
 | `apps/web/src/branding.ts` | branding: use the fork name in web titles |
-| `apps/web/src/components/SidebarStageBackdrop.tsx` | branding: draw pixel landscapes in the development and nightly sidebar headers |
 | `apps/web/src/components/T3Wordmark.tsx` | branding: render the fork wordmark at the existing component boundary |
 | `apps/web/src/components/chat/TimelineToolActivityIcon.tsx` | branding: show the Pixel sprout on tool activity |
 | `apps/web/src/components/chat/V2LifecycleRow.tsx` | branding: use the sprout for lifecycle events |
@@ -440,8 +444,6 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/web/src/components/desktopUpdate.logic.ts` | branding: route desktop updates to the fork |
 | `apps/web/src/components/onboarding/WelcomePage.tsx` | branding: use the new mark on the welcome page |
 | `apps/web/src/components/settings/MobileAppSettingsRow.tsx` | branding: label upstream store links as official T3 Code downloads |
-| `apps/web/src/components/settings/SettingsPanels.tsx` | branding: show fork attribution and a source link in About |
-| `apps/web/src/components/sidebar/SidebarChrome.tsx` | branding: use the wordmark in the sidebar |
 | `apps/web/src/components/ui/standalone-page.tsx` | branding: show the complete wordmark once on standalone pages |
 | `apps/web/src/lib/bootError.ts` | branding: point startup recovery to the fork |
 | `apps/web/vite.config.ts` | branding: apply the name to packaged interface copy |

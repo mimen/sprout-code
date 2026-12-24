@@ -279,6 +279,25 @@ describe("snoozing an ask", () => {
     NOW,
   );
   const snoozed = forkBotSnoozeItem(reported, { itemId: "A", snoozedUntil: WAKE }, NOW);
+  it("dates a link when added, retains it through edits and stops following on explicit unlink", () => {
+    const original = item("A", "decide");
+    const linked = { ...original, replyConversationId: "j57sk123abc45d67e89fg012h3ij456k" };
+    const first = forkBotReport({ ...status, items: [linked] }, NOW);
+    const next = forkBotReport({ ...status, items: [original] }, LATER, first);
+    expect(next.items![0]).toMatchObject({
+      replyConversationId: linked.replyConversationId,
+      replySince: DateTime.toEpochMillis(NOW),
+    });
+    const unlinked = forkBotReport(
+      { ...status, items: [{ ...original, replyConversationId: null }] },
+      LATER,
+      next,
+    );
+    expect(unlinked.items![0]).not.toHaveProperty("replyConversationId");
+    expect(
+      forkBotReport({ ...status, items: [linked] }, LATER, reported).items![0]?.replySince,
+    ).toBe(DateTime.toEpochMillis(LATER));
+  });
   const snoozedIds = (report: typeof reported, nowMs: number) =>
     (report.items ?? []).filter((entry) => isForkBotItemSnoozed(entry, nowMs)).map((e) => e.id);
 
