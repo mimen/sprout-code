@@ -1,8 +1,8 @@
-// oxlint-disable-next-line effecttsgo/node-builtin-import -- Effect Crypto has no X.509 parser.
-import * as NodeCrypto from "node:crypto";
 import * as NodeModule from "node:module";
 import * as NodeNet from "node:net";
 import * as NodeTls from "node:tls";
+// fork: live-turn-guard
+import { forkIsValidSystemCertificate } from "./forkSafeX509.ts";
 
 import type * as Undici from "undici";
 
@@ -91,10 +91,8 @@ export function trustSystemCertificates(tls: CaStore = NodeTls): void {
   // An expired issuer in the trust store can shadow a valid chain sent by the server.
   const added = tls
     .getCACertificates("system")
-    .filter(
-      (cert) =>
-        !known.has(cert) && new NodeCrypto.X509Certificate(cert).validToDate.getTime() > now,
-    );
+    // fork: live-turn-guard
+    .filter((cert) => !known.has(cert) && forkIsValidSystemCertificate(cert, now));
   if (added.length === 0) return;
   const ca = [...current, ...added];
   if (tls.setDefaultCACertificates) {

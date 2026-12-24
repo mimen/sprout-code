@@ -30,6 +30,8 @@ import * as DesktopUserData from "./DesktopUserData.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import * as DesktopState from "./DesktopState.ts";
 import * as DesktopWebLinks from "./DesktopWebLinks.ts";
+// fork: live-turn-guard
+import { forkResolveAuthReturnWindow } from "./forkProviderAuthReturn.ts";
 
 declare const __T3CODE_BUILD_CLERK_PUBLISHABLE_KEY__: string | undefined;
 
@@ -69,6 +71,8 @@ export class DesktopClerk extends Context.Service<
         reportFailure: Effect.Effect<void>,
       ) => Effect.Effect<void>;
       readonly awaitLanguageReady?: Effect.Effect<void>;
+      // fork: live-turn-guard
+      readonly ensureMainWindow?: Effect.Effect<Option.Option<Electron.BrowserWindow>>;
     }) => Effect.Effect<
       void,
       never,
@@ -328,7 +332,11 @@ export const make = Effect.gen(function* () {
         if (!destination?.startsWith(`${expectedOrigin}/`)) return false;
         void runPromise(
           Effect.gen(function* () {
-            const mainWindow = yield* electronWindow.currentMainOrFirst;
+            // fork: live-turn-guard
+            const mainWindow = yield* forkResolveAuthReturnWindow(
+              electronWindow,
+              options?.ensureMainWindow,
+            );
             if (Option.isNone(mainWindow)) return;
             yield* Effect.promise(() => mainWindow.value.loadURL(destination));
             yield* electronWindow.reveal(mainWindow.value);
@@ -347,7 +355,11 @@ export const make = Effect.gen(function* () {
         return true;
       };
       const args = yield* HostProcess.Arguments;
-      args.some((value) => startProviderAuthHandoff(value) || openAppLink(value));
+      // fork: live-turn-guard
+      args.some(
+        (value) =>
+          startProviderAuthHandoff(value) || resumeProviderAuth(value) || openAppLink(value),
+      );
       const openWebLink = (url: string) => {
         if (!DesktopWebLinks.isWebLink(url)) return false;
         void runPromise(webLinks.receive(url));

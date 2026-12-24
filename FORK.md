@@ -359,7 +359,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/provider/EventNdjsonLogger.ts` | inbox: a calendar a bot asked with is left out of the provider event log |
 | `apps/mobile/src/features/threads/threadList.test.ts` | flat-settled: verify settled paging and preserved membership |
 | `packages/client-runtime/src/state/threadList.ts` | flat-settled: preserve settlement order across groups |
-| `apps/desktop/src/app/DesktopClerk.ts` | auto-update: a launch during an install closes again and is reopened afterwards, instead of cancelling the update |
+| `apps/desktop/src/app/DesktopClerk.ts` | auto-update: a launch during an install closes again and is reopened afterwards, instead of cancelling the update; live-turn-guard: handle provider auth return links on cold-start argv and closed-window macOS launches via `forkProviderAuthReturn.ts` |
 | `scripts/check-changed.ts` | fork-rules: check hooks and feature coverage before a push |
 | `apps/web/src/components/pullRequest/PullRequestDetailPanel.permissions.browser.test.tsx` | inbox: check approval of the displayed commit when a bot merges |
 | `packages/provider-core/src/server/failure.ts` | crash-resume: retain signal exits during Claude startup |
@@ -479,5 +479,18 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/requestUrl.ts` | live-turn-guard: parse comma-separated and mixed-case `x-forwarded-proto` headers |
 | `apps/mobile-nitro/src/state/threadOutbox.ts` | live-turn-guard: mint a fresh `commandId` on chat retry and set `resendAfterSocketLoss: false` on outbox sends |
 | `apps/mobile/src/state/threadOutboxDelivery.ts` | live-turn-guard: set `resendAfterSocketLoss: false` on outbox new-thread sends |
+| `apps/server/src/workspace/WorkspaceFileSystem.ts` | live-turn-guard: reject writes to server-internal state and secrets paths via `isServerInternalPath` |
+| `apps/server/src/workspace/TaskFolders.ts` | live-turn-guard: compare canonicalized paths in `removeWorktree` so symlinked worktree aliases clean up task folders |
+| `apps/server/src/storageCleanup.ts` | live-turn-guard: clean parent root-scope checkpoint refs inside Git submodules before erasing scope rows via `forkSubmoduleCheckpointCleanup.ts` |
+| `apps/server/src/git/sharedCheckoutGuard.ts` | live-turn-guard: walk initialized Git submodules to enclosing superproject checkouts via `forkSubmoduleCheckoutGuard.ts` |
+| `apps/server/src/workspace/workspaceLease.ts` | live-turn-guard: expose `workspaceLeaseKeys` for canonicalized multi-repository rollback leasing |
+| `apps/server/src/orchestration-v2/CheckpointRollbackService.ts` | live-turn-guard: lease and reserve sibling tracked repositories in a `TaskFolder` during rollback via `forkRollbackWorkspaceLease.ts` |
+| `apps/server/src/orchestration-v2/CheckpointCaptureService.ts` | live-turn-guard: remove orphaned refs written by an in-flight capture after conversation-only rollback via `forkRolledBackCaptureCleanup.ts` |
+| `apps/server/src/outboundHttp.ts` | live-turn-guard: skip unparseable OS certificates during `trustSystemCertificates` via `forkSafeX509.ts` |
+| `apps/server/src/git/GitWorkflowService.ts` | live-turn-guard: pass `beforeCheckout` to `pullCurrentBranch` and `beforeWorktreeRefresh` to `preparePullRequestThread` |
+| `apps/server/src/git/GitManager.ts` | live-turn-guard: lease and idle-check reused PR worktrees via `forkReusedWorktreeGuard.ts` |
+| `apps/desktop/src/ssh/DesktopSshPasswordPrompts.ts` | live-turn-guard: cancel pending SSH password prompts on renderer reload or crash via `forkSshPromptDisconnect.ts` |
+| `apps/desktop/src/window/DesktopWindow.ts` | live-turn-guard: mark connecting splash window `{ auxiliary: true }` so `currentMainOrFirst` skips it |
+| `apps/desktop/src/app/DesktopApp.ts` | live-turn-guard: provide `ensureMainWindow` opener for provider OAuth return links via `forkProviderAuthReturn.ts` |
 
 <!-- prettier-ignore-end -->

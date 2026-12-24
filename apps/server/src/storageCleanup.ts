@@ -58,6 +58,8 @@ import * as ProviderSessionManager from "./orchestration-v2/ProviderSessionManag
 import { checkpointRefForScopeOrdinal } from "./orchestration-v2/CheckpointService.ts";
 import { providerThreadLogPath } from "./provider/EventNdjsonLogger.ts";
 import * as PendingSettleScripts from "./orchestration-v2/PendingSettleScripts.ts";
+// fork: live-turn-guard
+import { forkCleanSubmoduleCheckpointRefs } from "./forkSubmoduleCheckpointCleanup.ts";
 import * as ThreadCommandExecutor from "./orchestration-v2/ThreadCommandExecutor.ts";
 import { threadHasQueuedTurnStart } from "./orchestration-v2/ThreadSettlementService.ts";
 import { MAX_OVERDUE_ARM_MS } from "./orchestration-v2/usageLimitRecovery.ts";
@@ -2725,6 +2727,8 @@ const make = Effect.gen(function* () {
     const scopeIdByPrefix = new Map<string, string>();
     const checkouts = new Map<string, Array<{ scopeId: string; removedWorktree: string | null }>>();
     const cleanedScopeIds = new Set<string>();
+    // fork: live-turn-guard
+    const subEnv = { fs, path, git, scopeIdByPrefix };
     for (const row of rows) {
       // Derive ownership from tombstones, never from absence in this database:
       // another T3 home can own refs in the same Git repository.
@@ -2856,8 +2860,15 @@ const make = Effect.gen(function* () {
             refCount: refs.length,
           });
         }
+        // fork: live-turn-guard
+        const subOk = yield* forkCleanSubmoduleCheckpointRefs(
+          subEnv,
+          commonDir,
+          prefixes,
+          scopeIds,
+        );
         // A cut-off listing can hide refs of any scope; the next sweep lists what is left.
-        if (result.stdoutTruncated) return;
+        if (result.stdoutTruncated || !subOk) return; // fork: live-turn-guard
         for (const scopeId of scopeIds) {
           if (current.has(ownerByScope.get(scopeId)!.threadId)) cleanedScopeIds.add(scopeId);
         }
