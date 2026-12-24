@@ -8,6 +8,7 @@ import * as Schema from "effect/Schema";
 import { useForkInboxCounts } from "./Sidebar.forkInbox";
 import { T, useGT } from "gt-react";
 import {
+  BotIcon,
   CalendarClockIcon,
   ChevronDownIcon,
   ChevronRightIcon,
@@ -372,31 +373,29 @@ export function BotsEnd({ section, onOpenThread }: BotsProps) {
                 return (
                   <div
                     key={key}
-                    className="group/pick flex items-start rounded-md pe-1 hover:bg-foreground/5"
+                    className="group/pick relative flex items-start rounded-md hover:bg-foreground/5"
                   >
                     <button
                       type="button"
-                      className="flex min-h-7.5 min-w-0 flex-1 cursor-pointer items-start gap-2 rounded-md ps-2 pe-1.5 py-1.5 text-start text-sm text-sidebar-foreground"
+                      className="flex min-h-7.5 min-w-0 flex-1 cursor-pointer flex-col rounded-md px-2 py-1.5 text-start text-sm text-sidebar-foreground"
                       onClick={() => onOpenThread(scopeThreadRef(thread.environmentId, thread.id))}
                     >
-                      <span className="mt-0.5 shrink-0">
+                      <span className="flex w-full min-w-0 items-center gap-2">
                         <ForkBotIcon bot={bot} />
+                        <span className="min-w-0 flex-1 truncate leading-5">{name}</span>
+                        {kept ? (
+                          <PinIcon
+                            aria-hidden
+                            className="size-3 shrink-0 text-sidebar-muted-foreground"
+                          />
+                        ) : null}
                       </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate leading-5">{name}</span>
-                        <span className="mt-0.5 block text-xs leading-snug text-sidebar-muted-foreground">
-                          {recommendation.reason}
-                        </span>
+                      <span className="mt-1 block text-xs leading-snug text-sidebar-muted-foreground">
+                        {recommendation.reason}
                       </span>
-                      {kept ? (
-                        <PinIcon
-                          aria-hidden
-                          className="mt-1 size-3 shrink-0 text-sidebar-muted-foreground"
-                        />
-                      ) : null}
                     </button>
                     <Menu>
-                      <span className="mt-1 opacity-0 group-any-hover/pick:opacity-100 focus-within:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
+                      <span className="absolute top-1 end-1 opacity-0 group-any-hover/pick:opacity-100 focus-within:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
                         <MenuTrigger
                           aria-label={gt`Options for ${{ name }}`}
                           render={<Button variant="ghost-muted" size="icon-xs" />}
@@ -454,15 +453,10 @@ export function BotsHeader({ section, onOpenThread }: BotsProps) {
         ref={anchor}
         data-sidebar-row="shelf:bots"
       >
-        <span className="flex-1 text-xs font-semibold text-sidebar-foreground">
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-sidebar-foreground">
+          <BotIcon aria-hidden className="size-3.5 shrink-0 text-sidebar-muted-foreground" />
           {section.expanded ? <T>Bot activity</T> : <T>Bots</T>}
         </span>
-        <ForkBotDirectory
-          anchor={anchor}
-          threads={section.threads}
-          lookup={section.grouping}
-          onOpenThread={onOpenThread}
-        />
         <Menu>
           <MenuTrigger
             aria-label={gt`Bot options`}
@@ -470,7 +464,7 @@ export function BotsHeader({ section, onOpenThread }: BotsProps) {
           >
             <EllipsisIcon className="size-3.5" />
           </MenuTrigger>
-          <MenuPopup align="end">
+          <MenuPopup align="start">
             <MenuItem onClick={() => void navigate({ to: "/bots/map" })}>
               <T>Bot map</T>
             </MenuItem>
@@ -540,6 +534,13 @@ export function BotsHeader({ section, onOpenThread }: BotsProps) {
             ) : null}
           </MenuPopup>
         </Menu>
+        <span className="flex-1" />
+        <ForkBotDirectory
+          anchor={anchor}
+          threads={section.threads}
+          lookup={section.grouping}
+          onOpenThread={onOpenThread}
+        />
       </div>
       {!section.expanded && section.showOpenChats && section.ordered.length > 0 ? (
         <BotSubsectionHeader

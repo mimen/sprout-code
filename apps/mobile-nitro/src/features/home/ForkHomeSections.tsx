@@ -386,7 +386,11 @@ export function ForkSectionHeader(props: ForkHeaderRow) {
         onPress={props.onToggle}
         layout={{ flexDirection: "row", alignItems: "center", minHeight: 44, gap: 8 }}
       >
-        {directory ? <Icon name="chevron.left" size={12} color={color} /> : null}
+        {directory ? (
+          <Icon name="chevron.left" size={12} color={color} />
+        ) : bots ? (
+          <ForkBotIcon bot={null} size={14} />
+        ) : null}
         <Text fontSize={13} fontWeight="medium" color={color}>
           {bots
             ? directory
