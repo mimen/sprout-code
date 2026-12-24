@@ -55,7 +55,7 @@ export const forkMakeExpireCompactedOutput =
       betweenPages,
     );
 
-export const forkExpireCompactedOutput = Effect.fnUntraced(function* (
+const forkExpireCompactedOutput = Effect.fnUntraced(function* (
   sql: SqlClient.SqlClient,
   expiredOutputMarkPrefix: string,
   protectedThread: Statement.Fragment,

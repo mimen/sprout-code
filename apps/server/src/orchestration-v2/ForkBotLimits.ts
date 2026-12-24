@@ -276,7 +276,7 @@ export function limitedForkBotRun(projection: {
 }
 
 /** Whether a takeover still continues the bot's latest work. Its marker may be gone by then. */
-export function forkBotTakeoverStands(
+function forkBotTakeoverStands(
   projection: Parameters<typeof limitedForkBotRun>[0],
   source: RunId,
 ): boolean {
@@ -291,7 +291,7 @@ export function forkBotTakeoverStands(
 }
 
 /** What a client sends back is the borrowed or own model, which is no new choice. */
-export function forkBotPick(
+function forkBotPick(
   thread: OrchestrationV2AppThread,
   selection: ModelSelection | undefined,
 ): ModelSelection | undefined {
