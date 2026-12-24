@@ -53,6 +53,10 @@ Agents can draft a message in Comma, a messaging app. You edit, send or discard 
 - **Thread rows** can show the pin as its own item and the status as an icon, and leave out the project when there is none. <!-- features: pin-chip compact-status no-project-label -->
 - **Audio attachments** have a seek bar in chat. Playing another preview pauses the first and keeps its place. <!-- features: audio-seek single-audio -->
 
+## Sidebar header
+
+On desktop and web, the pixel forest shows the sun from 6 AM to 6 PM and the moon at night, in your local time. In **Settings → Appearance → Advanced → Sidebar header**, choose **Day** or **Night** to keep one scene, or **Automatic** to switch with the clock. <!-- features: branding -->
+
 ## Tools for agents
 
 - **Thread search** also covers archived threads, messages from other agents and the answers you gave to questions. <!-- features: fleet-search -->

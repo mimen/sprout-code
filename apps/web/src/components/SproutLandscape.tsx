@@ -1,6 +1,38 @@
-import { useId } from "react";
+import { minuteTick } from "@t3tools/client-runtime/clock";
+import type { EnvironmentIdentificationMode } from "@t3tools/contracts/settings";
+import { useId, useSyncExternalStore } from "react";
 
-import type { SidebarStageBackdropVariant } from "./SidebarStageBackdrop";
+import { useOwnerWindow } from "../lib/ownerWindow";
+import { visibleClock } from "../lib/visibleClock";
+
+export function sproutLandscapeVariant(mode: EnvironmentIdentificationMode) {
+  switch (mode) {
+    case "artwork":
+      return "auto";
+    case "dev-artwork":
+      return "day";
+    case "nightly-artwork":
+      return "night";
+    case "pill":
+    case "none":
+      return null;
+  }
+}
+
+function localScene() {
+  const hour = new Date().getHours();
+  return hour >= 6 && hour < 18 ? "day" : "night";
+}
+
+function AutomaticLandscape() {
+  const clock = visibleClock(minuteTick, useOwnerWindow());
+  const variant = useSyncExternalStore(clock.subscribe, localScene);
+  return <Landscape variant={variant} />;
+}
+
+export function SproutLandscape({ variant }: { variant: "auto" | "day" | "night" }) {
+  return variant === "auto" ? <AutomaticLandscape /> : <Landscape variant={variant} />;
+}
 
 const landscape = {
   soil: "#211b33",
@@ -12,13 +44,13 @@ const landscape = {
   pine: "#26283c",
   grass: "#74955c",
   shoots: "#c4f679",
-  nightly: { sky: "#3d305c", horizon: "#835d93", ridge: "#584476", foothills: "#383154" },
-  dev: { sky: "#50314b", horizon: "#ec976b", ridge: "#a85b5e", foothills: "#673952" },
+  night: { sky: "#3d305c", horizon: "#835d93", ridge: "#584476", foothills: "#383154" },
+  day: { sky: "#50314b", horizon: "#ec976b", ridge: "#a85b5e", foothills: "#673952" },
 } as const;
 
 // Keep the horizon anchored to the right at two screen pixels per grid square.
 // Wider sidebars reveal more sky instead of stretching the trees and moon.
-export function SproutLandscape({ variant }: { variant: SidebarStageBackdropVariant }) {
+function Landscape({ variant }: { variant: "day" | "night" }) {
   const id = useId();
   const scene = landscape[variant];
   return (
@@ -77,7 +109,7 @@ export function SproutLandscape({ variant }: { variant: SidebarStageBackdropVari
         <path fill={`url(#${id}sky)`} d="M-2048 0H0v27h-2048z" />
         <path fill={`url(#${id}stars)`} d="M-2048 0H0v22h-2048z" />
         <g transform="translate(-64 0)">
-          {variant === "nightly" ? (
+          {variant === "night" ? (
             <path
               fill={landscape.moon}
               d="M32 4h3v1h-2v2h-1v3h1v1h2v1h3v-1h1v2h-2v1h-5v-1h-2v-2h-1V7h1V5h2z"

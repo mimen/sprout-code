@@ -1,7 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentIdentificationMode } from "@t3tools/contracts/settings";
 import { useId } from "react";
-import { SproutLandscape } from "./SproutLandscape"; // fork: branding
 
 import { APP_STAGE_LABEL } from "../branding";
 import { resolveServerBackedAppStageLabel } from "../branding.logic";
@@ -12,7 +11,8 @@ export type EnvironmentIdentificationPillLabel = "Dev" | "Nightly";
 
 const STAGE_BACKDROP_VIEW_BOX = "0 0 8192 96";
 
-export function resolveSidebarStageBackdropVariant(
+// fork: branding. Only the composer still follows the release channel.
+function resolveSidebarStageBackdropVariant(
   stageLabel: string,
   mode: EnvironmentIdentificationMode = "artwork",
 ): SidebarStageBackdropVariant | null {
@@ -54,9 +54,7 @@ export function useSidebarStageBackdropVariant(
   return resolveSidebarStageBackdropVariant(useEnvironmentStageLabel(), mode);
 }
 
-export function SidebarStageBackdrop({ variant }: { variant: SidebarStageBackdropVariant }) {
-  return <SproutLandscape variant={variant} />;
-}
+export { SproutLandscape as SidebarStageBackdrop } from "./SproutLandscape"; // fork: branding
 
 export function StageBackdropButtonArt({ variant }: { variant: SidebarStageBackdropVariant }) {
   return variant === "nightly" ? <NightlySkyArt compact /> : <DevBlueprintArt compact />;
