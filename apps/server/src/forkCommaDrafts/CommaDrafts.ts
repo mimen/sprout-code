@@ -608,7 +608,12 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
     const shell = yield* threads
       .getThreadShell(item.threadId)
       .pipe(Effect.orElseSucceed(() => null));
-    if (shell === null) return;
+    if (
+      shell === null ||
+      shell.handoff?.state === "departing" ||
+      shell.handoff?.state === "departed"
+    )
+      return;
     if (note.wake === true) {
       const woken = yield* threads
         .sendToThread({

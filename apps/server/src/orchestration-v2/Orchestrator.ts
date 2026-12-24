@@ -5990,6 +5990,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }
 
     let workspaceChanged = false;
+    if (command.type === "thread.bot.inbox" && command.add !== undefined)
+      yield* refuseMovedThread(command, thread.handoff); // fork: bots
     if (command.type === "thread.workspace.move") {
       yield* refuseMovedThread(command, thread.handoff);
       const reject = (cause: string) =>

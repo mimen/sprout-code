@@ -118,6 +118,10 @@ const runReactor = (
   input: {
     readonly events?: ReadonlyArray<OrchestrationV2DomainEvent>;
     readonly runs?: ReadonlyArray<Partial<OrchestrationV2Run> & Pick<OrchestrationV2Run, "status">>;
+    readonly runsByRead?: ReadonlyArray<
+      ReadonlyArray<Partial<OrchestrationV2Run> & Pick<OrchestrationV2Run, "status">>
+    >;
+    readonly messages?: ReadonlyArray<{ readonly id: MessageId; readonly creationSource?: string }>;
     readonly turnItems?: ReadonlyArray<OrchestrationV2TurnItem>;
     readonly steerFails?: boolean;
     readonly failMessageIds?: ReadonlySet<string>;
@@ -131,6 +135,7 @@ const runReactor = (
     );
     const events = yield* Queue.unbounded<OrchestrationV2DomainEvent>();
     const reads = yield* Queue.unbounded<void>();
+    let readIndex = 0;
     const layer = ForkBotInboxReactor.layer.pipe(
       Layer.provide(
         Layer.mergeAll(
@@ -142,14 +147,21 @@ const runReactor = (
               ),
           }),
           Layer.mock(ProjectionStore.ProjectionStoreV2)({
-            getThreadRecords: () =>
-              Queue.offer(reads, undefined).pipe(
+            getThreadRecords: () => {
+              const currentRuns =
+                input.runsByRead?.[Math.min(readIndex, input.runsByRead.length - 1)] ??
+                input.runs ??
+                [];
+              readIndex += 1;
+              return Queue.offer(reads, undefined).pipe(
                 Effect.as({
                   thread,
-                  runs: input.runs ?? [],
+                  runs: currentRuns,
+                  messages: input.messages ?? [],
                   turnItems: input.turnItems ?? [],
                 } as never),
-              ),
+              );
+            },
           }),
           Layer.mock(ThreadManagementService.ThreadManagementService)({
             sendToThread: (send) =>
@@ -390,15 +402,134 @@ describe("ForkBotInboxReactor", () => {
           [
             {
               messageId: "message:b:retry:267",
-              text: "From the Scheduler: moved",
+              text: "[T3 Code: this inbox message was queued when the previous run ended. Handle it only if not already processed.]\n\nFrom the Scheduler: moved",
             },
             {
               messageId: "message:a:retry:267",
-              text: "From the CFO: see the Chase thread",
+              text: "[T3 Code: this inbox message was queued when the previous run ended. Handle it only if not already processed.]\n\nFrom the CFO: see the Chase thread",
               senderThreadId: "cfo",
             },
           ],
         );
+      }),
+  );
+
+  it.effect(
+    "does not flush a :retry:<ordinal> inbox copy into the immediate follow-up provider wake run",
+    () =>
+      Effect.gen(function* () {
+        const failedRun: OrchestrationV2Run = {
+          id: RunId.make("run:267"),
+          threadId: THREAD_ID,
+          ordinal: 267,
+          providerInstanceId: INSTANCE_ID,
+          modelSelection: { instanceId: INSTANCE_ID, model: "test" },
+          providerThreadId: null,
+          userMessageId: MessageId.make("msg:267"),
+          rootNodeId: NodeId.make("node:267"),
+          activeAttemptId: null,
+          status: "failed",
+          queuePosition: null,
+          requestedAt: NOW,
+          startedAt: NOW,
+          completedAt: NOW,
+          checkpointId: null,
+          contextHandoffId: null,
+        };
+        const providerWakeRun: OrchestrationV2Run = {
+          ...failedRun,
+          id: RunId.make("run:268"),
+          ordinal: 268,
+          userMessageId: MessageId.make("provider-continuation:thread:268"),
+          status: "running",
+          completedAt: null,
+        };
+        const threadWithRetry: OrchestrationV2AppThread = {
+          ...botThread,
+          botInbox: [
+            {
+              messageId: "message:b:retry:267",
+              text: "From the Scheduler: moved",
+              sentAt: "2026-12-01T11:00:00.000Z",
+            },
+          ],
+        };
+        const { sends } = yield* runReactor(threadWithRetry, {
+          runs: [failedRun, providerWakeRun],
+          messages: [{ id: providerWakeRun.userMessageId, creationSource: "provider" }],
+          events: [
+            {
+              type: "provider-turn.updated",
+              id: EventId.make("event:turn:268:running"),
+              threadId: THREAD_ID,
+              runId: providerWakeRun.id,
+              occurredAt: NOW,
+              payload: {
+                id: ProviderTurnId.make("pturn:268"),
+                providerThreadId: ProviderThreadId.make("pthread:1"),
+                nodeId: NodeId.make("node:268"),
+                runAttemptId: RunAttemptId.make("attempt:268"),
+                nativeTurnRef: null,
+                ordinal: 1,
+                status: "running",
+                startedAt: NOW,
+                completedAt: null,
+              },
+            } as OrchestrationV2DomainEvent,
+          ],
+        });
+        assert.deepStrictEqual(sends, []);
+      }),
+  );
+
+  it.effect(
+    "wakes a bot when its active run completes after the inbox reached the auto-wake threshold",
+    () =>
+      Effect.gen(function* () {
+        const busyThread: OrchestrationV2AppThread = {
+          ...botThread,
+          botInbox: inboxBatch(15, "busy"),
+        };
+        const activeRun: OrchestrationV2Run = {
+          id: RunId.make("run:busy:1"),
+          threadId: THREAD_ID,
+          ordinal: 1,
+          providerInstanceId: INSTANCE_ID,
+          modelSelection: { instanceId: INSTANCE_ID, model: "test" },
+          providerThreadId: null,
+          userMessageId: MessageId.make("msg:busy:0"),
+          rootNodeId: NodeId.make("node:busy:1"),
+          activeAttemptId: null,
+          status: "running",
+          queuePosition: null,
+          requestedAt: NOW,
+          startedAt: NOW,
+          completedAt: null,
+          checkpointId: null,
+          contextHandoffId: null,
+        };
+        const completedRun: OrchestrationV2Run = {
+          ...activeRun,
+          status: "completed",
+          completedAt: NOW,
+        };
+        const { sends } = yield* runReactor(busyThread, {
+          runsByRead: [[activeRun], [completedRun]],
+          expectedReads: 2,
+          events: [
+            botSetEvent(busyThread, 15),
+            {
+              type: "run.updated",
+              id: EventId.make("event:run:busy:1:completed"),
+              threadId: THREAD_ID,
+              runId: activeRun.id,
+              occurredAt: NOW,
+              payload: completedRun,
+            } as OrchestrationV2DomainEvent,
+          ],
+        });
+        assert.equal(sends.length, 1);
+        assert.include(String(sends[0]?.messageId), "fork-bot-inbox-wake:");
       }),
   );
 });

@@ -87,12 +87,16 @@ const readOpenReviews = Effect.fn("ForkInboxPullRequestReactor.read")(function* 
           AND json_extract(i.payload_json, '$.completedAt') > ${since}))
         AND r.runtime_request_id GLOB 'fork:inbox:*'
         AND t.archived_at IS NULL AND t.deleted_at IS NULL
+        AND json_extract(t.payload_json, '$.handoff.state') IS NOT 'departed'
+        AND json_extract(t.payload_json, '$.handoff.state') IS NOT 'departing'
         AND json_extract(t.payload_json, '$.botId') IS NOT NULL
         AND json_array_length(i.payload_json, '$.questions') = 1`,
     sql<{ readonly threadId: string; readonly report: string }>`
       SELECT thread_id AS "threadId", json_extract(payload_json, '$.botReport') AS report
       FROM orchestration_v2_projection_threads
       WHERE archived_at IS NULL AND deleted_at IS NULL
+        AND json_extract(payload_json, '$.handoff.state') IS NOT 'departed'
+        AND json_extract(payload_json, '$.handoff.state') IS NOT 'departing'
         AND json_extract(payload_json, '$.botId') IS NOT NULL
         AND json_extract(payload_json, '$.settledOverride') IS NOT 'settled'
         AND json_array_length(payload_json, '$.botReport.items') > 0`,
