@@ -1,12 +1,12 @@
 import {
   isClearComposerCommand,
   isForkComposerCommand,
-  isSettleComposerCommand,
   parseSideChatCommand,
 } from "@t3tools/shared/composerTrigger";
 import { isUsageLimitsCommand } from "@t3tools/shared/usageLimits";
 import { msg } from "gt-i18n";
 
+import { isSettleComposerCommand } from "@t3tools/shared/composerTrigger"; // fork: settle-command
 import { parseCodexFeedbackCommand } from "./threadFeedback.ts";
 
 export const FORK_UNAVAILABLE = msg("Cannot fork from the last response.");
@@ -75,18 +75,18 @@ export function composerRunsDraftLocally(input: {
   readonly sideChat: boolean;
   readonly usageLimits: boolean;
   readonly codexFeedback: boolean;
+  readonly settle: boolean;
   readonly freshSession: boolean;
   readonly fork: boolean;
-  readonly settle: boolean;
 }): boolean {
   if (input.sideChat && parseSideChatCommand(input.text) !== null) return true;
   if (!input.holdsOnlyText) return false;
   const commandText = input.commandText ?? input.text;
   return (
     (input.usageLimits && isUsageLimitsCommand(input.text)) ||
+    (input.settle && isSettleComposerCommand(commandText)) ||
     (input.codexFeedback && parseCodexFeedbackCommand(commandText) !== null) ||
     (input.fork && isForkComposerCommand(commandText)) ||
-    (input.settle && isSettleComposerCommand(commandText)) ||
     (input.freshSession && isClearComposerCommand(commandText))
   );
 }

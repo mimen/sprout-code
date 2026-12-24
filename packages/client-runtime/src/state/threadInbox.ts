@@ -7,7 +7,7 @@ import {
   toSortableTimestamp,
 } from "./threadSort.ts";
 import { effectiveSnoozed } from "./threadSettled.ts";
-import { needsUserInput } from "./threadStatus.ts"; // fork: inbox
+import { needsUserInput } from "./forkBlockingInput.ts"; // fork: inbox
 
 type WorkingThreadInput = Pick<
   EnvironmentThreadShell,

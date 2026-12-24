@@ -58,7 +58,9 @@ import { withoutWebhookUrlToken } from "../scheduledTasks/webhookUrlToken.ts";
 import {
   mergeRankedMatches,
   messageAuthor,
+  onlyThread,
   pickerAnswerHitsQuery,
+  rankedByAuthor,
   inboxHitsQuery, // fork: inbox
   userAuthoredFirst,
 } from "./ForkFleetSearch.ts"; // fork: fleet-search
@@ -580,8 +582,8 @@ export const messageHitsQuery = (
             messages.message_id AS "messageId",
             messages.thread_id AS "threadId",
             eligible.project_id AS "projectId",
-            messages.role AS source,
             ${messageAuthor(sql)} AS author, -- fork: fleet-search
+            messages.role AS source,
             COALESCE(messages.search_text, json_extract(messages.payload_json, '$.text')) AS text,
             messages.search_text IS NOT NULL AS "hasSearchText",
             messages.created_at AS "messageCreatedAt"
@@ -609,8 +611,8 @@ export const messageHitsQuery = (
             messages.message_id AS "messageId",
             messages.thread_id AS "threadId",
             eligible.project_id AS "projectId",
-            messages.role AS source,
             ${messageAuthor(sql)} AS author, -- fork: fleet-search
+            messages.role AS source,
             COALESCE(messages.search_text, json_extract(messages.payload_json, '$.text')) AS text,
             messages.search_text IS NOT NULL AS "hasSearchText",
             messages.created_at AS "messageCreatedAt"
@@ -1029,7 +1031,7 @@ export const make = Effect.gen(function* () {
     // since that is what they remember asking, then the newest by when it was
     // written. Row order is not age: imported histories arrive in one batch.
     type Hit = {
-      readonly row: typeof SearchRow.Type;
+      readonly row: ReturnType<typeof rankedByAuthor<typeof SearchRow.Type>>; // fork: fleet-search
       /** The message as it reads, links as their text. */
       readonly text: string;
       readonly quality: number;
@@ -1060,8 +1062,8 @@ export const make = Effect.gen(function* () {
         // fork: fleet-search. Picker answers have no index, so every token narrows them.
         const { substrings } = buildMessageSearch(input.query, false, false) ?? messageSearch;
         const hits = [...messages, ...(yield* inboxRows({ ...request, substrings }))]; // fork: inbox
-        if (input.fleet !== true) return hits;
-        return [...hits, ...(yield* pickerRows({ ...request, substrings }))];
+        if (input.fleet === true) hits.push(...(yield* pickerRows({ ...request, substrings })));
+        return hits.map(rankedByAuthor);
       }),
     );
     const best = new Map<ThreadId, Hit>();
@@ -1085,8 +1087,8 @@ export const make = Effect.gen(function* () {
         best.set(row.threadId, { row, text, quality: match.quality, offset: match.offset });
       } else if (match.quality === current.quality) {
         hitCounts.set(row.threadId, hitCount(row.threadId) + 1);
-        const hitIsUser = row.author === "user"; // fork: fleet-search
-        const currentIsUser = current.row.author === "user";
+        const hitIsUser = row.source === "user";
+        const currentIsUser = current.row.source === "user";
         if (
           (hitIsUser && !currentIsUser) ||
           (hitIsUser === currentIsUser &&
@@ -1125,7 +1127,7 @@ export const make = Effect.gen(function* () {
     const rankedByRelevance = rankMessageMatches(
       [...best.values()].map((hit) => ({
         ...hit,
-        source: hit.row.author === "user" ? "user" : "assistant", // fork: fleet-search, boosts only the user's own words
+        source: hit.row.source,
         hits: hitCount(hit.row.threadId),
         messageCreatedAt: hit.row.messageCreatedAt,
       })),
@@ -1142,7 +1144,7 @@ export const make = Effect.gen(function* () {
         threadId: row.threadId,
         messageId: row.messageId,
         projectId: row.projectId,
-        source: row.source,
+        source: row.foundIn, // fork: fleet-search
         author: row.author, // fork: fleet-search
         snippet: buildSearchSnippet(text, offset),
         messageCreatedAt: row.messageCreatedAt,
@@ -1288,18 +1290,13 @@ export const make = Effect.gen(function* () {
     // Agents call this rarely, and a project has hundreds of threads, not
     // millions, so ranking every active thread in memory stays cheap.
     const rows = yield* read(titleCandidates({ projectId: input.projectId ?? null }));
-    const { subjects: allCandidates, kept } = yield* reuseSubjects(
+    const { subjects: candidates, kept } = yield* reuseSubjects(
       rows,
       titleCandidateSubjects,
       () => true,
       titleCandidateSubject,
     );
     titleCandidateSubjects = kept;
-    // fork: fleet-search. Optional single-thread filter.
-    const candidates =
-      input.threadId === undefined
-        ? allCandidates
-        : allCandidates.filter((subject) => subject.base.id === input.threadId);
     const titleById = new Map(
       candidates.map((subject) => [subject.base.id, subject.title] as const),
     );
@@ -1316,6 +1313,13 @@ export const make = Effect.gen(function* () {
       title: item.title,
       source: "title",
     }));
+    // fork: fleet-search. Optional single-thread filter.
+    if (input.threadId !== undefined)
+      titleHits.splice(
+        0,
+        limit,
+        ...titleRanked.flatMap(({ item }) => onlyThread(item, input.threadId)),
+      );
     // The message slots are for threads the titles miss: a weaker title match
     // found again by its messages would push out a better one.
     const shown = new Set(titleRanked.map(({ item }) => item.base.id));

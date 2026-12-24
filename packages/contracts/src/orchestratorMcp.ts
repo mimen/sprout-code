@@ -695,6 +695,7 @@ export const OrchestratorMcpThreadSendInput = Schema.Struct({
 });
 export type OrchestratorMcpThreadSendInput = typeof OrchestratorMcpThreadSendInput.Type;
 
+// fork: bots. An inbox send starts no run.
 export const OrchestratorMcpThreadSendResult = forkThreadSendResult({
   threadId: ThreadId,
   link: Schema.optional(Schema.String),

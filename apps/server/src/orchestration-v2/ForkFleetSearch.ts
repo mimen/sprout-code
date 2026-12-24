@@ -1,3 +1,4 @@
+import type { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ForkThreadSearchAuthor } from "@t3tools/contracts/forkFleetSearch";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -140,6 +141,38 @@ export const userAuthoredFirst = <
       Number(right.quality >= MESSAGE_PREFIX) - Number(left.quality >= MESSAGE_PREFIX) ||
       Number(right.row.author === "user") - Number(left.row.author === "user"),
   );
+
+/** Ranking boosts a hit whose `source` is the user, so only the user's own words read that way. */
+export const rankedByAuthor = <
+  Row extends { readonly source: string; readonly author: ForkThreadSearchAuthor },
+>(
+  row: Row,
+) => ({
+  ...row,
+  source: row.author === "user" ? ("user" as const) : ("assistant" as const),
+  /** Where the words are, as search reports it. */
+  foundIn: row.source as Row["source"],
+});
+
+/** A title hit, when it is the one thread the search is for. */
+export const onlyThread = (
+  item: {
+    readonly base: { readonly id: ThreadId };
+    readonly projectId: ProjectId;
+    readonly title: string;
+  },
+  threadId: ThreadId | undefined,
+) =>
+  item.base.id === threadId
+    ? [
+        {
+          threadId: item.base.id,
+          projectId: item.projectId,
+          title: item.title,
+          source: "title" as const,
+        },
+      ]
+    : [];
 
 /**
  * Two ranked lists of message hits as one, each keeping its own order: at each step the better

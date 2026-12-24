@@ -5,6 +5,8 @@ import {
 } from "@t3tools/contracts/orchestrationV2";
 import type { ProviderAdapterSessionRuntime } from "@t3tools/provider-core/server/ProviderAdapter";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
+import { withOneShotInstruction } from "@t3tools/shared/forkOneShot"; // fork: one-shot
+import { withUserDevice } from "@t3tools/provider-core/server/runtimeInstructions"; // fork: device-sender
 import * as Effect from "effect/Effect";
 
 import { isSlashCommandMessage } from "./ContextHandoffDelivery.ts";
@@ -70,7 +72,10 @@ export const restartSteerPrompt = Effect.fn("ProviderTurnStartService.restartSte
       .join("\n\n");
     const promptAttachments = promptMessages.flatMap((part) => part.attachments);
     return {
-      promptText,
+      promptText: withOneShotInstruction(
+        withUserDevice(promptText, providerMessage.sender), // fork: device-sender
+        providerMessage.context,
+      ), // fork: one-shot
       promptAttachments,
       carriedSteerMessageIds: carriedSteers.map((steer) => steer.messageId),
     };

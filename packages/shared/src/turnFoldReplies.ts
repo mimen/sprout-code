@@ -1,5 +1,6 @@
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { looksLikeInterimNarration } from "./orchestrationV2Timeline.ts";
+import { openQuestionReplies } from "./forkOpenQuestionReplies.ts"; // fork: inbox
 
 type AssistantMessagePhase = Extract<
   OrchestrationV2TurnItem,
@@ -271,24 +272,8 @@ export function selectRetainedTurnFoldAssistantIds(
 }
 
 /** fork: inbox. The message an open question follows, which may be commentary. */
-export function selectOpenQuestionReplyIds(
-  entries: ReadonlyArray<TurnFoldReplyEntry>,
-  onUnread?: TurnFoldUnreadHandler,
-): ReadonlySet<string> {
-  const ids = new Set<string>();
-  for (const [index, entry] of entries.entries()) {
-    if (entry.kind !== "open-question") continue;
-    const reply = replyBefore(
-      entries,
-      index,
-      (skipped) =>
-        skipped.kind === "open-question" ||
-        skipped.kind === "question-answer" ||
-        skipped.kind === "interactive-pause" ||
-        isAsyncAssistantReply(skipped) ||
-        toolMatches(skipped, QUESTION_TOOL_RE, onUnread),
-    );
-    if (reply !== null) ids.add(reply.id);
-  }
-  return ids;
-}
+export const selectOpenQuestionReplyIds = openQuestionReplies(
+  replyBefore,
+  (skipped, onUnread) =>
+    isAsyncAssistantReply(skipped) || toolMatches(skipped, QUESTION_TOOL_RE, onUnread),
+);

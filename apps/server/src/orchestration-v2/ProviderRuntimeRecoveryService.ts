@@ -28,8 +28,7 @@ import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProjectionStore from "./ProjectionStore.ts";
-import * as ServerConfig from "../config.ts"; // fork: live-turn-guard
-import { isRestartContinuationDisabled } from "../forkLiveTurnGuard.ts"; // fork: live-turn-guard
+import { unlessRestartDisabled } from "./ForkRestartGuard.ts"; // fork: live-turn-guard
 import * as ServerSettings from "../serverSettings.ts";
 import {
   restartContinuationBlocked,
@@ -183,7 +182,7 @@ const cancelledItem = (
       };
 
 export const make = Effect.gen(function* () {
-  const settings = yield* ServerSettings.ServerSettingsService;
+  const settings = unlessRestartDisabled(yield* ServerSettings.ServerSettingsService); // fork: live-turn-guard
   const launches = yield* Effect.serviceOption(DelegateLaunches.DelegateLaunches);
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const eventSink = yield* EventSink.EventSinkV2;
@@ -1228,12 +1227,7 @@ export const make = Effect.gen(function* () {
         });
       }
     }
-    const serverConfig = Option.getOrUndefined(
-      yield* Effect.serviceOption(ServerConfig.ServerConfig),
-    );
-    const continueAfterRestart = isRestartContinuationDisabled(serverConfig)
-      ? null
-      : yield* settings.getSettings.pipe(Effect.orElseSucceed(() => null)); // fork: live-turn-guard
+    const continueAfterRestart = yield* settings.getSettings.pipe(Effect.orElseSucceed(() => null));
     const threadIds = yield* projections
       .getRecoveryThreadIds("runtime")
       .pipe(
@@ -1325,10 +1319,6 @@ export const make = Effect.gen(function* () {
   });
 
   const prepareForShutdown = Effect.gen(function* () {
-    const serverConfig = Option.getOrUndefined(
-      yield* Effect.serviceOption(ServerConfig.ServerConfig),
-    );
-    if (isRestartContinuationDisabled(serverConfig)) return; // fork: live-turn-guard
     const enabled = yield* settings.getSettings.pipe(Effect.orElseSucceed(() => null));
     if (!enabled) return;
     const enabledProjects = Object.entries(enabled.projectSettingsOverrides)

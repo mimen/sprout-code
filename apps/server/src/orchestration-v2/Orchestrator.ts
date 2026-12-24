@@ -168,21 +168,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import * as ForkBotLimits from "./ForkBotLimits.ts"; // fork: bots
-import { checkedBotReport } from "./ForkTaskGate.ts"; // fork: inbox
-import { actOnInbox, inboxPromotion } from "./ForkInboxAct.ts"; // fork: inbox
-import { carriedInboxTalk, sendInboxTalk } from "./ForkInboxTalk.ts"; // fork: inbox
-import { readInboxAnswer } from "./ForkInboxAnswer.ts"; // fork: inbox
-import { recordInbox, settleBotReply, snoozeInbox } from "./ForkInbox.ts"; // fork: inbox
-import {
-  endForkBotChat,
-  forkBotInbox,
-  forkBotSnoozeItem,
-  isForkBotChatMessage,
-  isForkBotChatting,
-  reopenedForkBotChat,
-  startForkBotChat,
-} from "@t3tools/contracts/forkBots"; // fork: bots
-import { editForkOwners, forkOwnerFields } from "@t3tools/contracts/forkCollab"; // fork: collab
+import * as Fork from "./ForkOrchestrator.ts"; // fork: bots, inbox, collab
 import * as ProjectStore from "./ProjectStore.ts";
 import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
 import { remoteQuestionMessagePrefix } from "../peer/remoteQuestion.ts";
@@ -5857,7 +5843,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         });
       }
       // fork: bots. Settling a chat with a bot ends the chat; the bot, its session and queue go on.
-      if (isForkBotChatting(thread)) {
+      if (Fork.isForkBotChatting(thread)) {
         const now = yield* DateTime.now;
         yield* emit(
           events,
@@ -5867,7 +5853,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           threadId: command.threadId,
           providerInstanceId: thread.providerInstanceId,
           occurredAt: now,
-          payload: { ...endForkBotChat(thread), updatedAt: now },
+          payload: { ...Fork.endForkBotChat(thread), updatedAt: now },
         });
         return;
       }
@@ -6340,9 +6326,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     // fork: inbox
     const report =
       command.type === "thread.bot.report"
-        ? yield* checkedBotReport(command, thread, projectionStore, providerSessions, now).pipe(
-            mapDispatchError(command),
-          )
+        ? yield* Fork.checkedBotReport(
+            command,
+            thread,
+            projectionStore,
+            providerSessions,
+            now,
+          ).pipe(mapDispatchError(command))
         : undefined;
     const updatedThread: OrchestrationV2AppThread = (() => {
       switch (command.type) {
@@ -6397,7 +6387,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 ? now
                 : restoredUnsettledAt,
             updatedAt: alreadyPinnedActive ? thread.updatedAt : now,
-            ...reopenedForkBotChat(thread, now), // fork: bots
+            ...Fork.reopenedForkBotChat(thread, now), // fork: bots
           };
         }
         case "thread.snooze": {
@@ -6505,23 +6495,25 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             botId: command.botId,
             botReport: command.botId === thread.botId ? thread.botReport : null,
             botChatAt: command.botId === thread.botId ? thread.botChatAt : null,
-            ...(command.botId === null ? {} : forkOwnerFields([])),
+            ...(command.botId === null ? {} : Fork.forkOwnerFields([])),
           };
         case "thread.bot.report":
           return { ...thread, botReport: report };
         case "thread.bot.item.snooze": // fork: bots
           return thread.botReport
-            ? { ...thread, botReport: forkBotSnoozeItem(thread.botReport, command, now) }
+            ? { ...thread, botReport: Fork.forkBotSnoozeItem(thread.botReport, command, now) }
             : thread;
         case "thread.bot.inbox": // fork: bots
-          return { ...thread, botInbox: forkBotInbox(thread.botInbox, command, now) };
+          return { ...thread, botInbox: Fork.forkBotInbox(thread.botInbox, command, now) };
         case "thread.owner.set": // fork: bots
           return {
             ...thread,
-            ...forkOwnerFields(command.ownerBotThreadId === null ? [] : [command.ownerBotThreadId]),
+            ...Fork.forkOwnerFields(
+              command.ownerBotThreadId === null ? [] : [command.ownerBotThreadId],
+            ),
           };
         case "thread.owner.edit": // fork: collab
-          return thread.botId ? thread : { ...thread, ...editForkOwners(thread, command) };
+          return thread.botId ? thread : { ...thread, ...Fork.editForkOwners(thread, command) };
         case "thread.bot.reply": // fork: bots
           return { ...thread, botReply: command.reply };
         case "thread.mark-unread": {
@@ -9322,7 +9314,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     if (
       projection.thread.botId != null &&
       projection.thread.botChatAt == null &&
-      isForkBotChatMessage({ ...command, id: command.messageId })
+      Fork.isForkBotChatMessage({ ...command, id: command.messageId })
     ) {
       const now = yield* DateTime.now;
       const event = yield* emit(
@@ -9333,7 +9325,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         providerInstanceId: projection.thread.providerInstanceId,
         occurredAt: now,
-        payload: startForkBotChat(projection.thread, now),
+        payload: Fork.startForkBotChat(projection.thread, now),
       });
       projection = applyToProjection(projection, event);
     }
@@ -13772,7 +13764,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           type: "comma_draft",
           ...fields,
           // fork: inbox
-          ...(yield* carriedInboxTalk(fields, existing, projection.turnItems, now, {
+          ...(yield* Fork.carriedInboxTalk(fields, existing, projection.turnItems, now, {
             threadId: command.threadId,
             store: projectionStore,
           }).pipe(mapDispatchError(command))),
@@ -14207,7 +14199,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }
 
       // fork: inbox
-      const inbox = yield* readInboxAnswer(
+      const inbox = yield* Fork.readInboxAnswer(
         command,
         context.item,
         runtimeRequest.responseCapability.type === "message",
@@ -19777,12 +19769,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           yield* emit(
             events,
             command,
-          )(yield* settleBotReply(command, thread).pipe(mapDispatchError(command)));
+          )(yield* Fork.settleBotReply(command, thread).pipe(mapDispatchError(command)));
         }
         // fork: inbox. The item and the message about it change in one commit.
         const talk =
           command.forkInboxTalk &&
-          (yield* sendInboxTalk(command, command.forkInboxTalk, projectionStore).pipe(
+          (yield* Fork.sendInboxTalk(command, command.forkInboxTalk, projectionStore).pipe(
             mapDispatchError(command),
           ));
         for (const event of talk?.events ?? []) yield* emit(events, command)(event);
@@ -19824,10 +19816,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         yield* emit(
           events,
           command,
-        )(yield* snoozeInbox(command, projectionStore).pipe(mapDispatchError(command)));
+        )(yield* Fork.snoozeInbox(command, projectionStore).pipe(mapDispatchError(command)));
         break;
       case "fork.inbox.act": // fork: inbox
-        for (const event of yield* actOnInbox(command, projectionStore).pipe(
+        for (const event of yield* Fork.actOnInbox(command, projectionStore).pipe(
           mapDispatchError(command),
         )) {
           yield* emit(events, command)(event);
@@ -20096,9 +20088,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         yield* dispatchFeedbackRequestRecord(command, events);
         break;
       case "fork.inbox.record": // fork: inbox
-        for (const event of yield* recordInbox(command, projectionStore, providerSessions).pipe(
-          mapDispatchError(command),
-        )) {
+        for (const event of yield* Fork.recordInbox(
+          command,
+          projectionStore,
+          providerSessions,
+        ).pipe(mapDispatchError(command))) {
           yield* emit(events, command)(event);
         }
         break;
@@ -20705,7 +20699,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       yield* ensureLaunchWorktree(command);
     }
     // fork: inbox. A reported item is asked before it is answered.
-    const promotion = inboxPromotion(command);
+    const promotion = Fork.inboxPromotion(command);
     if (promotion)
       yield* threadDispatch.withLock(promotion.threadId, dispatchWithReceiptEffect(promotion));
     const dispatch = threadDispatch.withLock(
