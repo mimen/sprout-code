@@ -1,10 +1,3 @@
-import { useForkDecisionJump } from "./useForkDecisionJump.ts"; // fork: inbox search
-import { type ForkQuestions, ForkQuestionsContext, useForkQuestions } from "./useForkQuestions.tsx"; // fork: inbox
-import { useForkComposerReply } from "./useForkComposerReply.tsx"; // fork: inbox
-import { ForkQuestionJump, useForkQuestionPlaces } from "./ForkQuestionJump.tsx"; // fork: inbox
-import { ForkThreadInbox } from "./ForkThreadInbox.tsx"; // fork: inbox
-import { appendToMessage } from "../../state/forkQuestionReplies.ts"; // fork: inbox
-import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations"; // fork: inbox
 import { resolveThreadRequest } from "@t3tools/client-runtime/state/thread-status";
 import { hasPendingMergeBack } from "@t3tools/client-runtime/state/thread-workflows";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
@@ -48,6 +41,7 @@ import {
 import { workspacePreparationRetryRunIds } from "@t3tools/client-runtime/state/turn-item-presentation";
 import {
   buildThreadFeed,
+  forkFeedPassages, // fork: inbox
   createThreadFeedCache,
   createWorkRowCopyCoordinator,
   type ThreadFeedCache,
@@ -59,13 +53,18 @@ import {
   type ThreadFeedEntry,
   type ThreadFeedLatestRun,
   type WorkRowCopyCoordinator,
-  forkFeedPassages, // fork: inbox
   threadFeedRunIsUnsettled,
 } from "@t3tools/client-runtime/work-log/thread-feed";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { RunId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ThreadGuestMessage } from "@t3tools/contracts/guestShare";
+import { forkBotWaitingLine } from "@t3tools/client-runtime/state/fork-bots-section"; // fork: bots
+import { type ForkQuestions, useForkQuestions } from "./useForkQuestions.tsx"; // fork: inbox
+import { useForkComposerReply } from "./useForkComposerReply.tsx"; // fork: inbox
+import { ForkQuestionJump } from "./ForkQuestionJump.tsx"; // fork: inbox
+import { ForkThreadInbox } from "./ForkThreadInbox.tsx"; // fork: inbox
+import { ForkTimeline, revealing, useForkTimeline } from "./forkTimeline.tsx"; // fork: inbox
 import { isProviderNativeSubagentThread } from "@t3tools/contracts/orchestrationV2";
 import { imageMimeType } from "@t3tools/shared/image";
 import { formatModelSlugName } from "@t3tools/shared/model";
@@ -73,7 +72,6 @@ import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { videoMimeType } from "@t3tools/shared/video";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
-import { forkBotWaitingLine } from "@t3tools/client-runtime/state/fork-bots-section"; // fork: bots
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg, part, plural } from "gt-i18n";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -113,12 +111,7 @@ import {
   useEnvironmentScope,
 } from "../../state/server.ts";
 import { shellEnvironment } from "../../state/shell.ts";
-import {
-  resumeThreadRun,
-  stopThread,
-  useQueuedRunEdit, // fork: inbox
-  useThreadRunControls,
-} from "../../state/threadRun.ts";
+import { resumeThreadRun, stopThread, useThreadRunControls } from "../../state/threadRun.ts";
 import { type PendingThreadMessage, threadPendingMessageAtom } from "../../state/threadOutbox.ts";
 import {
   composerSettingsAtom,
@@ -274,14 +267,14 @@ const sameEntryRow = (
   right: { readonly data: TimelineRow },
 ) =>
   left.data.entry === right.data.entry &&
+  left.data.forkQuestion?.requestId === right.data.forkQuestion?.requestId && // fork: inbox
+  left.data.forkQuestion?.explained === right.data.forkQuestion?.explained && // fork: inbox
   left.data.showAssistantMeta === right.data.showAssistantMeta &&
   left.data.compactionActive === right.data.compactionActive &&
   left.data.foldLoadFailed === right.data.foldLoadFailed &&
   left.data.worktreeSetupFold?.snapshot === right.data.worktreeSetupFold?.snapshot &&
   left.data.worktreeSetupFold?.turnStarted === right.data.worktreeSetupFold?.turnStarted &&
   left.data.dimmed === right.data.dimmed &&
-  left.data.forkQuestion?.requestId === right.data.forkQuestion?.requestId && // fork: inbox
-  left.data.forkQuestion?.explained === right.data.forkQuestion?.explained && // fork: inbox
   sameIds(left.data.expandedRowIds, right.data.expandedRowIds);
 
 const sameHistoryRow = (
@@ -487,12 +480,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   const requests = useAtomValue(environmentThreadDetails.pendingRequestsAtom(threadRef));
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const approval = requests?.approvals[0] ?? null;
-  // fork: inbox
-  const questions = useForkQuestions({
-    ref: threadRef,
-    requests,
-    editingQueued: useQueuedRunEdit(threadRef) !== null,
-  });
+  const questions = useForkQuestions({ ref: threadRef, requests }); // fork: inbox
   const reply = useForkComposerReply(questions);
   const userInput = approval === null ? (questions.forms[0] ?? null) : null;
   const runControls = useThreadRunControls(threadRef);
@@ -1257,7 +1245,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
     () => ({
       controls: runControls,
       reply, // fork: inbox
-      userInput,
+      userInput: approval === null ? userInput : null,
       approvals: composerApprovals,
       promptSuggestion: approval === null && userInput === null ? promptSuggestion : null,
       onStop: stableStop,
@@ -1627,19 +1615,10 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
   const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(new Set());
   const [expandedRows, setExpandedRows] = useState<ReadonlySet<string>>(new Set());
   // fork: inbox search
-  const { decisionKey, decisionAlignment, jumpDecision, revealedMessageId } = useForkDecisionJump(
-    threadRef,
-    forkDecisionId,
-    items,
-    threadLoaded && !historyLoading && historyError === null,
-    questions?.reveal,
-  );
-  const measureQuestions = useForkQuestionPlaces(questions, threadRef, items);
-  const [openedDecision, setOpenedDecision] = useState<string | null>(null);
-  if (openedDecision !== decisionKey) {
-    setOpenedDecision(decisionKey);
-    if (decisionKey) setExpandedRows((current) => new Set(current).add(decisionKey));
-  }
+  const ready = threadLoaded && !historyLoading && historyError === null;
+  const forkInput = { threadRef, questions, forkDecisionId, items, ready, setExpandedRows };
+  const fork = useForkTimeline(forkInput);
+  const { revealedMessageId } = fork;
   // Latched from the first rows: the user message the thread opens at, or null for its end.
   const [openAnchorKey, setOpenAnchorKey] = useState<string | null | undefined>(() =>
     openAtLastUserMessage ? undefined : null,
@@ -1748,7 +1727,8 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
       locale,
     });
     const runlessWorkActive = runlessWorkStartedAt !== null;
-    const presented = deriveThreadFeedPresentation(
+    const presented = revealing(deriveThreadFeedPresentation, revealedMessageId)(
+      // fork: inbox
       feed,
       latestRun,
       expandedRuns,
@@ -1758,7 +1738,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
       feedCache,
       {
         toolCallVisibility,
-        revealedMessageId, // fork: inbox
+        revealedMessageId: null,
         windowsHost,
         hasSubagents,
         environmentId,
@@ -2054,14 +2034,8 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
     () => ({
       threadRef,
       workspaceRoot: cwd,
-      jumpDecision, // fork: inbox
       canQuote,
-      onQuote: (citation) => {
-        // fork: inbox. A quote belongs to a message, so an empty reply gives way to it.
-        if (questions?.release() === false)
-          appendToMessage(threadRef, serializeAssistantCitation(citation) + " ");
-        else requestAnimationFrame(() => insertComposerCitation(threadRef, citation));
-      },
+      onQuote: (citation) => insertComposerCitation(threadRef, citation),
       copyWorkRow: (request, onCopied) => {
         let coordinator = workRowCopyRef.current;
         if (coordinator === null) {
@@ -2100,17 +2074,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
           input: { threadId },
         }),
     }),
-    [
-      canQuote,
-      cwd,
-      environmentId,
-      foldExpansion,
-      openAgents,
-      threadId,
-      threadRef,
-      questions,
-      jumpDecision,
-    ],
+    [canQuote, cwd, environmentId, foldExpansion, openAgents, threadId, threadRef],
   );
 
   const timeline = useMemo(
@@ -2120,15 +2084,6 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
         renderers={renderers}
         estimatedItemSize={140}
         {...(openAnchorKey ? { anchorItem: { type: "user-message", key: openAnchorKey } } : {})}
-        {...(decisionKey
-          ? {
-              anchorItem: {
-                type: "activity-group" as const,
-                key: decisionKey,
-                alignment: decisionAlignment,
-              },
-            }
-          : {})} // fork: inbox search
         // UIKit insets top/bottom safe area; KeyboardInset covers the composer up to its top edge.
         contentPadding={{
           left: contentSidesLeft,
@@ -2137,18 +2092,9 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
           bottom: 12,
         }}
         layout={{ flex: 1 }}
-        onScroll={measureQuestions} // fork: inbox
       />
     ),
-    [
-      rows,
-      openAnchorKey,
-      contentSidesLeft,
-      contentSidesRight,
-      decisionKey,
-      decisionAlignment,
-      measureQuestions,
-    ],
+    [rows, openAnchorKey, contentSidesLeft, contentSidesRight],
   );
 
   const showEmptyPlaceholder =
@@ -2165,7 +2111,9 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
   return (
     <TimelineContext.Provider value={actions}>
       {/* fork: inbox */}
-      <ForkQuestionsContext value={questions}>{timeline}</ForkQuestionsContext>
+      <ForkTimeline actions={actions} fork={fork}>
+        {timeline}
+      </ForkTimeline>
       {showEmptyPlaceholder ? (
         <EmptyThreadPlaceholder left={contentSidesLeft} right={contentSidesRight} />
       ) : null}
