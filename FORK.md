@@ -158,7 +158,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/mcp/OrchestratorMcpService.ts` | one-shot: `create_threads` attaches the record; bots: `t3_thread_send` hands `mode: "inbox"` to `forkBotInboxSend`; bots: `t3_thread_list` filters by owning bot thread or lists open threads with none; list items carry `ownerBotThreadId` and `archived`; comma-drafts: thread reads summarize a `comma_draft` item; scheduled-task-model: expose and update `modelSelection` on scheduled tasks; cross-project-delegate: allow local `delegate_task` to target another local project; collab: list items carry `coOwnerBotThreadIds`; scheduled-task-gate-script: pass `gateScript` through `scheduleTask`/`listScheduledTasks` behind `requireGateScriptAccess` |
 | `apps/server/src/mcp/OrchestratorMcpService.test.ts` | bots: `t3_thread_send` results carry an optional `runId` because inbox sends start no run, so the reused-key test asserts it |
 | `apps/server/src/cli/thread.ts` | bots: `thread send --wait` follows a run only when the send names one; cli-send-mode: `--mode <auto\|queue\|inbox>` forwards directly to `t3_thread_send` without touching pending questions |
-| `apps/server/src/workflows/WorkflowAgentLinks.ts` | bots: a linked send that names no run fails the step |
+| `apps/server/src/workflows/WorkflowAgentLinks.ts` | bots: a linked send that names no run fails the step; live-turn-guard: treat `thread_not_found`/`run_not_found` as stopped in `result()` via `forkWorkflowReliability.ts` |
 | `apps/server/src/mcp/toolkits/project/tools.ts` | one-shot: `settleWhenDone` on `t3_thread_launch`; thread-project-move: `t3_thread_move_project` tool |
 | `apps/server/src/mcp/toolkits/project/handlers.ts` | one-shot: `t3_thread_launch` attaches the record; thread-project-move: `t3_thread_move_project` handler; bots: a bot thread owns the thread it launches |
 | `apps/server/src/mcp/toolkits/orchestrator/handlers.ts` | bots: a bot thread owns the threads `create_threads` starts; scheduled-task-model: forward `modelSelection` on `schedule_task` updates; scheduled-task-gate-script: forward `gateScript` on `schedule_task` |
@@ -473,7 +473,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/stories/DelegatedTasks.story.ts` | live-turn-guard: verify failed delegated completion wakes are noted on the parent's next turn |
 | `apps/server/src/provider/acp/AntigravityProtocol.ts` | live-turn-guard: do not release deferred steers on step 1's own `tool_call` after `usage_update` |
 | `apps/server/src/orchestration-v2/Adapters/AntigravityAdapter.test.ts` | live-turn-guard: verify idle-exit `background_work.lost`, steer acceptance/step-1 tool boundary, and deferred outcome checks |
-| `apps/server/src/scheduledTasks/ScheduledTaskService.ts` | live-turn-guard: retry failed `once` scheduled tasks within a bounded window via `forkOnceRetry.ts` when no command receipt exists |
+| `apps/server/src/scheduledTasks/ScheduledTaskService.ts` | live-turn-guard: retry failed `once` scheduled tasks within a bounded window via `forkOnceRetry.ts` when no command receipt exists; persist accepted immediate webhooks in `scheduled_task_webhook_pending` via `forkImmediateWebhookQueue.ts` so restarts recover them |
 | `apps/server/src/scheduledTasks/ScheduledTaskService.test.ts` | live-turn-guard: verify transient failed `once` scheduled tasks schedule a bounded retry |
 | `apps/server/src/persistence/AuthSessions.ts` | live-turn-guard: exclude the caller's own proof-key thumbprint chain when revoking other sessions so renewed DPoP sockets stay alive |
 | `apps/server/src/requestUrl.ts` | live-turn-guard: parse comma-separated and mixed-case `x-forwarded-proto` headers |
@@ -501,5 +501,8 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/provider/ProviderRegistry.ts` | live-turn-guard: keep `refreshAll` claim-and-fork uninterruptible via `forkProviderRegistryRefresh.ts` |
 | `apps/server/src/orchestration-v2/StepRetention.ts` | live-turn-guard: track compacted output watermarks per `(thread_id, provider_thread_id)` with `(ordinal, turn_item_id)` pagination via `forkStepRetention.ts` |
 | `apps/server/src/orchestration-v2/ProjectionMaintenance.ts` | live-turn-guard: delete all per-provider-thread `expired-output` marks on purge via `forkDeleteExpiredOutputMarks` |
+| `apps/server/src/workflows/WorkflowAgentThreads.ts` | live-turn-guard: treat deleted local workflow threads as stopped and follow moved local project IDs via `forkWorkflowReliability.ts` |
+| `apps/server/src/workflows/WorkflowEngine.ts` | live-turn-guard: honor `pruneTriggers` to preserve trigger watermarks across partial loads and return idempotent `202` for pruned skipped webhooks via `forkWorkflowReliability.ts` |
+| `apps/server/src/workflows/WorkflowRuntime.ts` | live-turn-guard: disable `pruneTriggers` when workflow files are broken, held, or transiently unreadable |
 
 <!-- prettier-ignore-end -->

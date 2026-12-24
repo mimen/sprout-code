@@ -13,6 +13,7 @@ import {
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2Run,
+  type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
 } from "@t3tools/contracts/orchestrationV2";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
@@ -300,6 +301,103 @@ export function forkBotPick(
     ? undefined
     : selection;
 }
+
+export const makeOrchestratorBotRouting = <
+  P extends Pick<OrchestrationV2ThreadProjection, "thread" | "runs" | "turnItems" | "messages">,
+  InterruptErr,
+  CommandRef,
+  MappedErr,
+>(
+  hasRunInterruptRequest: (
+    threadId: ThreadId,
+    runId: RunId,
+  ) => Effect.Effect<boolean, InterruptErr>,
+  forkBotLimits: ForkBotLimits["Service"] | undefined,
+  applyToProjection: (projection: P, event: OrchestrationV2DomainEvent) => P,
+  isActiveRun: (run: OrchestrationV2Run) => boolean,
+  mapDispatchError: (
+    command: CommandRef,
+  ) => <A>(
+    effect: Effect.Effect<A, InterruptErr | SqlError.SqlError>,
+  ) => Effect.Effect<A, MappedErr>,
+) => {
+  const placeForkBot = Effect.fnUntraced(function* (
+    projection: Pick<OrchestrationV2ThreadProjection, "thread" | "runs" | "turnItems" | "messages">,
+    pick: ModelSelection | undefined,
+    startsWork = true,
+  ) {
+    const limitedRun = limitedForkBotRun(projection);
+    const owedRun =
+      limitedRun === null || (yield* hasRunInterruptRequest(projection.thread.id, limitedRun.id))
+        ? null
+        : limitedRun;
+    const placed = yield* (
+      forkBotLimits?.place(projection.thread, { pick, idle: !startsWork && owedRun === null }) ??
+      Effect.succeed(null)
+    );
+    return placed === null
+      ? null
+      : { ...placed, owedRun, held: placed.waiting || owedRun !== null };
+  });
+
+  const routeBotTurn = Effect.fnUntraced(function* <
+    C extends CommandRef & {
+      readonly threadId: ThreadId;
+      readonly messageId: string;
+      readonly modelSelection?: ModelSelection | undefined;
+      readonly idleCompaction?: unknown;
+      readonly manualContinuationOfRunId?: RunId | undefined;
+      readonly restartContinuationOfRunId?: RunId | undefined;
+      readonly usageLimitContinuationOfRunId?: RunId | undefined;
+      readonly steerFollowUpOfRunId?: RunId | undefined;
+    },
+    EmitErr,
+  >(
+    projection: P,
+    command: C,
+    emit: (
+      event: Omit<OrchestrationV2DomainEvent, "id">,
+    ) => Effect.Effect<OrchestrationV2DomainEvent, EmitErr>,
+  ) {
+    let nextProjection = projection;
+    let nextCommand = command;
+    let held = false;
+    const botTakeover = forkBotTakeoverSource(nextCommand.messageId);
+    if (botTakeover !== null) {
+      if (!forkBotTakeoverStands(nextProjection, botTakeover)) {
+        yield* emit({
+          type: "thread.metadata-updated",
+          threadId: nextCommand.threadId,
+          occurredAt: yield* DateTime.now,
+          payload: nextProjection.thread,
+        });
+        return { aborted: true as const, projection: nextProjection, command: nextCommand, held };
+      }
+    } else if (nextProjection.runs.some(isActiveRun)) {
+      const pick = forkBotPick(nextProjection.thread, nextCommand.modelSelection);
+      if (pick !== nextCommand.modelSelection)
+        nextCommand = { ...nextCommand, modelSelection: pick };
+    } else if (
+      nextCommand.idleCompaction === undefined &&
+      nextCommand.manualContinuationOfRunId === undefined &&
+      nextCommand.restartContinuationOfRunId === undefined &&
+      nextCommand.usageLimitContinuationOfRunId === undefined &&
+      nextCommand.steerFollowUpOfRunId === undefined
+    ) {
+      const bot = yield* mapDispatchError(nextCommand)(
+        placeForkBot(nextProjection, nextCommand.modelSelection),
+      );
+      for (const placed of bot?.events ?? []) {
+        nextProjection = applyToProjection(nextProjection, yield* emit(placed));
+      }
+      if (bot?.limited) nextCommand = { ...nextCommand, modelSelection: undefined };
+      held = bot?.held === true;
+    }
+    return { aborted: false as const, projection: nextProjection, command: nextCommand, held };
+  });
+
+  return { placeForkBot, routeBotTurn };
+};
 
 export interface ForkBotPlacement {
   /** The thread as the next run needs it: its selection, and the marker that explains it. */

@@ -3081,25 +3081,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const rewindStarts = new Map<ThreadId, { runId: RunId; selected: boolean }>();
 
   // fork: bots. Null when T3's own rules apply unchanged.
-  const placeForkBot = Effect.fnUntraced(function* (
-    projection: Pick<OrchestrationV2ThreadProjection, "thread" | "runs" | "turnItems" | "messages">,
-    pick: ModelSelection | undefined,
-    startsWork = true,
-  ) {
-    const limitedRun = ForkBotLimits.limitedForkBotRun(projection);
-    const owedRun =
-      limitedRun === null ||
-      (yield* projectionStore.hasRunInterruptRequest(projection.thread.id, limitedRun.id))
-        ? null
-        : limitedRun;
-    const placed = yield* (
-      forkBotLimits?.place(projection.thread, { pick, idle: !startsWork && owedRun === null }) ??
-      Effect.succeed(null)
-    );
-    return placed === null
-      ? null
-      : { ...placed, owedRun, held: placed.waiting || owedRun !== null };
-  });
+  const { placeForkBot, routeBotTurn: routeBot } = ForkBotLimits.makeOrchestratorBotRouting(
+    projectionStore.hasRunInterruptRequest,
+    forkBotLimits,
+    applyToProjection,
+    isActiveRun,
+    mapDispatchError,
+  );
 
   const startNextQueuedRunOnce = Effect.fn("Orchestrator.startNextQueuedRun")(
     function* (
@@ -9017,40 +9005,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       return;
     }
     // fork: bots. Decide where a bot's work goes before anything reads the thread's model.
-    let botHeld = false;
-    const botTakeover = ForkBotLimits.forkBotTakeoverSource(command.messageId);
-    if (botTakeover !== null) {
-      if (!ForkBotLimits.forkBotTakeoverStands(projection, botTakeover)) {
-        yield* emit(
-          events,
-          command,
-        )({
-          type: "thread.metadata-updated",
-          threadId: command.threadId,
-          occurredAt: yield* DateTime.now,
-          payload: projection.thread,
-        });
-        return;
-      }
-    } else if (projection.runs.some(isActiveRun)) {
-      const pick = ForkBotLimits.forkBotPick(projection.thread, command.modelSelection);
-      if (pick !== command.modelSelection) command = { ...command, modelSelection: pick };
-    } else if (
-      command.idleCompaction === undefined &&
-      command.manualContinuationOfRunId === undefined &&
-      command.restartContinuationOfRunId === undefined &&
-      command.usageLimitContinuationOfRunId === undefined &&
-      command.steerFollowUpOfRunId === undefined
-    ) {
-      const bot = yield* placeForkBot(projection, command.modelSelection).pipe(
-        mapDispatchError(command),
-      );
-      for (const placed of bot?.events ?? []) {
-        projection = applyToProjection(projection, yield* emit(events, command)(placed));
-      }
-      if (bot?.limited) command = { ...command, modelSelection: undefined };
-      botHeld = bot?.held === true;
-    }
+    const b = yield* routeBot(projection, command, emit(events, command));
+    if (b.aborted) return;
+    ({ projection, command } = b);
+    const botHeld = b.held;
     const destination = command.modelSelection ?? projection.thread.modelSelection;
     const queuedDestination =
       command.modelSelection === undefined ? queueTailModelSelection(projection) : destination;

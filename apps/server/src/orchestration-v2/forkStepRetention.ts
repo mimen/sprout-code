@@ -38,6 +38,23 @@ export const forkDeleteExpiredOutputMarks = (
  * (ordinal, turn_item_id) keyset pagination so provider-thread switches, late-finishing
  * commands covered by a subsequent compaction, and ordinal ties never leak unexpired outputs.
  */
+export const forkMakeExpireCompactedOutput =
+  (
+    sql: SqlClient.SqlClient,
+    expiredOutputMarkPrefix: string,
+    protectedThread: Statement.Fragment,
+    unread: Statement.Fragment,
+  ) =>
+  (now: DateTime.Utc, betweenPages: Effect.Effect<void>) =>
+    forkExpireCompactedOutput(
+      sql,
+      expiredOutputMarkPrefix,
+      protectedThread,
+      unread,
+      now,
+      betweenPages,
+    );
+
 export const forkExpireCompactedOutput = Effect.fnUntraced(function* (
   sql: SqlClient.SqlClient,
   expiredOutputMarkPrefix: string,

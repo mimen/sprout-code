@@ -5,7 +5,7 @@ import type * as SqlClient from "effect/sql/SqlClient";
 
 import { DEFERRED_WORK_ITEM_TYPES, STEP_NODE_ITEM_TYPES } from "./threadHistoryPaging.ts";
 // fork: live-turn-guard
-import { forkExpireCompactedOutput } from "./forkStepRetention.ts";
+import { forkMakeExpireCompactedOutput } from "./forkStepRetention.ts";
 
 // A subagent's answer is stored in its parent, so its own steps age out first.
 const SUBAGENT_IDLE_DAYS = 2;
@@ -152,15 +152,12 @@ export const makeStepRetention = (sql: SqlClient.SqlClient) => {
   });
 
   // fork: live-turn-guard
-  const expireCompactedOutput = (now: DateTime.Utc, betweenPages: Effect.Effect<void>) =>
-    forkExpireCompactedOutput(
-      sql,
-      expiredOutputMark(""),
-      protectedThread,
-      unread,
-      now,
-      betweenPages,
-    );
+  const expireCompactedOutput = forkMakeExpireCompactedOutput(
+    sql,
+    expiredOutputMark(""),
+    protectedThread,
+    unread,
+  );
 
   /**
    * A finished step's node repeats its item, so `withStepNodes` in ProjectionStore rebuilds it for
