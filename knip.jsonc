@@ -47,6 +47,7 @@
         "e2e.config.ts",
         "prove-scenario.ts",
         "fork/prove.ts", // fork: fork-rules
+        "fork/screens.ts", // fork: fork-rules
         "scenarios/*.ts",
         "setup-worktree.ts",
         "sign-macos.ts",
