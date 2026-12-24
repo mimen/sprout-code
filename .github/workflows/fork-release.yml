@@ -22,6 +22,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
+        with:
+          # The guard compares against an earlier fork release and its upstream base.
+          fetch-depth: 0
+      - name: Add upstream remote
+        run: git remote get-url upstream >/dev/null 2>&1 || git remote add upstream https://github.com/pingdotgg/t3code.git
       - name: Check
         run: scripts/fork/check.sh
 
