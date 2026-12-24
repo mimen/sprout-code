@@ -201,22 +201,21 @@ export function ProviderAccount({
     id: `method:${method.id}`,
     title: method.name,
   }));
-  const removableMethods = methods.filter((method) => method.canRemove);
-  const removeActions: MenuAction[] =
-    removableMethods.length && !inbox // fork: inbox
-      ? [
-          {
-            id: "remove",
-            title: gt`Remove incomplete connection`,
-            attributes: { disabled: disabled || active || !canRemoveMethod },
-            subactions: removableMethods.map((method) => ({
-              id: `remove:${method.id}`,
-              title: method.name,
-              attributes: { destructive: true, disabled: disabled || active || !canRemoveMethod },
-            })),
-          },
-        ]
-      : [];
+  const removableMethods = methods.filter((method) => !inbox && method.canRemove); // fork: inbox
+  const removeActions: MenuAction[] = removableMethods.length
+    ? [
+        {
+          id: "remove",
+          title: gt`Remove incomplete connection`,
+          attributes: { disabled: disabled || active || !canRemoveMethod },
+          subactions: removableMethods.map((method) => ({
+            id: `remove:${method.id}`,
+            title: method.name,
+            attributes: { destructive: true, disabled: disabled || active || !canRemoveMethod },
+          })),
+        },
+      ]
+    : [];
   function startSignIn(methodId?: string) {
     void run(() => start(methodId ? { environmentId, input: { instanceId, methodId } } : target));
   }
