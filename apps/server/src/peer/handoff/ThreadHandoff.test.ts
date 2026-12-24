@@ -33,6 +33,7 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as SqlClient from "effect/sql/SqlClient"; // fork: bots
 
 import { ATTACHMENT_UPLOAD_ROUTE_PREFIX } from "../../assets/AttachmentUpload.ts";
 import * as AssetSigner from "../../assets/AssetSigner.ts";
@@ -439,6 +440,7 @@ const makeLaptop = (
       orchestrator: Context.get(core, Orchestrator.OrchestratorV2),
       threads: Context.get(core, ThreadManagement.ThreadManagementService),
       handoff: Context.get(here, ThreadHandoff.ThreadHandoff),
+      sql: Context.get(linking, SqlClient.SqlClient), // fork: bots
     };
   });
 
@@ -2016,6 +2018,60 @@ it.live(
         yield* a.handoff.settle(threadId);
         const after = yield* a.orchestrator.getThreadProjection(threadId);
         expect(after.thread.handoff?.state).toBe("failed");
+      }),
+    ).pipe(Effect.provide(layerTestHost)),
+);
+
+it.live(
+  "includes enabled thread-bound scheduled tasks in the destination continuation prompt (D3)",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const path = yield* Path.Path;
+        const { root, laptopRepo, boxRepo } = yield* makeRepos;
+        const turns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+        const b = yield* serveBox(boxRepo, path.join(root, "box-state"), turns);
+        const a = yield* makeLaptop(laptopRepo, turns);
+        yield* linkTo(a.links, b, "full-access");
+        yield* createThread(a, laptopRepo);
+        const nowIso = DateTime.formatIso(yield* DateTime.now);
+        yield* a.sql`
+          INSERT INTO scheduled_tasks ${a.sql.insert({
+            task_id: "task:handoff-d3",
+            title: "Nightly check",
+            prompt: "Run health sweep",
+            enabled: 1,
+            schedule_json: '{"type":"interval","everyMs":3600000}',
+            project_id: "project:laptop",
+            thread_id: threadId,
+            workspace_strategy_json: '{"type":"root"}',
+            model_selection_json: '{"instanceId":"codex","model":"gpt-5.4"}',
+            runtime_mode: "full-access",
+            interaction_mode: "default",
+            created_by: "user",
+            creation_source: "web",
+            created_at: nowIso,
+            updated_at: nowIso,
+            next_run_at: nowIso,
+            last_run_at: null,
+            last_run_status: "never",
+            last_run_error: null,
+            run_count: 0,
+          })}
+        `;
+        const moved = yield* a.handoff.start({
+          threadId,
+          environmentId: box.environmentId,
+          projectId: ProjectId.make("project:box"),
+        });
+        expect(moved.state).toBe("departed");
+        if (moved.state !== "departed") return;
+        yield* idle(b.orchestrator, moved.threadId);
+        const captured = yield* Ref.get(turns);
+        const promptText = captured.map((turn) => turn.text).join("\n");
+        expect(promptText).toContain("Scheduled tasks on the source machine");
+        expect(promptText).toContain("Nightly check");
+        expect(promptText).toContain("Run health sweep");
       }),
     ).pipe(Effect.provide(layerTestHost)),
 );

@@ -1,3 +1,4 @@
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import type {
   OrchestrationV2AppThread,
@@ -6,6 +7,7 @@ import type {
 import { isPullRequestWatchTask } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import type * as SqlClient from "effect/sql/SqlClient";
 
 export const BOT_HANDOFF_REFUSAL = "Bot threads stay on their machine and cannot be moved.";
 
@@ -98,3 +100,56 @@ export const forkRefusedHandoffOptions = <
   })),
   scratch: false,
 });
+
+const MAX_SCHEDULE_NOTICE_CHARS = 4_000;
+const MAX_SCHEDULE_PROMPT_CHARS = 240;
+
+/** Builds a bounded notice describing enabled schedules bound to a moving thread. */
+export const forkScheduleHandoffNotice = (
+  sqlOpt: Option.Option<SqlClient.SqlClient>,
+  threadId: ThreadId,
+): Effect.Effect<string> => {
+  if (Option.isNone(sqlOpt)) return Effect.succeed("");
+  const sql = sqlOpt.value;
+  return sql<{
+    readonly task_id: string;
+    readonly title: string;
+    readonly prompt: string;
+    readonly schedule_json: string;
+  }>`
+    SELECT task_id, title, prompt, schedule_json
+    FROM scheduled_tasks
+    WHERE thread_id = ${threadId} AND enabled = 1
+    ORDER BY task_id
+  `.pipe(
+    Effect.map((rows) => {
+      if (rows.length === 0) return "";
+      const items = rows.map((row) => {
+        const prompt = row.prompt.replaceAll(/\s+/g, " ").trim();
+        const clipped =
+          prompt.length > MAX_SCHEDULE_PROMPT_CHARS
+            ? `${prompt.slice(0, MAX_SCHEDULE_PROMPT_CHARS - 1)}…`
+            : prompt;
+        return `- ${row.title} (${row.task_id}, schedule ${row.schedule_json}): ${clipped}`;
+      });
+      const raw = [
+        "\n\nScheduled tasks on the source machine were disabled by this move. Recreate them here if you have permission, or tell the user if you cannot:",
+        ...items,
+      ].join("\n");
+      return raw.length > MAX_SCHEDULE_NOTICE_CHARS
+        ? `${raw.slice(0, MAX_SCHEDULE_NOTICE_CHARS - 1)}…`
+        : raw;
+    }),
+    Effect.orElseSucceed(() => ""),
+  );
+};
+
+export const forkBuildContinuationPrompt = (
+  continuation: string,
+  lfsNotice: string,
+  scheduleNotice: string,
+): string => {
+  const suffix = `${lfsNotice}${scheduleNotice}`;
+  const budget = Math.max(0, 120_000 - suffix.length);
+  return `${continuation.slice(0, budget)}${suffix}`;
+};

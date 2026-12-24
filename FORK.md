@@ -151,7 +151,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/desktop/src/app/DesktopAppIdentity.test.ts` | identity: expects the fork's profile and name |
 | `apps/desktop/src/app/DesktopClerk.test.ts` | identity: expects the fork's profile directory |
 | `packages/shared/package.json` | one-shot: `./forkOneShot` subpath export |
-| `apps/server/src/orchestration-v2/ProviderTurnStartService.ts` | one-shot: prepends the hidden instruction to the provider text; device-sender: carried upstream #20112, drop on merge; bots: recovery handoff passes the bot thread so scheduled fresh runs bound history |
+| `apps/server/src/orchestration-v2/ProviderTurnStartService.ts` | one-shot: prepends the hidden instruction to the provider text; device-sender: carried upstream #20112, drop on merge; bots: recovery handoff passes the bot thread so scheduled fresh runs bound history; live-turn-guard: note failed delegated completion wakes on the parent's next turn via `forkUndeliveredDelegatedTasks.ts` |
 | `apps/server/src/serverSettings.ts` | env-name: migrates saved environment names before other migrations rewrite the settings file |
 | `apps/server/src/server.ts` | stale-picker: closes abandoned pickers; server: starts the services and jobs in `forkServer.ts`; collab: includes the collaboration reactor; crash-resume: resumes interrupted agents |
 | `packages/contracts/src/orchestratorMcp.ts` | one-shot: `settleWhenDone` on `create_threads` entries; bots: `inbox` send mode and delivery, so `runId` and `status` are optional; bots: `ownerBotThreadId` list filter, and `ownerBotThreadId` and `archived` on list items; scheduled-task-model: `modelSelection` on scheduled task list/create/update schemas; collab: `coOwnerBotThreadIds` on list items; scheduled-task-gate-script: expose optional `gateScript` on `schedule_task` and `list_scheduled_tasks` |
@@ -463,16 +463,17 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/web/src/components/CustomSnoozeDialog.tsx` | natural-snooze: mounts `ForkSnoozeField` above the date/time and duration controls |
 | `apps/server/testkit/story/ProviderEvents.ts` | bots: allow `turnFailed` to carry `retryable: null` so outage stories match adapters |
 | `apps/desktop/src/electron/ElectronUpdater.ts` | auto-update: track macOS autoInstallOnAppQuit staging in `forkMacPrepareInstall.ts` so clicking install right after download does not call native `checkForUpdates()` twice |
-| `apps/server/src/peer/handoff/ThreadHandoff.ts` | bots: refuse moving bot threads and non-PR-watch background commands via `forkThreadHandoffGuard.ts`; preserve attachment notices and fail unlinked confirming moves |
-| `apps/server/src/peer/handoff/ThreadHandoff.test.ts` | bots: verify background-command refusal, bot-move refusal, attachment notices, and unlinked confirming move failure |
+| `apps/server/src/peer/handoff/ThreadHandoff.ts` | bots: refuse moving bot threads and non-PR-watch background commands via `forkThreadHandoffGuard.ts`; preserve attachment notices, include source schedule notices, and fail unlinked confirming moves |
+| `apps/server/src/peer/handoff/ThreadHandoff.test.ts` | bots: verify background-command refusal, bot-move refusal, attachment notices, schedule handoff notices, and unlinked confirming move failure |
 | `packages/client-runtime/src/state/peerLinks.ts` | bots: `threadCanMoveNow` excludes bot threads and non-PR-watch background work |
 | `apps/server/src/peer/handoff/HandoffGit.ts` | live-turn-guard: use `lstat` so force-added ignored directory/broken symlinks survive handoff pack |
 | `apps/server/src/peer/handoff/HandoffGit.test.ts` | live-turn-guard: verify force-added ignored directory/broken symlinks survive handoff pack |
 | `apps/server/stories/QueueAndHolds.story.ts` | live-turn-guard: verify promoting held queued messages clears `queueHeld` |
 | `apps/server/src/orchestration-v2/DelegateLaunches.ts` | live-turn-guard: carried upstream #59725 quota-hold revalidation via `forkDelegateQuotaRevalidate.ts`, drop on merge |
-| `apps/server/src/orchestration-v2/ProviderTurnStartService.ts` | live-turn-guard: note failed delegated completion wakes on the parent's next turn via `forkUndeliveredDelegatedTasks.ts` |
 | `apps/server/stories/DelegatedTasks.story.ts` | live-turn-guard: verify failed delegated completion wakes are noted on the parent's next turn |
 | `apps/server/src/provider/acp/AntigravityProtocol.ts` | live-turn-guard: do not release deferred steers on step 1's own `tool_call` after `usage_update` |
 | `apps/server/src/orchestration-v2/Adapters/AntigravityAdapter.test.ts` | live-turn-guard: verify idle-exit `background_work.lost`, steer acceptance/step-1 tool boundary, and deferred outcome checks |
+| `apps/server/src/scheduledTasks/ScheduledTaskService.ts` | live-turn-guard: retry failed `once` scheduled tasks within a bounded window via `forkOnceRetry.ts` when no command receipt exists |
+| `apps/server/src/scheduledTasks/ScheduledTaskService.test.ts` | live-turn-guard: verify transient failed `once` scheduled tasks schedule a bounded retry |
 
 <!-- prettier-ignore-end -->
