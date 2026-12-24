@@ -29,7 +29,9 @@ function silentWavUrl(seconds: number) {
 
 it("seeks compact audio from its scrubber", async () => {
   await using screen = await render(<AudioPreview compact name="clip.wav" src={silentWavUrl(4)} />);
-  await screen.getByRole("slider", { name: "Seek clip.wav" }).fill("3");
+  const scrubber = screen.getByRole("slider", { name: "Seek clip.wav" });
+  await expect.element(scrubber, { timeout: 5_000 }).toBeVisible();
+  await scrubber.fill("3");
   expect(screen.container.querySelector("audio")!.currentTime).toBe(3);
   await expect.element(screen.getByText("0:03 / 0:04")).toBeVisible();
 });
