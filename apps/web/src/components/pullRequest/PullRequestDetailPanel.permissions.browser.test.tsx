@@ -14,7 +14,6 @@ import { page, userEvent } from "vite-plus/test/browser";
 import { ToastProvider } from "~/components/ui/toast";
 import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { readPendingWorkspaceDefault } from "~/lib/draftWorkspaceDefaults";
-import { testInboxLanding } from "./forkInboxLanding.testkit"; // fork: inbox
 import { act, render } from "../../../test/render";
 
 const { command, executeQuery, newThread, permissions, prepareThread, reads, shown } = vi.hoisted(
@@ -95,6 +94,7 @@ import { BackgroundThreadContext } from "../chat/backgroundThread";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { pullRequestEnvironment } from "~/state/pullRequests";
 import { useGuideRunStore } from "./guide/guideRunStore";
+import { testInboxLanding } from "./forkInboxLanding.testkit"; // fork: inbox
 import { PullRequestDetailPanel } from "./PullRequestDetailPanel";
 
 const detail: PullRequestDetailView = {
