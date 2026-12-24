@@ -45,9 +45,10 @@ import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orches
 import type { SecretProviderId } from "@t3tools/contracts/secretReference";
 import type { ServerSettings } from "@t3tools/contracts/settings";
 import { msg } from "gt-i18n";
-import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Text, View } from "nitro-ui-renderer";
 
+import type { ReactNode } from "react"; // fork: inbox
 import { m as mNow, useMessages } from "../../i18n/messages.ts";
 import { openUrl } from "../../platform/native.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
@@ -139,6 +140,13 @@ export function Chip(props: {
   );
 }
 
+/** fork: inbox. A page says why above the card, and moves on once it is answered. */
+interface ForkSecretPage {
+  readonly header: ReactNode;
+  readonly onAnswered: () => void;
+}
+export { SecretRequestCard }; // fork: inbox
+
 const NO_SOURCES: ReadonlyArray<SecretRequestSource> = [];
 const EMPTY_SECRET_PROVIDERS: ServerSettings["secretProviders"] = {};
 const answerOptions = { reportFailure: false, reportDefect: false } as const;
@@ -158,13 +166,7 @@ export function fillPendingSecretRequest(
   return requests ? [...requests].reverse().some((fill) => fill(value, consume)) : false;
 }
 
-/** fork: inbox. A page says why above the card, and moves on once it is answered. */
-interface ForkSecretPage {
-  readonly header: ReactNode;
-  readonly onAnswered: () => void;
-}
-
-export function SecretRequestCard(props: {
+function SecretRequestCard(props: {
   readonly environmentId: EnvironmentId;
   readonly projectedItem: OrchestrationV2ProjectedTurnItem;
   readonly forkPage?: ForkSecretPage; // fork: inbox

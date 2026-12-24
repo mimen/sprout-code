@@ -146,9 +146,9 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
   const gt = useGT();
   const { colorScheme } = useControlTheme();
   const count = props.pendingUserInput.questions.length;
-  const signIn = props.pendingUserInput.questions[0]?.forkSignInInstanceId; // fork: inbox
   const canRespond = props.pendingUserInput.responseCapability !== "not_resumable";
   const isResponding = props.respondingUserInputId === props.pendingUserInput.requestId;
+  const signIn = props.pendingUserInput.questions[0]?.forkSignInInstanceId; // fork: inbox
   const responseDisabled = !canRespond || isResponding;
   const setDirection = markdownFieldsDirection(
     props.pendingUserInput.questions.flatMap((question) => [
