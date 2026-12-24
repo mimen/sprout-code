@@ -362,23 +362,23 @@ export function lostEdits(cwd: string, merge: Merge): ReadonlyArray<LostEdit> {
     const back = returned(edit, at);
     if (back.length > 0) suspects.push({ edit, lost: back, reason: "old-lines-back" });
   }
-  let upstreamFiles: ReadonlySet<string> | undefined;
-  /** Upstream's own files that use a word now. The fork's files and tests can't hold a moved edit. */
-  const filesUsing = (word: string) => {
-    upstreamFiles ??= new Set(
-      lines(git(cwd, "ls-tree", "-r", "--name-only", merge.newUpstream)).filter(
-        (path) => isScript(path) && !isTest(path),
-      ),
-    );
-    const found = NodeChildProcess.spawnSync("git", ["grep", "-lFw", "-e", word, merge.after], {
+  if (suspects.length === 0) return [];
+  // A move changes its destination and leaves a difference from the new upstream file.
+  const changed = new Set(
+    lines(git(cwd, "diff", "--name-only", "--no-renames", merge.before, merge.after)),
+  );
+  const destinations = lines(
+    git(
       cwd,
-      encoding: "utf8",
-      maxBuffer: 1024 * 1024 * 1024,
-    });
-    return lines(found.stdout ?? "")
-      .map((line) => line.slice(line.indexOf(":") + 1))
-      .filter((path) => upstreamFiles!.has(path));
-  };
+      "diff",
+      "--name-only",
+      "--no-renames",
+      "--diff-filter=M",
+      merge.newUpstream,
+      merge.after,
+    ),
+  ).filter((path) => changed.has(path) && isScript(path) && !isTest(path));
+  const sources = readFiles(cwd, merge.after, destinations);
   const elsewhere = new Map<string, Versions>();
   const at = (path: string): Versions => {
     const known = elsewhere.get(path);
@@ -403,14 +403,17 @@ export function lostEdits(cwd: string, merge: Merge): ReadonlyArray<LostEdit> {
         const words = forkWords(line, here);
         // Without a word of the fork's own, a line could match anywhere and proves no move.
         if (words.length === 0) return false;
-        return words.every((word) =>
-          filesUsing(word).some((path) => {
-            if (path === nowAt(edit.path)) return false;
-            const count = (version: Version) => version.script?.words.get(word) ?? 0;
-            // More than upstream's own use and the fork's earlier edits there account for.
-            return count(at(path).after) > Math.max(0, expected(count, at(path)));
-          }),
-        );
+        const shape = shapeOf(tokensOf(line, here), here.before.script!.locals);
+        return destinations.some((path) => {
+          if (
+            path === nowAt(edit.path) ||
+            !words.every((word) => sources.get(path)?.includes(word))
+          )
+            return false;
+          const there = at(path);
+          const count = (v: Version) => (v.script ? occurrences(v.script.shape, shape) : 0);
+          return count(there.after) > Math.max(count(there.before), expected(count, there));
+        });
       });
   };
   return suspects.filter((suspect) => !moved(suspect));

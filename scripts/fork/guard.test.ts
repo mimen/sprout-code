@@ -120,6 +120,16 @@ describe("an update that dropped a fork edit", () => {
     expect(repo.lost()).toEqual([line.trim()]);
   });
 
+  it("does not mistake an unrelated fork export for a moved call", () => {
+    using repo = new Repo();
+    repo.setUp(withLines("apps/a.ts", TRIM, "  announceBot(threadId);"), {});
+    repo.update({
+      ...UPSTREAM,
+      "apps/b.ts": UPSTREAM["apps/b.ts"] + "export const announceBot = false;\n",
+    });
+    expect(repo.lost()).toEqual(["announceBot(threadId);"]);
+  });
+
   it("is refused when a local helper and its only call both went", () => {
     using repo = new Repo();
     const next = { "apps/b.ts": "export const other = 2;\n" };
