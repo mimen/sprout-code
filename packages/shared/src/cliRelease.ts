@@ -105,7 +105,7 @@ export function desktopUpdateChannelOf(version: string): "latest" | "nightly" {
 
 // fork: branding. Only desktop artifacts ship here. The standalone t3 CLI still comes from upstream.
 export function desktopDownloadPage(_channel: "latest" | "nightly"): string {
-  return "https://github.com/mimen/sprout-code/releases";
+  return "https://github.com/mimen/sproutcode/releases";
 }
 
 /**

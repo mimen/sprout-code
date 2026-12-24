@@ -1,7 +1,7 @@
 /**
  * fork: mobile-channel. The fork's own iOS app, installed beside the App Store one: its own
  * bundle id on team 458KZD965T, and its own Expo project (owner, slug, updates) so EAS builds
- * and over-the-air updates never touch upstream's. See mimen/sprout-code issue #4.
+ * and over-the-air updates never touch upstream's. See mimen/sproutcode issue #4.
  */
 export const FORK_MOBILE = {
   appName: "SproutCode",

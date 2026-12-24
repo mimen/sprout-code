@@ -10,18 +10,18 @@ Most of a change belongs in files that only the fork owns. A small hook in an up
 
 Take one-shot threads. The [server](../apps/server/src/server.ts) starts a [worker](../apps/server/src/orchestration-v2/ForkOneShotSettleReactor.ts) that listens for successful runs. The worker checks for a pin, unfinished work and pending questions before it settles a thread. If upstream changes how the server starts workers, I can move that call and keep the rules in one place.
 
-Some conflicts disappear when the fork stops editing a shared file. For example, [this change](https://github.com/mimen/sprout-code/commit/07a7d6c214e) left the web and mobile translation catalogs to upstream. Text added here uses its English source. The fork also has its [own README](README.md), which leaves the [original README](../README.md) intact.
+Some conflicts disappear when the fork stops editing a shared file. For example, [this change](https://github.com/mimen/sproutcode/commit/07a7d6c214e) left the web and mobile translation catalogs to upstream. Text added here uses its English source. The fork also has its [own README](README.md), which leaves the [original README](../README.md) intact.
 
 ## From a nightly tag to an installed build
 
-1. **Find the next update.** The nightly job checks which upstream tags have already merged into the fork. It takes pending updates in order on a separate branch. Git history records progress. [Here is a real merge](https://github.com/mimen/sprout-code/commit/8f2462e8e70).
+1. **Find the next update.** The nightly job checks which upstream tags have already merged into the fork. It takes pending updates in order on a separate branch. Git history records progress. [Here is a real merge](https://github.com/mimen/sproutcode/commit/8f2462e8e70).
 2. **Resolve conflicts.** When upstream moves code, keep its new structure and reconnect the fork's behavior there. The file list gives the reason for each edit. Record the resolutions in the merge commit so the next person can see the decisions.
 3. **Check the merged tree.** Run the [fork checks](../scripts/fork/check.sh) before advancing `main`. They include formatting, lint, types, selected desktop and build tests, and a check that the README and feature log cover the tags in [FORK.md](../FORK.md). A failed sync stays off `main`.
-4. **Ship from the fork.** A push to `main` starts the [release workflow](workflows/fork-release.yml). It repeats the checks before publishing a [desktop release](https://github.com/mimen/sprout-code/releases). Desktop downloads the update in the background and installs it on quit. The [iPhone step](../scripts/fork/mobile-release.sh) uses an over-the-air update when the native build matches. A native change needs a new build through TestFlight.
+4. **Ship from the fork.** A push to `main` starts the [release workflow](workflows/fork-release.yml). It repeats the checks before publishing a [desktop release](https://github.com/mimen/sproutcode/releases). Desktop downloads the update in the background and installs it on quit. The [iPhone step](../scripts/fork/mobile-release.sh) uses an over-the-air update when the native build matches. A native change needs a new build through TestFlight.
 
 ## Why the internal names stay put
 
-SproutCode uses its own [artwork](../assets/sprout) and [release feed](https://github.com/mimen/sprout-code/releases). Its [desktop identity](../scripts/lib/fork-identity.ts) keeps the bundle ID, profile and state paths of the earlier fork. Its [mobile identity](../apps/mobile/app.config.fork.ts) keeps the same signing and update project. Changing those identifiers could turn an upgrade into a separate install.
+SproutCode uses its own [artwork](../assets/sprout) and [release feed](https://github.com/mimen/sproutcode/releases). Its [desktop identity](../scripts/lib/fork-identity.ts) keeps the bundle ID, profile and state paths of the earlier fork. Its [mobile identity](../apps/mobile/app.config.fork.ts) keeps the same signing and update project. Changing those identifiers could turn an upgrade into a separate install.
 
 The build replaces the product name in first-party interface copy. For translated messages, the [catalog helper](../packages/client-runtime/fork/brandCatalog.cjs) preserves upstream keys and adds lookup keys for the new name. Upstream translation files stay untouched. The `t3` command, protocol names and T3 Connect keep their existing names.
 

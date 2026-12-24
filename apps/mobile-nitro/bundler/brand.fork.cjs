@@ -24,7 +24,7 @@ function brandSource(code, filename) {
 
 module.exports = function sproutBrand() {
   return {
-    name: "sprout-code",
+    name: "sproutcode",
     transform(code, id) {
       const result = brandSource(code, id);
       return result === code ? null : result;
