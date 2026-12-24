@@ -225,7 +225,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts` | bots: launch helper takes turn overrides; bot brief tests; inbox: prefer T3 questions and route connected Inbox tools in Claude Plan mode |
 | `apps/server/src/mcp/toolkits/thread/handlers.ts` | bots: `set_bot` and `clear_bot` on `t3_thread_organize`; `t3_bot_status` handler; bots: `set_owner` and `clear_owner` dispatch `thread.owner.set`; inbox: register scoped decision tools and exclude non-blocking message-mode Inbox requests from `t3_pending_request` list; collab: `add_owner` and `remove_owner` dispatch `thread.owner.edit` |
 | `packages/provider-core/src/server/ProviderAdapter.ts` | bots: `botInstructions` on the turn input |
-| `packages/provider-acp/src/server/adapter.ts` | bots: passes `botInstructions` to runtime instructions |
+| `packages/provider-acp/src/server/adapter.ts` | bots: passes `botInstructions` to runtime instructions; live-turn-guard: emit `background_work.lost` on idle exit, report steer acceptance, and check deferred/continuation prompt outcomes via `forkAcpReliability.ts` |
 | `packages/provider-cursor/src/server/adapter.ts` | bots: passes `botInstructions` to runtime instructions |
 | `packages/provider-muse/src/server/adapter.ts` | bots: passes `botInstructions` to runtime instructions |
 | `packages/provider-opencode/src/server/adapter.ts` | bots: carries `botInstructions` into the system prompt |
@@ -472,5 +472,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/orchestration-v2/DelegateLaunches.ts` | live-turn-guard: carried upstream #59725 quota-hold revalidation via `forkDelegateQuotaRevalidate.ts`, drop on merge |
 | `apps/server/src/orchestration-v2/ProviderTurnStartService.ts` | live-turn-guard: note failed delegated completion wakes on the parent's next turn via `forkUndeliveredDelegatedTasks.ts` |
 | `apps/server/stories/DelegatedTasks.story.ts` | live-turn-guard: verify failed delegated completion wakes are noted on the parent's next turn |
+| `apps/server/src/provider/acp/AntigravityProtocol.ts` | live-turn-guard: do not release deferred steers on step 1's own `tool_call` after `usage_update` |
+| `apps/server/src/orchestration-v2/Adapters/AntigravityAdapter.test.ts` | live-turn-guard: verify idle-exit `background_work.lost`, steer acceptance/step-1 tool boundary, and deferred outcome checks |
 
 <!-- prettier-ignore-end -->
