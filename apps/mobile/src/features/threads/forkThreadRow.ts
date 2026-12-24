@@ -3,9 +3,15 @@ import type {
   EnvironmentProject,
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
-import { forkShownProject, type SidebarRowLayout } from "@t3tools/client-runtime/thread-row-layout";
+import {
+  forkShownProject,
+  forkThreadOwnerIds,
+  type SidebarRowLayout,
+} from "@t3tools/client-runtime/thread-row-layout";
+import type { ReactNode } from "react";
 
 import { cn } from "../../lib/cn";
+import type { ThreadRowItemContent } from "./thread-list-items";
 
 type Titled = { readonly title: string; readonly isScratch?: true };
 
@@ -44,6 +50,29 @@ export function forkBotIconInPlace(row: {
     )
   );
 }
+
+/** What a row says beyond upstream's: its bot, its owners, and no name for a missing project. */
+export function forkRowContent(
+  row: Parameters<typeof forkBotIconInPlace>[0] & { readonly preview?: boolean },
+): Pick<ThreadRowItemContent, "botId" | "owners" | "ownersInteractive"> &
+  Partial<Pick<ThreadRowItemContent, "project">> {
+  const { thread, rowLayout } = row;
+  const selecting = row.selectionMode === true;
+  return {
+    botId: forkBotIconInPlace(row) ? null : thread.botId,
+    owners: rowLayout.hidden.some((token) => token.id === "owner")
+      ? []
+      : forkThreadOwnerIds(thread),
+    ownersInteractive: !row.preview && !selecting,
+    project: forkShownProject(row.project, selecting && row.outline === undefined),
+  };
+}
+
+/** Takes the place of a compact status's words, which stay for screen readers. */
+export const ForkNoWords = (_words: {
+  readonly className?: string;
+  readonly children?: ReactNode;
+}) => null;
 
 /** A bot row's title without the bot's icon, which goes beside it and takes some of its width. */
 export const forkUnmarkedTitle = <Content extends { readonly titleClassName: string }>(

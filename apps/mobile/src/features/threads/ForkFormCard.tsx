@@ -1,0 +1,66 @@
+import type {
+  ThreadPendingUserInput,
+  ThreadUserInputQuestion,
+} from "@t3tools/client-runtime/state/thread-requests";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { cloneElement, type ReactElement, type ReactNode } from "react";
+import { View } from "react-native";
+
+import { ForkInboxSignIn } from "./ForkInboxSignIn";
+import { ForkPreparedAction } from "./ForkPreparedAction";
+
+/**
+ * fork: inbox. A form's questions as its card draws them. Context takes the header's place, and a
+ * sign-in is done with its own button, so it has no answers.
+ */
+export function forkFormQuestions(
+  questions: ReadonlyArray<ThreadUserInputQuestion>,
+): ReadonlyArray<ThreadUserInputQuestion> {
+  const signIn = questions[0]?.forkSignInInstanceId !== undefined;
+  return questions.map((question) => ({
+    ...question,
+    ...(question.forkContext ? { header: "" } : {}),
+    ...(signIn ? { options: [], allowCustomAnswer: false } : {}),
+  }));
+}
+
+export const forkQuestionText = ({ question, forkContext }: ThreadUserInputQuestion) =>
+  forkContext ? `${question}\n\n${forkContext}` : question;
+
+/** What a question adds under its text: a prepared action or a sign-in. */
+export function ForkFormExtras(props: {
+  readonly thread: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
+  readonly request: ThreadPendingUserInput;
+  readonly question: ThreadUserInputQuestion;
+}) {
+  const { question } = props;
+  const { environmentId, threadId } = props.thread;
+  const threadRef = { environmentId, threadId };
+  const { requestId } = props.request;
+  return (
+    <>
+      <ForkPreparedAction threadRef={threadRef} requestId={requestId} question={question} />
+      {question.forkSignInInstanceId && (
+        <ForkInboxSignIn
+          threadRef={threadRef}
+          requestId={requestId}
+          questionId={question.id}
+          instanceId={question.forkSignInInstanceId}
+        />
+      )}
+    </>
+  );
+}
+
+/** The card's options without a box or lines around them, in rows of this size. */
+export const ForkPlainSection = (props: {
+  readonly children: ReadonlyArray<ReactElement<{ readonly className?: string | undefined }>>;
+}) => <View>{props.children.map((row) => cloneElement(row, { className: undefined }))}</View>;
+export const FORK_OPTION_ROW =
+  "min-h-[44px] flex-row items-center gap-2 px-1 py-1 active:opacity-60";
+
+/** Where the card's Submit goes. It stays empty for a sign-in. */
+export const ForkFormAction = (props: {
+  readonly hidden: boolean;
+  readonly children: ReactNode;
+}) => <View className="min-w-0 flex-1">{props.hidden ? null : props.children}</View>;

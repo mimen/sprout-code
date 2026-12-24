@@ -1,8 +1,9 @@
 import { ForkInboxCount } from "../home/ForkInboxCount"; // fork: inbox
 import { ForkBotTitle, ForkThreadBotMark, ForkThreadOwners } from "./forkBotIcon"; // fork: bots, owner-item
 import { editThreadOwner, useForkOwnerMenu } from "./forkThreadOwnersMenu"; // fork: collab
-import { forkBotIconInPlace, forkUnmarkedTitle } from "./forkThreadRow"; // fork: bots
+import { forkBotIconInPlace, forkRowContent, forkUnmarkedTitle } from "./forkThreadRow"; // fork: bots
 import { forkContentProject, forkRowLayout } from "./forkThreadRow"; // fork: no-project-label
+import { ForkNoWords } from "./forkThreadRow"; // fork: compact-status
 import {
   threadGroupRowLayout,
   type ThreadGroupRow,
@@ -181,8 +182,6 @@ import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { pullRequestStatus } from "../pull-requests/pullRequestStatus";
 import {
   forkNoProjectLayout, // fork: no-project-label
-  forkShownProject, // fork: no-project-label
-  forkThreadOwnerIds, // fork: owner-item
   resolveSidebarRowLines,
   sidebarRowStatusCompact, // fork: compact-status
   type SidebarRowLayout,
@@ -336,8 +335,6 @@ export type ThreadRowStatusValue =
       readonly timerStartedAt: string | null;
     };
 
-const HIDDEN_STYLE = { display: "none" } as const; // fork: compact-status
-
 /** A thread row's run status, shared by the thread list and the Thread rows preview. */
 export function ThreadRowStatus(props: {
   readonly environmentId: EnvironmentId;
@@ -348,11 +345,8 @@ export function ThreadRowStatus(props: {
 }) {
   const gt = useGT();
   const m = useMessages();
-  const { selected } = props;
-  // fork: compact-status. A hidden timer does not tick.
-  const compact = props.compact === true;
-  const value =
-    compact && props.value.kind === "run" ? { ...props.value, timerStartedAt: null } : props.value;
+  const { selected, value } = props;
+  const StatusWords = props.compact === true ? ForkNoWords : Text; // fork: compact-status
   if (value.kind === "woke") {
     return (
       <Pressable
@@ -372,15 +366,14 @@ export function ThreadRowStatus(props: {
           type="monochrome"
           weight="semibold"
         />
-        <Text
-          style={compact ? HIDDEN_STYLE : undefined} // fork: compact-status
+        <StatusWords
           className={cn(
             "text-xs font-t3-bold",
             selected ? selectedThreadRowColors.foregroundClassName : "text-adaptive-sky-600-400",
           )}
         >
           {gt({ context: "thread came back from snooze" })`Woke`}
-        </Text>
+        </StatusWords>
       </Pressable>
     );
   }
@@ -389,7 +382,7 @@ export function ThreadRowStatus(props: {
     <View
       className="flex-row items-center gap-1"
       // fork: compact-status
-      {...(compact && label.label !== null
+      {...(props.compact === true && label.label !== null
         ? { accessible: true, accessibilityLabel: m(label.label) }
         : {})}
     >
@@ -402,8 +395,7 @@ export function ThreadRowStatus(props: {
         type="monochrome"
         weight="semibold"
       />
-      <Text
-        style={compact ? HIDDEN_STYLE : undefined} // fork: compact-status
+      <StatusWords
         className={cn(
           "text-xs font-t3-bold",
           selected ? selectedThreadRowColors.foregroundClassName : label.className,
@@ -417,7 +409,7 @@ export function ThreadRowStatus(props: {
             leadingSpace={label.label !== null}
           />
         )}
-      </Text>
+      </StatusWords>
     </View>
   );
 }
@@ -2372,12 +2364,6 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       : rowAppearance.foregroundClassName;
   const rowItemContent: ThreadRowItemContent = {
     environmentId: thread.environmentId,
-    botId: botIconInPlace ? null : thread.botId, // fork: bots
-    // fork: owner-item
-    owners: rowLayout.hidden.some((token) => token.id === "owner")
-      ? []
-      : forkThreadOwnerIds(thread),
-    ownersInteractive: !props.preview && !selectionMode,
     title: thread.title,
     titleClassName: cn(
       "text-base",
@@ -2385,7 +2371,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       titleColor,
       isRegeneratingTitle && "opacity-55",
     ),
-    project: forkShownProject(props.project, selectionMode && !grouped), // fork: no-project-label
+    project: props.project,
     projectIconFallbacks,
     branch: thread.branch,
     isWorktree: Boolean(thread.worktreePath?.trim()),
@@ -2401,6 +2387,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         : null,
     environmentLabel: props.environmentLabel,
     environmentMachine: props.environmentMachine,
+    ...forkRowContent(props), // fork: bots, owner-item, no-project-label
     agents: providerInstance
       ? {
           instance: providerInstance,

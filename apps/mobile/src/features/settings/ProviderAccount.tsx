@@ -77,7 +77,10 @@ export function ProviderAccount({
     setCheckedDuringInstall(provider.checkedAt);
   }
   const options = { reportFailure: false, reportDefect: false };
-  const start = useAtomCommand(serverEnvironment.startProviderAuth, options);
+  const startAuth = useAtomCommand(serverEnvironment.startProviderAuth, options);
+  // fork: inbox. A sign-in the Inbox asked for says which question it answers.
+  const start: typeof startAuth = ({ input, ...at }) =>
+    startAuth({ ...at, input: { ...input, ...forkSignInInput(inbox) } });
   const respond = useAtomCommand(serverEnvironment.respondProviderAuth, options);
   const complete = useAtomCommand(serverEnvironment.completeProviderAuth, options);
   const cancel = useAtomCommand(serverEnvironment.cancelProviderAuth, options);
@@ -219,13 +222,7 @@ export function ProviderAccount({
       ]
     : [];
   function startSignIn(methodId?: string) {
-    void run(
-      () =>
-        start({
-          environmentId,
-          input: { instanceId, ...(methodId ? { methodId } : {}), ...forkSignInInput(inbox) },
-        }), // fork: inbox
-    );
+    void run(() => start(methodId ? { environmentId, input: { instanceId, methodId } } : target));
   }
   function signOut() {
     Dialog.alert(
