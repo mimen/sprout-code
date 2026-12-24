@@ -32,6 +32,7 @@ import { Button } from "../../ui/Button.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
+import { useCalendarWords } from "./InboxCalendar.tsx";
 import { InboxCard, InboxCardTitle, InboxFootAction } from "./InboxCard.tsx";
 import { AnswerButton, QuestionBody } from "../thread/ForkQuestionCard.tsx";
 import { InboxKindIcon, useInboxTime } from "./InboxFacts.tsx";
@@ -283,7 +284,12 @@ export function InboxClosedCard(props: {
   const theme = useTheme();
   const stamp = useStamp(nowMs);
   const question = item.questions[0];
-  const { chosen, typed, ending } = forkInboxClosing(item, { bot, fromHistory: true, m });
+  const { chosen, options, typed, ending } = forkInboxClosing(item, {
+    bot,
+    fromHistory: true,
+    m,
+    clock: useCalendarWords(),
+  });
   const done = item.status === "completed";
   const option = (label: string, picked: boolean): ReactNode => (
     <View
@@ -351,7 +357,7 @@ export function InboxClosedCard(props: {
           title={question?.question ?? ""}
         />
       </View>
-      {(question?.options ?? []).map((candidate) =>
+      {options.map((candidate) =>
         option(
           recommendedOption(candidate).label,
           chosen.includes(candidate.value ?? candidate.label),

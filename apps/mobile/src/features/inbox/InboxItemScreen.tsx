@@ -33,10 +33,12 @@ import {
   type ForkInboxSecretItem,
   splitForkInboxPicture,
 } from "@t3tools/client-runtime/state/fork-inbox-text";
+import { forkQuestionCalendar } from "@t3tools/client-runtime/state/fork-times";
 import { forkInboxPullRequestLink } from "@t3tools/client-runtime/state/fork-inbox-pull-request";
 import {
   AuthOrchestrationOperateScope,
   type ForkInboxItemResult,
+  type ForkTimeWindow,
   type OrchestrationV2ProjectedTurnItem,
   withoutForkFacts,
 } from "@t3tools/contracts";
@@ -47,6 +49,7 @@ import { Keyboard, Platform, View } from "react-native";
 
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import type { AppBarAction, AppBarMenu, AppBarMenuItem } from "../../components/ui/AppBar.types";
+import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText, AppTextInput } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { Toolbar } from "../../components/ui/Toolbar";
@@ -61,6 +64,7 @@ import {
   useForkInboxItem,
   useInboxBots,
 } from "../../state/fork-inbox-list";
+import { useForkTimes } from "../../state/fork-times";
 import { useEnvironmentScope } from "../../state/session";
 import { clearComposerDraft, setComposerDraftText } from "../../state/use-composer-drafts";
 import { CommaDraftCard } from "../threads/CommaDraftCard";
@@ -70,6 +74,7 @@ import { ForkPreparedAction } from "../threads/ForkPreparedAction";
 import { ForkPriorAnswers } from "../threads/ForkPriorAnswers";
 import { QUESTION_CARD, QuestionMarkdown } from "../threads/ForkQuestionCard";
 import { SecretRequestCard } from "../threads/SecretRequestCard";
+import { InboxCalendar, InboxTimeSheet } from "./InboxCalendar";
 import { InboxFactLine, InboxKindIcon, useInboxKinds } from "./InboxFacts";
 import {
   InboxClosedCard,
@@ -508,6 +513,13 @@ function QuestionItem(
       ? withoutForkFacts(single.forkContext, facts?.facts)
       : single.forkContext
     : (detail.context ?? []).join("\n\n");
+  const calendar = task ? null : forkQuestionCalendar(single);
+  const times = useForkTimes(entry, item);
+  const [opened, setOpened] = useState<{ of: string; window: ForkTimeWindow } | null>(null);
+  // Another version of the request has other times, and none of them is open.
+  const openTime = calendar && answerable && opened?.of === single?.id ? opened!.window : null;
+  const setOpenTime = (window: ForkTimeWindow | null) =>
+    setOpened(window && single ? { of: single.id, window } : null);
   const review = useInboxPullRequest(entry, item);
   useSettleInboxPullRequest({ entry, item, review, onClosed: props.onClosed });
   const landing = review?.target.landing;
@@ -550,10 +562,18 @@ function QuestionItem(
         ) : null
       }
       {...props}
-      talk={talk}
+      talk={openTime ? undefined : talk}
       facts={
         <FactsAndReport report={forkInboxBriefingOf(detail, entry)}>
           <TalkFacts before={talk.before}>
+            {calendar ? (
+              <View className="flex-row items-center gap-1.5">
+                <SymbolView name="clock" size={13} tintColorClassName="accent-foreground-muted" />
+                <AppText textRole="footnote" className="text-foreground-muted">
+                  {gt`${{ count: calendar.minutes }} min`}
+                </AppText>
+              </View>
+            ) : null}
             <InboxFactLine
               due={single?.forkReportDue}
               facts={single ? facts : undefined}
@@ -563,7 +583,16 @@ function QuestionItem(
         </FactsAndReport>
       }
       renderReply={(onHeight) =>
-        question.draftKey && thread ? (
+        calendar && openTime ? (
+          <InboxTimeSheet
+            calendar={calendar}
+            times={times}
+            window={openTime}
+            disabled={!answerable}
+            onSelect={setOpenTime}
+            onHeight={onHeight}
+          />
+        ) : question.draftKey && thread ? (
           <InboxReplyBox
             thread={thread}
             bot={bot}
@@ -601,6 +630,21 @@ function QuestionItem(
           <InboxEarlierVersions item={item} bot={bot} nowMs={nowMs} />
           <InboxPullRequestCard review={review} open={review.pr !== null} />
         </>
+      ) : calendar ? (
+        <InboxCalendar
+          // Another version starts from its own times, on its own days.
+          key={single?.id}
+          calendar={calendar}
+          times={times}
+          nowMs={nowMs}
+          disabled={!answerable}
+          selected={openTime}
+          onSelect={setOpenTime}
+          onWrite={(windows, labels) => {
+            inboxActions.offerTimes(entry, item, windows, labels);
+            props.onClosed();
+          }}
+        />
       ) : task && single?.forkPreparedAction ? (
         <ForkPreparedAction
           threadRef={threadRef}
@@ -670,7 +714,7 @@ function QuestionItem(
           ) : null}
         </View>
       )}
-      {(single?.forkRevision ?? 0) > 1 && !review ? (
+      {(single?.forkRevision ?? 0) > 1 && !review && !calendar ? (
         <View className="px-1 pt-2">
           <ForkPriorAnswers
             disabled={!answerable}

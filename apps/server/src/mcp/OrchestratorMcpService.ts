@@ -1,3 +1,4 @@
+import { withoutCalendar } from "../orchestration-v2/ForkInboxCalendar.ts"; // fork: inbox
 import { graphemePrefix } from "@t3tools/shared/graphemes";
 
 import {
@@ -1313,7 +1314,8 @@ function turnItemText(item: OrchestrationV2TurnItem): string | null {
         .filter((line): line is string => line !== undefined)
         .join("\n");
     case "user_input_request": {
-      if (item.questionAnswer === undefined) return jsonText(item.questions);
+      const questions = item.questions.map(withoutCalendar); // fork: inbox
+      if (item.questionAnswer === undefined) return jsonText(questions);
       const attachmentsByQuestionId = Object.fromEntries(
         Object.entries(item.questionAnswer.attachmentsByQuestionId).flatMap(
           ([questionId, attachments]) =>
@@ -1336,7 +1338,7 @@ function turnItemText(item: OrchestrationV2TurnItem): string | null {
       return jsonText({
         answers: item.questionAnswer.answers,
         ...(Object.keys(attachmentsByQuestionId).length === 0 ? {} : { attachmentsByQuestionId }),
-        questions: item.questions,
+        questions, // fork: inbox
       });
     }
     case "file_change":

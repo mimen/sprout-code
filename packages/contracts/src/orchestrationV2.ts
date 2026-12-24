@@ -6,6 +6,7 @@ import {
   ForkInboxWork,
 } from "./forkInbox.ts"; // fork: inbox
 import { ForkInboxLand, ForkInboxLanding } from "./forkInboxFacts.ts"; // fork: inbox
+import { ForkCalendar, ForkOffered, ForkOfferTimes } from "./forkCalendar.ts"; // fork: inbox
 import { OrchestrationMessageContext } from "./composerContext.ts";
 import { ForkCommaDraftFields, ForkCommaDraftRecordCommand } from "./forkCommaDrafts.ts"; // fork: comma-drafts
 import { withRecordIdTable } from "./orchestrationV2IdTable.ts";
@@ -1868,6 +1869,7 @@ export const OrchestrationV2UserInputQuestion = Schema.Struct({
   forkReportDue: Schema.optional(ForkBotItemDue), // fork: inbox
   forkContext: Schema.optional(Schema.String), // fork: inbox
   forkFacts: Schema.optional(ForkInboxFacts), // fork: inbox
+  forkCalendar: Schema.optional(ForkCalendar), // fork: inbox
   forkThreadId: Schema.optional(ThreadId), // fork: inbox
   forkAuthor: Schema.optional(Schema.Struct({ driver: ProviderDriverKind, at: IsoDateTime })), // fork: inbox
   forkRevision: Schema.optional(PositiveInt), // fork: inbox
@@ -2370,6 +2372,7 @@ function turnItemSchema<T extends Schema.DateTimeUtc | Schema.DateTimeUtcFromStr
       forkResolvedBy: Schema.optional(OrchestrationV2Actor), // fork: inbox
       forkExpired: Schema.optional(Schema.Literal(true)), // fork: inbox
       forkLanding: Schema.optional(ForkInboxLanding), // fork: inbox
+      forkOffered: Schema.optional(ForkOffered), // fork: inbox
       ...ForkInboxTalkFields, // fork: inbox
       forkReopenedAs: Schema.optional(RuntimeRequestId), // fork: inbox
       forkPriorQuestions: Schema.optional(Schema.Array(OrchestrationV2UserInputQuestion)), // fork: inbox
@@ -4243,6 +4246,7 @@ export const OrchestrationV2Command = Schema.Union([
     type: Schema.Literal("runtime-request.respond"),
     forkRevision: Schema.optional(PositiveInt), // fork: inbox
     forkLand: Schema.optional(ForkInboxLand), // fork: inbox
+    forkOffer: Schema.optional(ForkOfferTimes), // fork: inbox
     commandId: CommandId,
     threadId: ThreadId,
     requestId: RuntimeRequestId,

@@ -25,6 +25,7 @@ import {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import { calendarOptions, readCalendar, withoutCalendar } from "./ForkInboxCalendar.ts";
 import { duplicateInboxQuestion } from "./ForkInboxDecisions.ts";
 import {
   answerDraftTalk,
@@ -59,6 +60,7 @@ const question = Effect.fn("ForkInbox.question")(function* (
     readonly claim?: string | undefined;
     readonly facts?: ForkInboxFacts | undefined;
     readonly due?: string | undefined;
+    readonly calendar?: OrchestrationV2UserInputQuestion["forkCalendar"];
   },
 ) {
   const {
@@ -74,6 +76,7 @@ const question = Effect.fn("ForkInbox.question")(function* (
     question: text,
     options,
     multiSelect,
+    calendar: read,
     ...facts
   } = input;
   const now = DateTime.toEpochMillis(yield* DateTime.now);
@@ -93,6 +96,16 @@ const question = Effect.fn("ForkInbox.question")(function* (
       "A task requires empty options, no multi-select and no provider sign-in.",
     );
   }
+  if (read && (task || signInInstanceId || options.length))
+    return yield* Effect.fail(
+      "With calendar, leave options empty. T3 lists the times itself, and it is no task or sign-in.",
+    );
+  // Asked something else on it, the week stays. Options of its own make it another question.
+  const calendar = read
+    ? yield* readCalendar(read, now)
+    : options.length || task
+      ? undefined
+      : previous?.calendar;
   const inherited =
     previous?.task && !previous.manualAuth && inheritsTaskTitle(previous.title, text);
   const claim =
@@ -106,6 +119,7 @@ const question = Effect.fn("ForkInbox.question")(function* (
   const forkFacts = {
     ...(previous?.title === text ? previous.facts : kept),
     ...forkInboxFacts(facts),
+    ...(calendar ? { category: "date" } : {}),
     // Left out of a rewrite, the flag would hand the user a Merge its bot's own rules forbid.
     ...(pullRequest &&
     pullRequest.botLands === undefined &&
@@ -119,8 +133,12 @@ const question = Effect.fn("ForkInbox.question")(function* (
   return {
     header,
     question: text,
-    options,
-    ...(multiSelect === undefined ? {} : { multiSelect }),
+    options: calendar ? calendarOptions(calendar) : options,
+    ...(calendar
+      ? { forkCalendar: calendar, multiSelect: true }
+      : multiSelect === undefined
+        ? {}
+        : { multiSelect }),
     ...(due ? { forkReportDue: due } : {}),
     ...(Object.keys(forkFacts).length ? { forkFacts } : {}),
     ...(claim
@@ -296,6 +314,8 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
       return yield* Effect.fail(
         "On a draft, pass reply, settledAs, or replacement to ask about it. Change its text with t3_comma_draft.",
       );
+    if (replacement?.calendar)
+      return yield* Effect.fail("A draft shows no calendar. Ask with t3_ask_user instead.");
     const { due: _due, ...asked } = replacement ?? {};
     const thread = yield* store.getThread(threadId);
     const draft = yield* findTalkItem(threadId, change, store);
@@ -474,7 +494,10 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
         payload: withBotWord(
           {
             ...item,
-            forkPriorQuestions: [...(item.forkPriorQuestions ?? []), item.questions[0]],
+            forkPriorQuestions: [
+              ...(item.forkPriorQuestions ?? []),
+              withoutCalendar(item.questions[0]),
+            ],
             questions: [
               {
                 ...(yield* question(
@@ -487,6 +510,7 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
                     manualAuth: previous.forkManualAuth,
                     claim: previous.forkTaskClaim,
                     due: reportDue,
+                    calendar: previous.forkCalendar,
                     // Without its date there is nothing left to happen after it.
                     facts: reportDue
                       ? previous.forkFacts

@@ -9,6 +9,7 @@ import {
   ForkOptionPreview,
   ForkTaskCommitment,
 } from "./forkBots.ts";
+import { ForkCalendarField, ForkCalendarInput } from "./forkCalendar.ts";
 import { canonicalJsonDigest } from "./canonicalDigest.ts";
 import {
   ForkInboxPullRequestField,
@@ -115,6 +116,7 @@ export const ForkInboxQuestion = Schema.Struct({
   ...ForkInboxRequestFactFields,
   ...ForkInboxTaskFactFields,
   ...ForkInboxPullRequestField,
+  calendar: ForkCalendarField,
 });
 
 export const ForkInboxEvidence = Schema.Struct({
@@ -132,6 +134,7 @@ export const ForkInboxWork = Schema.Struct({
 export const ForkInboxReplacement = Schema.Struct({
   ...ForkInboxQuestion.fields,
   due: Schema.optional(Schema.NullOr(ForkBotReportedDue)),
+  calendar: Schema.optional(ForkCalendarInput),
 });
 
 export const ForkInboxUpdate = Schema.Struct({

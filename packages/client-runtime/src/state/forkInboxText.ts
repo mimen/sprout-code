@@ -12,6 +12,7 @@ import * as DateTime from "effect/DateTime";
 import { msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
+import { type ForkCalendarWords, forkOfferedLabels } from "./forkCalendarText.ts";
 import type { ForkInboxLess } from "./forkInboxAtoms.ts";
 import { type ForkInboxHistoryEntry, forkInboxTone } from "./forkInboxList.ts";
 
@@ -279,20 +280,28 @@ function forkInboxLandingLine({ number: pullRequest, headSha, endedAs }: ForkInb
 /** A closed request: what was chosen, whether it can be taken back, and what happened to it. */
 export function forkInboxClosing(
   item: ForkInboxQuestionItem,
-  options: { readonly bot: string; readonly fromHistory: boolean; readonly m: M },
+  options: {
+    readonly bot: string;
+    readonly fromHistory: boolean;
+    readonly m: M;
+    /** How this app writes a time. */
+    readonly clock?: Pick<ForkCalendarWords, "locale" | "hour12"> | undefined;
+  },
 ) {
-  const { bot, m } = options;
+  const { bot, m, clock } = options;
   const question = item.questions[0];
   const raw = question && item.questionAnswer?.answers[question.id];
   const settledAs = item.forkSettledAs;
   // What was typed is in the exchange. The reading says what it came to.
   const chosen = settledAs
     ? []
-    : typeof raw === "string"
-      ? [raw]
-      : Array.isArray(raw)
-        ? raw.map(String)
-        : [];
+    : item.forkOffered
+      ? forkOfferedLabels(item.forkOffered, { locale: undefined, hour12: true, ...clock, m })
+      : typeof raw === "string"
+        ? [raw]
+        : Array.isArray(raw)
+          ? raw.map(String)
+          : [];
   const landing = item.forkLanding;
   const pullRequest = landing
     ? { state: landing.endedAs ?? "approved", number: landing.number }
@@ -324,6 +333,8 @@ export function forkInboxClosing(
         : m(msg("You"));
   return {
     chosen,
+    /** What could be picked. Times that were offered stand on their own, whatever was suggested. */
+    options: item.forkOffered ? [] : (question?.options ?? []),
     ending: item.completedAt
       ? { at: DateTime.formatIso(item.completedAt), by, text: ending }
       : undefined,

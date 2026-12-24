@@ -93,5 +93,6 @@ export * from "./forkInbox.ts"; // fork: inbox
 export * from "./forkInboxFacts.ts"; // fork: inbox
 export * from "./forkInboxList.ts"; // fork: inbox
 export * from "./forkInboxTalk.ts"; // fork: inbox
+export * from "./forkCalendar.ts"; // fork: inbox
 export * from "./forkInboxPullRequest.ts"; // fork: inbox
 export * from "./forkBriefings.ts"; // fork: inbox

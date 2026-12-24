@@ -1,5 +1,5 @@
 import type { ReactNode, RefObject } from "react";
-import { useState } from "react";
+import { createContext, useState } from "react";
 import {
   type LayoutChangeEvent,
   type NativeScrollEvent,
@@ -21,6 +21,9 @@ import { InboxSwipeArea, InboxSwipedPage } from "./InboxSwipe";
 
 /** UIKit fills the right of the bar from the screen edge inward, so the menu has to come first. */
 const fromEdge = Platform.OS === "ios";
+
+/** How much of the page's lower edge the reply box covers, for content that ends just above it. */
+export const InboxCovered = createContext(0);
 
 /** The page every entry shares: whose it is, what can be done with it, what it is about. */
 export function InboxPageFrame({
@@ -106,7 +109,7 @@ export function InboxPageFrame({
                 </AppText>
                 {props.facts}
               </View>
-              {props.children}
+              <InboxCovered value={covered}>{props.children}</InboxCovered>
             </NativeScrollView>
           </InboxSwipeArea>
           <KeyboardStickyView

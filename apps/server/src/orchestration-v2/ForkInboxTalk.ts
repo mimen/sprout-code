@@ -18,6 +18,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
 import { forkBotOriginRun } from "./ForkBotLimits.ts";
+import { changedTimes } from "./ForkInboxCalendar.ts";
 import { inboxDraftTitle, inboxQuestionTitle } from "./ForkInboxTitles.ts";
 import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 
@@ -141,7 +142,8 @@ function messageText(item: TalkItem, send: ForkInboxTalkSend, open: boolean) {
     open ? "still open" : "already closed",
   ];
   const words = `[${parts.join(" · ")}]\n${send.text.trim()}`;
-  if (item.type !== "comma_draft" || send.undo) return words;
+  if (send.undo) return words;
+  if (item.type !== "comma_draft") return words + changedTimes(item.questions[0], send.times);
   // The bot wrote the draft and never sees what the user made of it, so it would undo their edits.
   const edited = send.draftText ?? (item.kept === "edited" ? item.text : undefined);
   return edited === undefined
@@ -315,7 +317,7 @@ export const settlingWords = (item: TalkItem) => lastFromUser(item.forkTalk);
  * Another card for the same conversation takes the exchange along, with the text it replaced. A card
  * that is only updated keeps what is on it, since Comma knows nothing of it.
  */
-export function carriedInboxTalk(
+function draftTalk(
   command: Pick<DraftItem, "conversationId" | "draftStatus">,
   existing: OrchestrationV2TurnItem | undefined,
   items: readonly OrchestrationV2TurnItem[],
@@ -362,6 +364,42 @@ export function carriedInboxTalk(
     },
   };
 }
+
+/**
+ * What a draft takes over: from the card it replaces, or from the answered request it carries out,
+ * whose place in the Inbox it then has.
+ */
+export const carriedInboxTalk = Effect.fn("ForkInboxTalk.carried")(function* (
+  command: Pick<DraftItem, "conversationId" | "draftStatus" | "forkFollows">,
+  existing: OrchestrationV2TurnItem | undefined,
+  items: readonly OrchestrationV2TurnItem[],
+  now: DateTime.Utc,
+  { threadId, store }: { readonly threadId: ThreadId; readonly store: Store },
+) {
+  const carried = draftTalk(command, existing, items, now);
+  const { forkFollows } = command;
+  if (existing || carried.forkTalk || !forkFollows || command.draftStatus !== "open")
+    return carried;
+  const { item } = yield* store.getRuntimeResponseContext(threadId, forkFollows);
+  if (item?.type !== "user_input_request" || item.status !== "completed" || item.forkReopenedAs)
+    return carried;
+  const {
+    awaiting: _awaiting,
+    waitingSince: _since,
+    ...talk
+  } = item.forkTalk ?? {
+    id: item.requestId,
+    messages: [],
+  };
+  return {
+    forkTalk: {
+      ...talk,
+      // A draft counts its own versions, and all of this was said before the first.
+      messages: talk.messages.map((message) => ({ ...message, revision: 1 })),
+      news: "changed",
+    },
+  };
+});
 
 /** The user opened it, so it is no longer news. */
 export const seenInboxTalk = Effect.fn("ForkInboxTalk.seen")(function* (

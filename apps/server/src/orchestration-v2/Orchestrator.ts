@@ -2,6 +2,7 @@ import * as ForkBotLimits from "./ForkBotLimits.ts"; // fork: bots
 import { checkedBotReport } from "./ForkTaskGate.ts"; // fork: inbox
 import { actOnInbox, inboxPromotion } from "./ForkInboxAct.ts"; // fork: inbox
 import { readLanding } from "./ForkInboxLanding.ts"; // fork: inbox
+import { readOffer } from "./ForkInboxCalendar.ts"; // fork: inbox
 import { carriedInboxTalk, sendInboxTalk } from "./ForkInboxTalk.ts"; // fork: inbox
 import { inboxReplyLabel, recordInbox, settleBotReply, snoozeInbox } from "./ForkInbox.ts"; // fork: inbox
 import { graphemeSegmenter } from "@t3tools/shared/graphemes";
@@ -13617,7 +13618,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           updatedAt: now,
           type: "comma_draft",
           ...fields,
-          ...carriedInboxTalk(fields, existing, projection.turnItems, now), // fork: inbox
+          // fork: inbox
+          ...(yield* carriedInboxTalk(fields, existing, projection.turnItems, now, {
+            threadId: command.threadId,
+            store: projectionStore,
+          }).pipe(mapDispatchError(command))),
         },
       });
     },
@@ -14064,6 +14069,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }
       const landing = yield* readLanding(command, approvalTurnItem).pipe(mapDispatchError(command)); // fork: inbox
       if (landing) answers = landing.answers; // fork: inbox
+      const offer = yield* readOffer(command, approvalTurnItem).pipe(mapDispatchError(command)); // fork: inbox
+      if (offer) answers = offer.answers; // fork: inbox
       if (
         command.decision === "acceptAlways" &&
         approvalTurnItem?.type === "approval_request" &&
@@ -14359,6 +14366,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               ? { forkResolvedBy: command.createdBy }
               : {}),
             ...(landing ? { forkLanding: landing.landing } : {}), // fork: inbox
+            ...(offer ? { forkOffered: offer.offered } : {}), // fork: inbox
             ...(approvalTurnItem.type === "user_input_request" && answers !== undefined
               ? {
                   questionAnswer: {

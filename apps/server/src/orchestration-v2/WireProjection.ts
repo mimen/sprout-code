@@ -1,4 +1,5 @@
 import { forkBotEventForWire, forkBotThreadForWire } from "./ForkBriefingsWire.ts"; // fork: inbox
+import { withoutItemCalendar } from "./ForkInboxCalendar.ts"; // fork: inbox
 import { isIntermediateCheckpointBaseline } from "@t3tools/contracts";
 import type {
   CheckpointId,
@@ -528,7 +529,7 @@ export function projectTurnItemForWire(
   item: OrchestrationV2TurnItem,
   options?: WireProjectionOptions,
 ): OrchestrationV2TurnItem {
-  const projected = projectTurnItemForWireBase(item);
+  const projected = withoutItemCalendar(projectTurnItemForWireBase(item)); // fork: inbox
   return options?.compactItemBodies === true ? compactTurnItemBodyForWire(projected) : projected;
 }
 
@@ -686,6 +687,7 @@ export function projectTurnItemForDetail(item: OrchestrationV2TurnItem): Orchest
           : {}),
       };
     case "handoff":
+    case "user_input_request": // fork: inbox. Drops a calendar.
       return projectTurnItemForWire(item);
     default:
       return item;
