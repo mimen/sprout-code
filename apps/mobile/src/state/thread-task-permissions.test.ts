@@ -283,9 +283,9 @@ vi.mock("../lib/copyTextWithHaptic", () => ({ copyTextWithHaptic: vi.fn() }));
 vi.mock("./use-remote-environment-registry", () => ({ setPendingConnectionError: vi.fn() }));
 
 import { Alert } from "react-native";
+import { forkInboxAnswerCases } from "./forkInboxAnswerCases"; // fork: inbox
 import { useThreadComposerState } from "./use-thread-composer-state";
 import { useSelectedThreadRequests } from "./use-selected-thread-requests";
-import { forkInboxAnswerCases } from "./forkInboxAnswerCases"; // fork: inbox
 import { appAtomRegistry } from "./atom-registry";
 import {
   questionAttachmentDraftKey,
