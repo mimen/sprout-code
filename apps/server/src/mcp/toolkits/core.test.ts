@@ -525,6 +525,20 @@ it.effect("rejects an unknown thread target instead of changing the calling thre
         modelSelection: { instanceId: "codex", model: "gpt" },
       },
     },
+    // A misplaced key inside an argument is named too, where it was once dropped without a word.
+    {
+      name: "t3_thread_configure",
+      arguments: {
+        modelSelection: { instanceId: "codex", model: "gpt", threadIds: ["other-thread"] },
+      },
+    },
+    {
+      name: "t3_thread_transfer",
+      arguments: {
+        action: "fork",
+        sourcePoint: { type: "latest_stable", threadIds: ["other-thread"] },
+      },
+    },
   ] as const;
   return Effect.gen(function* () {
     const server = yield* McpServer.McpServer;
@@ -538,7 +552,7 @@ it.effect("rejects an unknown thread target instead of changing the calling thre
         );
       expect(outcome, call.name).toMatchObject({
         _tag: "Failure",
-        failure: { message: expect.stringContaining('Unknown argument "threadIds"') },
+        failure: { message: expect.stringMatching(/Unknown argument "threadIds"|\["threadIds"\]/) },
       });
     }
     expect(dispatched).toEqual([]);
