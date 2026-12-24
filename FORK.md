@@ -214,6 +214,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/orchestration-v2/ProjectionControlReads.test.ts` | inbox: `ownsMcpCredential` in the session mock |
 | `apps/server/src/observability/RpcInstrumentation.ts` | bots: `fork.bots.list`, `fork.bots.queue` and `fork.bots.questions` instrumentation entries; inbox: `fork.inbox.*`; comma-drafts: `fork.commaDrafts.act` and `fork.commaDrafts.history` |
 | `apps/server/src/orchestration-v2/ProjectionStore.ts` | inbox: read pending report IDs to avoid duplicate promotions; bots: `thread.bot-set` keeps `updatedAt`; shells copy `botId` and `botReport` without its queue items, and derive `latestRunAgentSent` in memory and in SQL; bots: shells copy `ownerBotThreadId`; bots: shells copy `botReply`; bots: shells copy `botChatAt`; bots: shells copy `botLimit`; bots: `UsageLimitRecoveryWorker` candidates leave out bot threads; collab: shells carry `coOwnerBotThreadIds` |
+| `apps/server/src/relay/AgentAwarenessRelay.test.ts` | urgent-picker-push: verify which waits reach the relay |
 | `apps/server/src/relay/AgentAwarenessRelay.ts` | bots: `thread.bot-set` raises no awareness; urgent-picker-push: pickers pass `forkGatePickerPush` before publishing; reads `ThreadManagementService` through `Effect.serviceOption` |
 | `apps/server/src/orchestration-v2/ThreadForkService.ts` | bots: a forked child drops bot state (`botId`, `botReport`, `botReply`, `ownerBotThreadId`, `botInbox`, `botChatAt`); bots: a forked child drops `botLimit`; collab: a fork drops the co-owners |
 | `apps/server/src/orchestration-v2/ThreadForkService.test.ts` | bots: expects the fork's bot state cleared |
@@ -300,6 +301,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/mobile/src/features/layout/workspace/WorkspaceNativeTabs.ios.tsx` | bots-tab: the system tab bar draws the lucide `bot` PNG |
 | `apps/mobile/src/features/layout/workspace/WorkspaceSectionToolbar.tsx` | bots-tab: the toolbar tabs draw the lucide `bot` PNG |
 | `apps/mobile/src/features/threads/thread-list-scroll-anchor.ts` | bots-tab: anchor items include the Bots tab rows; bots: and the Needs you heading |
+| `packages/source-control-github/src/server/GitHubSourceControlProvider.test.ts` | fork-default-origin: verify which repository receives the provider request |
 | `packages/source-control-github/src/server/GitHubSourceControlProvider.ts` | fork-default-origin: unmarked `FORK.md` checkouts default to `origin` via `resolveForkDefaultOrigin` so PR tools never target `upstream` |
 | `apps/server/src/provider/antigravityAuthSupport.ts` | antigravity-env-strip: strips ambient credential env vars (except `SSH_AUTH_SOCK`) from `antigravityEnvironment` via `isStrippedAntigravityCredentialEnvKey` |
 | `apps/server/src/provider/antigravityAuthSupport.test.ts` | antigravity-env-strip: verifies credential env vars (including empty values) are dropped while `SSH_AUTH_SOCK`, `PATH`, `HOME`, and configured auth key stay |

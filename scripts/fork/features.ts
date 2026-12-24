@@ -290,9 +290,9 @@ export const FEATURES: ReadonlyArray<Feature> = [
   },
   {
     id: "strict-thread-target",
-    does: "A command for a thread that isn't there fails, and never reaches another thread.",
+    does: "Thread tools reject an unknown target key before changing the calling thread.",
     labels: ["strict-thread-target"],
-    tests: [`${server}/cli/forkThreadSendMode.test.ts`],
+    tests: [`${server}/mcp/toolkits/core.test.ts`],
   },
   {
     id: "thread-project-move",
@@ -367,9 +367,12 @@ export const FEATURES: ReadonlyArray<Feature> = [
   },
   {
     id: "urgent-picker-push",
-    does: "A question that blocks an agent rings the phone at once.",
+    does: "Only the Chief of staff's automated questions alert the phone. Secret requests still alert.",
     labels: ["urgent-picker-push"],
-    tests: [`${server}/relay/ForkPickerPush.test.ts`],
+    tests: [
+      `${server}/relay/ForkPickerPush.test.ts`,
+      `${server}/relay/AgentAwarenessRelay.test.ts`,
+    ],
   },
   {
     id: "antigravity-env-strip",
@@ -418,7 +421,10 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "fork-default-origin",
     does: "Pull request tools work on the fork's repository, never on upstream's.",
     labels: ["fork-default-origin", "default"],
-    tests: ["packages/source-control-github/src/server/forkDefaultOrigin.test.ts"],
+    tests: [
+      "packages/source-control-github/src/server/forkDefaultOrigin.test.ts",
+      "packages/source-control-github/src/server/GitHubSourceControlProvider.test.ts",
+    ],
   },
 ];
 

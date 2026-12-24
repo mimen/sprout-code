@@ -34,6 +34,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
+import { makeMcpTestBaseLayer } from "../../testkit/McpToolkitSupport.ts"; // fork: urgent-picker-push
 import * as EnvironmentKeys from "../cloud/environmentKeys.ts";
 import {
   AGENT_ACTIVITY_PENDING_REMOVALS_SECRET,
@@ -320,6 +321,15 @@ describe("AgentAwarenessRelay", () => {
           );
         };
         yield* waitOn("request-a", NOW);
+        // fork: urgent-picker-push
+        const guarded = yield* makeTestRelay({ readShell: () => Ref.get(currentShell) }).pipe(
+          Effect.provide(makeMcpTestBaseLayer()),
+        );
+        yield* guarded.relay.publishThread(THREAD_ID);
+        assert.equal(
+          guarded.publications.some(({ state }) => state !== null),
+          kind === "command",
+        );
         yield* relay.publishThread(THREAD_ID);
         yield* relay.publishThread(THREAD_ID);
         assert.equal(publications.length, 1);
