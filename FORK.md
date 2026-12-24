@@ -126,7 +126,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/orchestration-v2/ThreadFind.ts` | inbox: search decision context and answers |
 | `apps/server/src/orchestration-v2/ThreadFind.test.ts` | inbox: search decision context and answers |
 | `apps/mobile/src/state/question-attachments.ts` | inbox: keep reported task attachment drafts independent of runtime questions |
-| `apps/mobile/src/state/thread-task-permissions.test.ts` | inbox: isolate the permission test from native dependencies |
+| `apps/mobile/src/state/thread-task-permissions.test.ts` | inbox: isolate native dependencies and test task replies and stale dismissals |
 | `apps/mobile/src/state/use-selected-thread-requests.ts` | inbox: one request per caller, unsent replies outlive a closed question, and typed answers mirror the composer; answer drafts live in `fork-answer-drafts.ts` |
 | `apps/mobile/src/features/threads/ThreadRouteScreen.tsx` | inbox: reads the open questions for the conversation and composer; bots: the header says when a bot waits for a subscription |
 | `apps/mobile/src/features/threads/floating-working-control.tsx` | inbox: an arrow on the pill that goes to a question off screen |

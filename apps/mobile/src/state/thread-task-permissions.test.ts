@@ -285,6 +285,7 @@ vi.mock("./use-remote-environment-registry", () => ({ setPendingConnectionError:
 import { Alert } from "react-native";
 import { useThreadComposerState } from "./use-thread-composer-state";
 import { useSelectedThreadRequests } from "./use-selected-thread-requests";
+import { forkInboxAnswerCases } from "./forkInboxAnswerCases"; // fork: inbox
 import { appAtomRegistry } from "./atom-registry";
 import {
   questionAttachmentDraftKey,
@@ -335,6 +336,7 @@ beforeEach(() => {
 });
 
 describe("mobile task permissions", () => {
+  forkInboxAnswerCases(state); // fork: inbox
   it("consumes an approval reply without queueing a parent message", async () => {
     state.grantedEnvironments.add("secondary");
     const composer = useThreadComposerState(NO_SIDE_CHATS);
