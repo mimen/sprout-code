@@ -1,5 +1,4 @@
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
-import { withUserDevice } from "@t3tools/provider-core/server/runtimeInstructions";
 import { Quiescence } from "@t3tools/shared/Quiescence";
 import {
   MessageId,
@@ -21,6 +20,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import { withUserDevice } from "@t3tools/provider-core/server/runtimeInstructions";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as EventSink from "./EventSink.ts";
 import { isLaunchCompletion, withMessageReferences } from "./NotificationMailbox.ts";

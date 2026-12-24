@@ -1,4 +1,3 @@
-import { inboxHandlers } from "./forkInbox.ts"; // fork: inbox
 import { graphemePrefixByCodePoints } from "@t3tools/shared/graphemes";
 
 import {
@@ -20,6 +19,7 @@ import * as Schema from "effect/Schema";
 import { modelSelectionCommandType } from "@t3tools/shared/model";
 import { topOfPinnedRunOrderKey } from "@t3tools/shared/pinOrderKey";
 
+import { inboxHandlers, refuseInboxAnswer } from "./forkInbox.ts"; // fork: inbox
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import {
@@ -380,18 +380,12 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
           threadId: input.threadId,
           requestId,
         });
-        // fork: inbox. A message-mode answer is delivered as a human message.
-        if (item.questions.some((question) => question.forkRevision !== undefined)) {
-          return yield* new OrchestratorMcpFailure({
-            code: "invalid_request",
-            message: "Only the user can answer this Inbox request.",
-          });
-        }
         const questionIds = new Set(item.questions.map((question) => question.id));
         const result = yield* threads
           .dispatch({
             type: "runtime-request.respond",
             threadId: projection.thread.id,
+            ...(yield* refuseInboxAnswer(item.questions)), // fork: inbox
             commandId: yield* newCommandId(),
             requestId,
             answers: normalizeAnswerKeys(answers, questionIds),

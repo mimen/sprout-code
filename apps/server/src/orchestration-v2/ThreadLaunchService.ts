@@ -104,10 +104,10 @@ export type ThreadLaunchWorkspaceStrategy =
     };
 
 export interface ThreadLaunchInitialMessage {
+  readonly sender?: OrchestrationV2MessageSender;
   readonly messageId?: MessageId;
   readonly scheduledTaskId?: ScheduledTaskId;
   readonly senderThreadId?: ThreadId;
-  readonly sender?: OrchestrationV2MessageSender;
   readonly linkedSender?: OrchestrationV2LinkedSender;
   readonly text: string;
   readonly attachments: ReadonlyArray<ChatAttachment>;
@@ -1702,13 +1702,13 @@ const make = Effect.gen(function* () {
               ...(input.initialMessage.senderThreadId === undefined
                 ? {}
                 : { senderThreadId: input.initialMessage.senderThreadId }),
-              ...(input.initialMessage.sender === undefined
-                ? {}
-                : { sender: input.initialMessage.sender }),
               ...(input.initialMessage.linkedSender === undefined
                 ? {}
                 : { linkedSender: input.initialMessage.linkedSender }),
               attachments: input.initialMessage.attachments,
+              ...(input.initialMessage.sender === undefined
+                ? {}
+                : { sender: input.initialMessage.sender }),
               ...(input.initialMessage.context ? { context: input.initialMessage.context } : {}),
               ...(input.initialMessage.outputSchema === undefined
                 ? {}

@@ -49,7 +49,7 @@ import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ForkBots from "./ForkBots.ts"; // fork: bots
-import { forkCollabInstructions } from "./ForkCollabReactor.ts"; // fork: collab
+import { forkTurnInstructions } from "./ForkCollabReactor.ts"; // fork: collab
 import * as CheckpointService from "./CheckpointService.ts";
 import { ThreadViewers } from "./ThreadViewers.ts";
 import { makeTurnUsageCheckpoints } from "./turnUsageCheckpoints.ts";
@@ -827,8 +827,8 @@ export const layer: Layer.Layer<
     const turnItemPositions = yield* TurnItemPositionStore.TurnItemPositionStoreV2;
     const finalizationObserver = yield* RunFinalizationService.RunFinalizationObserver;
     const turnAnalytics = yield* ProviderUsageAnalytics.ProviderTurnAnalytics;
-    const threadCommands = yield* ThreadCommandExecutor.ThreadCommandExecutor;
     const forkBots = yield* ForkBots.ForkBots; // fork: bots
+    const threadCommands = yield* ThreadCommandExecutor.ThreadCommandExecutor;
     const path = yield* Path.Path;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const fileSystem = yield* FileSystem.FileSystem;
@@ -2720,10 +2720,6 @@ export const layer: Layer.Layer<
         );
         if (prepared === null) return;
         const { providerEventFiber, appContext, shouldStart } = prepared;
-        // fork: bots
-        const botInstructions =
-          (yield* ForkBots.forkBotInstructions(forkBots, input.appThread.botId)) ??
-          forkCollabInstructions(input.appThread); // fork: collab
         const turnInput = {
           appThread: input.appThread,
           threadId: input.run.threadId,
@@ -2742,10 +2738,10 @@ export const layer: Layer.Layer<
           rootNodeId: input.rootNode.id,
           providerThread: input.providerThread,
           message: input.message,
+          ...(yield* forkTurnInstructions(forkBots, input.appThread)), // fork: bots, collab
           modelSelection: input.modelSelection,
           runtimePolicy: input.runtimePolicy,
           ...(appContext.length === 0 ? {} : { appContext }),
-          ...(botInstructions === undefined ? {} : { botInstructions }), // fork: bots
           ...(input.readLatestProviderTurnOrdinal === undefined
             ? {}
             : { readLatestProviderTurnOrdinal: input.readLatestProviderTurnOrdinal }),

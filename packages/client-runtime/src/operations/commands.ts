@@ -1216,9 +1216,9 @@ export const respondToThreadUserInput = Effect.fn("EnvironmentCommands.respondTo
       commandId: yield* allocateCommandId(input),
       threadId: input.threadId,
       requestId: input.requestId,
-      answers: input.answers,
       ...(input.forkLand ? { forkLand: input.forkLand } : {}), // fork: inbox
       ...(input.forkOffer ? { forkOffer: input.forkOffer } : {}), // fork: inbox
+      answers: input.answers,
       ...(input.modelSelection === undefined ? {} : { modelSelection: input.modelSelection }),
       ...(input.attachmentsByQuestionId === undefined
         ? {}

@@ -262,8 +262,6 @@ export interface EnvironmentThreadShell {
     | null;
   readonly pinnedAt: string | null;
   readonly autoSettleDisabledAt?: string | null;
-  readonly pinOrderKey: string | null;
-  readonly activeOrderKey: string | null;
   readonly botId: string | null; // fork: bots
   readonly botReport?: import("@t3tools/contracts/forkBots").ForkBotReport | null; // fork: bots
   readonly botReply?: import("@t3tools/contracts/forkBots").ForkBotReply | null; // fork: bots
@@ -275,6 +273,8 @@ export interface EnvironmentThreadShell {
   readonly coOwnerBotThreadIds?: ReadonlyArray<import("@t3tools/contracts/baseSchemas").ThreadId>;
   /** fork: bots. Another thread's agent sent the latest run's message. */
   readonly latestRunAgentSent?: boolean;
+  readonly pinOrderKey: string | null;
+  readonly activeOrderKey: string | null;
   readonly activeOrderAt?: string | null;
   readonly group?: OrchestrationV2ThreadShell["group"];
   readonly pullRequests: ReadonlyArray<
@@ -433,16 +433,18 @@ export function presentThreadShell(
     ...(thread.latestUserAuthoredMessageAt === undefined
       ? {}
       : { latestUserAuthoredMessageAt: nullableIso(thread.latestUserAuthoredMessageAt) }),
-    hasPendingApprovals:
-      thread.pendingRuntimeRequest !== null &&
-      thread.pendingRuntimeRequest.kind !== "user_input" &&
-      thread.pendingRuntimeRequest.kind !== "auth_refresh",
     // fork: inbox. Keep async questions discoverable without taking a running thread out of Working.
     ...(!waitsOnUserAction &&
     thread.pendingRuntimeRequest?.kind === "user_input" &&
     thread.pendingRuntimeRequest.blocking === false
       ? { hasBlockingUserInput: false }
       : {}),
+    hasPendingApprovals:
+      thread.pendingRuntimeRequest !== null &&
+      thread.pendingRuntimeRequest.kind !== "user_input" &&
+      thread.pendingRuntimeRequest.kind !== "auth_refresh",
+    // Async questions count too, so a thread with any open question leaves Working. So does a
+    // wait on work only the user can finish; that has no card, and its own end wakes the agent.
     hasPendingUserInput: thread.pendingRuntimeRequest?.kind === "user_input" || waitsOnUserAction,
     pendingUserInputAt,
     pendingSubagentRequest,
@@ -467,8 +469,6 @@ export function presentThreadShell(
     limitRecovery: thread.limitRecovery ?? null,
     pinnedAt: nullableIso(thread.pinnedAt ?? null),
     autoSettleDisabledAt: nullableIso(thread.autoSettleDisabledAt ?? null),
-    pinOrderKey: thread.pinOrderKey ?? null,
-    activeOrderKey: thread.activeOrderKey ?? null,
     botId: thread.botId ?? null, // fork: bots
     ...(thread.botReport ? { botReport: thread.botReport } : {}), // fork: bots
     ...(thread.botReply ? { botReply: thread.botReply } : {}), // fork: bots
@@ -477,6 +477,8 @@ export function presentThreadShell(
     ...(thread.ownerBotThreadId ? { ownerBotThreadId: thread.ownerBotThreadId } : {}), // fork: bots
     ...(thread.coOwnerBotThreadIds ? { coOwnerBotThreadIds: thread.coOwnerBotThreadIds } : {}), // fork: collab
     ...(thread.latestRunAgentSent ? { latestRunAgentSent: true } : {}), // fork: bots
+    pinOrderKey: thread.pinOrderKey ?? null,
+    activeOrderKey: thread.activeOrderKey ?? null,
     ...(thread.activeOrderAt === undefined
       ? {}
       : { activeOrderAt: nullableIso(thread.activeOrderAt) }),

@@ -54,6 +54,7 @@ import {
   ProviderOptionSelectionValue,
 } from "./model.ts";
 import { ModelSelection } from "./modelSelection.ts";
+import { forkThreadSendResult } from "./forkThreadSend.ts"; // fork: bots
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 
 const OrchestratorMcpPrompt = TrimmedNonEmptyString.check(Schema.isMaxLength(120_000));
@@ -452,9 +453,6 @@ export const OrchestratorMcpThreadListInput = Schema.Struct({
     Schema.Array(OrchestratorMcpThreadStatus).check(Schema.isMaxLength(10)),
   ),
   titleContains: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(256))),
-  settled: Schema.optional(Schema.Boolean),
-  snoozed: Schema.optional(Schema.Boolean),
-  includeSubagents: Schema.optional(Schema.Boolean),
   // fork: bots
   ownerBotThreadId: Schema.optional(
     Schema.NullOr(ThreadId).annotate({
@@ -462,6 +460,9 @@ export const OrchestratorMcpThreadListInput = Schema.Struct({
         "A bot thread's id: only the threads it owns, archived ones included. null: only open threads with no owner, bot threads left out.",
     }),
   ),
+  settled: Schema.optional(Schema.Boolean),
+  snoozed: Schema.optional(Schema.Boolean),
+  includeSubagents: Schema.optional(Schema.Boolean),
   archived: Schema.optional(Schema.Boolean),
   cursor: Schema.optional(NonNegativeInt),
   limit: Schema.optional(clampedPositiveInt(100)),
@@ -514,6 +515,9 @@ export const OrchestratorMcpThreadListItem = Schema.Struct({
   settledAt: Schema.NullOr(IsoDateTime),
   snoozed: Schema.Boolean,
   snoozedUntil: Schema.NullOr(IsoDateTime),
+  // fork: bots
+  ownerBotThreadId: Schema.optional(ThreadId),
+  coOwnerBotThreadIds: Schema.optional(Schema.Array(ThreadId)), // fork: collab
   /** Absent from linked environments that predate it. */
   pinned: Schema.optional(Schema.Boolean),
   group: Schema.optional(ThreadGroup),
@@ -529,9 +533,6 @@ export const OrchestratorMcpThreadListItem = Schema.Struct({
   movedTo: OrchestratorMcpThreadMovedTo,
   /** The linked environment's thread that delegated this one; absent otherwise. */
   delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
-  // fork: bots
-  ownerBotThreadId: Schema.optional(ThreadId),
-  coOwnerBotThreadIds: Schema.optional(Schema.Array(ThreadId)), // fork: collab
   /** Set on archived threads only. */
   archivedAt: Schema.optional(IsoDateTime),
   itemCount: NonNegativeInt,
@@ -694,15 +695,14 @@ export const OrchestratorMcpThreadSendInput = Schema.Struct({
 });
 export type OrchestratorMcpThreadSendInput = typeof OrchestratorMcpThreadSendInput.Type;
 
-export const OrchestratorMcpThreadSendResult = Schema.Struct({
+export const OrchestratorMcpThreadSendResult = forkThreadSendResult({
   threadId: ThreadId,
   link: Schema.optional(Schema.String),
   messageId: MessageId,
-  // fork: bots. An inbox send starts no run, so it has neither.
-  runId: Schema.optional(RunId),
+  runId: RunId,
   taskId: Schema.optional(NodeId),
-  status: Schema.optional(OrchestrationV2RunStatus), // fork: bots
-  delivery: Schema.Literals(["started", "queued", "steered", "restarted", "inbox"]), // fork: bots
+  status: OrchestrationV2RunStatus,
+  delivery: Schema.Literals(["started", "queued", "steered", "restarted"]),
   /** With `steered`: whether the provider has read the message yet. */
   read: Schema.optional(Schema.Boolean),
 });
@@ -1033,10 +1033,10 @@ export const OrchestratorMcpScheduledTask = Schema.Struct({
   enabled: Schema.Boolean,
   projectId: ProjectId,
   boundThreadId: Schema.NullOr(ThreadId),
-  freshSession: Schema.Boolean,
-  sendMode: ScheduledTask.fields.sendMode,
   modelSelection: Schema.optional(ModelSelection), // fork: scheduled-task-model
   gateScript: Schema.optional(TrimmedNonEmptyString), // fork: scheduled-task-gate-script
+  freshSession: Schema.Boolean,
+  sendMode: ScheduledTask.fields.sendMode,
   schedule: ScheduledTaskSchedule,
   nextRunAt: Schema.NullOr(IsoDateTime),
   lastRunStatus: ScheduledTaskRunStatus,
@@ -1081,10 +1081,10 @@ export const OrchestratorMcpUpdateScheduledTaskInput = Schema.Struct({
   schedule: Schema.optional(OrchestratorMcpSchedule),
   enabled: Schema.optional(Schema.Boolean),
   bindToCurrentThread: Schema.optional(Schema.Boolean),
-  freshSession: Schema.optional(Schema.Boolean),
-  sendMode: OrchestratorMcpScheduleTaskInput.fields.sendMode,
   modelSelection: OrchestratorMcpScheduleTaskInput.fields.modelSelection, // fork: scheduled-task-model
   gateScript: OrchestratorMcpScheduleTaskInput.fields.gateScript, // fork: scheduled-task-gate-script
+  freshSession: Schema.optional(Schema.Boolean),
+  sendMode: OrchestratorMcpScheduleTaskInput.fields.sendMode,
 });
 export type OrchestratorMcpUpdateScheduledTaskInput =
   typeof OrchestratorMcpUpdateScheduledTaskInput.Type;

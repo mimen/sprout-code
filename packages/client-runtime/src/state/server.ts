@@ -2157,17 +2157,6 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:guest-share:create",
       tag: WS_METHODS.guestShareCreate,
     }),
-    // Off the config lane: answering a card must not queue behind settings
-    // edits. One answer per card at a time.
-    answerSecretRequest: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:server:secrets:answer-request",
-      tag: WS_METHODS.secretsAnswerRequest,
-      concurrency: {
-        mode: "singleFlight",
-        key: ({ environmentId, input }) =>
-          JSON.stringify([environmentId, input.threadId, input.turnItemId]),
-      },
-    }),
     // fork: comma-drafts
     getCommaDraftHistory: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:fork-comma-drafts:history",
@@ -2192,6 +2181,17 @@ export function createServerEnvironmentAtoms<R, E>(
       concurrency: {
         // Save, send and discard must never receive another action's result.
         mode: "serial",
+        key: ({ environmentId, input }) =>
+          JSON.stringify([environmentId, input.threadId, input.turnItemId]),
+      },
+    }),
+    // Off the config lane: answering a card must not queue behind settings
+    // edits. One answer per card at a time.
+    answerSecretRequest: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:secrets:answer-request",
+      tag: WS_METHODS.secretsAnswerRequest,
+      concurrency: {
+        mode: "singleFlight",
         key: ({ environmentId, input }) =>
           JSON.stringify([environmentId, input.threadId, input.turnItemId]),
       },

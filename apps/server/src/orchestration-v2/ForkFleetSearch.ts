@@ -1,6 +1,7 @@
 import type { ForkThreadSearchAuthor } from "@t3tools/contracts/forkFleetSearch";
 import * as Effect from "effect/Effect";
-import type * as SqlClient from "effect/sql/SqlClient";
+import * as Layer from "effect/Layer";
+import * as SqlClient from "effect/sql/SqlClient";
 
 import {
   searchableThreadCondition,
@@ -43,6 +44,12 @@ export const upgradeFleetMessageSearch = Effect.fn("ForkFleetSearch.upgradeIndex
     }),
   );
 });
+
+/** Upgrades the index once the database is open and migrated. */
+export const withFleetMessageSearch = <A, E, R>(setup: Layer.Layer<A, E, R>) =>
+  Layer.effectDiscard(
+    Effect.flatMap(SqlClient.SqlClient, (sql) => upgradeFleetMessageSearch(sql)),
+  ).pipe(Layer.provideMerge(setup));
 
 /** Who wrote the message aliased `messages`. */
 export const messageAuthor = (sql: SqlClient.SqlClient) =>

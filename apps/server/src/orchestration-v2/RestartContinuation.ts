@@ -208,11 +208,11 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
     const ids = { threadId: input.threadId, sourceRunId: input.sourceRunId };
     const skip = (reason: string) =>
       Effect.logInfo("orchestration-v2.restart-continuation.skipped", { ...ids, reason });
+    const settings = yield* ServerSettings.ServerSettingsService;
     const serverConfig = Option.getOrUndefined(
       yield* Effect.serviceOption(ServerConfig.ServerConfig),
     );
     if (isRestartContinuationDisabled(serverConfig)) return yield* skip("disabled"); // fork: live-turn-guard
-    const settings = yield* ServerSettings.ServerSettingsService;
     const enabled = yield* settings.getSettings.pipe(Effect.orElseSucceed(() => null));
     if (!enabled) return yield* skip("settings-unavailable");
     const threads = yield* ThreadManagementService.ThreadManagementService;

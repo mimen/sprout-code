@@ -354,7 +354,7 @@ import * as SourceControlDiscovery from "./sourceControl/SourceControlDiscovery.
 import * as ForkBots from "./orchestration-v2/ForkBots.ts"; // fork: bots
 import * as ForkBotQueue from "./orchestration-v2/ForkBotQueue.ts"; // fork: bots
 import * as ForkBotQuestions from "./orchestration-v2/ForkBotQuestions.ts"; // fork: bots
-import { checksLanding } from "./orchestration-v2/ForkInboxLandingCheck.ts"; // fork: inbox
+import { landingChecked } from "./orchestration-v2/ForkInboxLandingCheck.ts"; // fork: inbox
 import * as ForkInboxIndex from "./orchestration-v2/ForkInboxIndex.ts"; // fork: inbox
 import * as OtlpEndpointCheck from "./observability/OtlpEndpointCheck.ts";
 import * as TextGenerators from "./textGeneration/TextGenerators.ts";
@@ -3329,7 +3329,8 @@ export const layerOrchestrationDispatchWsRpc = (options: {
                 .enqueueCommand(
                   (command.type === "prepared-run.retry"
                     ? threadLaunch.retryPreparation(command)
-                    : ThreadMessageIntake.dispatchCommand(
+                    : landingChecked(ThreadMessageIntake.dispatchCommand)(
+                        // fork: inbox
                         ThreadManagementService.withCreationProvenance(command, {
                           createdBy: "user",
                           creationSource:
@@ -3341,15 +3342,14 @@ export const layerOrchestrationDispatchWsRpc = (options: {
                           managesProviders:
                             currentSession.scopes.includes(AuthProvidersManageScope),
                         },
-                      ).pipe(checksLanding(command))
-                  ) // fork: inbox
-                    .pipe(
-                      Effect.provide(intakeContext),
-                      Effect.provideService(
-                        CanRememberProjectApproval,
-                        currentSession.scopes.includes(AuthSettingsWriteScope),
-                      ),
+                      )
+                  ).pipe(
+                    Effect.provide(intakeContext),
+                    Effect.provideService(
+                      CanRememberProjectApproval,
+                      currentSession.scopes.includes(AuthSettingsWriteScope),
                     ),
+                  ),
                 )
                 .pipe(
                   Effect.tap((result) =>
@@ -5265,15 +5265,15 @@ export const makeWsRoute = <E, R>(
         delete NodeHttpServerRequest.toIncomingMessage(request).headers["sec-websocket-extensions"];
       }
       const clientAnalyticsProps = readClientAnalyticsProps(request);
+      yield* analytics.watchOwners(readClientOwners(request), "client");
+      const ackWindow = parseSocketAckWindow(
+        url.value.searchParams.get(SOCKET_ACK_WINDOW_QUERY_PARAM),
+      );
       // fork: device-sender
       const messageSender = yield* resolveMessageSender(
         request,
         session.client,
         clientAnalyticsProps.surface,
-      );
-      yield* analytics.watchOwners(readClientOwners(request), "client");
-      const ackWindow = parseSocketAckWindow(
-        url.value.searchParams.get(SOCKET_ACK_WINDOW_QUERY_PARAM),
       );
       const middleware = Layer.merge(
         RpcAuthorization.layer(session.scopes, (method, payload) => {

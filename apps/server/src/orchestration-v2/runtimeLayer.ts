@@ -30,8 +30,8 @@ import * as CommandReceiptStore from "./CommandReceiptStore.ts";
 import * as ContextHandoffService from "./ContextHandoffService.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as DelegateLaunches from "./DelegateLaunches.ts";
-import * as ForkBotLimits from "./ForkBotLimits.ts"; // fork: bots
 import * as EffectWorker from "./EffectWorker.ts";
+import * as ForkBotLimits from "./ForkBotLimits.ts"; // fork: bots
 import * as EventSink from "./EventSink.ts";
 import * as ThreadViewers from "./ThreadViewers.ts";
 import * as EventStore from "./EventStore.ts";
@@ -237,9 +237,9 @@ const layerRunFinalizationServiceProvided = RunFinalizationService.layer.pipe(
 const layerOrchestratorProvided = Orchestrator.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
-      ForkBotLimits.layer, // fork: bots
       BackgroundCompactionService.layer,
       layerCheckpointServiceProvided,
+      ForkBotLimits.layer, // fork: bots
       CommandPolicy.layer,
       layerStores,
       layerEventSink,
@@ -455,13 +455,13 @@ export const layerProduction = Layer.mergeAll(
   layerCore,
   layerManagedProjectFoldersProvided,
   layerThreadLaunchProvided,
+  layerCommaDraftsProvided, // fork: comma-drafts
   layerThreadImportProvided,
   layerScheduledTaskProvided,
   layerWorkflowsProvided,
   layerThreadWorkspaceServiceProvided,
   layerSecretRequestsProvided,
   layerFeedbackStoreProvided,
-  layerCommaDraftsProvided, // fork: comma-drafts
   GuestShareService.layer.pipe(Layer.provide(layerOrchestratorProvided)),
   UsageLimitRecoveryWorker.layer.pipe(
     Layer.provide(Layer.merge(layerThreadManagementProvided, layerOrchestratorProvided)),
