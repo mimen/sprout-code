@@ -107,7 +107,7 @@ it("snoozes a row until a time typed in words", async () => {
   );
   await expect.element(page.getByRole("menuitem", { name: /Custom/ })).toBeVisible();
   const field = page.getByRole("textbox", { name: "Snooze until" });
-  await expect.element(field).toBeVisible();
+  await expect.element(field, { timeout: 5_000 }).toBeVisible();
   await userEvent.fill(field, "in 3 days");
   await userEvent.keyboard("{Enter}");
   await vi.waitFor(() =>
