@@ -61,26 +61,6 @@ Run `vp run check:changed` before pushing. On a rejected update, restore the mis
 | `apps/mobile/src/native/T3ComposerEditor.native.tsx` | bots: resolve bot references in native composer chips |
 | `apps/mobile-nitro/src/state/preferences.logic.test.ts` | bots: verify persistence of kept and dismissed suggestions |
 | `apps/mobile/src/components/ComposerEditor.ios.test.tsx` | bots: isolate native editor fixtures from the bot lookup |
-| `apps/mobile-nitro/src/features/keyboard/CommandPalette.tsx` | bots: show bot identity and filter the palette to bots |
-| `apps/mobile-nitro/src/features/keyboard/commandPaletteItems.ts` | bots: match bots by name, team and parent |
-| `apps/mobile-nitro/src/features/thread/ComposerCommandMenu.tsx` | bots: show bot icons on @ results |
-| `apps/mobile-nitro/src/state/preferences.logic.ts` | bots: keep or dismiss bot suggestions on the device |
-| `apps/mobile/src/features/keyboard/CommandPalette.tsx` | bots: show bot identity and filter the palette to bots |
-| `apps/mobile/src/features/keyboard/commandPaletteItems.ts` | bots: match bots by name, team and parent |
-| `apps/mobile/src/features/threads/ComposerCommandPopover.tsx` | bots: show bot icons on @ results |
-| `apps/web/src/components/CommandPalette.logic.ts` | bots: search bot names and teams, with @ for bots only |
-| `apps/web/src/components/CommandPaletteThreadItems.tsx` | bots: compose bot search results from the connected fleet |
-| `apps/web/src/components/ThreadContextChip.tsx` | bots: render bot references with their own icon and label |
-| `apps/web/src/components/chat/CollapsedComposerPromptPreview.tsx` | bots: preserve bot identity in a collapsed draft |
-| `apps/web/src/components/chat/ComposerCommandMenu.tsx` | bots: show bot icons on @ results |
-| `apps/web/src/components/composerContextPresentation.tsx` | bots: distinguish composer mentions from references in messages |
-| `packages/client-runtime/src/composerThreadItems.ts` | bots: identify bot matches in the thread picker |
-| `apps/mobile-nitro/src/features/thread/composerChips.ts` | bots: resolve bot references in native composer chips |
-| `apps/mobile/modules/t3-composer-editor/ios/T3ComposerEditorView.swift` | bots: resolve bot references in native composer chips |
-| `apps/mobile/src/native/T3ComposerEditor.ios.tsx` | bots: resolve bot references in native composer chips |
-| `apps/mobile/src/native/T3ComposerEditor.native.tsx` | bots: resolve bot references in native composer chips |
-| `apps/mobile-nitro/src/state/preferences.logic.test.ts` | bots: verify persistence of kept and dismissed suggestions |
-| `apps/mobile/src/components/ComposerEditor.ios.test.tsx` | bots: isolate native editor fixtures from the bot lookup |
 | `evals/mcp-tool-use/run.ts` | comma-drafts: exercise the Comma toolkit in MCP tool use evals; inbox: grade fields inside a list; the Opus 5.6 model row |
 | `apps/mobile/src/features/threads/QuestionAttachments.tsx` | inbox: scope answers and attachments to the displayed request, including reported tasks |
 | `apps/mobile/src/features/threads/thread-work-log.tsx` | inbox: show decision context, authors and revision times |
