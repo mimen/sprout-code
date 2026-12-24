@@ -49,7 +49,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/web/src/components/settings/settingsSearch.ts` | bots: the `/settings/bots` page path, label, nav entry and scope, and its search entries; branding: index sidebar artwork |
 | `apps/web/src/components/AppSidebarLayout.tsx` | branding: match the sidebar toggle contrast to the landscape |
 | `apps/web/src/components/settings/AppearanceSettingsPanel.tsx` | branding: offer automatic and fixed day and night headers |
-| `apps/web/src/components/SidebarStageBackdrop.tsx` | branding: show the sidebar landscape based on local time or a fixed preference |
+| `apps/web/src/components/SidebarStageBackdrop.tsx` | branding: re-export SproutLandscape as SidebarStageBackdrop for local time or a fixed preference |
 | `apps/web/src/components/settings/SettingsPanels.tsx` | branding: show fork attribution in About and label the sidebar header setting |
 | `apps/web/src/components/sidebar/SidebarChrome.tsx` | branding: show the wordmark and selected sidebar landscape |
 | `apps/mobile/src/features/settings/ProviderAccount.tsx` | inbox: reuse account sign-in for Inbox requests |
