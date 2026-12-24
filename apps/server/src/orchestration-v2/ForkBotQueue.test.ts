@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import type { ForkBotItem } from "@t3tools/contracts";
+import type { ForkBotItem } from "@t3tools/contracts/forkBots";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 

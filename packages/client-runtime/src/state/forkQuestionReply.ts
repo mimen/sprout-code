@@ -1,4 +1,5 @@
-import type { OrchestrationV2UserInputQuestion, RuntimeRequestId } from "@t3tools/contracts";
+import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts/orchestrationV2";
+import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import type { ThreadPendingUserInput, ThreadRequestsResolved } from "./threadRequests.ts";
 
 export interface QuestionReply {

@@ -1,4 +1,4 @@
-import type { PullRequestDetailView } from "@t3tools/contracts";
+import type { PullRequestDetailView } from "@t3tools/contracts/pullRequest";
 import { cloneElement, type ComponentProps, type ReactElement } from "react";
 import { expect, it, vi } from "vite-plus/test";
 

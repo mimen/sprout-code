@@ -1,11 +1,9 @@
+import { CommandId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  CommandId,
   isDelegatedAppThread,
   isListedThreadLineage,
-  MessageId,
-  ThreadId,
   type OrchestrationV2AppThread,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";

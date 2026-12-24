@@ -12,12 +12,9 @@ import {
 } from "@t3tools/client-runtime/providerSkills";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { executeAtomQuery } from "@t3tools/client-runtime/state/runtime";
-import {
-  type EnvironmentId,
-  type ProviderInstanceId,
-  type ServerProvider,
-  type ThreadId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
 import { isTriggerAtPromptStart, serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
 import { useId, useLayoutEffect, useRef, useState, type RefObject } from "react";

@@ -1,4 +1,4 @@
-import type { ForkBot } from "@t3tools/contracts";
+import type { ForkBot } from "@t3tools/contracts/forkBots";
 
 import type { EnvironmentThreadShell } from "./shell.ts";
 

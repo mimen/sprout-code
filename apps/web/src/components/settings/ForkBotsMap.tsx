@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { part, plural, useGT } from "gt-react";
 import { Maximize2Icon, MaximizeIcon, MinusIcon, PlusIcon, SearchIcon, XIcon } from "lucide-react";

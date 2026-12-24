@@ -15,7 +15,9 @@ import {
   forkInboxEntryId,
   type ForkInboxHistoryEntry,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
-import type { ChatAttachment, EnvironmentId, ForkInboxTalkRun } from "@t3tools/contracts";
+import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ForkInboxTalkRun } from "@t3tools/contracts/forkInboxTalk";
 import { Image } from "expo-image";
 import { useGT, useLocale, useMessages } from "gt-react-native";
 import type { ReactNode } from "react";

@@ -1,5 +1,6 @@
 // fork: comma-drafts. The cards that can still change, across every thread.
-import { OrchestrationV2TurnItemJson, type ThreadId } from "@t3tools/contracts";
+import { OrchestrationV2TurnItemJson } from "@t3tools/contracts/orchestrationV2";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

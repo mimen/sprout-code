@@ -5,7 +5,7 @@ import {
   forkFeedPassages,
   forkQuestionPlace,
 } from "@t3tools/client-runtime/work-log/thread-feed";
-import type { RuntimeRequestId } from "@t3tools/contracts";
+import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import { useGT } from "gt-react-native";
 import { use, useEffect, useRef, type RefObject } from "react";
 import { Keyboard } from "react-native";

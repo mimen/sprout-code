@@ -3,12 +3,10 @@ import { forkTaskAnswer } from "@t3tools/client-runtime/state/fork-bots";
 import { forkInboxBefore } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
 import type { ForkInboxQuestionItem } from "@t3tools/client-runtime/state/fork-inbox-text";
-import {
-  AuthOrchestrationOperateScope,
-  type ForkInboxItemResult,
-  type ProviderUserInputAnswers,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { ForkInboxItemResult } from "@t3tools/contracts/forkInboxList";
+import type { ProviderUserInputAnswers } from "@t3tools/contracts/providerPolicy";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useGT } from "gt-react-native";
 
 import * as Dialog from "../../components/ui/Dialog";

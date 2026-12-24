@@ -37,7 +37,7 @@ import {
   type ForkTimeWindow,
   forkWallDay,
   forkWallMinutes,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkCalendar";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
 import { ScrollView, View } from "react-native";

@@ -1,4 +1,4 @@
-import { CALM_HOST_PRESSURE } from "@t3tools/contracts";
+import { CALM_HOST_PRESSURE } from "@t3tools/contracts/resourceTelemetry";
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";

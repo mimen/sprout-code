@@ -1,6 +1,7 @@
 import { useMediaQuery } from "~/hooks/useMediaQuery"; // fork: inbox
 import { ForkDecisionOption, ForkRequestHeader, ForkRequestContext } from "./ForkDecisionPrompt"; // fork: inbox
-import { type RuntimeRequestId, type ScopedThreadRef } from "@t3tools/contracts";
+import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { markdownFieldsDirection, markdownProseDirection, textDirection } from "~/textDirection";
 import { useGT } from "gt-react";
 import { BanIcon } from "lucide-react"; // fork: inbox

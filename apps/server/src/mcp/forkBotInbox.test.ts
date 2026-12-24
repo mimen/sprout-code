@@ -1,13 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
-import {
-  CommandId,
-  FORK_BOT_INBOX_MAX_MESSAGES,
-  MessageId,
-  type OrchestrationV2AppThread,
-  type OrchestrationV2ServerCommand,
-  ThreadId,
-  forkBotInbox,
-} from "@t3tools/contracts";
+import { CommandId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { FORK_BOT_INBOX_MAX_MESSAGES, forkBotInbox } from "@t3tools/contracts/forkBots";
+import type {
+  OrchestrationV2AppThread,
+  OrchestrationV2ServerCommand,
+} from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 

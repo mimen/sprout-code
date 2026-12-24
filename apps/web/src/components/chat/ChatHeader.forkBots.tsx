@@ -1,5 +1,5 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useNavigate } from "@tanstack/react-router";
 import { forkThreadOwnerIds } from "@t3tools/client-runtime/thread-row-layout";
 import { forkBotWaitingLine } from "@t3tools/client-runtime/state/fork-bots-section";

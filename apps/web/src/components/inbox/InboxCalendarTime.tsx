@@ -7,7 +7,11 @@ import {
   forkWindowRange,
 } from "@t3tools/client-runtime/state/fork-calendar-text";
 import type { ForkPlacedOffer } from "@t3tools/client-runtime/state/fork-calendar";
-import { type ForkCalendar, type ForkTimeWindow, forkWallMinutes } from "@t3tools/contracts";
+import {
+  type ForkCalendar,
+  type ForkTimeWindow,
+  forkWallMinutes,
+} from "@t3tools/contracts/forkCalendar";
 import { useGT } from "gt-react";
 import { StarIcon, TriangleAlertIcon, XIcon } from "lucide-react";
 import type { KeyboardEvent, PointerEvent } from "react";

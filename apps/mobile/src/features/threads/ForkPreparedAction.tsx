@@ -15,7 +15,7 @@ import { terminalEnvironment } from "../../state/terminal";
 import { environmentThreadDetails } from "../../state/threads";
 import { useKnownTerminalSessions } from "../../state/use-terminal-session";
 import { useAtomValue } from "@effect/atom-react";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { usePreparedAction, type ActionProps } from "../../state/forkPreparedAction";
 
 import type { ThreadUserInputQuestion } from "@t3tools/client-runtime/state/thread-requests";

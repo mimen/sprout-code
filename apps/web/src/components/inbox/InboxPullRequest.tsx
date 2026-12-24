@@ -8,7 +8,7 @@ import {
 } from "@t3tools/client-runtime/state/fork-inbox-pull-request";
 import type { ForkInboxQuestionItem } from "@t3tools/client-runtime/state/fork-inbox-text";
 import { pullRequestHostAnswer } from "@t3tools/client-runtime/state/pull-requests";
-import type { ForkPullRequestState } from "@t3tools/contracts";
+import type { ForkPullRequestState } from "@t3tools/contracts/forkInboxPullRequest";
 import { useGT } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 

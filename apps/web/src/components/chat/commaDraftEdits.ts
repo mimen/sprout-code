@@ -1,4 +1,4 @@
-import type { ForkCommaDraftVersion } from "@t3tools/contracts";
+import type { ForkCommaDraftVersion } from "@t3tools/contracts/forkCommaDrafts";
 import { create } from "zustand";
 
 export interface CommaDraftSource {

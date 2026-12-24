@@ -1,12 +1,11 @@
 import { msg, mSource, type M } from "gt-i18n";
-import {
-  forkInboxHistory,
-  forkInboxTopic,
-  type OrchestrationV2TurnItem,
-  type OrchestrationV2Actor,
-  type OrchestrationV2UserInputQuestion,
-  type OrchestrationV2ProjectedTurnItem,
-} from "@t3tools/contracts";
+import { forkInboxHistory, forkInboxTopic } from "@t3tools/contracts/forkInbox";
+import type {
+  OrchestrationV2TurnItem,
+  OrchestrationV2Actor,
+  OrchestrationV2UserInputQuestion,
+  OrchestrationV2ProjectedTurnItem,
+} from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import { turnItemIsWithdrawnReply } from "../state/turnItemPresentation.ts";
 

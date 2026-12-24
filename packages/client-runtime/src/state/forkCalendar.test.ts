@@ -1,5 +1,6 @@
-import { EnvironmentId, type ForkCalendar, RuntimeRequestId, ThreadId } from "@t3tools/contracts";
-import { AtomRegistry } from "effect/reactivity";
+import { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ForkCalendar } from "@t3tools/contracts/forkCalendar";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { mSource } from "gt-i18n";
 import { describe, expect, it } from "vite-plus/test";
 

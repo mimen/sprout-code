@@ -6,7 +6,7 @@ import {
   seedUserInputDraftAnswers,
   type ThreadUserInputQuestion,
 } from "@t3tools/client-runtime/state/thread-requests";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { appAtomRegistry } from "./atom-registry";
 
 export const userInputDraftsByRequestKeyAtom = Atom.make<

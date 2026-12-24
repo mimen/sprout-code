@@ -14,7 +14,7 @@ import {
   type ForkInboxEntry,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { forkInboxBriefingOpen } from "@t3tools/client-runtime/state/fork-inbox-requests";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
 import { useGT, useLocale } from "gt-react";

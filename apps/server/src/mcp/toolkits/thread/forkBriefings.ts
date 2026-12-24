@@ -1,11 +1,8 @@
-import {
-  type ForkBotItem,
-  type ForkBriefingInput,
-  type ForkBriefingIssue,
-  type OrchestrationV2TurnItem,
-  OrchestratorMcpFailure,
-  type ThreadId,
-} from "@t3tools/contracts";
+import type { ForkBotItem } from "@t3tools/contracts/forkBots";
+import type { ForkBriefingInput, ForkBriefingIssue } from "@t3tools/contracts/forkBriefings";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 
 import * as ForkBots from "../../../orchestration-v2/ForkBots.ts";

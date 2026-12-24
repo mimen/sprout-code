@@ -24,7 +24,7 @@ import {
   type ForkTimeWindow,
   forkWallDay,
   forkWallMinutes,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkCalendar";
 import { DateTimePicker } from "@expo/ui/community/datetime-picker";
 import { useGT, useLocale, useMessages } from "gt-react-native";
 import { use, useRef, useState } from "react";

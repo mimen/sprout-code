@@ -1,4 +1,4 @@
-import type { AuthSessionState } from "@t3tools/contracts";
+import type { AuthSessionState } from "@t3tools/contracts/auth";
 import { expect, it, vi } from "vite-plus/test";
 
 import { render } from "../../../test/render";

@@ -1,5 +1,5 @@
 import { forkInboxLink } from "@t3tools/client-runtime/work-log/fork-inbox-links";
-import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts";
+import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
 import type { TimelineEntry } from "./session-logic";
 
 export { forkInboxPeers } from "@t3tools/client-runtime/work-log/fork-inbox-links";

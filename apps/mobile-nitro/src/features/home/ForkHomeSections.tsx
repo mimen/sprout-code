@@ -16,12 +16,8 @@ import {
 } from "@t3tools/client-runtime/state/fork-bots-section";
 import { FORK_INBOX_KIND_COLORS } from "@t3tools/client-runtime/state/fork-inbox-phone";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import {
-  isForkBotChatting,
-  type EnvironmentId,
-  type ForkBot,
-  type ProjectId,
-} from "@t3tools/contracts";
+import { isForkBotChatting, type ForkBot } from "@t3tools/contracts/forkBots";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { msg } from "gt-i18n";
 import { useMemo, useState } from "react";
 import { Text, TextInput, View } from "nitro-ui-renderer";

@@ -9,7 +9,7 @@ import {
 } from "@t3tools/client-runtime/state/fork-inbox-pull-request";
 import type { ForkInboxQuestionItem } from "@t3tools/client-runtime/state/fork-inbox-text";
 import { pullRequestHostAnswer } from "@t3tools/client-runtime/state/pull-requests";
-import type { PullRequestDetail } from "@t3tools/contracts";
+import type { PullRequestDetail } from "@t3tools/contracts/pullRequest";
 import { useGT, useMessages } from "gt-react-native";
 import { useEffect, useEffectEvent, useState } from "react";
 import { Pressable, View } from "react-native";

@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { HostPressure, ThreadId } from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { HostPressure } from "@t3tools/contracts/resourceTelemetry";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";

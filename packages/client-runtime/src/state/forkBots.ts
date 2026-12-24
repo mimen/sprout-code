@@ -2,8 +2,8 @@ import type { PendingUserInputDraftAnswer } from "./pendingUserInput.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import { msg } from "gt-i18n";
 import type { M } from "gt-i18n";
+import { RuntimeRequestId, type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  RuntimeRequestId,
   type ForkCommaDraftAction,
   type ForkCommaDraftActResult,
   type ForkCommaDraftDelivery,
@@ -11,12 +11,11 @@ import {
   type ForkCommaDraftPlatform,
   type ForkCommaDraftStatus,
   forkCommaDraftState,
-  type OrchestrationV2TurnItem,
-  type EnvironmentId,
-  type ServerSettings,
-  WS_METHODS,
-} from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+} from "@t3tools/contracts/forkCommaDrafts";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
+import type { ServerSettings } from "@t3tools/contracts/settings";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import * as Atom from "effect/reactivity/Atom";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import { createEnvironmentRpcQueryAtomFamily } from "./runtime.ts";

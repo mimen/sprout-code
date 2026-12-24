@@ -24,7 +24,7 @@ import { forkInboxBriefingOpen } from "@t3tools/client-runtime/state/fork-inbox-
 import { forkInboxStamp } from "@t3tools/client-runtime/state/fork-inbox-text";
 import IconServerOff from "@tabler/icons-react-native/IconServerOff";
 import { useFocusEffect } from "@react-navigation/native";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { useAtom } from "@effect/atom-react";
 import { useGT, useLocale, useMessages } from "gt-react-native";
 import { useCallback, useRef, useState } from "react";

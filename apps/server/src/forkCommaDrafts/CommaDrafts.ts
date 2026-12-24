@@ -2,6 +2,14 @@
 // card's edits, sends, and discards against Comma's draft API. Only the user's card sends.
 import {
   CommandId,
+  MessageId,
+  type NodeId,
+  type RunId,
+  type RuntimeRequestId,
+  type ThreadId,
+  TurnItemId,
+} from "@t3tools/contracts/baseSchemas";
+import {
   type ForkCommaDraftHistoryInput,
   ForkCommaDraftHistoryResult,
   type ForkCommaDraftActInput,
@@ -13,13 +21,7 @@ import {
   type ForkCommaDraftMoved,
   ForkCommaDraftPlatform,
   type ForkCommaDraftStatus,
-  MessageId,
-  type NodeId,
-  type RunId,
-  type RuntimeRequestId,
-  type ThreadId,
-  TurnItemId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkCommaDrafts";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
@@ -27,7 +29,9 @@ import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as FiberMap from "effect/FiberMap";
 import * as FileSystem from "effect/FileSystem";
-import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";

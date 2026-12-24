@@ -1,10 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ForkBotDraft } from "@t3tools/contracts/forkBotQuestions";
 import type {
-  EnvironmentId,
-  ForkBotDraft,
   ForkCommaDraftHistoryResult,
   ForkCommaDraftVersion,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkCommaDrafts";
 import { T, useGT, useMessages } from "gt-react";
 import {
   ChevronDownIcon,

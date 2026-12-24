@@ -1,11 +1,8 @@
-import {
-  type ForkInboxBriefingRow,
-  forkBriefingNames,
-  type ForkInboxItemResult,
-  type OrchestrationV2UserInputQuestion,
-} from "@t3tools/contracts";
+import type { ForkInboxBriefingRow, ForkInboxItemResult } from "@t3tools/contracts/forkInboxList";
+import { forkBriefingNames } from "@t3tools/contracts/forkBriefings";
+import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 
 import type { ForkInboxBriefingEntry } from "./forkInboxBriefings.ts";
 import { type ForkInboxEntry, forkInboxVersionId } from "./forkInboxList.ts";

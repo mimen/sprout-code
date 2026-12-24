@@ -1,12 +1,7 @@
 import { createForkInboxAtoms } from "@t3tools/client-runtime/state/fork-bots";
-import {
-  MessageId,
-  forkBotResolution,
-  type ForkBotItem,
-  type ChatAttachment,
-  type EnvironmentId,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { MessageId, type EnvironmentId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { forkBotResolution, type ForkBotItem } from "@t3tools/contracts/forkBots";
+import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import { useGT } from "gt-react-native";
 import * as Dialog from "../components/ui/Dialog";
 import { connectionAtomRuntime } from "../connection/runtime";

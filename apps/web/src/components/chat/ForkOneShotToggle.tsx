@@ -1,4 +1,4 @@
-import type { OrchestrationMessageContext } from "@t3tools/contracts";
+import type { OrchestrationMessageContext } from "@t3tools/contracts/composerContext";
 import { withOneShotContext } from "@t3tools/shared/forkOneShot";
 import { T, useGT } from "gt-react";
 import { CircleCheckBigIcon } from "lucide-react";

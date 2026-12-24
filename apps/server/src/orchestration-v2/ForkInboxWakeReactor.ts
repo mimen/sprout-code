@@ -1,4 +1,4 @@
-import { CommandId, RuntimeRequestId, ThreadId } from "@t3tools/contracts";
+import { CommandId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";

@@ -1,5 +1,6 @@
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { EnvironmentId, type ForkBot, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ForkBot } from "@t3tools/contracts/forkBots";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { BotThread } from "@t3tools/client-runtime/state/fork-bots-section";

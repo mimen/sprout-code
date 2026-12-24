@@ -26,14 +26,12 @@ import { forkQuestionCalendar } from "@t3tools/client-runtime/state/fork-times";
 import { forkInboxPullRequestLink } from "@t3tools/client-runtime/state/fork-inbox-pull-request";
 import { isPendingUserInputOptionSelected } from "@t3tools/client-runtime/state/pending-user-input";
 import { recommendedOption } from "@t3tools/client-runtime/work-log/thread-feed";
-import {
-  AuthOrchestrationOperateScope,
-  type ForkInboxItemResult,
-  type OrchestrationV2ProjectedTurnItem,
-  type ProviderUserInputAnswers,
-  type ScopedThreadRef,
-  withoutForkFacts,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { ForkInboxItemResult } from "@t3tools/contracts/forkInboxList";
+import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
+import type { ProviderUserInputAnswers } from "@t3tools/contracts/providerPolicy";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { withoutForkFacts } from "@t3tools/contracts/forkInboxFacts";
 import { msg } from "gt-i18n";
 import { type ReactNode, useEffect, useState } from "react";
 import { useRoute } from "nitro-ui-navigation";

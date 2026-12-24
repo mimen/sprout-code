@@ -1,6 +1,6 @@
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
-import type { ForkBot } from "@t3tools/contracts";
+import type { ForkBot } from "@t3tools/contracts/forkBots";
 
 import type { BotThread } from "@t3tools/client-runtime/state/fork-bots-section";
 import type { FleetRect } from "@t3tools/client-runtime/environments-map";

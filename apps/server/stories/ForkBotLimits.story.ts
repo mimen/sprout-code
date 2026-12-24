@@ -1,11 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
-import {
-  activeForkBotLimit,
-  ForkBotId,
-  ProviderInstanceId,
-  type OrchestrationV2ThreadProjection,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { activeForkBotLimit, ForkBotId } from "@t3tools/contracts/forkBots";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 

@@ -1,6 +1,7 @@
 // fork: bots. Bot threads sit in their own sidebar section and must not auto-group launched or forked threads.
 import { expect, it } from "@effect/vitest";
-import { ThreadId, type ThreadGroup } from "@t3tools/contracts";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import * as Effect from "effect/Effect";
 
 import type * as McpInvocationContext from "../mcp/McpInvocationContext.ts";

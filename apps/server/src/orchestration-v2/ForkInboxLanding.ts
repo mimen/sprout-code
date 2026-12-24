@@ -1,11 +1,10 @@
-import {
-  forkLandingApproval,
-  type OrchestrationV2Command,
-  type OrchestrationV2DomainEvent,
-  type OrchestrationV2TurnItem,
-  type RuntimeRequestId,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { forkLandingApproval } from "@t3tools/contracts/forkInboxPullRequest";
+import type {
+  OrchestrationV2Command,
+  OrchestrationV2DomainEvent,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
+import type { RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

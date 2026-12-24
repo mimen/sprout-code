@@ -16,7 +16,7 @@ import {
   forkInboxEntryId,
   groupForkInbox,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { useAtomValue } from "@effect/atom-react";
 import { useGT, useLocale } from "gt-react-native";
 import { useRef, useState } from "react";

@@ -16,7 +16,7 @@ import {
   recommendedOption,
   type ThreadFeedEntry,
 } from "@t3tools/client-runtime/work-log/thread-feed";
-import type { RuntimeRequestId } from "@t3tools/contracts";
+import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import { msg } from "gt-i18n";
 import { type ReactNode, use, useState } from "react";
 import { Text, View } from "nitro-ui-renderer";

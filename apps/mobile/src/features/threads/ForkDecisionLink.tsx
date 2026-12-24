@@ -1,6 +1,6 @@
 import type { ThreadFeedActivity } from "@t3tools/client-runtime/work-log/thread-feed";
 import type { getQuestionAnswerHistory } from "@t3tools/client-runtime/work-log/user-input";
-import { MessageId, type EnvironmentId } from "@t3tools/contracts";
+import { MessageId, type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { T, useGT } from "gt-react-native";
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";

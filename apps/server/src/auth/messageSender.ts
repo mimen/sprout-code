@@ -1,8 +1,6 @@
-import type {
-  AuthClientMetadata,
-  ClientSurface,
-  OrchestrationV2MessageSender,
-} from "@t3tools/contracts";
+import type { AuthClientMetadata } from "@t3tools/contracts/auth";
+import type { ClientSurface } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2MessageSender } from "@t3tools/contracts/orchestrationV2";
 import { HostnameLookupError } from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";

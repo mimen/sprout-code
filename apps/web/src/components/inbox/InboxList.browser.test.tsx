@@ -2,7 +2,7 @@ import "~/index.css";
 
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { MouseEvent } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";

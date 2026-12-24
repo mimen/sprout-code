@@ -1,13 +1,11 @@
+import { CommandId, type RunId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { FORK_BOT_INBOX_MAX_MESSAGES } from "@t3tools/contracts/forkBots";
 import {
-  CommandId,
-  FORK_BOT_INBOX_MAX_MESSAGES,
   forkCollabNotePrefix,
   forkOwnerThreadIds,
   isForkCollab,
-  type OrchestrationV2AppThread,
-  type RunId,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkCollab";
+import type { OrchestrationV2AppThread } from "@t3tools/contracts/orchestrationV2";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";

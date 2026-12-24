@@ -41,6 +41,10 @@ Run `vp run check:changed` before pushing. On a rejected update, restore the mis
 
 | Path | Why |
 | --- | --- |
+| `apps/mobile/src/features/settings/ProviderAccount.tsx` | inbox: reuse account sign-in for Inbox requests |
+| `apps/server/src/mcpApps/McpSignIn.test.ts` | bots: its settings layer goes after the replay harness, which exposes server settings |
+| `packages/contracts/package.json` | bots: exports `forkBots.ts` and `forkBotQuestions.ts`; fleet-search: exports `forkFleetSearch.ts`; comma-drafts: exports `forkCommaDrafts.ts`; inbox: shared async decision schemas, `forkInboxFacts.ts` and `forkInboxList.ts`; collab: exports `forkCollab.ts` |
+| `apps/server/src/orchestration-v2/ProjectionStore.test.ts` | bots: `latestRunAgentSent` test, appended at the end; fleet-search: archived threads stay indexed |
 | `apps/mobile-nitro/src/features/keyboard/CommandPalette.tsx` | bots: show bot identity and filter the palette to bots |
 | `apps/mobile-nitro/src/features/keyboard/commandPaletteItems.ts` | bots: match bots by name, team and parent |
 | `apps/mobile-nitro/src/features/thread/ComposerCommandMenu.tsx` | bots: show bot icons on @ results |
@@ -80,7 +84,6 @@ Run `vp run check:changed` before pushing. On a rejected update, restore the mis
 | `apps/server/src/mcp/McpToolExposure.ts` | inbox: expose questions to fixed-tool ACP clients |
 | `packages/provider-core/src/server/mcpSession.ts` | inbox: register questions directly for Codex |
 | `apps/web/src/components/settings/ProviderAuthenticationSection.tsx` | inbox: resume a decision after the requested sign-in succeeds |
-| `apps/mobile/src/features/settings/SettingsProviderAccountsRouteScreen.tsx` | inbox: reuse account sign-in for Inbox requests |
 | `apps/mobile-nitro/src/features/settings/ProvidersScreen.tsx` | inbox: reuse account sign-in for Inbox requests |
 | `packages/client-runtime/src/state/threadRequests.test.ts` | inbox: which question the composer answers, and unsent replies that outlive it |
 | `apps/mobile-nitro/src/state/composerAttachments.ts` | inbox: expose attachment drafts for cleanup and recovery across request revisions |
@@ -194,7 +197,6 @@ Run `vp run check:changed` before pushing. On a rejected update, restore the mis
 | `apps/web/src/components/chat/ComposerAttachmentStrip.tsx` | inbox: allow attachment previews without snapshot or annotation actions |
 | `apps/web/src/components/chat/ComposerPrimaryActions.tsx` | inbox: use the shared reply and completion actions for human tasks |
 | `apps/web/src/components/chat/ChatComposer.tsx` | questions-button: renders `/q` and `/squeeze` beside attach, `/here` in a bot's thread, and sends it through the composer's submit path; inbox: name the question being answered, hold a reply that cannot be sent, and show what waits on the thread; settle-command: runs `/settle` |
-| `packages/contracts/src/index.ts` | bots: exports `forkBots.ts` and `forkBotQuestions.ts`; fleet-search: exports `forkFleetSearch.ts`; comma-drafts: exports `forkCommaDrafts.ts`; inbox: shared async decision schemas, `forkInboxFacts.ts` and `forkInboxList.ts`; collab: exports `forkCollab.ts` |
 | `packages/contracts/src/rpc.ts` | bots: `fork.bots.list`, `fork.bots.queue` and `fork.bots.questions` RPCs; inbox: `fork.inbox.*` RPCs; comma-drafts: `fork.commaDrafts.act` and `fork.commaDrafts.history` |
 | `packages/contracts/src/settings.ts` | bots: `forkBotsDirectory`, `forkBotHubUrl` and `forkBotHubBearer` server settings, `forkBotRowLayoutV2` client setting; new-thread-notify: `forkNewThreadNotifyThreadId` server setting; bots: `forkBotFallbacks` server setting |
 | `apps/server/src/auth/RpcAuthorization.ts` | bots: `fork.bots.list`, `fork.bots.queue` and `fork.bots.questions` read scope; inbox: `fork.inbox.*` read scope; comma-drafts: `fork.commaDrafts.act` and `fork.commaDrafts.history` need operate; inbox: a `terminalWrite` carrying `forkInboxAction` also needs operate |
@@ -241,7 +243,6 @@ Run `vp run check:changed` before pushing. On a rejected update, restore the mis
 | `apps/mobile-nitro/src/features/home/ThreadListParts.tsx` | pin-chip: a pinned group's heading carries the pin |
 | `packages/client-runtime/src/state/threadGroups.ts` | owner-item: mobile group rows show the owning bots after the title |
 | `apps/web/src/components/settings/SidebarRowLayoutRow.tsx` | bots: the editor edits the layout a `ForkRowLayoutTargetContext` names, with its labels, icons, and preview; editor exported |
-| `apps/server/src/orchestration-v2/ProjectionStore.test.ts` | bots: `latestRunAgentSent` test, appended at the end |
 | `apps/web/src/components/chat/MessagesTimeline.browser.test.tsx` | audio-seek: check the scrubber as recording duration becomes known |
 | `apps/web/src/components/files/AudioPreview.tsx` | audio-seek: the inline audio chip renders the fork scrubber between its name and its time; single-audio: starting either player pauses the preview that was playing |
 | `apps/web/src/components/chat/MessagesTimeline.tsx` | bots: an unseen reply on a bot thread opens in view; inbox: jump to answers and linked work across history pages, mark the passage of an open question, and go to one out of view |

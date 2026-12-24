@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { forkQuestionPlace } from "@t3tools/client-runtime/work-log/thread-feed";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { msg } from "gt-i18n";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { Text, useKeyboardInset, View } from "nitro-ui-renderer";

@@ -2,7 +2,8 @@ import { androidBotSymbol } from "@t3tools/client-runtime/state/fork-bots-phone"
 import { pierreSymbolIcons } from "../../ui/icons/pierreSymbols.ts";
 import { forkBotSymbol } from "@t3tools/client-runtime/state/fork-bots-section";
 import { forkSampleOwner } from "@t3tools/client-runtime/thread-row-layout";
-import type { EnvironmentId, ForkBot, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ForkBot } from "@t3tools/contracts/forkBots";
 import { useAtomValue } from "@effect/atom-react";
 import { themeColorWithAlpha } from "@t3tools/shared/mobileTheme";
 import { Platform } from "nitro-ui-core";

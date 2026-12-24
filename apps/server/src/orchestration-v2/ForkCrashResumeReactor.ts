@@ -1,14 +1,11 @@
+import { CommandId, MessageId, RunId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  CommandId,
-  type HostPressure,
-  MessageId,
-  RunId,
   type OrchestrationV2ProviderTurn,
   type OrchestrationV2Run,
   type OrchestrationV2RuntimeRequest,
   type OrchestrationV2TurnItem,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import { type HostPressure } from "@t3tools/contracts/resourceTelemetry";
 import { PROVIDER_PROCESS_EXIT_CODES } from "@t3tools/provider-core/server/failure";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";

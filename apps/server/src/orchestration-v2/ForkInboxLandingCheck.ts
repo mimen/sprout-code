@@ -1,8 +1,6 @@
-import {
-  type ForkInboxLand,
-  forkInboxPullRequest,
-  type OrchestrationV2Command,
-} from "@t3tools/contracts";
+import type { ForkInboxLand } from "@t3tools/contracts/forkInboxFacts";
+import { forkInboxPullRequest } from "@t3tools/contracts/forkInboxPullRequest";
+import type { OrchestrationV2Command } from "@t3tools/contracts/orchestrationV2";
 import * as Effect from "effect/Effect";
 
 import * as ProjectService from "../project/ProjectService.ts";

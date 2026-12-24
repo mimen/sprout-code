@@ -1,20 +1,19 @@
+import { activeForkBotLimit, type ForkBotLimit } from "@t3tools/contracts/forkBots";
+import { isProviderAvailable, type ServerProvider } from "@t3tools/contracts/server";
+import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
 import {
-  activeForkBotLimit,
-  isProviderAvailable,
-  PROVIDER_DISPLAY_NAMES,
   resolveProjectProviderInstanceEnabled,
-  RunId,
-  ThreadId,
-  type ForkBotLimit,
-  type ModelSelection,
-  type OrchestrationV2AppThread,
-  type OrchestrationV2DomainEvent,
-  type OrchestrationV2Run,
-  type OrchestrationV2TurnItem,
-  type ProviderInstanceId,
-  type ServerProvider,
   type ServerSettings as ServerSettingsValue,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
+import { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type {
+  OrchestrationV2AppThread,
+  OrchestrationV2DomainEvent,
+  OrchestrationV2Run,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import {
   latestExecutedRun,
@@ -27,7 +26,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as SqlClient from "effect/sql/SqlClient";
-import type { SqlError } from "effect/sql/SqlError";
+import type * as SqlError from "effect/sql/SqlError";
 
 import * as ServerConfig from "../config.ts";
 import { isRestartContinuationDisabled } from "../forkLiveTurnGuard.ts";
@@ -288,13 +287,13 @@ export class ForkBotLimits extends Context.Service<
         /** Nothing is about to run: only a limit known to be over moves the bot home. */
         readonly idle?: boolean;
       },
-    ) => Effect.Effect<ForkBotPlacement | null, SqlError>;
+    ) => Effect.Effect<ForkBotPlacement | null, SqlError.SqlError>;
     /** What people call these providers. */
     readonly names: (
       instanceIds: ReadonlyArray<ProviderInstanceId>,
     ) => Effect.Effect<ReadonlyArray<string>>;
     /** Bot threads that are marked, or whose work a limit stopped lately, longest waiting first. */
-    readonly affectedThreads: Effect.Effect<ReadonlyArray<ThreadId>, SqlError>;
+    readonly affectedThreads: Effect.Effect<ReadonlyArray<ThreadId>, SqlError.SqlError>;
   }
 >()("t3/orchestration-v2/ForkBotLimits") {}
 

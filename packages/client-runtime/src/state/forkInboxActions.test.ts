@@ -1,15 +1,17 @@
 import {
   EnvironmentId,
-  forkPullRequestEnding,
   ProjectId,
   RuntimeRequestId,
-  SourceControlProviderKind,
   ThreadId,
   TurnItemId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { forkPullRequestEnding } from "@t3tools/contracts/forkInboxPullRequest";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
-import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { mSource } from "gt-i18n";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 

@@ -1,4 +1,4 @@
-import type { DesktopBridge, DesktopUpdateState } from "@t3tools/contracts";
+import type { DesktopBridge, DesktopUpdateState } from "@t3tools/contracts/ipc";
 
 import { FORK_DOWNLOADS as DOWNLOAD_URL, FORK_URL } from "../forkBrand"; // fork: branding
 

@@ -1,10 +1,8 @@
 import { deriveProviderInstanceEntries } from "../../providerInstances";
-import {
-  DEFAULT_MODEL,
-  FORK_BOT_DEFAULT_FALLBACKS,
-  type ModelSelection,
-  type ServerProvider,
-} from "@t3tools/contracts";
+import { DEFAULT_MODEL } from "@t3tools/contracts/model";
+import { FORK_BOT_DEFAULT_FALLBACKS } from "@t3tools/contracts/forkBots";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import * as Equal from "effect/Equal";
 import { T, useGT } from "gt-react";
 import { ArrowUpIcon, XIcon } from "lucide-react";

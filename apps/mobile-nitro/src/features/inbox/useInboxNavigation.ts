@@ -1,5 +1,5 @@
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
 
 import type { DetailRoutes } from "../../routes.ts";

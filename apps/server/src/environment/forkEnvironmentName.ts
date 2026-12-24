@@ -1,4 +1,5 @@
-import { EnvironmentName, type ServerSettings } from "@t3tools/contracts";
+import { EnvironmentName } from "@t3tools/contracts/environment";
+import { type ServerSettings } from "@t3tools/contracts/settings";
 import * as Schema from "effect/Schema";
 
 const isEnvironmentName = Schema.is(EnvironmentName);

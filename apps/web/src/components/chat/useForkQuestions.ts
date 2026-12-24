@@ -11,17 +11,19 @@ import {
   type QuestionReplyEvent,
 } from "@t3tools/client-runtime/state/thread-requests";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
-import type { RuntimeRequestId, ScopedThreadRef } from "@t3tools/contracts";
+import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useGT } from "gt-react";
 import { createContext, useLayoutEffect, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import type { ComposerThreadTarget } from "../../composerDraftStore";
 import { useNowMinute } from "../../hooks/useNowMinute";
+import { useThreadStructureValue } from "../../state/entities";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import type { PendingUserInput } from "../../session-logic";
 import { toastManager } from "../ui/toast";
 import type { ChatComposerHandle } from "./ChatComposer";
-import { forkPendingCards } from "./forkInboxCredentials";
+import { selectForkPendingCards } from "./forkInboxCredentials";
 import { snoozedDraftUntil, snoozedQuestionUntil } from "./ForkInboxSnooze.logic";
 import {
   carryReply,
@@ -40,7 +42,7 @@ type Conflict = { readonly kind: "revised" | "answered" | "closed" };
 export function useForkQuestions(input: {
   readonly threadRef: ScopedThreadRef | null;
   readonly requests: readonly PendingUserInput[];
-  readonly projection: ThreadStructure | null;
+  readonly projection: Pick<ThreadStructure, "thread" | "runtimeRequests"> | null;
   readonly messageTarget: ComposerThreadTarget;
   readonly approvalOpen: boolean;
   readonly respondingIds: readonly RuntimeRequestId[];
@@ -94,6 +96,8 @@ export function useForkQuestions(input: {
   };
   const syncStable = useStableCallback(sync);
   const loaded = projection !== null && projection.thread.id === threadRef?.threadId;
+  // Read apart from the projection, whose outline leaves rows out. A draft has no detail to read.
+  const pendingCards = useThreadStructureValue(loaded ? threadRef : null, selectForkPendingCards);
   const questionsKey = JSON.stringify([
     threadKey,
     inline.map((request) => [request.requestId, request.questions[0]?.id]),
@@ -143,7 +147,7 @@ export function useForkQuestions(input: {
     awake,
     forms,
     // An open secret or draft already has its own card in the conversation.
-    cards: forkPendingCards(projection, threadRef?.threadId ?? null).filter(
+    cards: pendingCards.filter(
       (card) => card.type !== "comma_draft" || !snoozedDraftUntil(card, nowMs),
     ),
     attached,

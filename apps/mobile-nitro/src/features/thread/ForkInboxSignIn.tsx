@@ -2,11 +2,8 @@ import { msg } from "gt-i18n";
 import { Text } from "nitro-ui-renderer";
 import { useMessages } from "../../i18n/messages.ts";
 import { useTheme } from "../../ui/theme.ts";
-import {
-  AuthOrchestrationOperateScope,
-  AuthProvidersManageScope,
-  isManagedDriverAllowed,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope, AuthProvidersManageScope } from "@t3tools/contracts/auth";
+import { isManagedDriverAllowed } from "@t3tools/contracts/managedPolicy";
 import type { ForkSignInTarget } from "@t3tools/client-runtime/state/thread-requests";
 import { useAtomValue } from "@effect/atom-react";
 import { environmentPresentations } from "../../state/environments.ts";

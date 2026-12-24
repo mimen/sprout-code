@@ -1,7 +1,9 @@
 // oxlint-disable effecttsgo/global-timers, effecttsgo/global-date -- The undo window belongs to a screen, outside an Effect runtime.
 
-import type { ChatAttachment, ProviderUserInputAnswers } from "@t3tools/contracts";
-import { Atom, type AtomRegistry } from "effect/reactivity";
+import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
+import type { ProviderUserInputAnswers } from "@t3tools/contracts/providerPolicy";
+import * as Atom from "effect/reactivity/Atom";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 import type { ForkInboxEntry } from "./forkInboxList.ts";
 

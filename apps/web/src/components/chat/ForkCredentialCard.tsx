@@ -1,5 +1,6 @@
 import type { SecretRequestItem } from "@t3tools/client-runtime/secret-request";
-import { AuthOrchestrationOperateScope, type EnvironmentId } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useGT } from "gt-react";
 import { useEnvironmentScope } from "../../state/session";
 import { SecretRequestCard } from "./SecretRequestCard";

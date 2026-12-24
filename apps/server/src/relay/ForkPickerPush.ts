@@ -1,4 +1,5 @@
-import { type MessageId, type OrchestrationV2ThreadShell, TurnItemId } from "@t3tools/contracts";
+import { type MessageId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import * as Effect from "effect/Effect";
 
 import {

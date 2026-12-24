@@ -17,7 +17,7 @@ import {
 import { forkInboxStamp } from "@t3tools/client-runtime/state/fork-inbox-text";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { themeColorWithAlpha } from "@t3tools/shared/mobileTheme";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
 import { createContext, use, useLayoutEffect, useState } from "react";
 import { List, ListDataSource, type ListRenderers, Text, View } from "nitro-ui-renderer";

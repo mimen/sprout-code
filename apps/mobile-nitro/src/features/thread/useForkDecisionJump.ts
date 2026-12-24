@@ -3,11 +3,9 @@ import {
   isForkQuestionItem,
   threadFeedActivityId,
 } from "@t3tools/client-runtime/work-log/thread-feed";
-import {
-  MessageId,
-  type OrchestrationV2ProjectedTurnItem,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+import { MessageId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useEffect, useRef, useState } from "react";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { threadEnvironment } from "../../state/threads.ts";

@@ -2,7 +2,8 @@ import { Button } from "./ui/button";
 import { BotInboxBadge } from "./sidebar/ForkInboxBadge";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { isForkBotChatting, type ScopedThreadRef } from "@t3tools/contracts";
+import { isForkBotChatting } from "@t3tools/contracts/forkBots";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import * as Schema from "effect/Schema";
 import { useForkInboxCounts } from "./Sidebar.forkInbox";
 import { T, useGT } from "gt-react";
@@ -39,7 +40,7 @@ import {
 } from "../state/forkBots";
 import { readLocalApi } from "../localApi";
 import { readEnvironmentScope } from "../state/session";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import {
   type BotGrouping,

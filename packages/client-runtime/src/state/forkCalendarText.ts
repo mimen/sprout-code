@@ -6,7 +6,7 @@ import {
   type ForkTimeWindow,
   forkWallDay,
   forkWallMinutes,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkCalendar";
 import { msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 

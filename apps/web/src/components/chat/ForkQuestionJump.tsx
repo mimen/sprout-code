@@ -1,6 +1,6 @@
 import type { LegendListRef } from "@legendapp/list/react";
 import { forkInboxLabel } from "@t3tools/client-runtime/state/thread-requests";
-import type { RuntimeRequestId, TurnItemId } from "@t3tools/contracts";
+import type { RuntimeRequestId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import { useGT } from "gt-react";
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import { use, useEffect, useState, type RefObject } from "react";

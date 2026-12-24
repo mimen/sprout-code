@@ -8,7 +8,8 @@ import {
   type BotTreeNode,
 } from "@t3tools/client-runtime/state/fork-bots-section";
 import type { EnvironmentThreadShell as Thread } from "@t3tools/client-runtime/state/shell";
-import { isForkBotChatting, type ForkBot, type ScopedThreadRef } from "@t3tools/contracts";
+import { isForkBotChatting, type ForkBot } from "@t3tools/contracts/forkBots";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { T, useGT } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";
 import { useRef, useState } from "react";

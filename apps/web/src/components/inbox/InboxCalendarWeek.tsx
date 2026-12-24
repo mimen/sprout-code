@@ -29,7 +29,7 @@ import {
   type ForkTimeWindow,
   forkWallDay,
   forkWallMinutes,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkCalendar";
 import { useGT } from "gt-react";
 import {
   type CSSProperties,

@@ -4,7 +4,8 @@ import {
   forkInboxDueLabel,
   forkInboxKindLabels,
 } from "@t3tools/client-runtime/state/fork-inbox-text";
-import { forkBotItemDueMs, type ForkInboxFacts } from "@t3tools/contracts";
+import { forkBotItemDueMs } from "@t3tools/contracts/forkBots";
+import type { ForkInboxFacts } from "@t3tools/contracts/forkInboxFacts";
 import { part, plural, useGT, useLocale, useMessages } from "gt-react-native";
 import { View } from "react-native";
 

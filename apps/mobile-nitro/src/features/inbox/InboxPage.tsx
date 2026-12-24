@@ -4,7 +4,8 @@ import {
   type ForkInboxEntry,
   forkInboxVersionId,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
-import { AuthOrchestrationOperateScope, forkInboxReply } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { forkInboxReply } from "@t3tools/contracts/forkBots";
 import { msg } from "gt-i18n";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Text, View } from "nitro-ui-renderer";

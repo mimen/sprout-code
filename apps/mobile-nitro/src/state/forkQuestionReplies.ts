@@ -9,7 +9,8 @@ import {
   userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
-import { RuntimeRequestId, type ScopedThreadRef } from "@t3tools/contracts";
+import { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import * as Schema from "effect/Schema";
 import { queueComposerDraft, writeComposerDraft } from "../features/thread/Composer.tsx";
 import { globalVoiceSession } from "../features/voice/voiceSession.ts";

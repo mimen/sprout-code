@@ -2,7 +2,7 @@ import { phoneChatRest } from "@t3tools/client-runtime/state/fork-bots-phone";
 import { splitNeedsYou } from "@t3tools/client-runtime/state/fork-bots-section";
 import { buildThreadListRowItems } from "@t3tools/client-runtime/state/thread-list";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { useGT, useMessages } from "gt-react-native";
 import { useMemo, useState } from "react";
 import { Pressable } from "react-native";

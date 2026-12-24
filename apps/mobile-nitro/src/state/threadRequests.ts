@@ -21,15 +21,11 @@ import {
   type ThreadUserInputQuestion,
   unsentCustomAnswers,
 } from "@t3tools/client-runtime/state/thread-requests";
-import type {
-  EnvironmentId,
-  ProviderApprovalDecision,
-  RuntimeRequestId,
-  ThreadId,
-} from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import type { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderApprovalDecision } from "@t3tools/contracts/providerPolicy";
+import * as Atom from "effect/reactivity/Atom";
 
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts"; // fork: inbox
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth"; // fork: inbox
 import { readEnvironmentScope } from "./server.ts"; // fork: inbox
 import { queueComposerDraft } from "../features/thread/Composer.tsx";
 import { readComposerDraft, waitForComposerDraftsLoaded } from "./composerDrafts.ts";

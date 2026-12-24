@@ -2,7 +2,7 @@ import {
   resolveQuestionCursor,
   type ThreadPendingUserInput,
 } from "@t3tools/client-runtime/state/thread-requests";
-import type { RuntimeRequestId } from "@t3tools/contracts";
+import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import { useState } from "react";
 
 // The cursor survives a return to chat. If the current request leaves the queue,

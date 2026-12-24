@@ -9,10 +9,12 @@ import {
   type ForkTimeWindow,
   forkWallDay,
   forkWallMinutes,
-  type OrchestrationV2Command,
-  type OrchestrationV2TurnItem,
-  type OrchestrationV2UserInputQuestion,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkCalendar";
+import type {
+  OrchestrationV2Command,
+  OrchestrationV2TurnItem,
+  OrchestrationV2UserInputQuestion,
+} from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";

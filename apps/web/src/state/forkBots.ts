@@ -18,19 +18,16 @@ import {
   forkLaunchBotThread,
   forkQuestionsPrompt,
 } from "@t3tools/client-runtime/state/fork-bots";
-import {
-  AuthOrchestrationOperateScope,
-  type EnvironmentId,
-  type ForkBot,
-  ForkBotsListResult,
-  type ScopedThreadRef,
-  ThreadId,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { type EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type ForkBot, ForkBotsListResult } from "@t3tools/contracts/forkBots";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { useNavigate } from "@tanstack/react-router";
 import { buildThreadRouteParams } from "../threadRoutes";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { Atom, AsyncResult } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { getMessages, msg } from "gt-react";
 import { useEffect, useState } from "react";
 

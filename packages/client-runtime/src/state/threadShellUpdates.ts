@@ -1,5 +1,9 @@
 import * as DateTime from "effect/DateTime";
-import { endForkBotChat, isForkBotChatting, reopenedForkBotChat } from "@t3tools/contracts"; // fork: bots
+import {
+  endForkBotChat,
+  isForkBotChatting,
+  reopenedForkBotChat,
+} from "@t3tools/contracts/forkBots"; // fork: bots
 
 import type {
   DeleteThreadInput,

@@ -1,12 +1,12 @@
 import {
   ForkBotId,
   ForkBotRecommendation,
-  OrchestratorMcpFailure,
   type ForkBot,
   type ForkBotLane,
   type ForkBotsListResult,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkBots";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

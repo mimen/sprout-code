@@ -9,7 +9,7 @@ import {
   type ForkInboxUpdateEntry,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { forkInboxLessReasons } from "@t3tools/client-runtime/state/fork-inbox-text";
-import { forkInboxReply } from "@t3tools/contracts";
+import { forkInboxReply } from "@t3tools/contracts/forkBots";
 import { useGT, useMessages } from "gt-react";
 import {
   ArrowLeftIcon,

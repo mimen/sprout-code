@@ -1,20 +1,18 @@
 import { assert, it } from "@effect/vitest";
+import { CommandId, ProjectId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ForkBotItem } from "@t3tools/contracts/forkBots";
+import { type ForkInboxAct, forkInboxItemRequestId } from "@t3tools/contracts/forkInbox";
+import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
+import type {
+  OrchestrationV2ServerCommand,
+  OrchestrationV2UserInputQuestion,
+} from "@t3tools/contracts/orchestrationV2";
 import {
-  CommandId,
-  type ForkBotItem,
-  type ForkInboxAct,
-  forkInboxItemRequestId,
-  type OrchestrationProjectShell,
-  type OrchestrationV2ServerCommand,
-  type OrchestrationV2UserInputQuestion,
-  ProjectId,
   PullRequestOperationError,
   type PullRequestDetail,
   type PullRequestSummary,
-  RuntimeRequestId,
-  SourceControlProviderKind,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/pullRequest";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
