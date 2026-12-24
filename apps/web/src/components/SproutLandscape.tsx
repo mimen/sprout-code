@@ -62,8 +62,8 @@ function Landscape({ variant }: { variant: "day" | "night" }) {
       <svg
         className="size-full"
         style={{
-          // Desktop also needs room for both history arrows before the sun or moon.
-          minWidth: `calc(var(--workspace-titlebar-content-left) + ${isElectron ? "15rem" : "14rem"})`,
+          // Crop at most 2.75rem of trees so the sun or moon always stays in view.
+          minWidth: `min(100% + 2.75rem, var(--workspace-titlebar-content-left) + ${isElectron ? "16.25rem" : "13rem"})`,
         }}
         data-stage-art={variant}
         preserveAspectRatio="xMaxYMin slice"
