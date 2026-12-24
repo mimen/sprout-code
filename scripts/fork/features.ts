@@ -139,6 +139,13 @@ export const FEATURES: ReadonlyArray<Feature> = [
 
   // Bots
   {
+    id: "thread-handoff",
+    does: "A thread moves to another machine whole, and never while its work or its bot is still here.",
+    labels: ["bots"],
+    paths: /peer\/handoff\/ThreadHandoff|state\/peerLinks/,
+    tests: [`${server}/peer/handoff/ThreadHandoff.test.ts`],
+  },
+  {
     id: "bots-limits",
     does: "A bot whose subscription runs out carries on with another provider.",
     labels: ["bots"],
@@ -269,6 +276,84 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${v2}/ForkOneShotSettleReactor.test.ts`,
       "apps/server/stories/ForkOneShot.story.ts",
     ],
+  },
+  // Fixes to upstream's own code. They were marked live-turn-guard, which only the last one is.
+  {
+    id: "runs-recover",
+    does: "A steer, a run or a delegated task that fails midway is retried or reported, never left hanging.",
+    labels: ["live-turn-guard"],
+    paths:
+      /Adapters\/(Codex|Claude)Adapter|orchestration-v2\/(EffectWorker|DelegateLaunches|Orchestrator|ProjectionStore|ProviderSessionManager|RunExecutionService|ThreadManagementService)\.ts/,
+    tests: [
+      `${v2}/Adapters/CodexAdapter.test.ts`,
+      `${v2}/ProviderSessionManager.test.ts`,
+      `${v2}/forkDelegateQuotaRevalidate.test.ts`,
+      `${v2}/forkLimitRecoveryParentGuard.test.ts`,
+      "apps/server/stories/DelegatedTasks.story.ts",
+      "apps/server/stories/QueueAndHolds.story.ts",
+    ],
+  },
+  {
+    id: "delegates-recover",
+    does: "An agent hears when a delegated task's result never reached it, and a restart doesn't drop a child it steered.",
+    labels: ["delegates-recover"],
+    tests: ["apps/server/stories/DelegatedTasks.story.ts", `${v2}/RestartContinuation.test.ts`],
+  },
+  {
+    id: "acp-recover",
+    does: "Antigravity says when background work was lost, and a message sent to it mid-turn is never dropped.",
+    labels: ["live-turn-guard"],
+    paths: /^packages\/provider-acp\/|acp\/AntigravityProtocol/,
+    tests: [`${v2}/Adapters/AntigravityAdapter.test.ts`],
+  },
+  {
+    id: "workspace-safety",
+    does: "Git work and rollbacks never touch a checkout another thread is using, and clean up after themselves.",
+    labels: ["live-turn-guard"],
+    paths:
+      /server\/src\/(git|workspace)\/|Checkpoint(Capture|Rollback)Service|storageCleanup|HandoffGit|server\/src\/ws\.ts/,
+    tests: [
+      `${server}/forkArea3ServerReliability.test.ts`,
+      `${server}/peer/handoff/HandoffGit.test.ts`,
+    ],
+  },
+  {
+    id: "once-task-retry",
+    does: "A task scheduled to run once tries again when its start fails.",
+    labels: ["live-turn-guard"],
+    paths: /ScheduledTaskService/,
+    tests: [`${server}/scheduledTasks/ScheduledTaskService.test.ts`],
+  },
+  {
+    id: "stays-connected",
+    does: "Signing out other devices, a proxy or a bad system certificate never cuts this device off.",
+    labels: ["live-turn-guard"],
+    paths: /AuthSessions|requestUrl|outboundHttp/,
+    tests: [
+      `${server}/auth/forkAuthReliability.test.ts`,
+      `${server}/forkArea3ServerReliability.test.ts`,
+    ],
+  },
+  {
+    id: "outbox-once",
+    does: "A message sent from the phone while the connection drops arrives once.",
+    labels: ["live-turn-guard"],
+    paths: /threadOutbox/,
+    tests: ["apps/mobile/src/state/threadOutboxDelivery.test.ts"],
+  },
+  {
+    id: "terminal-history",
+    does: "A terminal keeps its last output when the server stops, and stays cleared once cleared.",
+    labels: ["live-turn-guard"],
+    paths: /terminal\/Manager/,
+    tests: [`${server}/pullRequest/forkPullRequestReliability.test.ts`],
+  },
+  {
+    id: "desktop-prompts",
+    does: "A password prompt or a sign-in never waits on a window that is gone.",
+    labels: ["live-turn-guard"],
+    paths: /^apps\/desktop\//,
+    tests: ["apps/desktop/src/app/forkArea3DesktopReliability.test.ts"],
   },
   {
     id: "live-turn-guard",
