@@ -86,6 +86,7 @@ import { pullRequestEnvironment, usePullRequestTurnRefresh } from "~/state/pullR
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { InboxApproveToLand } from "../inbox/InboxApproveToLand"; // fork: inbox
+import { type ForkLanding, whileLanding } from "./forkLanding"; // fork: inbox
 import { PullRequestStackMenu } from "./PullRequestStackMenu";
 import { pullRequestCompletionScope } from "./PullRequestMarkdownTextarea";
 import { PullRequestChangeBreakdownStat } from "./PullRequestChangeBreakdownStat";
@@ -409,6 +410,8 @@ function linkedTab(anchor: PullRequestAnchor | null): PullRequestDetailTab | nul
 // restored position and its scroll compensation would move the view.
 const condensedByScopeKey = new Map<string, Partial<Record<PullRequestDetailTab, boolean>>>();
 
+const canPerformWhileLanding = whileLanding(canPerformPullRequestAction); // fork: inbox
+
 export function PullRequestDetailPanel({
   environmentId,
   shortcutsEnabled,
@@ -463,10 +466,7 @@ export function PullRequestDetailPanel({
   onTabChange?: ((tab: PullRequestDetailTab) => void) | undefined;
   /** fork: inbox. The header opens the way scrolling leaves it, where something else names the PR. */
   startCondensed?: boolean;
-  /** fork: inbox. Its bot lands it, so approving the version shown replaces every way to merge. */
-  landing?:
-    | { readonly approve: ((headSha: string) => Promise<boolean>) | null | undefined }
-    | undefined;
+  landing?: ForkLanding | undefined; // fork: inbox
 }) {
   const gt = useGT();
   const resolve = useMessages();
@@ -1648,6 +1648,7 @@ export function PullRequestDetailPanel({
     TABS.filter((item) => isTabAvailable(item.value)),
     resolve,
   );
+  const canPerformPullRequestAction = canPerformWhileLanding(landing); // fork: inbox
   const can = (action: PullRequestAction) =>
     detail !== null && canPerformPullRequestAction(detail, action);
   const detailChecksState = detail ? pullRequestChecksState(detail.checks) : null;
@@ -1680,18 +1681,13 @@ export function PullRequestDetailPanel({
   const showsAutoMerge =
     canMergeSinglePullRequest &&
     (can("disable-auto-merge") ||
-      (!landing && primaryAction !== "enable-auto-merge" && can("enable-auto-merge"))); // fork: inbox
+      (primaryAction !== "enable-auto-merge" && can("enable-auto-merge")));
   const showsMergeNow =
-    !landing && // fork: inbox
     !queue &&
     canMergeSinglePullRequest &&
     (primaryAction === "enable-auto-merge" || primaryAction === "auto-merge-armed") &&
     can("merge");
-  const showsMergeMethods =
-    !landing &&
-    !queue && // fork: inbox
-    can("merge") &&
-    allowedMergeMethods.length > 1;
+  const showsMergeMethods = !queue && can("merge") && allowedMergeMethods.length > 1;
   const statePresentation = detail
     ? resolvePullRequestState({ state: detail.state, isDraft: detail.isDraft }, resolve)
     : null;
@@ -1865,9 +1861,9 @@ export function PullRequestDetailPanel({
                   onSelect={onSelectPullRequest}
                   mergeMethod={selectedMergeMethod}
                   stale={!nativeStackQuery.isFresh}
-                  canMerge={!landing && !queue && supportsStackActions && can("merge")} // fork: inbox
+                  canMerge={!queue && supportsStackActions && can("merge")}
                   canRebase={supportsStackActions && detail.viewerPermissions.stackRebase === true}
-                  canAutoMerge={!landing && !queue && stackAutoMerge && can("enable-auto-merge")} // fork: inbox
+                  canAutoMerge={!queue && stackAutoMerge && can("enable-auto-merge")}
                   preferAutoMerge={checksState !== null && checksState !== "passing"}
                   autoMergeArmed={!queue && stackAutoMerge && autoMergeArmed}
                   canCancelAutoMerge={stackAutoMerge && can("disable-auto-merge")}
@@ -1908,11 +1904,7 @@ export function PullRequestDetailPanel({
               <PullRequestPrimaryAction
                 mergeBlockedReason={mergeBlockedReason}
                 pullRequestKey={pullRequestKey}
-                primaryAction={
-                  landing && (primaryAction === "merge" || primaryAction === "enable-auto-merge")
-                    ? null // fork: inbox
-                    : primaryAction
-                }
+                primaryAction={primaryAction}
                 autoMergeArmed={autoMergeArmed}
                 armedAutoMergeLabel={armedAutoMergeLabel}
                 pendingAutoMergeLabel={pendingAutoMergeLabel}

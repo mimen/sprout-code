@@ -5,12 +5,8 @@ import type { SnoozePreset } from "@t3tools/client-runtime/state/thread-settled"
 import { mSource, msg } from "gt-react";
 
 import type { MessageResolver } from "../i18n/messages";
-import {
-  type ForkBotMenuId,
-  type ForkBotMenuState,
-  forkBotMenuItems,
-} from "./threadActionMenu.forkBots"; // fork: bots
 
+import type { ForkBotMenuId } from "./threadActionMenu.forkBots"; // fork: bots
 export type ThreadActionMenuId =
   | "find"
   | "popout"
@@ -150,7 +146,6 @@ export interface ThreadActionMenuState {
   readonly canTurnIntoProject?: boolean;
   /** Only for the open thread's menu: elsewhere these shortcuts would act on another thread. */
   readonly shortcutLabel?: (command: KeybindingCommand) => string | null;
-  readonly forkBots?: ForkBotMenuState; // fork: bots
 }
 
 /**
@@ -497,7 +492,6 @@ export function buildSidebarThreadMenuItems(
         },
         organize,
       ),
-      ...forkBotMenuItems(state.forkBots, resolve).map(({ icon: _icon, ...item }) => item), // fork: bots
     ],
     [
       ...(state.canPopout
@@ -690,7 +684,6 @@ export function buildThreadActionMenuItems(
           },
         ]
       : []),
-    ...forkBotMenuItems(state.forkBots, resolve), // fork: bots
     {
       id: "copy-thread",
       label: resolve(msg("Copy link")),

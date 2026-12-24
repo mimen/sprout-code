@@ -3,7 +3,7 @@ import { ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@t3tools/contracts/settings";
 import * as DateTime from "effect/DateTime";
 import { expect, it } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 import { AppRoot } from "~/AppRoot";
 import "~/components/ChatView";
@@ -77,6 +77,23 @@ it("keeps open bot chats in their own section", async () => {
   expect(order[0]!.compareDocumentPosition(order[1]!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   // An ordinary thread stays in the ordinary list.
   expect(rowOf("Plan the trip")).not.toBe(rowOf("Label manager"));
+});
+
+it("offers a thread's bot entries in its row's menu and in its header's", async () => {
+  await using _app = await openApp([thread("plain", "Plan the trip")]);
+  const make = page.getByText("Make this thread a bot…");
+  await expect.element(page.getByText("Plan the trip").first()).toBeVisible();
+  for (const open of [
+    () => userEvent.click(rowOf("Plan the trip"), { button: "right" }),
+    () => userEvent.click(page.getByRole("button", { name: "Thread actions for Plan the trip" })),
+  ]) {
+    await open();
+    await expect.element(page.getByText("Bots", { exact: true }).last()).toBeVisible();
+    await expect.element(page.getByText("Copy link", { exact: true })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByText("Copy link", { exact: true })).not.toBeInTheDocument();
+  }
+  await expect.element(make).not.toBeInTheDocument();
 });
 
 it("shows a pin where the row layout puts it", async () => {

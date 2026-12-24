@@ -1,8 +1,16 @@
 import { resolveSnoozePresets } from "@t3tools/client-runtime/state/thread-settled";
 import { describe, expect, it } from "vite-plus/test";
 
-import { buildThreadActionMenuItems, type ThreadActionMenuState } from "./threadActionMenu.logic";
-import { forkBotMenuAction } from "./threadActionMenu.forkBots";
+import {
+  buildSidebarThreadMenuItems,
+  buildThreadActionMenuItems,
+  type ThreadActionMenuState,
+} from "./threadActionMenu.logic";
+import {
+  forkBotMenuAction,
+  type ForkBotMenuState,
+  withForkBotItems,
+} from "./threadActionMenu.forkBots";
 
 const list = {
   directory: "/bots",
@@ -11,7 +19,8 @@ const list = {
     { id: "coordinator", name: "Coordinator", path: "/bots/coordinator.md" },
   ],
 };
-const state: ThreadActionMenuState = {
+type MenuState = ThreadActionMenuState & { readonly forkBots: ForkBotMenuState };
+const state: MenuState = {
   canOperate: true,
   branch: null,
   isPinned: false,
@@ -32,8 +41,13 @@ const state: ThreadActionMenuState = {
   snoozePresets: resolveSnoozePresets(new Date("2026-11-23T12:00:00Z")),
   forkBots: { current: null, list },
 };
-const botItem = (overrides: Partial<ThreadActionMenuState>) =>
-  buildThreadActionMenuItems({ ...state, ...overrides }).find((item) => item.id === "bot");
+const menuItems = ({ forkBots, ...menu }: MenuState) =>
+  withForkBotItems(buildThreadActionMenuItems(menu), forkBots, {
+    canOperate: menu.canOperate,
+    place: "header",
+  });
+const botItem = (overrides: Partial<MenuState>) =>
+  menuItems({ ...state, ...overrides }).find((item) => item.id === "bot");
 
 describe("Bot menu item", () => {
   it("lists collaborators once and keeps making a bot separate", () => {
@@ -58,7 +72,7 @@ describe("Bot menu item", () => {
       bots: list.bots.map((bot) => ({ ...bot, group: "Ops", lead: bot.id === "coordinator" })),
     };
     const checkIns = (current: string | null, canOperate = true) =>
-      buildThreadActionMenuItems({
+      menuItems({
         ...state,
         canOperate,
         forkBots: { current, list: grouped },
@@ -109,6 +123,24 @@ describe("Bot menu item", () => {
   });
 });
 
+describe("where the entries go", () => {
+  const row = buildSidebarThreadMenuItems({ ...state, confirmsDelete: true });
+
+  it("puts them above Copy link in the header menu", () => {
+    const ids = menuItems(state).map((item) => item.id);
+    expect(ids[ids.indexOf("copy-thread") - 1]).toBe("bot");
+  });
+
+  it("ends a sidebar row's editing group with them, without icons", () => {
+    const items = withForkBotItems(row, state.forkBots, { canOperate: true, place: "sidebar" });
+    const at = items.findIndex((item) => item.id === "bot");
+    expect(items.filter((item) => item.id !== "bot")).toEqual(row);
+    expect(items[at]).not.toHaveProperty("icon");
+    expect(items.slice(0, at).some((item) => item.id === "rename")).toBe(true);
+    expect(items[at + 1]).toMatchObject({ id: "copy-thread", separatorBefore: true });
+  });
+});
+
 describe("forkBotMenuAction", () => {
   it("ignores old bot assignments and still handles detaching and creating bots", () => {
     expect(forkBotMenuAction("bot:set:needs-you", null)).toEqual({ kind: "ignore" });
@@ -124,10 +156,8 @@ describe("forkBotMenuAction", () => {
 });
 
 describe("Threads submenu", () => {
-  const threadsItem = (overrides: Partial<ThreadActionMenuState>) =>
-    buildThreadActionMenuItems({ ...state, ...overrides }).find(
-      (item) => item.id === "bot-threads",
-    );
+  const threadsItem = (overrides: Partial<MenuState>) =>
+    menuItems({ ...state, ...overrides }).find((item) => item.id === "bot-threads");
 
   it("lists a bot thread's open owned threads, each opening its thread", () => {
     const owned = [
