@@ -117,8 +117,23 @@ export function useBotsSection(
   const [expanded, setExpanded] = useLocalStorage(BOTS_ACTIVITY_KEY, false, Schema.Boolean);
   const [kept, setKept] = useLocalStorage("t3code:sidebar:kept-bots", [], GroupKeys);
   const [dismissed, setDismissed] = useLocalStorage("t3code:sidebar:dismissed-bots", [], GroupKeys);
+  const [showOpenChats, setShowOpenChats] = useLocalStorage(
+    "t3code:sidebar:bot-open-chats",
+    true,
+    Schema.Boolean,
+  );
+  const [openChatsExpanded, setOpenChatsExpanded] = useLocalStorage(
+    "t3code:sidebar:bot-open-chats-expanded",
+    true,
+    Schema.Boolean,
+  );
   const [suggest, setSuggest] = useLocalStorage(
     "t3code:sidebar:bot-suggestions",
+    true,
+    Schema.Boolean,
+  );
+  const [suggestedExpanded, setSuggestedExpanded] = useLocalStorage(
+    "t3code:sidebar:bot-suggested-expanded",
     true,
     Schema.Boolean,
   );
@@ -146,7 +161,7 @@ export function useBotsSection(
   // The minute tick is a UTC time with its `Z` cut off.
   const nowMs = Date.parse(`${useNowMinute()}Z`);
   const inboxCounts = useForkInboxCounts();
-  const { ranked, lists } = useForkBotRanking(bots, hovered || focused);
+  const { lists } = useForkBotRanking(bots, hovered || focused);
   // Needs you and Snoozed already have their own rows for those conversations.
   const availableChats = new Set(nestable.filter(isForkBotChatting).map(threadKeyOf));
   const home = bots.filter(
@@ -167,7 +182,8 @@ export function useBotsSection(
   const ownedViews = new Map<string, ForkBotRowView>();
   const rails = botRails(section.entries);
   const railByKey = new Map<string, BotRail>();
-  const listItems = section.entries.map((entry, index): SidebarListItem => {
+  const openChatsHidden = !expanded && (!showOpenChats || !openChatsExpanded);
+  const listItems = section.entries.flatMap((entry, index): SidebarListItem[] => {
     if (entry.kind === "owned") {
       const key = threadKeyOf(entry.thread);
       ownedViews.set(key, {
@@ -175,14 +191,17 @@ export function useBotsSection(
         indent: entry.depth,
         rail: rails[index]!,
       });
-      return { kind: "thread", key, section: "bots" };
+      return [{ kind: "thread", key, section: "bots" }];
     }
     if (entry.kind === "row") {
-      railByKey.set(threadKeyOf(entry.row.thread), rails[index]!);
-      return { kind: "thread", key: threadKeyOf(entry.row.thread), section: "bots" };
+      const key = threadKeyOf(entry.row.thread);
+      const stalled = entry.row.state === "asking" && !inboxCounts.has(key);
+      if (openChatsHidden && !stalled) return [];
+      railByKey.set(key, rails[index]!);
+      return [{ kind: "thread", key, section: "bots" }];
     }
     groupHeaders.set(botGroupMarker(entry.group.key), entry.group);
-    return { kind: "marker", marker: botGroupMarker(entry.group.key) };
+    return [{ kind: "marker", marker: botGroupMarker(entry.group.key) }];
   });
   const toggleGroup = (key: string) =>
     setExpandedGroups((keys) =>
@@ -196,7 +215,7 @@ export function useBotsSection(
   const listed = new Set(section.ordered.map(threadKeyOf));
   const suggestions =
     !expanded && suggest
-      ? botSuggestions(bots, ranked, lists, { nowMs, routeThreadKey, kept, dismissed }).filter(
+      ? botSuggestions(bots, lists, { nowMs, routeThreadKey, kept, dismissed }).filter(
           ({ thread }) => !listed.has(threadKeyOf(thread)),
         )
       : [];
@@ -213,8 +232,14 @@ export function useBotsSection(
     suggestions,
     kept,
     dismissed,
+    showOpenChats,
+    setShowOpenChats,
+    openChatsExpanded,
+    toggleOpenChats: () => setOpenChatsExpanded((value) => !value),
     suggest,
     setSuggest,
+    suggestedExpanded,
+    toggleSuggested: () => setSuggestedExpanded((value) => !value),
     setHovered,
     setFocused,
     toggleKeep: (key: string) =>
@@ -261,6 +286,7 @@ export function useBotsSection(
       if (!expanded)
         return {
           ...view,
+          inset: showOpenChats && openChatsExpanded,
           dimmed: false,
           status: null,
           urgent: view.urgent && inbox.count === 0,
@@ -281,7 +307,36 @@ interface BotsProps {
   readonly onOpenThread: (ref: ScopedThreadRef) => void;
 }
 
-const heading = "px-3 pt-1 pb-0.5 text-xs font-medium text-sidebar-muted-foreground";
+function BotSubsectionHeader(props: {
+  readonly label: React.ReactNode;
+  readonly count: number;
+  readonly expanded: boolean;
+  readonly onToggle: () => void;
+  readonly className?: string;
+}) {
+  return (
+    <div className={cn("px-1.5", props.className)}>
+      <button
+        type="button"
+        aria-expanded={props.expanded}
+        onClick={props.onToggle}
+        className="flex w-full cursor-pointer items-center gap-1 rounded-md px-1.5 py-1 text-start text-2xs font-medium text-sidebar-muted-foreground hover:bg-foreground/5 hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      >
+        <ChevronRightIcon
+          aria-hidden
+          className={cn(
+            "size-3 shrink-0 text-sidebar-muted-foreground/80 transition-transform",
+            props.expanded && "rotate-90",
+          )}
+        />
+        <span className="min-w-0 flex-1 truncate">{props.label}</span>
+        <span className="text-2xs font-normal tabular-nums text-sidebar-muted-foreground/75">
+          {props.count}
+        </span>
+      </button>
+    </div>
+  );
+}
 
 export function BotsEnd({ section, onOpenThread }: BotsProps) {
   const gt = useGT();
@@ -300,75 +355,77 @@ export function BotsEnd({ section, onOpenThread }: BotsProps) {
             if (!event.currentTarget.contains(event.relatedTarget)) section.setFocused(false);
           }}
         >
-          <div className={heading}>
-            <T>Suggested</T>
-          </div>
-          <div className="max-h-[22vh] overflow-y-auto px-1">
-            {section.suggestions.map(({ thread, recommendation }) => {
-              const key = threadKeyOf(thread);
-              const bot = section.grouping(thread);
-              const name = bot?.name ?? thread.title;
-              const kept = section.kept.includes(key);
-              const typed = section.lists
-                .find((list) => list.environmentId === thread.environmentId)
-                ?.typed?.find((item) => item.threadId === thread.id);
-              return (
-                <div
-                  key={key}
-                  className="group/pick flex items-center rounded-md pe-1 hover:bg-foreground/5"
-                >
-                  <button
-                    type="button"
-                    className="flex min-h-7.5 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-start text-sm text-sidebar-foreground"
-                    onClick={() => onOpenThread(scopeThreadRef(thread.environmentId, thread.id))}
+          <BotSubsectionHeader
+            label={<T>Suggested</T>}
+            count={section.suggestions.length}
+            expanded={section.suggestedExpanded}
+            onToggle={section.toggleSuggested}
+            className={section.listItems.length > 0 ? "pt-1" : "pt-0.5"}
+          />
+          {section.suggestedExpanded ? (
+            <div className="max-h-[22vh] overflow-y-auto ps-5 pe-1">
+              {section.suggestions.map(({ thread, recommendation }) => {
+                const key = threadKeyOf(thread);
+                const bot = section.grouping(thread);
+                const name = bot?.name ?? thread.title;
+                const kept = section.kept.includes(key);
+                return (
+                  <div
+                    key={key}
+                    className="group/pick flex items-start rounded-md pe-1 hover:bg-foreground/5"
                   >
-                    <ForkBotIcon bot={bot} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate">{name}</span>
-                      {recommendation ? (
-                        <span className="block text-xs text-sidebar-muted-foreground">
+                    <button
+                      type="button"
+                      className="flex min-h-7.5 min-w-0 flex-1 cursor-pointer items-start gap-2 rounded-md ps-2.5 pe-1.5 py-1.5 text-start text-sm text-sidebar-foreground"
+                      onClick={() => onOpenThread(scopeThreadRef(thread.environmentId, thread.id))}
+                    >
+                      <span className="mt-0.5 shrink-0">
+                        <ForkBotIcon bot={bot} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate leading-5">{name}</span>
+                        <span className="mt-0.5 block text-xs leading-snug text-sidebar-muted-foreground">
                           {recommendation.reason}
                         </span>
+                      </span>
+                      {kept ? (
+                        <PinIcon
+                          aria-hidden
+                          className="mt-1 size-3 shrink-0 text-sidebar-muted-foreground"
+                        />
                       ) : null}
-                    </span>
-                    {kept ? (
-                      <PinIcon aria-hidden className="size-3 text-sidebar-muted-foreground" />
-                    ) : null}
-                  </button>
-                  <Menu>
-                    <span className="opacity-0 group-any-hover/pick:opacity-100 focus-within:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
-                      <MenuTrigger
-                        aria-label={gt`Options for ${{ name }}`}
-                        render={<Button variant="ghost-muted" size="icon-xs" />}
-                      >
-                        <EllipsisIcon className="size-3.5" />
-                      </MenuTrigger>
-                    </span>
-                    <MenuPopup align="end">
-                      {recommendation ? (
+                    </button>
+                    <Menu>
+                      <span className="mt-1 opacity-0 group-any-hover/pick:opacity-100 focus-within:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
+                        <MenuTrigger
+                          aria-label={gt`Options for ${{ name }}`}
+                          render={<Button variant="ghost-muted" size="icon-xs" />}
+                        >
+                          <EllipsisIcon className="size-3.5" />
+                        </MenuTrigger>
+                      </span>
+                      <MenuPopup align="end">
                         <div className="max-w-60 px-2 py-1 text-xs text-muted-foreground">
                           {gt`Until ${{ date: new Date(recommendation.expiresAt).toLocaleString() }}`}
                         </div>
-                      ) : typed?.lastTypedAt ? (
-                        <div className="max-w-60 px-2 py-1 text-xs text-muted-foreground">
-                          {gt`Last chat on ${{ date: new Date(typed.lastTypedAt).toLocaleDateString() }}`}
-                        </div>
-                      ) : null}
-                      <MenuCheckboxItem
-                        checked={kept}
-                        onCheckedChange={() => section.toggleKeep(key)}
-                      >
-                        <T>Keep at the top</T>
-                      </MenuCheckboxItem>
-                      <MenuItem onClick={() => section.dismiss(key)}>
-                        <T>Dismiss suggestion</T>
-                      </MenuItem>
-                    </MenuPopup>
-                  </Menu>
-                </div>
-              );
-            })}
-          </div>
+                        <MenuCheckboxItem
+                          variant="switch"
+                          closeOnClick={false}
+                          checked={kept}
+                          onCheckedChange={() => section.toggleKeep(key)}
+                        >
+                          <T>Keep at the top</T>
+                        </MenuCheckboxItem>
+                        <MenuItem onClick={() => section.dismiss(key)}>
+                          <T>Dismiss suggestion</T>
+                        </MenuItem>
+                      </MenuPopup>
+                    </Menu>
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
         </div>
       ) : null}
     </SortableSidebarMarker>
@@ -390,14 +447,16 @@ export function BotsHeader({ section, onOpenThread }: BotsProps) {
     <SortableSidebarMarker
       marker="bots-header"
       data-testid="sidebar-bots-header"
-      className="relative -mb-px rounded-t-lg bg-sidebar-control-surface pt-1 pb-px"
+      className="relative -mb-px rounded-t-lg bg-sidebar-control-surface pt-1.5 pb-px"
     >
       <div
-        className="flex items-center gap-1 ps-3 pe-1 text-xs font-medium text-sidebar-muted-foreground"
+        className="flex items-center gap-1 ps-3 pe-1.5 pb-1"
         ref={anchor}
         data-sidebar-row="shelf:bots"
       >
-        <span className="flex-1">{section.expanded ? <T>Bot activity</T> : <T>Bots</T>}</span>
+        <span className="flex-1 text-xs font-semibold text-sidebar-foreground">
+          {section.expanded ? <T>Bot activity</T> : <T>Bots</T>}
+        </span>
         <ForkBotDirectory
           anchor={anchor}
           threads={section.threads}
@@ -415,30 +474,61 @@ export function BotsHeader({ section, onOpenThread }: BotsProps) {
             <MenuItem onClick={() => void navigate({ to: "/bots/map" })}>
               <T>Bot map</T>
             </MenuItem>
-            <MenuCheckboxItem checked={section.expanded} onCheckedChange={section.toggle}>
+            <MenuSeparator />
+            <MenuCheckboxItem
+              variant="switch"
+              closeOnClick={false}
+              checked={section.expanded}
+              onCheckedChange={section.toggle}
+            >
               <T>Bot activity</T>
             </MenuCheckboxItem>
             {section.expanded ? (
               <>
-                <MenuCheckboxItem checked={section.showAll} onCheckedChange={section.toggleShowAll}>
+                <MenuCheckboxItem
+                  variant="switch"
+                  closeOnClick={false}
+                  checked={section.showAll}
+                  onCheckedChange={section.toggleShowAll}
+                >
                   <T>Show quiet bots</T>
                 </MenuCheckboxItem>
                 <MenuCheckboxItem
+                  variant="switch"
+                  closeOnClick={false}
                   checked={section.nestOwned}
                   onCheckedChange={section.toggleNestOwned}
                 >
                   <T>Group threads under bots</T>
                 </MenuCheckboxItem>
               </>
-            ) : null}
-            <MenuSeparator />
-            <MenuCheckboxItem checked={section.suggest} onCheckedChange={section.setSuggest}>
-              <T>Show suggestions</T>
-            </MenuCheckboxItem>
+            ) : (
+              <>
+                <MenuCheckboxItem
+                  variant="switch"
+                  closeOnClick={false}
+                  checked={section.showOpenChats}
+                  onCheckedChange={section.setShowOpenChats}
+                >
+                  <T>Show open chats</T>
+                </MenuCheckboxItem>
+                <MenuCheckboxItem
+                  variant="switch"
+                  closeOnClick={false}
+                  checked={section.suggest}
+                  onCheckedChange={section.setSuggest}
+                >
+                  <T>Show suggestions</T>
+                </MenuCheckboxItem>
+              </>
+            )}
             {section.dismissed.length ? (
-              <MenuItem onClick={section.restore}>
-                <T>Restore dismissed suggestions</T>
-              </MenuItem>
+              <>
+                <MenuSeparator />
+                <MenuItem onClick={section.restore}>
+                  <T>Restore dismissed suggestions</T>
+                </MenuItem>
+              </>
             ) : null}
             {sessionTargets.length > 0 ? (
               <>
@@ -451,10 +541,14 @@ export function BotsHeader({ section, onOpenThread }: BotsProps) {
           </MenuPopup>
         </Menu>
       </div>
-      {!section.expanded && section.ordered.length > 0 ? (
-        <div className={heading}>
-          <T>Open chats</T>
-        </div>
+      {!section.expanded && section.showOpenChats && section.ordered.length > 0 ? (
+        <BotSubsectionHeader
+          label={<T>Open chats</T>}
+          count={section.ordered.length}
+          expanded={section.openChatsExpanded}
+          onToggle={section.toggleOpenChats}
+          className="pb-0.5"
+        />
       ) : null}
     </SortableSidebarMarker>
   );

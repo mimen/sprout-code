@@ -709,23 +709,6 @@ describe("a bot the user chats with", () => {
     runtime: runtimeRunning,
   });
   const inboxCounts = logic.countInboxByThread([{ environmentId, threadId: chatting.id }], NOW);
-  const ranked = [failed, chatting, quiet, asks, working, settled].map(keyOf);
-
-  it("ranks the latest day first and breaks ties by typed message count", () => {
-    expect(
-      logic.rankTypedBots([
-        {
-          environmentId,
-          typed: [
-            { threadId: quiet.id, count: 50 },
-            { threadId: working.id, count: 12, lastTypedAt: "2026-11-22T21:00:00Z" },
-            { threadId: chatting.id, count: 1, lastTypedAt: "2026-11-23T09:00:00Z" },
-            { threadId: asks.id, count: 3, lastTypedAt: "2026-11-23T08:00:00Z" },
-          ],
-        },
-      ]),
-    ).toEqual([asks, chatting, working, quiet].map(keyOf));
-  });
 
   it("keeps open chats visible once even with a folded team and a selected route", () => {
     expect(splitBotThreads([chatting, quiet]).others).toEqual([chatting]);
@@ -741,33 +724,53 @@ describe("a bot the user chats with", () => {
     }
   });
 
-  it("admits a handoff only from its source environment and falls back to recent chats on expiry", () => {
+  it("shows only contextual recommendations, respects handoff scope and expiry, and prioritizes kept picks", () => {
     const bots = [chatting, ...all];
-    const pick = {
+    const general = {
+      botId: asks.botId!,
+      reason: "Review the open asks",
+      expiresAt: "2026-11-24T12:00:00Z",
+    };
+    const blank = {
+      botId: quiet.botId!,
+      reason: "   ",
+      expiresAt: "2026-11-24T12:00:00Z",
+    };
+    const handoff = {
       botId: working.botId!,
       fromBotId: chatting.botId!,
       reason: "Review the draft",
       expiresAt: "2026-11-24T12:00:00Z",
     };
-    const suggestions = (env: EnvironmentId, routeThreadKey: string | null, nowMs = NOW) =>
-      logic.botSuggestions(bots, ranked, [{ environmentId: env, recommendations: [pick] }], {
-        nowMs,
-        routeThreadKey,
-      });
+    const suggestions = (
+      env: EnvironmentId,
+      routeThreadKey: string | null,
+      options?: { nowMs?: number; kept?: readonly string[]; dismissed?: readonly string[] },
+    ) =>
+      logic.botSuggestions(
+        bots,
+        [{ environmentId: env, recommendations: [general, blank, handoff] }],
+        {
+          nowMs: options?.nowMs ?? NOW,
+          routeThreadKey,
+          ...(options?.kept ? { kept: options.kept } : {}),
+          ...(options?.dismissed ? { dismissed: options.dismissed } : {}),
+        },
+      );
     expect(suggestions(environmentId, keyOf(chatting)).map((s) => s.thread.title)).toEqual([
       "Working",
-      "Failed",
-      "Quiet",
       "Asks",
     ]);
-    expect(suggestions(environmentId, null)[0]?.thread).toEqual(failed);
-    expect(suggestions(EnvironmentId.make("other"), keyOf(chatting))[0]?.thread).toEqual(failed);
     expect(
-      suggestions(environmentId, keyOf(chatting), Date.parse(pick.expiresAt))[0]?.thread,
-    ).toEqual(failed);
-    const back = [{ ...chatting, botChatAt: null, hasPendingUserInput: false }, ...all];
+      suggestions(environmentId, keyOf(chatting), { kept: [keyOf(asks), keyOf(quiet)] }).map(
+        (s) => s.thread.title,
+      ),
+    ).toEqual(["Asks", "Working"]);
+    expect(suggestions(environmentId, null).map((s) => s.thread.title)).toEqual(["Asks"]);
+    expect(suggestions(EnvironmentId.make("other"), keyOf(chatting))).toEqual([]);
     expect(
-      logic.botSuggestions(back, ranked, [], { nowMs: NOW }).map((s) => s.thread.title),
-    ).toEqual(["Failed", "Chatting", "Quiet", "Asks", "Working"]);
+      suggestions(environmentId, keyOf(chatting), { nowMs: Date.parse(handoff.expiresAt) }),
+    ).toEqual([]);
+    expect(logic.botSuggestions(bots, [], { nowMs: NOW })).toEqual([]);
   });
 });

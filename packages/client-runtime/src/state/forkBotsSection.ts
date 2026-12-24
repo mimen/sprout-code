@@ -200,25 +200,6 @@ export function splitNeedsYou<T extends EnvironmentThreadShell>(
   return { waiting, rest: waiting.length > 0 ? rest : threads };
 }
 
-/** Use the frequency within a day to break ties, including on old hosts without timestamps. */
-export function rankTypedBots(
-  lists: readonly {
-    readonly environmentId: EnvironmentId;
-    readonly typed: ForkBotsListResult["typed"];
-  }[],
-): string[] {
-  return lists
-    .flatMap(({ environmentId, typed = [] }) =>
-      typed.map(({ threadId, count, lastTypedAt }) => ({
-        day: lastTypedAt?.slice(0, 10) ?? "",
-        key: scopedThreadKey(scopeThreadRef(environmentId, ThreadId.make(threadId))),
-        count,
-      })),
-    )
-    .sort((left, right) => right.day.localeCompare(left.day) || right.count - left.count)
-    .map(({ key }) => key);
-}
-
 export function openBotChats<T extends Pick<BotThread, "botChatAt" | "botId" | "settledOverride">>(
   bots: readonly T[],
 ) {
@@ -286,12 +267,11 @@ export function botDirectory<T extends BotDirectoryThread>(
 type Recommendation = NonNullable<ForkBotsListResult["recommendations"]>[number];
 export interface BotSuggestion<T> {
   readonly thread: T;
-  readonly recommendation?: Recommendation;
+  readonly recommendation: Recommendation;
 }
 
 export function botSuggestions<T extends BotThread & { readonly snoozedUntil?: string | null }>(
   bots: readonly T[],
-  ranked: readonly string[],
   lists: readonly {
     readonly environmentId: EnvironmentId;
     readonly recommendations?: ForkBotsListResult["recommendations"];
@@ -312,20 +292,15 @@ export function botSuggestions<T extends BotThread & { readonly snoozedUntil?: s
       !(t.snoozedUntil && Date.parse(t.snoozedUntil) > input.nowMs),
   );
   const byBot = new Map(candidates.map((t) => [t.environmentId + "\n" + t.botId, t]));
-  const byThread = new Map(candidates.map((t) => [keyOf(t), t]));
   const current = input.routeThreadKey
     ? bots.find(
         (t) => scopedThreadKey(scopeThreadRef(t.environmentId, t.id)) === input.routeThreadKey,
       )
     : undefined;
   const picks = new Map<T, BotSuggestion<T>>();
-  // A kept bot retains its position when it also gains a time-limited reason.
-  for (const key of input.kept ?? []) {
-    const thread = byThread.get(key);
-    if (thread) picks.set(thread, { thread });
-  }
   for (const { environmentId, recommendations } of lists) {
     for (const recommendation of recommendations ?? []) {
+      if (!recommendation.reason.trim()) continue;
       const thread = byBot.get(environmentId + "\n" + recommendation.botId);
       if (!thread || !(Date.parse(recommendation.expiresAt) > input.nowMs)) continue;
       if (
@@ -333,15 +308,22 @@ export function botSuggestions<T extends BotThread & { readonly snoozedUntil?: s
         (current?.environmentId !== environmentId || current.botId !== recommendation.fromBotId)
       )
         continue;
-      if (!picks.get(thread)?.recommendation || recommendation.fromBotId)
+      if (!picks.has(thread) || recommendation.fromBotId)
         picks.set(thread, { thread, recommendation });
     }
   }
-  for (const key of ranked) {
-    const thread = byThread.get(key);
-    if (thread && !picks.has(thread)) picks.set(thread, { thread });
-  }
-  return [...picks.values()];
+  const keptOrder = new Map((input.kept ?? []).map((key, index) => [key, index]));
+  return [...picks.values()].sort((left, right) => {
+    const leftKept = keptOrder.get(keyOf(left.thread));
+    const rightKept = keptOrder.get(keyOf(right.thread));
+    if (leftKept !== undefined && rightKept !== undefined) return leftKept - rightKept;
+    if (leftKept !== undefined) return -1;
+    if (rightKept !== undefined) return 1;
+    return (
+      Number(Boolean(right.recommendation.fromBotId)) -
+      Number(Boolean(left.recommendation.fromBotId))
+    );
+  });
 }
 
 /** A row other bots sit under: a group's, or a bot named as another's `parent`. */
