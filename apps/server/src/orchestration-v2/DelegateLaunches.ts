@@ -1,5 +1,6 @@
 import type { RunAttemptId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
+import { quotaRevalidator, type ForkServedTurn } from "./forkDelegateQuotaRevalidate.ts"; // fork: live-turn-guard
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
 import type { ServerProvider } from "@t3tools/contracts/server";
@@ -160,6 +161,7 @@ interface QuotaHold {
   readonly model?: string | Pick<ServerProviderUsageWindow, "id" | "modelIds">;
   readonly probeUntil?: number;
   readonly candidateUntil?: number;
+  readonly failed?: { readonly model: string | undefined }; // fork: live-turn-guard
   readonly auth: ServerProvider["auth"] | undefined;
   readonly at: number;
   readonly reset: number;
@@ -260,6 +262,7 @@ function reconcileQuota(
       auth,
       reset,
       ...(model !== undefined && { model: typeof model === "string" ? model : window }),
+      ...(!confirmed && next?.failed && { failed: next.failed }), // fork: live-turn-guard
     };
   }
   return next;
@@ -383,7 +386,11 @@ export class DelegateLaunches extends Context.Service<
           | undefined;
       },
     ) => Effect.Effect<void>;
-    readonly finish: (attemptId: RunAttemptId, succeeded: boolean) => Effect.Effect<void>;
+    readonly finish: (
+      attemptId: RunAttemptId,
+      succeeded: boolean,
+      served?: ForkServedTurn, // fork: live-turn-guard
+    ) => Effect.Effect<void>;
   }
 >()("t3/orchestration-v2/DelegateLaunches") {}
 
@@ -640,6 +647,8 @@ const make = Effect.gen(function* () {
     );
 
   let sequence = 0;
+  // fork: live-turn-guard -- revalidate failed-turn quota holds on later foreground successes.
+  const reval = quotaRevalidator(accounts, accountKey, launchKey, providers, limit, transition);
   const dispatch = Effect.gen(function* () {
     const now = yield* Clock.currentTimeMillis;
     let deadline = Infinity;
@@ -917,9 +926,11 @@ const make = Effect.gen(function* () {
       // restart only the current account's own exhausted windows can set a deadline.
       const awaitingProbe =
         restoring && (yield* instance?.snapshot.isAwaitingFirstCheck ?? Effect.succeed(false));
+      const reported = account.quota && !account.quota.failed && account.quota.reset > now; // fork: live-turn-guard
       const hold: QuotaHold = {
         ...(restoring && { candidateUntil: reset }),
         ...(awaitingProbe && { probeUntil: Math.min(reset || Infinity, now + OBSERVATION_MS) }),
+        ...(!restoring && !reported && { failed: { model: context?.model } }), // fork: live-turn-guard
         auth: restoring ? undefined : auth,
         at,
         reset: restoring ? 0 : reset,
@@ -937,6 +948,8 @@ const make = Effect.gen(function* () {
       if (quota) {
         const previous = account.quota;
         if (!previous || quota.reset > previous.reset) account.quota = quota;
+        else if (previous.failed && previous.reset && quota.at > previous.at)
+          account.quota = { ...previous, at: quota.at }; // fork: live-turn-guard
         else if (!previous.reset && !quota.reset) {
           account.quota = {
             ...(previous.at > quota.at ? previous : quota),
@@ -952,19 +965,24 @@ const make = Effect.gen(function* () {
       else if (quota) account.pressure = transition(account.pressure, now, { type: "probe" });
       yield* signal;
     }),
-    finish: Effect.fn("DelegateLaunches.finish")(function* (attemptId, succeeded) {
+    finish: Effect.fn("DelegateLaunches.finish")(function* (attemptId, succeeded, served) {
+      // fork: live-turn-guard
+      const now = yield* Clock.currentTimeMillis; // fork: live-turn-guard
+      let changed = succeeded && served !== undefined && (yield* reval(served, now));
       for (const account of accounts.values()) {
         const launch = account.launches.get(attemptId);
         if (!launch) continue;
         account.launches.delete(attemptId);
         if (succeeded && launch.phase !== "stale")
-          account.pressure = transition(account.pressure, yield* Clock.currentTimeMillis, {
+          account.pressure = transition(account.pressure, now, {
+            // fork: live-turn-guard
             type: "success",
             launchedAt: launch.launchedAt,
           });
-        yield* signal;
-        return;
+        changed = true; // fork: live-turn-guard
+        break;
       }
+      if (changed) yield* signal; // fork: live-turn-guard
     }),
   });
 });

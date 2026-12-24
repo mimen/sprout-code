@@ -17,6 +17,7 @@ import {
 import { editForkOwners, forkOwnerFields } from "@t3tools/contracts/forkCollab"; // fork: collab
 import { graphemeSegmenter } from "@t3tools/shared/graphemes";
 import { isForkInboxAnswer } from "@t3tools/contracts/forkInbox"; // fork: inbox
+import { forkParentAbandonedSubagent } from "./forkLimitRecoveryParentGuard.ts"; // fork: live-turn-guard
 
 import {
   type GuestShareId,
@@ -9106,7 +9107,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const run = usageLimitBlockedRun(projection.runs, projection.turnItems, null);
       const recovery = projection.thread.limitRecovery;
       const now = yield* DateTime.now;
+      const parentAbandoned = yield* forkParentAbandonedSubagent(projection.thread, (id) =>
+        projectionStore.getThreadRecords(id, []).pipe(
+          Effect.map((r) => r.thread),
+          Effect.orElseSucceed(() => undefined),
+        ),
+      ); // fork: live-turn-guard
       if (
+        parentAbandoned || // fork: live-turn-guard
         run?.id !== command.usageLimitContinuationOfRunId ||
         threadShellFromProjection(projection).lastErrorClass !== "usage_limit" ||
         !recovery?.autoResume ||

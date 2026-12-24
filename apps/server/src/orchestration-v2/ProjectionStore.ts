@@ -7687,7 +7687,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                     AND json_extract(t.payload_json, '$.limitRecovery.autoResume') = 1
                   )
                 )
-                -- A subagent of a settled, archived or deleted parent is abandoned work.
+              )
+            )
+                -- A subagent of a settled, archived or deleted parent is abandoned work. // fork: live-turn-guard
                 AND NOT EXISTS (
                   SELECT 1 FROM orchestration_v2_projection_threads parent
                   WHERE json_extract(t.payload_json, '$.lineage.relationshipToParent') = 'subagent'
@@ -7698,8 +7700,6 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                       OR parent.deleted_at IS NOT NULL
                     )
                 )
-              )
-            )
             AND NOT EXISTS (
               SELECT 1 FROM orchestration_v2_projection_runtime_requests request
               WHERE request.thread_id = t.thread_id AND request.status = 'pending'

@@ -213,7 +213,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/benchmarks/WireTransferBenchmarkLayers.integration.ts` | device-sender: carried upstream #20112, drop on merge |
 | `apps/server/src/orchestration-v2/ProjectionControlReads.test.ts` | inbox: `ownsMcpCredential` in the session mock |
 | `apps/server/src/observability/RpcInstrumentation.ts` | bots: `fork.bots.list`, `fork.bots.queue` and `fork.bots.questions` instrumentation entries; inbox: `fork.inbox.*`; comma-drafts: `fork.commaDrafts.act` and `fork.commaDrafts.history` |
-| `apps/server/src/orchestration-v2/ProjectionStore.ts` | inbox: read pending report IDs to avoid duplicate promotions; bots: `thread.bot-set` keeps `updatedAt`; shells copy `botId` and `botReport` without its queue items, and derive `latestRunAgentSent` in memory and in SQL; bots: shells copy `ownerBotThreadId`; bots: shells copy `botReply`; bots: shells copy `botChatAt`; bots: shells copy `botLimit`; bots: `UsageLimitRecoveryWorker` candidates leave out bot threads; collab: shells carry `coOwnerBotThreadIds` |
+| `apps/server/src/orchestration-v2/ProjectionStore.ts` | inbox: read pending report IDs to avoid duplicate promotions; bots: `thread.bot-set` keeps `updatedAt`; shells copy `botId` and `botReport` without its queue items, and derive `latestRunAgentSent` in memory and in SQL; bots: shells copy `ownerBotThreadId`; bots: shells copy `botReply`; bots: shells copy `botChatAt`; bots: shells copy `botLimit`; bots: `UsageLimitRecoveryWorker` candidates leave out bot threads; collab: shells carry `coOwnerBotThreadIds`; live-turn-guard: exclude already-armed subagents of settled/archived/deleted parents from limit recovery |
 | `apps/server/src/relay/AgentAwarenessRelay.test.ts` | urgent-picker-push: verify which waits reach the relay |
 | `apps/server/src/relay/AgentAwarenessRelay.ts` | bots: `thread.bot-set` raises no awareness; urgent-picker-push: pickers pass `forkGatePickerPush` before publishing; reads `ThreadManagementService` through `Effect.serviceOption` |
 | `apps/server/src/orchestration-v2/ThreadForkService.ts` | bots: a forked child drops bot state (`botId`, `botReport`, `botReply`, `ownerBotThreadId`, `botInbox`, `botChatAt`); bots: a forked child drops `botLimit`; collab: a fork drops the co-owners |
@@ -469,5 +469,8 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/peer/handoff/HandoffGit.ts` | live-turn-guard: use `lstat` so force-added ignored directory/broken symlinks survive handoff pack |
 | `apps/server/src/peer/handoff/HandoffGit.test.ts` | live-turn-guard: verify force-added ignored directory/broken symlinks survive handoff pack |
 | `apps/server/stories/QueueAndHolds.story.ts` | live-turn-guard: verify promoting held queued messages clears `queueHeld` |
+| `apps/server/src/orchestration-v2/DelegateLaunches.ts` | live-turn-guard: carried upstream #59725 quota-hold revalidation via `forkDelegateQuotaRevalidate.ts`, drop on merge |
+| `apps/server/src/orchestration-v2/ProviderTurnStartService.ts` | live-turn-guard: note failed delegated completion wakes on the parent's next turn via `forkUndeliveredDelegatedTasks.ts` |
+| `apps/server/stories/DelegatedTasks.story.ts` | live-turn-guard: verify failed delegated completion wakes are noted on the parent's next turn |
 
 <!-- prettier-ignore-end -->
