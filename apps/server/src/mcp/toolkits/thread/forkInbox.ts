@@ -31,6 +31,17 @@ import * as McpToolAccess from "../../McpToolAccess.ts";
 import { ForkUpdateRatings, RatedUpdateForBots } from "../../forkUpdateRatings.ts";
 import { dispatchFailure, newCommandId, readThread } from "../../threadAccess.ts";
 
+/** An agent cannot answer for the user: a message-mode answer is delivered as a human message. */
+export const refuseInboxAnswer = (
+  questions: ReadonlyArray<{ readonly forkRevision?: number | undefined }>,
+) =>
+  questions.some((question) => question.forkRevision !== undefined)
+    ? new OrchestratorMcpFailure({
+        code: "invalid_request",
+        message: "Only the user can answer this Inbox request.",
+      })
+    : Effect.succeed({});
+
 const common = {
   failure: OrchestratorMcpFailure,
   failureMode: "return" as const,

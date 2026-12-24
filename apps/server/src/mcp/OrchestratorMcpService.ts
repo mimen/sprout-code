@@ -1,5 +1,3 @@
-import { withoutCalendar } from "../orchestration-v2/ForkInboxCalendar.ts"; // fork: inbox
-import { requireGateScriptAccess } from "./forkGateScriptAccess.ts"; // fork: scheduled-task-gate-script
 import { graphemePrefix } from "@t3tools/shared/graphemes";
 
 import {
@@ -195,7 +193,10 @@ import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
 import { forkCommaDraftState } from "@t3tools/contracts/forkCommaDrafts"; // fork: comma-drafts
 import { forkBotInboxSend } from "./forkBotInbox.ts"; // fork: bots
-import { ForkThreadOwners } from "./forkThreadOwners.ts"; // fork: bots
+import { withoutCalendar } from "../orchestration-v2/ForkInboxCalendar.ts"; // fork: inbox
+import { requireGateScriptAccess } from "./forkGateScriptAccess.ts"; // fork: scheduled-task-gate-script
+import { forkThreadLists } from "./forkThreadOwners.ts"; // fork: bots
+import { forkDelegateParent } from "./forkDelegateParent.ts"; // fork: cross-project-delegate
 
 const DEFAULT_SECRET_REQUEST_TIMEOUT_MS = 10 * 60 * 1_000;
 const MAX_SECRET_REQUEST_TIMEOUT_MS = 60 * 60 * 1_000;
@@ -358,11 +359,11 @@ function scheduledTaskSummary(task: ScheduledTask, mayRun: boolean): Orchestrato
     enabled: task.enabled,
     projectId: task.projectId,
     boundThreadId: task.threadId,
+    modelSelection: task.modelSelection, // fork: scheduled-task-model
+    ...(task.gateScript === undefined ? {} : { gateScript: task.gateScript }), // fork: scheduled-task-gate-script
     freshSession: scheduledTaskThreadMode(task) === "fresh_session",
     // A fresh-session or new-thread task always queues; the stored mode returns with `continue`.
     sendMode: scheduledTaskEffectiveSendMode(task),
-    modelSelection: task.modelSelection, // fork: scheduled-task-model
-    ...(task.gateScript === undefined ? {} : { gateScript: task.gateScript }), // fork: scheduled-task-gate-script
     schedule: task.schedule,
     nextRunAt: task.nextRunAt,
     lastRunStatus:
@@ -1153,6 +1154,8 @@ function listItemFromShell(
     model: shell.modelSelection.model,
     runtimeMode: shell.runtimeMode,
     interactionMode: shell.interactionMode,
+    ...(shell.ownerBotThreadId ? { ownerBotThreadId: shell.ownerBotThreadId } : {}), // fork: bots
+    ...(shell.coOwnerBotThreadIds ? { coOwnerBotThreadIds: shell.coOwnerBotThreadIds } : {}), // fork: collab
     linkedPullRequest: shell.linkedPullRequest ?? null,
     ...threadPullRequests(shell.pullRequests),
     ...threadSettlement(shell),
@@ -1166,8 +1169,6 @@ function listItemFromShell(
     ...orchestratorMcpThreadReadOnly(shell),
     ...orchestratorMcpThreadMovedTo(shell),
     ...(shell.delegatedFrom == null ? {} : { delegatedFrom: shell.delegatedFrom }),
-    ...(shell.ownerBotThreadId ? { ownerBotThreadId: shell.ownerBotThreadId } : {}), // fork: bots
-    ...(shell.coOwnerBotThreadIds ? { coOwnerBotThreadIds: shell.coOwnerBotThreadIds } : {}), // fork: collab
     ...(shell.archivedAt == null ? {} : { archivedAt: DateTime.formatIso(shell.archivedAt) }),
     itemCount: shell.visibleItemCount,
     createdAt: DateTime.formatIso(shell.createdAt),
@@ -1630,6 +1631,7 @@ const make = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom;
   const digest = yield* Digest.Digest;
   const threadManagement = yield* ThreadManagementService.ThreadManagementService;
+  const forkThreadsOf = forkThreadLists(threadManagement); // fork: bots
   const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
   const providerAdapters = yield* ProviderAdapterRegistry.ProviderAdapterRegistryV2;
   const scheduledTasks = yield* ScheduledTaskService.ScheduledTaskService;
@@ -2863,10 +2865,10 @@ const make = Effect.gen(function* () {
             : "new_thread",
         workspaceStrategy: yield* scheduledTaskWorkspaceStrategy(bindToCurrentThread, projectId),
         modelSelection,
+        ...(input.gateScript === undefined ? {} : { gateScript: input.gateScript }), // fork: scheduled-task-gate-script
         runtimeMode: limits.runtimeMode,
         interactionMode: limits.interactionMode,
         ...(input.sendMode === undefined ? {} : { sendMode: input.sendMode }),
-        ...(input.gateScript === undefined ? {} : { gateScript: input.gateScript }), // fork: scheduled-task-gate-script
         createdBy: "agent",
         creationSource: "mcp",
         ...(createdFrom === undefined ? {} : { createdFrom }),
@@ -2987,12 +2989,12 @@ const make = Effect.gen(function* () {
           workspaceStrategy,
           // Omitted keeps the stored mode, which may be one only Settings offers.
           ...(input.sendMode === undefined ? {} : { sendMode: input.sendMode }),
-          // fork: scheduled-task-gate-script
-          ...(input.gateScript === undefined ? {} : { gateScript: input.gateScript }),
-          modelSelection: input.modelSelection ?? existing.modelSelection, // fork: scheduled-task-model
+          modelSelection: existing.modelSelection,
           runtimeMode: existing.runtimeMode,
           interactionMode: existing.interactionMode,
           createdBy: existing.createdBy,
+          ...(input.modelSelection ? { modelSelection: input.modelSelection } : {}), // fork: scheduled-task-model
+          ...(input.gateScript === undefined ? {} : { gateScript: input.gateScript }), // fork: scheduled-task-gate-script
           creationSource: existing.creationSource,
         };
         const { task } = yield* scheduledTasks
@@ -3406,11 +3408,18 @@ const make = Effect.gen(function* () {
           ? awaitTask(scope, taskId, taskId, input.timeoutMs)
           : readTask(scope, taskId, false, true);
       }
-      const { scope, parent } = yield* loadThreadCaller(callerScope, "delegate_task");
-      // fork: cross-project-delegate. Local tasks may target another project (e.g. a scratch-anchored bot delegating into a repo).
-      const targetProjectId = input.target?.projectId ?? parent.thread.projectId;
-      const crossProject = targetProjectId !== parent.thread.projectId;
-      const targetProject = crossProject ? yield* requireProject(targetProjectId) : undefined;
+      const { scope, parent: caller } = yield* loadThreadCaller(callerScope, "delegate_task");
+      // fork: cross-project-delegate. A task for another project starts from that project's root.
+      const parent = yield* forkDelegateParent(caller, input.target?.projectId, requireProject);
+      if (
+        input.target?.projectId !== undefined &&
+        input.target.projectId !== parent.thread.projectId
+      ) {
+        return yield* failure(
+          "invalid_request",
+          "A local task runs in this thread's project. Omit target.projectId, or pass target.environmentId to run it in that environment's project.",
+        );
+      }
       const parentRun =
         ThreadManagementService.latestActiveRun(parent) ??
         (yield* backgroundSubagentRun(scope, parent.thread.id));
@@ -3433,13 +3442,10 @@ const make = Effect.gen(function* () {
       });
       const isRetryOfAcceptedDelegation = yield* threadManagement.hasReceipt(commandId);
       const target = yield* resolveTargetRechecking({
-        parent,
+        parent: caller, // fork: cross-project-delegate
         target: input.target,
         providers,
-        cwd:
-          targetProject !== undefined
-            ? targetProject.workspaceRoot
-            : yield* parentWorkspaceCwd(parent),
+        cwd: yield* parentWorkspaceCwd(parent),
         skipProjectEnablementFilter: isRetryOfAcceptedDelegation,
         skipAgentModeRefusal: isRetryOfAcceptedDelegation,
       });
@@ -3453,13 +3459,11 @@ const make = Effect.gen(function* () {
         input.interactionMode,
       );
       let workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy | undefined;
-      const effectiveParentWorktreePath = crossProject ? null : parent.thread.worktreePath;
-      const effectiveParentBranch = crossProject ? null : parent.thread.branch;
       const childRepositories = Effect.fn("OrchestratorMcpService.childRepositories")(function* () {
         const repositories = yield* threadLaunch
           .childWorktreeRepositories({
-            projectId: targetProjectId,
-            parentWorktreePath: effectiveParentWorktreePath,
+            projectId: parent.thread.projectId,
+            parentWorktreePath: parent.thread.worktreePath,
           })
           .pipe(
             Effect.mapError((error) =>
@@ -3472,28 +3476,28 @@ const make = Effect.gen(function* () {
         if (repositories === undefined) return {};
         // At the project root these are every repository, picked because the agent cannot name
         // them; a parent's task folder holds ones someone chose.
-        return effectiveParentWorktreePath === null
+        return parent.thread.worktreePath === null
           ? { repositories, discoveredOptional: true }
           : { repositories };
       });
       if (
         input.isolation === "worktree" &&
         !isRetryOfAcceptedDelegation &&
-        (yield* threadLaunch.isNonGitProject(targetProjectId))
+        (yield* threadLaunch.isNonGitProject(parent.thread.projectId))
       ) {
         const repositories = yield* childRepositories();
         // A plain project folder has no commit of its own: each repository starts from the
         // parent's branch where it has it, and `HEAD` leaves it on its default branch.
         workspaceStrategy = {
           type: "worktree",
-          baseRef: effectiveParentBranch ?? "HEAD",
+          baseRef: parent.thread.branch ?? "HEAD",
           ...repositories,
         };
       } else if (input.isolation === "worktree" && !isRetryOfAcceptedDelegation) {
-        const project = targetProject ?? (yield* requireProject(targetProjectId));
+        const project = yield* requireProject(parent.thread.projectId);
         const base = yield* gitDriver
           .resolveCommit({
-            cwd: effectiveParentWorktreePath ?? project.workspaceRoot,
+            cwd: parent.thread.worktreePath ?? project.workspaceRoot,
             revision: "HEAD",
           })
           .pipe(
@@ -3504,7 +3508,7 @@ const make = Effect.gen(function* () {
         // Launch preparation creates the worktree from the project root, so a
         // parent checkout in another repository (such as a Git folder inside
         // Scratch) would hand it a commit it cannot find.
-        if (effectiveParentWorktreePath !== null) {
+        if (parent.thread.worktreePath !== null) {
           yield* gitDriver
             .resolveCommit({ cwd: project.workspaceRoot, revision: base.commitSha })
             .pipe(
@@ -3518,7 +3522,7 @@ const make = Effect.gen(function* () {
         }
         // Other repositories in the project can only match a branch name, so name the
         // parent's branch when it still points at the parent's commit.
-        const branch = effectiveParentBranch;
+        const branch = parent.thread.branch;
         const branchAtBase =
           branch !== null &&
           (yield* gitDriver
@@ -3533,7 +3537,7 @@ const make = Effect.gen(function* () {
           startFromOrigin: false,
           // Past its cap the launch's default selection takes no nested repository. A parent in a
           // worktree keeps the launch default: its saved selection may name untracked folders.
-          ...(effectiveParentWorktreePath === null ? yield* childRepositories() : {}),
+          ...(parent.thread.worktreePath === null ? yield* childRepositories() : {}),
         };
       }
       const parentNodeId = parentRun.rootNodeId;
@@ -3558,7 +3562,7 @@ const make = Effect.gen(function* () {
               modelSelection: target.modelSelection,
               runtimeMode,
               interactionMode,
-              ...(crossProject ? { projectId: targetProjectId } : {}), // fork: cross-project-delegate
+              ...(parent === caller ? {} : { projectId: parent.thread.projectId }), // fork: cross-project-delegate
               ...(workspaceStrategy === undefined ? {} : { workspaceStrategy }),
               // Async delegations wake the parent on every child terminal; wait
               // delegations deliver through the blocking tool call until `awaitTask`
@@ -4087,6 +4091,7 @@ const make = Effect.gen(function* () {
       if (!input.allProjects && input.projectId !== undefined) {
         yield* requireProject(input.projectId);
       }
+      const threadManagement = yield* forkThreadsOf(input.ownerBotThreadId); // fork: bots
       const listFailure = (error: unknown) =>
         failure("orchestration_error", `Unable to list threads: ${errorMessage(error)}`);
       const archived = input.archived === true;
@@ -4112,8 +4117,7 @@ const make = Effect.gen(function* () {
         input.titleContains === undefined &&
         input.settled === undefined &&
         statuses === null &&
-        input.snoozed === undefined &&
-        input.ownerBotThreadId !== null; // fork: bots
+        input.snoozed === undefined;
       const listing = unfiltered
         ? yield* threadManagement
             .listActiveThreadPage({ projectId, cursor, limit })
@@ -4132,54 +4136,6 @@ const make = Effect.gen(function* () {
             })
             .pipe(Effect.mapError(listFailure));
       const nowMs = yield* Clock.currentTimeMillis;
-      const titleContains =
-        input.titleContains === undefined ? undefined : foldSearchText(input.titleContains);
-      // fork: bots. A bot's owned threads, archived ones included, newest first.
-      const forkThreadOwners = yield* ForkThreadOwners;
-      let ownedShells: ReadonlyArray<OrchestrationV2ThreadShell> | null = null;
-      if (typeof input.ownerBotThreadId === "string") {
-        const owned = yield* forkThreadOwners
-          .owned(input.ownerBotThreadId)
-          .pipe(Effect.mapError(listFailure));
-        const snapshot = (location: "active" | "archive", archived: boolean) => {
-          const threadIds = owned.flatMap((row) =>
-            Boolean(row.archived) === archived ? [row.threadId] : [],
-          );
-          return threadIds.length === 0
-            ? Effect.succeed([])
-            : threadManagement.getShellSnapshot({ location, threadIds }).pipe(
-                // An archive read returns its shells as `archivedThreads`.
-                Effect.map((result) => [...result.threads, ...result.archivedThreads]),
-                Effect.mapError(listFailure),
-              );
-        };
-        ownedShells = [...(yield* snapshot("active", false)), ...(yield* snapshot("archive", true))]
-          .filter((shell) => projectId === null || shell.projectId === projectId)
-          .filter(
-            (shell) =>
-              input.settled === undefined || threadSettlement(shell).settled === input.settled,
-          )
-          .filter(
-            (shell) =>
-              titleContains === undefined || foldSearchText(shell.title).includes(titleContains),
-          )
-          .filter((shell) => statuses === null || statuses.has(threadStatus(shell)))
-          .filter(
-            (shell) => input.snoozed === undefined || isSnoozed(shell, nowMs) === input.snoozed,
-          )
-          .toSorted(
-            (left, right) =>
-              DateTime.toEpochMillis(right.updatedAt) - DateTime.toEpochMillis(left.updatedAt),
-          );
-      }
-      const claimed =
-        input.ownerBotThreadId === null
-          ? new Set(
-              (yield* forkThreadOwners.claimed.pipe(Effect.mapError(listFailure))).map(
-                (row) => row.threadId,
-              ),
-            )
-          : null;
       // Shells are the costly part, so build them only for the threads the page needs.
       const shellsOf = (threads: ReadonlyArray<{ readonly id: ThreadId }>) =>
         threads.length === 0
@@ -4201,18 +4157,14 @@ const make = Effect.gen(function* () {
       // What `cursor` counts. A thread with no shell is in here and not in `page`.
       let counted: ReadonlyArray<{ readonly id: ThreadId }>;
       let total: number;
-      if (ownedShells !== null) {
-        // fork: bots
-        total = ownedShells.length;
-        page = ownedShells.slice(cursor, cursor + limit);
-        counted = page;
-      } else if ("total" in listing) {
+      if ("total" in listing) {
         total = listing.total;
         counted = listing.threads;
         page = yield* shellsOf(counted);
       } else {
+        const titleContains =
+          input.titleContains === undefined ? undefined : foldSearchText(input.titleContains);
         const candidates = listing
-          .filter((thread) => claimed === null || !claimed.has(thread.id)) // fork: bots
           .filter(
             (thread) =>
               input.settled === undefined || threadSettlement(thread).settled === input.settled,

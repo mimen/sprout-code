@@ -237,6 +237,10 @@ export function replaceTextRange(
   return { text: nextText, cursor: safeStart + replacement.length };
 }
 
+export function isSettleComposerCommand(text: string): boolean {
+  return text.trim().toLowerCase() === "/settle";
+}
+
 /** A message that only invokes a slash command, such as `/context all`, not a path like `/src/a.ts`. */
 export function isSlashCommand(message: {
   readonly text: string;
@@ -252,10 +256,6 @@ export function isClearComposerCommand(text: string): boolean {
 
 export function isForkComposerCommand(text: string): boolean {
   return text.trim().toLowerCase() === "/fork";
-}
-
-export function isSettleComposerCommand(text: string): boolean {
-  return text.trim().toLowerCase() === "/settle";
 }
 
 /**

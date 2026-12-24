@@ -1,6 +1,9 @@
 import type { AuthClientMetadata } from "@t3tools/contracts/auth";
 import type { ClientSurface } from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationV2MessageSender } from "@t3tools/contracts/orchestrationV2";
+import type {
+  OrchestrationV2Command,
+  OrchestrationV2MessageSender,
+} from "@t3tools/contracts/orchestrationV2";
 import { HostnameLookupError } from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -52,3 +55,11 @@ export const resolveMessageSender = Effect.fn("resolveMessageSender")(function* 
   );
   return hostName ? { ...sender, hostName } : sender;
 });
+
+/** Drops the device a message claims to come from, and names the one the server verified. */
+export function withVerifiedSender(
+  { sender: _claimed, ...message }: Extract<OrchestrationV2Command, { type: "message.dispatch" }>,
+  sender: OrchestrationV2MessageSender | undefined,
+): OrchestrationV2Command {
+  return { ...message, ...(sender === undefined ? {} : { sender }) };
+}

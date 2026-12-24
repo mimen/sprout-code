@@ -96,6 +96,7 @@ import {
   neverStarted,
 } from "./RestartBackgroundNote.ts";
 import { contextBoundaryOrdinal } from "./contextBoundary.ts";
+import { withVerifiedSender } from "../auth/messageSender.ts"; // fork: device-sender
 import * as LegacyV1ThreadImporter from "./legacy/LegacyV1ThreadImporter.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { ThreadWorktreeRestore } from "../workspace/restoreMissingWorktree.ts";
@@ -114,6 +115,8 @@ export function withCreationProvenance(
   command: OrchestrationV2Command,
   { sender, ...provenance }: ThreadManagementProvenance,
 ): OrchestrationV2Command {
+  // fork: device-sender. A client cannot claim which device it is.
+  if (command.type === "message.dispatch") command = withVerifiedSender(command, sender);
   switch (command.type) {
     case "thread.create": {
       // Only the server can supply these fields when launching a thread.
@@ -128,10 +131,7 @@ export function withCreationProvenance(
       } = command;
       return { ...rest, ...provenance };
     }
-    case "message.dispatch": {
-      const { sender: _claimed, ...unclaimed } = command;
-      return { ...unclaimed, ...provenance, ...(sender === undefined ? {} : { sender }) };
-    }
+    case "message.dispatch":
     case "runtime-request.respond":
     case "thread.fork":
     case "thread.merge_back":

@@ -187,29 +187,6 @@ function replyBefore(
   return null;
 }
 
-/** fork: inbox. The message an open question follows, which may be commentary. */
-export function selectOpenQuestionReplyIds(
-  entries: ReadonlyArray<TurnFoldReplyEntry>,
-  onUnread?: TurnFoldUnreadHandler,
-): ReadonlySet<string> {
-  const ids = new Set<string>();
-  for (const [index, entry] of entries.entries()) {
-    if (entry.kind !== "open-question") continue;
-    const reply = replyBefore(
-      entries,
-      index,
-      (skipped) =>
-        skipped.kind === "open-question" ||
-        skipped.kind === "question-answer" ||
-        skipped.kind === "interactive-pause" ||
-        isAsyncAssistantReply(skipped) ||
-        toolMatches(skipped, QUESTION_TOOL_RE, onUnread),
-    );
-    if (reply !== null) ids.add(reply.id);
-  }
-  return ids;
-}
-
 /** A reply long enough to be an answer rather than narration between tool calls. */
 export function isSubstantiveReply(reply: { readonly text: string }): boolean {
   const text = reply.text.trim();
@@ -291,4 +268,27 @@ export function selectRetainedTurnFoldAssistantIds(
     retained.add(reply.id);
   }
   return retained;
+}
+
+/** fork: inbox. The message an open question follows, which may be commentary. */
+export function selectOpenQuestionReplyIds(
+  entries: ReadonlyArray<TurnFoldReplyEntry>,
+  onUnread?: TurnFoldUnreadHandler,
+): ReadonlySet<string> {
+  const ids = new Set<string>();
+  for (const [index, entry] of entries.entries()) {
+    if (entry.kind !== "open-question") continue;
+    const reply = replyBefore(
+      entries,
+      index,
+      (skipped) =>
+        skipped.kind === "open-question" ||
+        skipped.kind === "question-answer" ||
+        skipped.kind === "interactive-pause" ||
+        isAsyncAssistantReply(skipped) ||
+        toolMatches(skipped, QUESTION_TOOL_RE, onUnread),
+    );
+    if (reply !== null) ids.add(reply.id);
+  }
+  return ids;
 }

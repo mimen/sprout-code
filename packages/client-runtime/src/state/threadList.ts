@@ -302,7 +302,7 @@ export function partitionThreadList<T extends PartitionableThread>(
   const workingThreads = adjacentGroupMembers(sortWorkingThreadsBySend(working), true);
   const snoozedByWake = sortSnoozedThreads(snoozed);
   const snoozedThreads = adjacentGroupMembers(snoozedByWake, true);
-  // fork: flat-settled. Page and display threads in settlement order.
+  // Settled stays in settled order: the shelf pages by thread, then gathers each page's groups.
   const settledThreads = (input.sortSettled ?? sortSettledThreads)(settled);
   // Read before grouping: listing groups first can put a later wake on the first row.
   const nextSnoozeWakeAt =

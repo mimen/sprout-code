@@ -92,3 +92,11 @@ export const checksLanding =
     );
     return dispatch.pipe(Effect.provideServiceEffect(LandingHeadChecked, check));
   };
+
+/** The same dispatch, with an approval to land checked on its way in. */
+export const landingChecked =
+  <Rest extends ReadonlyArray<unknown>, A, E, R>(
+    dispatch: (command: OrchestrationV2Command, ...rest: Rest) => Effect.Effect<A, E, R>,
+  ) =>
+  (command: OrchestrationV2Command, ...rest: Rest) =>
+    dispatch(command, ...rest).pipe(checksLanding(command));

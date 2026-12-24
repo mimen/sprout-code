@@ -1,13 +1,3 @@
-import {
-  forkInboxLink,
-  forkInboxPeers,
-  forkInboxDetail,
-  forkInboxWorkDetail,
-} from "./forkInboxLinks.ts"; // fork: inbox
-export { forkInboxDetail, forkInboxAuthor } from "./forkInboxLinks.ts"; // fork: inbox
-import { isForkQuestionItem } from "./forkQuestionPassages.ts"; // fork: inbox
-export * from "./forkQuestionPassages.ts"; // fork: inbox
-import { forkInboxAnswerVisibleOnCard } from "@t3tools/contracts/forkInbox"; // fork: inbox
 import type { ThreadPendingApproval, ThreadPendingUserInput } from "../state/threadRequests.ts";
 import { getProjectionArrayReplacementIndex } from "../state/orchestrationV2Projection.ts";
 import type { ThreadHistoryRow } from "../state/threadHistoryMerge.ts";
@@ -67,6 +57,16 @@ import {
   type T3McpToolLogo,
   type T3McpToolPresentation,
 } from "@t3tools/shared/t3McpToolPresentation";
+import {
+  forkInboxLink,
+  forkInboxPeers,
+  forkInboxDetail,
+  forkInboxWorkDetail,
+} from "./forkInboxLinks.ts"; // fork: inbox
+export { forkInboxDetail, forkInboxAuthor } from "./forkInboxLinks.ts"; // fork: inbox
+import { isForkQuestionItem } from "./forkQuestionPassages.ts"; // fork: inbox
+export * from "./forkQuestionPassages.ts"; // fork: inbox
+import { forkInboxAnswerVisibleOnCard } from "@t3tools/contracts/forkInbox"; // fork: inbox
 import { resolveT3McpToolPresentation } from "@t3tools/shared/t3McpToolPresentationCopy";
 import {
   type EnvironmentId,
@@ -3587,8 +3587,8 @@ export function buildThreadFeed(
       compactedRunIds.add(item.runId);
     }
   }
-
   const inboxPeers = forkInboxPeers(foldedAnswerRunIdByMessageId.size ? visibleTurnItems : []); // fork: inbox
+
   let restartIndex = -1;
   if (
     previous !== null &&
