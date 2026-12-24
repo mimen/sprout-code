@@ -42,6 +42,8 @@ export interface TestServer {
   readonly cli: (args: ReadonlyArray<string>) => Promise<string>;
   readonly updateSettings: (patch: Record<string, unknown>) => void;
   readonly settings: () => Readonly<Record<string, unknown>>;
+  /** The server's own log lines that mention `what`, for explaining a wait that ran out. */
+  readonly logged: (what: string) => ReadonlyArray<string>;
   /** Process ids of the agents this server started. */
   readonly agents: () => ReadonlyArray<number>;
   readonly stop: () => Promise<void>;
@@ -274,6 +276,10 @@ export async function startTestServer(
         texts: out.messages.map((message) => message.text),
       };
     },
+    logged: (what) =>
+      NodeFS.readFileSync(NodePath.join(home, "server.log"), "utf8")
+        .split("\n")
+        .filter((line) => line.includes(what)),
     updateSettings: (patch) => {
       NodeFS.writeFileSync(settingsPath, JSON.stringify({ ...settings(), ...patch }));
     },

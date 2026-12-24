@@ -196,9 +196,12 @@ export const hostHasRoom = Effect.fn("ForkCrashResumeReactor.hostHasRoom")(funct
 ) {
   const giveUpAt =
     deadline ?? (yield* Clock.currentTimeMillis) + Duration.toMillis(MAX_PRESSURE_WAIT);
+  let reported = false;
   while ((yield* Clock.currentTimeMillis) < giveUpAt) {
     const { memory, cpu } = yield* readPressure;
     if (memory !== "severe" && cpu !== "severe") return true;
+    if (!reported) yield* Effect.logInfo("crash resume waiting", { reason: "busy", memory, cpu });
+    reported = true;
     yield* Effect.sleep(PRESSURE_RETRY);
   }
   return false;
