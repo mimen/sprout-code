@@ -60,7 +60,7 @@ I merge new releases in order on a separate branch and [run the checks](../scrip
 
 ### Bots
 
-A bot's brief lives in a folder you choose. Find bots in the sidebar on desktop and web or in the Bots tab on mobile. <!-- features: bots bot-rails bots-tab -->
+A bot's brief lives in a folder you choose. Find bots in the sidebar on desktop and web or in the Bots tab on mobile. Open **All bots** beside the sidebar to search by name or browse a group. Each team has its own heading, even when its lead reports to another bot. <!-- features: bots bot-rails bots-tab -->
 
 - Group bots under a parent and open the map to see which bots hand work to each other.
 - Open **Bots** in a thread's menu to choose collaborators, or choose **Make this thread a bot…** to give it a standing job. Collaborators share a thread. Each gets one note about new activity on its next run. <!-- features: owner-item collab -->

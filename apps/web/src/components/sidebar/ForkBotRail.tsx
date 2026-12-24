@@ -4,6 +4,28 @@ import type { ForkBotRowView } from "./forkBotRow";
 // Under the icon of the row above: see INDENT in forkBotRow.ts.
 const RAIL_START = ["start-8.75", "start-14.75", "start-21.25", "start-27.75"] as const;
 
+/** One row's piece of a guide line: a rounded elbow, and the line on to the next row unless last. */
+export function ForkRailBranch(props: {
+  readonly last: boolean | undefined;
+  readonly className: string | undefined;
+  readonly elbowClassName: string;
+}) {
+  return (
+    <>
+      {props.last ? null : (
+        <span className={cn("absolute inset-y-0 w-px bg-current", props.className)} />
+      )}
+      <span
+        className={cn(
+          "absolute top-0 rounded-es border-s border-b border-current",
+          props.elbowClassName,
+          props.className,
+        )}
+      />
+    </>
+  );
+}
+
 /**
  * The guide line beside an indented bot row, drawn like the thread group outline: a line that
  * branches into the row with a rounded elbow and ends at the last child.
@@ -26,14 +48,11 @@ export function ForkBotRail(props: {
             <span key={outer} className={cn("absolute inset-y-0 w-px bg-current", outer)} />
           ) : null,
         )}
-        {rail?.last ? null : <span className={cn("absolute inset-y-0 w-px bg-current", start)} />}
         {/* Meets the middle of the title line. */}
-        <span
-          className={cn(
-            "absolute top-0 h-3.5 rounded-es border-s border-b border-current",
-            toggle ? "w-1" : "w-2",
-            start,
-          )}
+        <ForkRailBranch
+          last={rail?.last}
+          className={start}
+          elbowClassName={cn("h-3.5", toggle ? "w-1" : "w-2")}
         />
       </span>
       {toggle ? (

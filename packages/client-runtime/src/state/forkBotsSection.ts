@@ -16,7 +16,7 @@ import type { M } from "gt-i18n";
 import { scopeThreadRef, scopedThreadKey } from "../environment/index.ts";
 export { forkBotSymbol } from "./forkBotSymbol.ts";
 import { type BotGrouping, type BotTreeNode, botTreeThreads, buildBotTree } from "./forkBotTree.ts";
-export { type BotGrouping, type BotTreeNode, buildBotTree, forkBotTeam } from "./forkBotTree.ts";
+export { type BotGrouping, type BotTreeNode, forkBotTeam } from "./forkBotTree.ts";
 import type { EnvironmentThreadShell } from "./shell.ts";
 import { isThreadWorking } from "./threadInbox.ts";
 import { effectiveSnoozed } from "./threadSettled.ts";
@@ -228,6 +228,29 @@ export function openBotChats<T extends Pick<BotThread, "botChatAt" | "botId" | "
 }
 
 type BotDirectoryThread = Pick<BotThread, "botId" | "environmentId" | "title" | "settledOverride">;
+
+/** Give nested teams their own heading so the directory only indents individual bots. */
+export function botDirectoryRows<T extends BotDirectoryThread>(
+  members: readonly T[],
+  lookup: (thread: T) => ForkBot | null,
+) {
+  const byId = new Map(members.map((t) => [t.environmentId + "\n" + t.botId, t]));
+  const parents = new Map<T, T>();
+  for (const member of members) {
+    const id = lookup(member)?.parent;
+    const parent = id && byId.get(member.environmentId + "\n" + id);
+    if (parent) parents.set(member, parent);
+  }
+  const leads = new Set(parents.values());
+  return members
+    .filter((member) => leads.has(member) || !parents.has(member))
+    .map((thread) => ({
+      thread,
+      children: members.filter((child) => !leads.has(child) && parents.get(child) === thread),
+    }))
+    .sort((a, b) => b.children.length - a.children.length);
+}
+
 export function botDirectory<T extends BotDirectoryThread>(
   bots: readonly T[],
   lookup: (thread: T) => ForkBot | null,
