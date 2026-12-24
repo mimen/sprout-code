@@ -322,7 +322,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "scheduled-task-model",
     does: "A scheduled task keeps the model it was given.",
     labels: ["scheduled-task-model"],
-    tests: [`${server}/mcp/OrchestratorMcpService.test.ts`],
+    tests: [`${server}/mcp/OrchestratorMcpService.forkGateScript.test.ts`],
   },
   {
     id: "pin-chip",
