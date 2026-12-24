@@ -203,7 +203,11 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "device-sender",
     does: "An agent knows which device a message came from.",
     labels: ["device-sender"],
-    tests: [`${server}/auth/messageSender.test.ts`, `${v2}/Adapters/ClaudeAdapter.test.ts`],
+    tests: [
+      `${server}/auth/messageSender.test.ts`,
+      "packages/provider-core/src/server/runtimeInstructions.test.ts",
+      `${v2}/Adapters/ClaudeAdapter.test.ts`,
+    ],
   },
   {
     id: "no-project-label",
