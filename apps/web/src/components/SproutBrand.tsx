@@ -14,7 +14,7 @@ export function SproutBrand({
 }) {
   return (
     <span
-      className={cn("inline-flex aspect-[1014/188] h-4 shrink-0", className)}
+      className={cn("inline-flex aspect-[1014/188] h-5 shrink-0", className)}
       role="img"
       aria-label={FORK_IDENTITY.productName}
     >

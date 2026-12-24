@@ -55,7 +55,7 @@ Agents can draft a message in Comma, a messaging app. You edit, send or discard 
 
 ## Sidebar header
 
-On desktop and web, the pixel forest shows the sun from 6 AM to 6 PM and the moon at night, in your local time. In **Settings → Appearance → Advanced → Sidebar header**, choose **Day** or **Night** to keep one scene, or **Automatic** to switch with the clock. <!-- features: branding -->
+On desktop and web, the SproutCode logo scales with your interface font size. The pixel forest shows the sun from 6 AM to 6 PM and the moon at night, in your local time. In **Settings → Appearance → Advanced → Sidebar header**, choose **Day** or **Night** to keep one scene, or **Automatic** to switch with the clock. <!-- features: branding -->
 
 ## Tools for agents
 
