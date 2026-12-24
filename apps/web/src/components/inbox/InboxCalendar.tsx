@@ -15,7 +15,7 @@ import {
   forkOfferedLabels,
   forkTimesElsewhere,
   forkWindowLabel,
-  forkWriteLabel,
+  forkDraftMessageLabel,
 } from "@t3tools/client-runtime/state/fork-calendar-text";
 import type { ForkRequestTimes } from "@t3tools/client-runtime/state/fork-times";
 import {
@@ -222,7 +222,7 @@ export function InboxCalendar(props: {
               )
             }
           >
-            {forkWriteLabel(windows.length, calendar, words.m)}
+            {words.m(forkDraftMessageLabel)}
           </Button>
         </div>
       </div>

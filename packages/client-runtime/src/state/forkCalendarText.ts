@@ -1,7 +1,6 @@
 // oxlint-disable effecttsgo/global-date -- Wall times are named as UTC dates, which no time zone moves.
 
 import {
-  type ForkCalendar,
   type ForkOffered,
   type ForkTimeWindow,
   forkWallDay,
@@ -93,13 +92,7 @@ export function forkDaysLabel(
   return first === last ? start : m(msg`${{ start }} to ${{ end }}`);
 }
 
-/** What the button does, which is never to send. */
-export function forkWriteLabel(count: number, calendar: Pick<ForkCalendar, "offers">, m: M) {
-  if (calendar.offers.some(({ gone }) => gone)) return m(msg("Write message with new time"));
-  return count === 1
-    ? m(msg("Write message with 1 time"))
-    : m(msg`Write message with ${{ count }} times`);
-}
+export const forkDraftMessageLabel = msg("Draft message");
 
 /** Times on other days than the ones on screen, and the way to the nearest of them. */
 export function forkTimesElsewhere(

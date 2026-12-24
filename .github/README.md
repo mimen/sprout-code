@@ -13,7 +13,7 @@ _T3 Tools, Inc. has no affiliation with SproutCode and does not maintain, endors
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="readme/sprout-inbox-dark.png">
-  <img alt="The DJ library bot proposes a second playlist for three extended mixes. Scheduling, code review, design, home and finance requests share the Inbox." src="readme/sprout-inbox.png">
+  <img alt="The Ticketing bot flags 12 staff passes counted as paid tickets and proposes a correction to the venue report." src="readme/sprout-inbox.png">
 </picture>
 
 _The screenshots use sample data for Sundial, a fictional event._
@@ -22,8 +22,8 @@ _The screenshots use sample data for Sundial, a fictional event._
 
 My setup includes **70 long-running agents**. I call them **bots**. I want at least one bot responsible for each area of my life, so I look for gaps and create a bot when I find recurring work nobody owns.
 
-- **Music** · My DJ library bot reconciles saved tracks and purchases with rekordbox, finds missing files and checks for full-length versions.
-- **Content production** · A design bot turns one approved poster into ticketing covers, social ads and website graphics, then checks which placements still need artwork.
+- **Event operations** · A ticketing bot reconciles sales reports with venue records and flags discrepancies before settlement.
+- **Asset delivery** · Once a graphic designer delivers approved artwork, a bot resizes the files for ticketing, social media and the website. It checks each export against the required dimensions.
 - **Scheduling** · Only the scheduling bot can change my calendar. Other bots send it meeting requests so it can find times around existing commitments.
 - **Home automation** · The smart home bot checks Home Assistant for unreachable lights, low batteries and stale backups, then traces failures to their source.
 - **Personal finance** · A bot compares recurring charges across months to catch duplicate subscriptions and price increases.
@@ -58,46 +58,46 @@ SproutCode brings a [Codex-style question picker](https://github.com/openai/code
 I ask agents to include enough context, a recommendation and the available actions so I can decide without reading the thread. The same request appears in the **thread** and the **Inbox**. I can answer in either place.
 
 <details>
-<summary>See the same DJ library request in its original thread</summary>
+<summary>See the ticket count discrepancy in its original thread</summary>
 
-The agent found three extended mixes. Two would shift existing cue points, so it proposes a second playlist to test the transitions safely.
+The venue reported 854 paid tickets. The ticketing export shows 842 paid tickets and 12 staff passes. I can review the discrepancy here or answer the same question in the Inbox.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="readme/sprout-thread-dark.png">
-  <img alt="A request in the DJ library thread offers a second playlist or the original edits, with space for a written reply." src="readme/sprout-thread.png">
+  <img alt="The ticketing thread offers to separate staff passes in the draft or flag the discrepancy for the venue." src="readme/sprout-thread.png">
 </picture>
 
 </details>
 
-| When an agent needs | You can                                                        |
-| ------------------- | -------------------------------------------------------------- |
-| A decision          | Pick one or more options, compare previews or write a reply.   |
-| A meeting time      | Adjust suggested windows on your calendar and request a draft. |
-| A message reviewed  | Review, edit and send a draft with the Comma integration.      |
-| A physical task     | Follow the steps, record the outcome and hand the work back.   |
-| Access to a service | Complete the sign-in and let the agent resume.                 |
-| A code review       | Inspect a pull request and merge it from the item.             |
+| When an agent needs | You can                                                      |
+| ------------------- | ------------------------------------------------------------ |
+| A decision          | Pick one or more options, compare previews or write a reply. |
+| A meeting time      | Edit your availability and draft a reply for review.         |
+| A message reviewed  | Review, edit and send a draft with the Comma integration.    |
+| A physical task     | Mark it done, with an optional note.                         |
+| Access to a service | Complete the sign-in and let the agent resume.               |
+| A code review       | Inspect a pull request and merge it from the item.           |
 
 <details>
-<summary>Adjust soundcheck times against the week's schedule</summary>
+<summary>Offer the venue manager times for a walkthrough</summary>
 
-Choosing times prepares a draft. Sending the message and booking the meeting are separate actions.
+The venue manager asked when I could meet for 30 minutes. My scheduling bot found two openings on my calendar. I can adjust either one, then choose **Draft message** to review a reply before sending it. No time is booked.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="readme/sprout-soundcheck-dark.png">
-  <img alt="Two editable windows alongside existing calendar events and a button to draft a message." src="readme/sprout-soundcheck.png">
+  <source media="(prefers-color-scheme: dark)" srcset="readme/sprout-walkthrough-dark.png">
+  <img alt="Two open half hours on my calendar and a Draft message button for replying to the venue manager." src="readme/sprout-walkthrough.png">
 </picture>
 
 </details>
 
 <details>
-<summary>Report the result of a motion sensor test</summary>
+<summary>Mark a maintenance task done</summary>
 
-The lights respond, but the sensor stopped reporting motion after a battery change. The bot needs one observation from the room.
+Home Assistant reports a low battery. I replace it and choose **Mark done**. The bot can then verify that the sensor reconnects.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="readme/sprout-sensor-dark.png">
-  <img alt="A Home Assistant diagnostic asks for a motion sensor test and provides an outcome field." src="readme/sprout-sensor.png">
+  <img alt="A battery replacement task lists the sensor location and battery type. Notes are optional." src="readme/sprout-sensor.png">
 </picture>
 
 </details>
@@ -109,7 +109,7 @@ A daily briefing links priorities to the live Inbox items behind them. Answer th
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="readme/sprout-today-dark.png">
-  <img alt="Today groups the stage schedule, campaign review and rehearsal alongside the day's appointments." src="readme/sprout-today.png">
+  <img alt="Today groups the venue report, walkthrough and file checks alongside the day's appointments." src="readme/sprout-today.png">
 </picture>
 
 </details>
@@ -118,17 +118,17 @@ A daily briefing links priorities to the live Inbox items behind them. Answer th
 
 I use **generative UI** to keep the work itself in the conversation. [T3 Code's inline HTML renderer](../apps/server/src/mcp/toolkits/html/tools.ts) lets an agent build a custom view for the task. SproutCode pairs that view with a request for the decision.
 
-Here the agent lays out three crops of the same artwork at their target aspect ratios. I can see where the title and date land, then choose whether to export the set or revise one layout.
+A graphic designer delivered the final artwork for Sundial. I asked the agent to resize it for the ticket page, feed and story. The preview lets me check all three sizes side by side before I approve the export.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="readme/sprout-campaign-dark.png">
-  <img alt="A custom contact sheet in a thread compares ticket, feed and story artwork. A request below offers to export all three layouts or revise the wide cover." src="readme/sprout-campaign.png">
+  <img alt="Three sizes of the designer's artwork appear above a request to export the copies or hold them for review." src="readme/sprout-campaign.png">
 </picture>
 
 <details>
 <summary>Finish the project thread with /settle</summary>
 
-The artwork is ready for review. I can settle the project thread and keep the design bot available for the next campaign.
+Once the resized files are in the campaign folder, I can settle the project thread.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="readme/sprout-settle-dark.png">
@@ -160,7 +160,7 @@ A bot's brief lives in a folder you choose. Find bots in the sidebar on desktop 
 
 ### Today
 
-A bot writes a short briefing around your schedule. See what needs a decision, who's waiting, which projects it affects and what keeps slipping. Open a recommendation to review the original Inbox items together. Today crosses it off when you answer the last one. <!-- features: today -->
+A bot writes a short briefing around your schedule. See what needs a decision, who's waiting, which projects it affects and what is falling behind. Open a recommendation to review the original Inbox items together. Today crosses it off when you answer the last one. <!-- features: today -->
 
 ### Inbox
 

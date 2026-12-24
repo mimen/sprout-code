@@ -27,7 +27,7 @@ import {
   forkWeekdayLabel,
   forkWindowLabel,
   forkWindowRange,
-  forkWriteLabel,
+  forkDraftMessageLabel,
 } from "@t3tools/client-runtime/state/fork-calendar-text";
 import { forkInboxStamp } from "@t3tools/client-runtime/state/fork-inbox-text";
 import type { ForkRequestTimes } from "@t3tools/client-runtime/state/fork-times";
@@ -169,7 +169,7 @@ export function InboxCalendar(props: {
           <Button
             fullWidth
             tone="primary"
-            label={forkWriteLabel(windows.length, calendar, m)}
+            label={m(forkDraftMessageLabel)}
             disabled={disabled || windows.length === 0}
             onPress={() =>
               props.onWrite(

@@ -419,7 +419,11 @@ export function InboxCalendarWeek(props: {
                     ) : (
                       <InboxCalendarTime
                         // The same block all through a drag, so it keeps the focus.
-                        key={(placed.window === live?.next ? live.previous : placed.window)?.start}
+                        key={
+                          placed.window === live?.next
+                            ? (live.previous?.start ?? "new")
+                            : placed.window.start
+                        }
                         placed={placed}
                         calendar={calendar}
                         hour={HOUR}

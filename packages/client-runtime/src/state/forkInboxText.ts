@@ -197,6 +197,9 @@ export function forkInboxFactAction(
   return null;
 }
 
+export const forkTaskNotesPlaceholder = (hint: string | undefined, m: M) =>
+  hint ? m(msg`Optional · ${{ hint }}`) : m(msg("Optional"));
+
 export const forkInboxFactLines = (facts: ForkInboxFacts["facts"]) =>
   (facts ?? []).map(({ label, value }) => ({
     label,

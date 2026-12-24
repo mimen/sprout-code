@@ -86,8 +86,8 @@ it("adds, moves, stretches and removes times by pointer and keys, and hands over
   await expect.element(time("Tuesday, January 3, 1:15 to 2:30 PM. Best time")).toHaveFocus();
   await userEvent.keyboard("{Delete}");
   await expect
-    .element(page.getByRole("button", { name: "Write message with 2 times" }))
-    .toBeVisible();
+    .element(time("Tuesday, January 3, 1:15 to 2:30 PM. Best time"))
+    .not.toBeInTheDocument();
   await page.getByRole("button", { name: "Undo" }).click();
   await expect.element(time("Tuesday, January 3, 1:15 to 2:30 PM. Best time")).toBeInTheDocument();
 
@@ -98,7 +98,7 @@ it("adds, moves, stretches and removes times by pointer and keys, and hands over
   await drag(at(6, 12), at(6, 13));
   await page.getByRole("button", { name: "3 more in Jan 2 to 8" }).click();
 
-  await page.getByRole("button", { name: "Write message with 3 times" }).click();
+  await page.getByRole("button", { name: "Draft message" }).click();
   expect(onWrite).toHaveBeenCalledExactlyOnceWith(
     [
       { start: "2040-01-03T13:15", end: "2040-01-03T14:30" },

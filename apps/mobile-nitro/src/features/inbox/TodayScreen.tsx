@@ -36,7 +36,7 @@ const tabs = {
   overview: msg("Overview"),
   people: msg("People"),
   projects: msg("Projects"),
-  slipping: msg("Slipping"),
+  slipping: msg("Falling behind"),
 };
 
 const states = {
@@ -49,7 +49,7 @@ const states = {
 const emptyTab = {
   people: msg("No one listed as waiting."),
   projects: msg("No projects in today's briefing."),
-  slipping: msg("No slipping items in today's briefing."),
+  slipping: msg("Nothing is falling behind."),
 };
 
 export function TodayScreen() {

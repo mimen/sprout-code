@@ -1,6 +1,7 @@
 import {
   forkInboxFactAction,
   forkInboxFactLines,
+  forkTaskNotesPlaceholder,
   forkPhoneNumber,
 } from "@t3tools/client-runtime/state/fork-inbox-text";
 import type { ThreadUserInputQuestion } from "@t3tools/client-runtime/state/thread-requests";
@@ -128,10 +129,10 @@ export function InboxTaskCard(props: {
             ))}
           </Fact>
         ))}
-        <Fact tall label={m(msg("Outcome"))}>
+        <Fact tall label={m(msg("Notes"))}>
           <TextInput
             multiline
-            placeholder={facts?.outcome ?? m(msg("How it went"))}
+            placeholder={forkTaskNotesPlaceholder(facts?.outcome, m)}
             defaultValue={props.outcome}
             onBeforeTextChange={(edit) => (props.disabled ? edit.text : edit.proposedText)}
             onTextChanged={(change) => props.onOutcome(change.text)}

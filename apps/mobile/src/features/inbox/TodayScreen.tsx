@@ -58,7 +58,7 @@ export function TodayScreen({ route }: StaticScreenProps<{ readonly view?: strin
     overview: gt`Overview`,
     people: gt`People`,
     projects: gt`Projects`,
-    slipping: gt`Slipping`,
+    slipping: gt`Falling behind`,
   };
   return (
     <InboxPageFrame
@@ -126,7 +126,7 @@ function Briefing({ page, tab }: { readonly page: TodayPage; readonly tab: Today
   const empty = {
     people: gt`No one listed as waiting.`,
     projects: gt`No projects in today's briefing.`,
-    slipping: gt`No slipping items in today's briefing.`,
+    slipping: gt`Nothing is falling behind.`,
   };
   const status = {
     unavailable: gt`Could not reach every machine.`,

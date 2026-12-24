@@ -158,7 +158,7 @@ function sectionsFor(
         if (insight.project) add(insight.project, line);
       } else if (tab === "slipping") {
         if (!done && (insight.section === "slipping" || entries.some(overdue))) {
-          add("Slipping", line);
+          add("Falling behind", line);
           for (const entry of entries) shown.add(entry);
         }
       } else {
@@ -173,7 +173,7 @@ function sectionsFor(
             add("Get these off your plate", line);
             break;
           case "slipping":
-            add("Slipping", line);
+            add("Falling behind", line);
             break;
         }
       }
@@ -186,7 +186,7 @@ function sectionsFor(
       tab === "people"
         ? entry.waiting?.who
         : tab === "slipping" && overdue(entry)
-          ? "Slipping"
+          ? "Falling behind"
           : !issue && tab === "overview" && forkInboxSection(entry, view.nowMs) === "today"
             ? "Due today or overdue"
             : undefined;

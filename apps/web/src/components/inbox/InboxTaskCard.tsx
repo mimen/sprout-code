@@ -1,10 +1,11 @@
 import {
   forkInboxFactAction,
   forkInboxFactLines,
+  forkTaskNotesPlaceholder,
 } from "@t3tools/client-runtime/state/fork-inbox-text";
 import type { ForkInboxFacts } from "@t3tools/contracts/forkInboxFacts";
 import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts/orchestrationV2";
-import { useGT, useLocale } from "gt-react";
+import { useGT, useLocale, useMessages } from "gt-react";
 import { ArrowUpRightIcon, CheckIcon, MapPinIcon, PhoneIcon, Undo2Icon } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -58,6 +59,7 @@ export function InboxTaskCard(props: {
 }) {
   const gt = useGT();
   const locale = useLocale();
+  const m = useMessages();
   const facts: ForkInboxFacts = props.question.forkFacts ?? {};
   return (
     <section className="flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-xs">
@@ -92,12 +94,12 @@ export function InboxTaskCard(props: {
           </Fact>
         ))}
         {props.children}
-        <Fact label={gt`Outcome`}>
+        <Fact label={gt`Notes`}>
           <Textarea
             size="sm"
             rows={1}
-            aria-label={gt`Outcome`}
-            placeholder={facts.outcome ?? gt`How it went`}
+            aria-label={gt`Notes (optional)`}
+            placeholder={forkTaskNotesPlaceholder(facts.outcome, m)}
             value={props.outcome}
             disabled={props.disabled}
             onChange={(event) => props.onOutcome(event.currentTarget.value)}
