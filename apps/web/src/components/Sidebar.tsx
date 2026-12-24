@@ -1563,11 +1563,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ["active", projectFolders === null ? activeThreads : []],
         ["working", workingShelfExpanded ? visibleWorkingThreads : []],
         ["snoozed", snoozedShelfExpanded ? visibleSnoozedThreads : []],
-        ["settled", settledShelfExpanded ? renderedSettledThreads : []],
+        // fork: flat-settled. Settled rows never get group outlines.
       ],
       routeKey: routeRowThreadKey,
       threadKeys: allOrderedThreadKeys,
-      settledThreads,
+      settledThreads: [], // fork: flat-settled. No partial groups to count.
       loadedThreads: threads,
     });
   const pinnedByGroup = pinnedThreadsByGroup(threads);
