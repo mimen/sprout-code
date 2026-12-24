@@ -2,6 +2,7 @@ import { minuteTick } from "@t3tools/client-runtime/clock";
 import type { EnvironmentIdentificationMode } from "@t3tools/contracts/settings";
 import { useId, useSyncExternalStore } from "react";
 
+import { isElectron } from "../env";
 import { useOwnerWindow } from "../lib/ownerWindow";
 import { visibleClock } from "../lib/visibleClock";
 
@@ -60,7 +61,10 @@ function Landscape({ variant }: { variant: "day" | "night" }) {
     >
       <svg
         className="size-full"
-        style={{ minWidth: "calc(var(--workspace-titlebar-content-left) + 14rem)" }}
+        style={{
+          // Crop at most 2.75rem of trees so the sun or moon always stays in view.
+          minWidth: `min(100% + 2.75rem, var(--workspace-titlebar-content-left) + ${isElectron ? "16.25rem" : "13rem"})`,
+        }}
         data-stage-art={variant}
         preserveAspectRatio="xMaxYMin slice"
         shapeRendering="crispEdges"
