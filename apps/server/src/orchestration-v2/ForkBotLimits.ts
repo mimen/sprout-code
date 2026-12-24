@@ -294,6 +294,11 @@ export class ForkBotLimits extends Context.Service<
     ) => Effect.Effect<ReadonlyArray<string>>;
     /** Bot threads that are marked, or whose work a limit stopped lately, longest waiting first. */
     readonly affectedThreads: Effect.Effect<ReadonlyArray<ThreadId>, SqlError.SqlError>;
+    /** Bot runs that failed lately. Most have newer runs, so check before acting on one. */
+    readonly recentFailures: Effect.Effect<
+      ReadonlyArray<{ readonly threadId: ThreadId; readonly runId: RunId }>,
+      SqlError.SqlError
+    >;
   }
 >()("t3/orchestration-v2/ForkBotLimits") {}
 
@@ -575,6 +580,25 @@ const make = Effect.gen(function* () {
     return rows.map((row) => ThreadId.make(row.threadId));
   }).pipe(Effect.withSpan("ForkBotLimits.affectedThreads"));
 
+  const recentFailures = Effect.gen(function* () {
+    const now = DateTime.toEpochMillis(yield* DateTime.now);
+    const rows = yield* sql<{ readonly threadId: string; readonly runId: string }>`
+      SELECT run.thread_id AS "threadId", run.run_id AS "runId"
+      FROM orchestration_v2_projection_threads thread
+      -- In this order, so the thread and status index finds each bot's failed runs.
+      CROSS JOIN orchestration_v2_projection_runs run
+        ON run.thread_id = thread.thread_id AND run.status = 'failed'
+      WHERE thread.archived_at IS NULL AND thread.deleted_at IS NULL
+        AND json_extract(thread.payload_json, '$.botId') IS NOT NULL
+        AND run.completed_at > ${iso(now - UNMARKED_WORK_MS)}
+      ORDER BY run.completed_at, run.run_id
+    `;
+    return rows.map((row) => ({
+      threadId: ThreadId.make(row.threadId),
+      runId: RunId.make(row.runId),
+    }));
+  }).pipe(Effect.withSpan("ForkBotLimits.recentFailures"));
+
   const names: ForkBotLimits["Service"]["names"] = Effect.fn("ForkBotLimits.names")(
     function* (instanceIds) {
       const settings = yield* serverSettings.getSettings.pipe(Effect.orDie);
@@ -589,7 +613,7 @@ const make = Effect.gen(function* () {
     },
   );
 
-  return ForkBotLimits.of({ place, names, affectedThreads });
+  return ForkBotLimits.of({ place, names, affectedThreads, recentFailures });
 });
 
 export const layer = Layer.effect(ForkBotLimits, make);

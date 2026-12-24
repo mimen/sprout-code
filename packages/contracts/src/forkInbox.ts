@@ -192,6 +192,10 @@ export const forkInboxItemRequestId = (threadId: string, item: ForkBotItem) => {
 
 export const isForkInboxItemRequest = (requestId: string) => requestId.startsWith(ITEM_REQUEST);
 
+/** An answer given in the Inbox, which shows no queue, so nobody reviews one held in its thread. */
+export const isForkInboxAnswer = (message: { readonly id: string }) =>
+  message.id.startsWith("async-answer:fork:inbox:");
+
 export function forkInboxHistory(item: import("./orchestrationV2.ts").OrchestrationV2TurnItem) {
   if (item.type !== "user_input_request") return undefined;
   const q = item.questions[0];
@@ -237,7 +241,7 @@ export function forkInboxAnswerVisibleOnCard(
   runId: string | null,
 ) {
   const origin = runs.get(id);
-  return origin === runId || (origin !== undefined && id.startsWith("async-answer:fork:inbox:"));
+  return origin === runId || (origin !== undefined && isForkInboxAnswer({ id }));
 }
 
 const genericTopic = /^(question|decision|option|answer)(\s+\d+)?$/i;

@@ -15,6 +15,7 @@ import {
   startForkBotChat,
 } from "@t3tools/contracts/forkBots"; // fork: bots
 import { editForkOwners, forkOwnerFields } from "@t3tools/contracts/forkCollab"; // fork: collab
+import { isForkInboxAnswer } from "@t3tools/contracts/forkInbox"; // fork: inbox
 import { graphemeSegmenter } from "@t3tools/shared/graphemes";
 
 import {
@@ -4268,7 +4269,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const { messages } = projection;
     const unattended = new Set(
       messages
-        .filter((message) => message.createdBy !== "user" || message.scheduledTaskId !== undefined)
+        .filter(
+          (message) =>
+            message.createdBy !== "user" ||
+            message.scheduledTaskId !== undefined ||
+            isForkInboxAnswer(message), // fork: inbox
+        )
         .map((message) => message.id),
     );
     const now = yield* DateTime.now;
