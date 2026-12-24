@@ -307,9 +307,9 @@ export function InboxCalendarWeek(props: {
             </span>
             <span
               className={cn(
-                "flex h-8 min-w-8 items-center justify-center text-2xl leading-none tracking-tight tabular-nums",
+                "flex h-8 min-w-8 items-center justify-center text-lg leading-none font-medium tracking-tight tabular-nums",
                 day === now.day
-                  ? "rounded-full bg-primary text-lg font-medium text-primary-foreground"
+                  ? "rounded-full bg-primary text-primary-foreground"
                   : (isForkWeekend(day) || day < now.day) && "text-muted-foreground",
               )}
             >

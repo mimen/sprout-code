@@ -247,7 +247,7 @@ export function InboxCalendar(props: {
                 style={today ? { background: theme.primary, cornerRadius: 18 } : {}}
               >
                 <Text
-                  fontSize={today ? 20 : 22}
+                  fontSize={20}
                   color={
                     today
                       ? theme.primaryForeground
