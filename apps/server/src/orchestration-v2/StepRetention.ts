@@ -1,31 +1,20 @@
-import { OrchestrationV2TurnItemJson } from "@t3tools/contracts/orchestrationV2";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 
-import { ORCHESTRATION_V2_PROJECTION_SCHEMA_VERSION } from "./ProjectionStore.ts";
 import { DEFERRED_WORK_ITEM_TYPES, STEP_NODE_ITEM_TYPES } from "./threadHistoryPaging.ts";
-import { expireToolItemOutput } from "./toolItemStorage.ts";
+// fork: live-turn-guard
+import { forkMakeExpireCompactedOutput } from "./forkStepRetention.ts";
 
 // A subagent's answer is stored in its parent, so its own steps age out first.
 const SUBAGENT_IDLE_DAYS = 2;
 const THREAD_IDLE_DAYS = 30;
-// Agents still look up output from just before a compaction for some hours after it.
-const COMPACTED_OUTPUT_DAYS = 2;
 
 const THREAD_PAGE_SIZE = 500;
 // Bounds how long one statement holds the writer; see PURGE_BATCH_SIZE in ProjectionMaintenance.
 const STEP_BATCH_SIZE = 50;
 const NODE_PAGE_SIZE = 200;
-// Each of these rows can hold megabytes, and a page is parsed in one go.
-const OUTPUT_PAGE_SIZE = 10;
-// Smaller rows save less than the write costs.
-const MIN_EXPIRED_ITEM_BYTES = 4 * 1024;
-
-const decodeItem = Schema.decodeUnknownOption(Schema.fromJsonString(OrchestrationV2TurnItemJson));
-const encodeItem = Schema.encodeSync(Schema.fromJsonString(OrchestrationV2TurnItemJson));
 
 /** Names the row that holds the newest compaction whose earlier output is already gone. */
 export const expiredOutputMark = (threadId: string) => `expired-output:${threadId}`;
@@ -162,106 +151,13 @@ export const makeStepRetention = (sql: SqlClient.SqlClient) => {
     }
   });
 
-  const expireCompactedOutput = Effect.fnUntraced(function* (
-    now: DateTime.Utc,
-    betweenPages: Effect.Effect<void>,
-  ) {
-    const cutoff = DateTime.formatIso(DateTime.subtract(now, { days: COMPACTED_OUTPUT_DAYS }));
-    const oldCompaction = sql`
-      compaction.type = 'compaction' AND compaction.status = 'completed'
-      AND compaction.updated_at <= ${cutoff}
-      AND NOT EXISTS (
-        SELECT 1 FROM orchestration_v2_projection_runs AS run
-        WHERE run.run_id = compaction.run_id AND run.status = 'rolled_back'
-      )`;
-    // A scheduled task or another provider compacts only its own conversation.
-    const compactedPast = sql`EXISTS (
-      SELECT 1 FROM orchestration_v2_projection_turn_items AS compaction
-        INDEXED BY orchestration_v2_projection_turn_items_thread_type_idx
-      WHERE compaction.thread_id = item.thread_id AND ${oldCompaction}
-        AND compaction.provider_thread_id IS item.provider_thread_id
-        AND compaction.ordinal > item.ordinal
-        -- A command can start before a compaction and print its result after it.
-        AND compaction.updated_at >= item.updated_at
-    )`;
-    const threads = yield* sql<{
-      readonly thread_id: string;
-      readonly after: number;
-      readonly before: number;
-    }>`
-      SELECT * FROM (
-        SELECT thread.thread_id,
-          COALESCE((
-            SELECT last_sequence FROM orchestration_v2_projection_metadata
-            WHERE projection_name = ${expiredOutputMark("")} || thread.thread_id
-          ), -1) AS after,
-          (
-            SELECT MAX(compaction.ordinal) FROM orchestration_v2_projection_turn_items AS compaction
-              INDEXED BY orchestration_v2_projection_turn_items_thread_type_idx
-            WHERE compaction.thread_id = thread.thread_id AND ${oldCompaction}
-          ) AS before
-        FROM orchestration_v2_projection_threads AS thread
-        WHERE thread.deleted_at IS NULL AND NOT ${protectedThread}
-      ) WHERE before > after
-    `.pipe(NodeSqliteClient.readOnly);
-    let expired = 0;
-    for (const { thread_id: threadId, after, before } of threads) {
-      yield* betweenPages;
-      const mark = (ordinal: number) => sql`
-        INSERT INTO orchestration_v2_projection_metadata (
-          projection_name, schema_version, last_sequence, updated_at
-        ) VALUES (
-          ${expiredOutputMark(threadId)}, ${ORCHESTRATION_V2_PROJECTION_SCHEMA_VERSION},
-          ${ordinal}, ${DateTime.formatIso(now)}
-        )
-        ON CONFLICT (projection_name) DO UPDATE SET
-          last_sequence = excluded.last_sequence, updated_at = excluded.updated_at
-      `;
-      for (let cursor = after; ;) {
-        const rows = yield* sql<{
-          readonly row_id: number;
-          readonly ordinal: number;
-          readonly payload_json: string;
-        }>`
-          SELECT rowid AS row_id, ordinal, payload_json
-          FROM orchestration_v2_projection_turn_items AS item
-            INDEXED BY orchestration_v2_projection_turn_items_window_ordinal_idx
-          WHERE thread_id = ${threadId} AND ordinal > ${cursor} AND ordinal < ${before}
-            AND inline_work_output >= 0
-            AND type IN ('command_execution', 'dynamic_tool')
-            AND octet_length(payload_json) > ${MIN_EXPIRED_ITEM_BYTES} AND ${unread}
-            AND ${compactedPast}
-          ORDER BY ordinal LIMIT ${OUTPUT_PAGE_SIZE}
-        `.pipe(NodeSqliteClient.readOnly);
-        const updates = rows.flatMap((row) => {
-          const item = decodeItem(row.payload_json);
-          if (item._tag === "None") return [];
-          if (item.value.type !== "command_execution" && item.value.type !== "dynamic_tool")
-            return [];
-          const payload = encodeItem(expireToolItemOutput(item.value));
-          return [
-            sql`
-            UPDATE orchestration_v2_projection_turn_items AS item SET payload_json = ${payload}
-            WHERE item.rowid = ${row.row_id} AND item.thread_id = ${threadId}
-              AND item.payload_json = ${row.payload_json} AND ${compactedPast}
-              AND EXISTS (
-                SELECT 1 FROM orchestration_v2_projection_threads AS thread
-                WHERE thread.thread_id = item.thread_id AND NOT ${protectedThread}
-              )
-          `,
-          ];
-        });
-        const done = rows.length < OUTPUT_PAGE_SIZE;
-        cursor = rows.at(-1)?.ordinal ?? cursor;
-        yield* sql.batch([...updates, mark(done ? before : cursor)]).pipe(sql.withTransaction);
-        expired += updates.length;
-        yield* Effect.yieldNow;
-        yield* betweenPages;
-        if (done) break;
-      }
-    }
-    return expired;
-  });
+  // fork: live-turn-guard
+  const expireCompactedOutput = forkMakeExpireCompactedOutput(
+    sql,
+    expiredOutputMark(""),
+    protectedThread,
+    unread,
+  );
 
   /**
    * A finished step's node repeats its item, so `withStepNodes` in ProjectionStore rebuilds it for

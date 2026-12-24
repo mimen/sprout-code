@@ -14,7 +14,7 @@ import {
 import { settingsSecretLiteral } from "@t3tools/contracts/settingsSecretValue";
 import type { UsageLimitSourceId } from "@t3tools/contracts/usageLimitSourceId";
 import { resolveServerBackgroundActivitySettings } from "@t3tools/shared/backgroundActivitySettings";
-import { hubRoutes, windowLimitsModel } from "@t3tools/shared/usageLimits";
+import { hubRoutes } from "@t3tools/shared/usageLimits"; // fork: bots
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -38,6 +38,8 @@ import * as SecretResolverLayer from "../secrets/SecretResolver.ts";
 import { resolveSettingsSecrets } from "../secrets/settingsSecretValue.ts";
 import * as Settings from "../serverSettings.ts";
 import { makeCliproxyApi } from "./cliproxyApi.ts";
+// fork: bots
+import { forkHubAccountSpentWindows, forkMakeOriginRefresher } from "./forkUsageLimitSources.ts";
 
 const decodeHttpQuotaJson = Schema.decodeUnknownEffect(Schema.fromJsonString(HttpQuotaResponse));
 const decodeHttpQuotaResponse = Effect.fn("UsageLimitSources.decodeHttpQuotaResponse")(function* (
@@ -72,6 +74,8 @@ export class UsageLimitSources extends Context.Service<
     readonly current: Effect.Effect<ReadonlyArray<UsageLimitSourceSnapshot>>;
     readonly streamChanges: Stream.Stream<ReadonlyArray<UsageLimitSourceSnapshot>>;
     readonly refresh: Effect.Effect<void>;
+    // fork: bots
+    readonly refreshOrigin?: (origin: string) => Effect.Effect<void>;
     readonly consumeResetCredit: (
       input: UsageLimitSourceConsumeResetCreditInput,
     ) => Effect.Effect<ProviderConsumeResetCreditResult, UsageLimitSourceError>;
@@ -308,6 +312,14 @@ export const make = Effect.gen(function* () {
   );
   const refresh = refreshSources(false);
   const automaticRefresh = refreshSources(true);
+  // fork: bots
+  const refreshOrigin = forkMakeOriginRefresher(
+    settingsService,
+    stateRef,
+    readSource,
+    keepLastGoodReadings,
+    publish,
+  );
 
   // Shares the refresh lock so a stale in-flight read cannot overwrite a redemption.
   const consumeResetCredit = Effect.fn("UsageLimitSources.consumeResetCredit")(function* (
@@ -407,6 +419,7 @@ export const make = Effect.gen(function* () {
     current: Ref.get(stateRef),
     consumeResetCredit,
     refresh,
+    refreshOrigin, // fork: bots
     get streamChanges() {
       return Stream.unwrap(
         Effect.gen(function* () {
@@ -437,9 +450,8 @@ export function hubPoolResetAt(
   for (const account of sources.flatMap((source) => source.accounts).filter(routes)) {
     // An unread account may be the one still blocked, so its refill is unknown.
     if (account.usageLimits.unavailable) return null;
-    const spent = account.usageLimits.windows.filter(
-      (window) => window.usedPercent >= 100 && windowLimitsModel(window, model),
-    );
+    // fork: bots
+    const spent = forkHubAccountSpentWindows(account.driver, account.usageLimits.windows, model);
     if (spent.length === 0) return null;
     const resets = spent.map((window) => Date.parse(window.resetsAt ?? ""));
     if (resets.some((reset) => !Number.isFinite(reset))) return null;
@@ -472,7 +484,11 @@ export const layerResetFallback = Layer.effect(
         );
         if ((yield* atEndpoint).length === 0) return null;
         // The pool usually ran out after the last poll, so the cached accounts still show room.
-        yield* sources.refresh.pipe(Effect.timeout("5 seconds"), Effect.ignore);
+        // fork: bots
+        yield* (sources.refreshOrigin?.(endpoint) ?? sources.refresh).pipe(
+          Effect.timeout("5 seconds"),
+          Effect.ignore,
+        );
         return hubPoolResetAt(
           yield* atEndpoint,
           driver,

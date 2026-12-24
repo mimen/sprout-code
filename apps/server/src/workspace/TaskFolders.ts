@@ -58,6 +58,8 @@ import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
+// fork: live-turn-guard
+import { forkWithTaskFolderWorkspaceLeases } from "./forkTaskFolderWorkspaceLease.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import {
   removeEmptyDirectory,
@@ -1252,9 +1254,11 @@ const make = Effect.gen(function* () {
     }
     return taskFolder;
   });
-  // The same lease storage cleanup and file rewind take: the thread's worktree path.
-  const locked = <A, E>(taskFolder: Pick<TaskFolder, "projectPath">, effect: Effect.Effect<A, E>) =>
-    withWorkspaceLease(path.resolve(taskFolder.projectPath), effect);
+  // fork: live-turn-guard
+  const locked = <A, E>(
+    taskFolder: Pick<TaskFolder, "projectPath" | "repositories">,
+    effect: Effect.Effect<A, E>,
+  ) => forkWithTaskFolderWorkspaceLeases(path, taskFolder, effect);
 
   const createRepositoryWorktree = Effect.fnUntraced(function* (
     taskFolder: TaskFolder,

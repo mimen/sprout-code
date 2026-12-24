@@ -2,6 +2,7 @@ import { CommandId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSc
 import { ForkBotReport, forkBotItemDueMs } from "@t3tools/contracts/forkBots";
 import { forkInboxItemRequestId } from "@t3tools/contracts/forkInbox";
 import type { OrchestrationV2DomainEvent } from "@t3tools/contracts/orchestrationV2";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -52,7 +53,7 @@ const readDatedInboxRequests = Effect.fn("ForkInboxExpiryReactor.read")(function
         AND json_extract(payload_json, '$.botId') IS NOT NULL
         AND json_extract(payload_json, '$.settledOverride') IS NOT 'settled'
         AND json_extract(payload_json, '$.botReport.items') LIKE '%"afterDue"%'`,
-  ]);
+  ]).pipe(NodeSqliteClient.readOnly);
   return [
     ...asked.map((row): Dated => ({
       threadId: ThreadId.make(row.threadId),

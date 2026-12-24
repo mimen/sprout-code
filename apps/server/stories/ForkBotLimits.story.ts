@@ -473,3 +473,122 @@ describe("Spec: bots try again after an outage", () => {
     );
   });
 });
+
+describe("Spec: historical limits and idle compactions do not lock out bots", () => {
+  const story = Story.make({
+    name: "fork-bot-limits-regressions",
+    forkBots: true,
+    defaultModel: claudeModel,
+    providers: {
+      claude: { driver: "claudeAgent" },
+      antigravity: { driver: "antigravity" },
+    },
+  });
+  const { claude, antigravity } = story.providers;
+
+  const limited = (threadId: ThreadId, resetInMs?: number) =>
+    Story.emit(
+      Provider.turnFailed(threadId, {
+        message: "Claude API rate limit reached. Try again later.",
+        class: "usage_limit",
+        code: "api_error_429",
+        ...(resetInMs === undefined ? {} : { resetInMs }),
+      }),
+    );
+
+  const idleBot = (threadId: ThreadId) => [
+    Story.runningTurn(threadId, "Hello"),
+    Story.when(setBot(threadId)),
+    Story.emit(Provider.turnCompleted(threadId)),
+  ];
+
+  const idleCompact = (threadId: ThreadId): CommandBuilder => ({
+    _tag: "CommandBuilder",
+    threadId,
+    label: "message.dispatch:idleCompaction",
+    build: (ctx, tid) =>
+      Effect.succeed({
+        type: "message.dispatch" as const,
+        commandId: ctx.nextCommandId("idle-compact"),
+        threadId: tid,
+        messageId: ctx.nextMessageId("idle-compact"),
+        text: "/compact",
+        attachments: [],
+        dispatchMode: { type: "start_immediately" as const },
+        createdBy: "agent" as const,
+        creationSource: "server" as const,
+        idleCompaction: "beforeCacheExpires" as const,
+      }),
+  });
+
+  it.effect(
+    "ignores a stale multi-day resetAt once an intervening accepted run proved the earlier limit over",
+    () => {
+      const bot = Thread.ref("stale-reset-episode");
+      const user = Thread.ref("user-claude-accepted");
+      return story(
+        ...idleBot(bot),
+        // Episode 1: long 5-day resetAt fails on Claude.
+        Story.when(Thread.send(bot, "Episode 1")),
+        Story.turnStarts(bot, "Episode 1", { provider: claude }),
+        limited(bot, 5 * 24 * 60 * 60_000),
+        Story.call(claude.unloadThread, { threadId: bot }),
+        Story.succeed(claude.unloadThread),
+        Story.turnStarts(bot, /Episode 1/, { provider: antigravity }),
+        Story.emit(Provider.turnCompleted(bot)),
+
+        // Two hours later, Claude recovers (e.g. reset credit / hub account) and accepts a user run.
+        Story.advance("2 hours"),
+        Story.runningTurn(user, "Claude is back"),
+        Story.advance("2 minutes"),
+        Story.emit(Provider.turnCompleted(user)),
+
+        // Now the bot can return to Claude and hits Episode 2: a short 1-hour limit.
+        // Must NOT resurrect Episode 1's 5-day resetAt.
+        Story.advance("10 minutes"),
+        Story.when(Thread.send(bot, "Episode 2")),
+        Story.turnStarts(bot, /Episode 2/, { provider: claude }),
+        limited(bot, 60 * 60_000),
+        Story.call(claude.unloadThread, { threadId: bot }),
+        Story.succeed(claude.unloadThread),
+        Story.turnStarts(bot, /Episode 2/, { provider: antigravity }),
+        Story.emit(Provider.turnCompleted(bot)),
+
+        // After 61 minutes, Episode 2's reset has passed and the bot returns to Claude
+        // (would have stayed stuck on Neon for 5 days if Episode 1's resetAt leaked).
+        Story.advance("61 minutes"),
+        Story.when(Thread.send(bot, "Episode 3")),
+        Story.turnStarts(bot, /Episode 3/, { provider: claude }),
+        Story.emit(Provider.turnCompleted(bot)),
+      );
+    },
+  );
+
+  it.effect(
+    "drops an idle compaction without mutating botLimit or queueing /compact on a limited bot",
+    () => {
+      const bot = Thread.ref("idle-compact-bot");
+      return story(
+        ...idleBot(bot),
+        // Put the Claude subscription in a limited state via a sibling bot.
+        ...idleBot(Thread.ref("sibling-limiter")),
+        Story.when(Thread.send(Thread.ref("sibling-limiter"), "Hit limit")),
+        Story.turnStarts(Thread.ref("sibling-limiter"), "Hit limit", { provider: claude }),
+        limited(Thread.ref("sibling-limiter"), 60 * 60_000),
+        Story.call(claude.unloadThread, { threadId: Thread.ref("sibling-limiter") }),
+        Story.succeed(claude.unloadThread),
+        Story.turnStarts(Thread.ref("sibling-limiter"), /Hit limit/, { provider: antigravity }),
+        Story.emit(Provider.turnCompleted(Thread.ref("sibling-limiter"))),
+
+        // Dispatch an idle compaction on `bot` (its cache window is ineligible here, so Orchestrator drops it).
+        // Must NOT call placeForkBot, mutate botLimit, switch provider, or queue /compact.
+        Story.when(idleCompact(bot)),
+        Story.projection(bot, (p) => {
+          assert.strictEqual(place(p), null);
+          assert.strictEqual(p.thread.providerInstanceId, claudeModel.instanceId);
+          assert.strictEqual(p.runs.length, 1);
+        }),
+      );
+    },
+  );
+});
