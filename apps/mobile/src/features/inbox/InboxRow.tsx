@@ -315,6 +315,7 @@ export function InboxPill(props: {
   /** One of several, and the one picked. */
   readonly selected?: boolean;
   readonly primary?: boolean;
+  readonly fullTarget?: boolean;
   /** At the foot of a card, the size of the button others have there. */
   readonly large?: boolean;
   readonly onPress: () => void;
@@ -325,7 +326,7 @@ export function InboxPill(props: {
       accessibilityLabel={props.accessibilityLabel ?? props.label}
       accessibilityState={props.selected === undefined ? undefined : { selected: props.selected }}
       disabled={props.disabled}
-      hitSlop={6}
+      hitSlop={props.fullTarget ? 0 : 6}
       className={cn(
         "flex-row items-center gap-1.5 rounded-full border active:opacity-60",
         props.primary
@@ -333,7 +334,8 @@ export function InboxPill(props: {
           : props.selected
             ? "border-foreground bg-foreground"
             : "border-border bg-card",
-        props.large ? "h-10 px-[18px]" : "h-[34px] px-3.5",
+        props.large ? "h-10 px-[18px]" : "px-3.5",
+        props.fullTarget ? "min-h-[44px]" : !props.large && "h-[34px]",
         props.disabled && "opacity-45",
       )}
       onPress={props.onPress}

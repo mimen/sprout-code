@@ -99,7 +99,7 @@ export function TodayScreen({ route }: StaticScreenProps<{ readonly view?: strin
             key={id}
             accessibilityRole="tab"
             accessibilityState={{ selected: tab === id }}
-            hitSlop={4}
+            className="min-h-[44px] justify-center"
             onPress={() => navigation.navigate("ForkInboxToday", { view: id })}
           >
             <InboxFilterPill selected={id === tab}>
@@ -226,6 +226,7 @@ function Insight({
     entries.length === 1 && !expanded && !thread && !line.missing ? entries[0] : undefined;
   const open = entries.length ? (
     <InboxPill
+      fullTarget
       primary={primary}
       label={
         expanded
@@ -243,6 +244,7 @@ function Insight({
     />
   ) : thread ? (
     <InboxPill
+      fullTarget
       primary={primary && !done}
       label={gt`Open thread`}
       onPress={() => openThread(thread)}
@@ -319,9 +321,13 @@ function LinkedItems({ line }: { readonly line: TodayLine }) {
     <View className="mt-3 overflow-hidden rounded-2xl border border-border">
       {line.entries.map((entry, i) => {
         const id = forkInboxEntryId(entry);
+        const bot = bots.name(forkInboxBotKey(entry));
         return (
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel={[entry.title, bot, entry.talk?.waitingSince && gt`Waiting on bot`]
+              .filter(Boolean)
+              .join(", ")}
             key={id}
             onPress={() => openEntryOver(id)}
             className={cn("active:bg-subtle", i > 0 && "border-t border-border")}
@@ -329,7 +335,7 @@ function LinkedItems({ line }: { readonly line: TodayLine }) {
             <InboxLine
               icon={<InboxKindIcon category={entry.category} via={entry.via} />}
               title={entry.title}
-              subtitle={bots.name(forkInboxBotKey(entry))}
+              subtitle={bot}
               end={
                 entry.talk?.waitingSince ? (
                   <AppActivityIndicator
@@ -349,7 +355,7 @@ function LinkedItems({ line }: { readonly line: TodayLine }) {
       {thread ? (
         <Pressable
           accessibilityRole="button"
-          className="min-h-11 justify-center border-t border-border px-5 active:bg-subtle"
+          className="min-h-[44px] justify-center border-t border-border px-5 active:bg-subtle"
           onPress={() => openThread(thread)}
         >
           <AppText

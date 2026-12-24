@@ -106,7 +106,7 @@ export function TodayScreen() {
               <Pressable
                 key={tab}
                 layout={{
-                  minHeight: 34,
+                  minHeight: 44,
                   justifyContent: "center",
                   paddingHorizontal: 11,
                   borderWidth: 1,

@@ -43,7 +43,7 @@ function PageLink({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={count > 0 ? `${label}, ${count}` : label}
-      className="min-h-12 flex-row items-center gap-3 px-5 active:opacity-60"
+      className="min-h-[44px] flex-row items-center gap-3 px-5 active:opacity-60"
       onPress={() => navigation.navigate(route)}
     >
       <SymbolView name={icon} size={20} tintColorClassName="accent-icon" />
