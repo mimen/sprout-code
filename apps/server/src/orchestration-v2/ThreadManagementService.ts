@@ -1762,6 +1762,13 @@ const make = Effect.gen(function* () {
   )(function* (input) {
     const requestedAt = yield* DateTime.now;
     const requestedSequence = yield* orchestrator.getThreadEventSequence(input.threadId);
+    const pendingAtRequest = new Set(
+      (yield* getProjectThreadRecords(input, ["runs"])).runs
+        .filter(
+          (candidate) => candidate.id !== input.runId && !isTerminalRunStatus(candidate.status),
+        )
+        .map((candidate) => candidate.id),
+    );
     const { run } = yield* waitForThread({ ...input, timeoutMs: AFTER_RUN_WAIT_MS });
     if (run?.status !== "completed") return;
     // A message steered into this run and read after the request supersedes it.
@@ -1810,7 +1817,12 @@ const make = Effect.gen(function* () {
         )
       )
         return true;
-      const later = records.runs.filter((candidate) => candidate.ordinal > run.ordinal);
+      const later = records.runs.filter(
+        (candidate) =>
+          candidate.ordinal > run.ordinal ||
+          (candidate.id !== run.id &&
+            (!isTerminalRunStatus(candidate.status) || pendingAtRequest.has(candidate.id))),
+      );
       const cancelledMessageIds = later
         .filter((candidate) => candidate.status === "cancelled")
         .map((candidate) => candidate.userMessageId);
@@ -1831,7 +1843,7 @@ const make = Effect.gen(function* () {
       );
       if (following.length > 0) {
         const { messages } = yield* getProjectThreadRecords(input, ["messages"], {
-          messageRunIds: following.map((candidate) => candidate.id),
+          messageIds: following.map((candidate) => candidate.userMessageId),
           messageRoles: ["user"],
         });
         const automaticMessageIds = new Set(

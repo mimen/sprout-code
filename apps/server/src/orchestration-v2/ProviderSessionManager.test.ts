@@ -6,7 +6,12 @@ import type { ThreadToolOverrides, McpServerProjectOverrides } from "@t3tools/co
 import {
   EnvironmentId,
   EventId,
+  MessageId,
+  NodeId,
+  PositiveInt,
   ProjectId,
+  ProviderTurnId,
+  RunId,
   ThreadId,
   type ProviderSessionId,
 } from "@t3tools/contracts/baseSchemas";
@@ -1429,6 +1434,89 @@ it.effect("ProviderSessionManagerV2 releases sessions when their provider instan
   }),
 );
 
+it.effect(
+  "ProviderSessionManagerV2 notes lost awaited background work when a provider instance retires",
+  () =>
+    Effect.gen(function* () {
+      const state = yield* Ref.make(emptyState);
+      const eventStreamsEnded = yield* Queue.unbounded<ProviderSessionId>();
+      const retired = yield* Deferred.make<void>();
+      const effect = Effect.gen(function* () {
+        const eventSink = yield* EventSink.EventSinkV2;
+        const idAllocator = yield* IdAllocator.IdAllocatorV2;
+        const outbox = yield* EffectOutbox.EffectOutboxV2;
+        const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+        const now = yield* DateTime.now;
+        const threadId = ThreadId.make("thread-provider-session-manager-retired-bg");
+        const providerSessionId = yield* idAllocator.allocate.providerSession({
+          providerInstanceId: modelSelection.instanceId,
+          threadId,
+        });
+        const providerThread = {
+          ...makeProviderThread({ idAllocator, threadId, providerSessionId, now }),
+          pendingBackgroundTasks: [
+            {
+              taskId: "cmd-retired-1",
+              kind: "command" as const,
+              label: "long build",
+              awaited: true as const,
+            },
+          ],
+        };
+        const runId = RunId.make("run-provider-session-manager-retired-bg");
+        yield* eventSink.write({
+          events: [
+            yield* makeThreadCreatedEvent({ idAllocator, threadId, now }),
+            {
+              id: yield* idAllocator.allocate.event({ threadId }),
+              type: "run.created",
+              threadId,
+              runId,
+              providerInstanceId: modelSelection.instanceId,
+              occurredAt: now,
+              payload: makeRun(threadId, runId, now, {
+                status: "completed",
+                startedAt: now,
+                completedAt: now,
+                providerInstanceId: modelSelection.instanceId,
+                providerThreadId: providerThread.id,
+              }),
+            },
+            {
+              id: yield* idAllocator.allocate.event({ threadId }),
+              type: "provider-thread.updated",
+              threadId,
+              driver: CODEX_DRIVER,
+              occurredAt: now,
+              payload: providerThread,
+            },
+          ],
+        });
+        yield* manager.open({ threadId, providerSessionId, modelSelection, runtimePolicy });
+        assert.isTrue(yield* manager.isLive(providerSessionId));
+
+        const workCancelled = yield* eventSink.stream({ threadId }).pipe(
+          Stream.filter((stored) => stored.event.type === "run.background-work-cancelled"),
+          Stream.runHead,
+          Effect.forkChild({ startImmediately: true }),
+        );
+        yield* Deferred.succeed(retired, undefined);
+        assert.equal(yield* Queue.take(eventStreamsEnded), providerSessionId);
+        assert.isTrue(Option.isSome(yield* Fiber.join(workCancelled)));
+
+        const continuationEffect = yield* outbox.get(`effect:restart-continuation:${runId}`);
+        assert.isTrue(Option.isSome(continuationEffect));
+        if (Option.isSome(continuationEffect)) {
+          assert.equal(continuationEffect.value.request.type, "provider-runtime.continue");
+        }
+      });
+
+      yield* effect.pipe(
+        Effect.provide(layerTest({ state, idleTimeoutMs: 60_000, eventStreamsEnded, retired })),
+      );
+    }),
+);
+
 it.effect.each([false, true])(
   "a superseded adapter's session finishes its turn, then the next turn reopens (dev server listening: %s)",
   (listening) =>
@@ -2201,6 +2289,118 @@ it.effect("ProviderSessionManagerV2 interrupts event subscriptions on server shu
 
     yield* effect.pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 60_000 })));
   }),
+);
+
+it.effect(
+  "ProviderSessionManagerV2 forwards running turn and steer completion receipts after SIGTERM",
+  () =>
+    Effect.gen(function* () {
+      const state = yield* Ref.make(emptyState);
+      const listenersBefore = new Set(process.listeners("SIGTERM"));
+      const effect = Effect.gen(function* () {
+        const eventSink = yield* EventSink.EventSinkV2;
+        const idAllocator = yield* IdAllocator.IdAllocatorV2;
+        const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+        const now = yield* DateTime.now;
+        const threadId = ThreadId.make("thread-provider-session-manager-sigterm-receipts");
+        const providerSessionId = yield* idAllocator.allocate.providerSession({
+          providerInstanceId: modelSelection.instanceId,
+          threadId,
+        });
+        const providerThread = makeProviderThread({
+          idAllocator,
+          threadId,
+          providerSessionId,
+          now,
+        });
+        const runId = RunId.make("run-sigterm-receipts");
+        const messageId = MessageId.make("msg-sigterm-receipts");
+        yield* eventSink.write({
+          events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
+        });
+        const runtime = yield* manager.open({
+          threadId,
+          providerSessionId,
+          modelSelection,
+          runtimePolicy,
+        });
+        const subscription = yield* runtime.subscribeEvents!();
+        const adapterQueue = (yield* Ref.get(state)).eventQueues.get(String(providerSessionId));
+        assert.isDefined(adapterQueue);
+
+        const addedListeners = process
+          .listeners("SIGTERM")
+          .filter((listener) => !listenersBefore.has(listener));
+        assert.isAbove(addedListeners.length, 0);
+        for (const listener of addedListeners) {
+          (listener as () => void)();
+        }
+
+        const runningTurnId = ProviderTurnId.make("pturn-sigterm-running");
+        const failedTurnId = ProviderTurnId.make("pturn-sigterm-failed");
+        const nodeId = NodeId.make("node-sigterm-receipts");
+        yield* Queue.offer(adapterQueue!, {
+          type: "provider_turn.updated",
+          driver: CODEX_DRIVER,
+          threadId,
+          providerTurn: {
+            id: runningTurnId,
+            providerThreadId: providerThread.id,
+            nodeId,
+            runAttemptId: null,
+            nativeTurnRef: { driver: CODEX_DRIVER, nativeId: "nt-1", strength: "strong" },
+            ordinal: PositiveInt.make(1),
+            status: "running",
+            startedAt: now,
+            completedAt: null,
+          },
+        });
+        yield* Queue.offer(adapterQueue!, {
+          type: "steer.updated",
+          driver: CODEX_DRIVER,
+          threadId,
+          runId,
+          messageId,
+          status: "completed",
+        });
+        yield* Queue.offer(adapterQueue!, {
+          type: "provider_turn.updated",
+          driver: CODEX_DRIVER,
+          threadId,
+          providerTurn: {
+            id: failedTurnId,
+            providerThreadId: providerThread.id,
+            nodeId,
+            runAttemptId: null,
+            nativeTurnRef: { driver: CODEX_DRIVER, nativeId: "nt-2", strength: "strong" },
+            ordinal: PositiveInt.make(2),
+            status: "failed",
+            startedAt: now,
+            completedAt: now,
+          },
+        });
+
+        const sentinelMessageId = MessageId.make("msg-sigterm-sentinel");
+        yield* Queue.offer(adapterQueue!, {
+          type: "steer.updated",
+          driver: CODEX_DRIVER,
+          threadId,
+          runId,
+          messageId: sentinelMessageId,
+          status: "completed",
+        });
+
+        const received = [...(yield* subscription.events.pipe(Stream.take(3), Stream.runCollect))];
+        assert.equal(received[0]?.type, "provider_turn.updated");
+        assert.equal(received[1]?.type, "steer.updated");
+        assert.equal(received[2]?.type, "steer.updated");
+        if (received[2]?.type === "steer.updated") {
+          assert.equal(received[2].messageId, sentinelMessageId);
+        }
+      });
+
+      yield* effect.pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 60_000 })));
+    }),
 );
 
 it.effect("ProviderSessionManagerV2 drains subscribers when the provider stops", () =>

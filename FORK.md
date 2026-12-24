@@ -43,8 +43,8 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 
 | Path | Why |
 | --- | --- |
-| `apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts` | questions-button: verify Codex skill text; inbox: verify direct exposure of T3 questions |
-| `apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts` | questions-button: normalize /q and /squeeze for Codex turns and steers; bots: `t3_code_bot_NN` turn/start entries |
+| `apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts` | questions-button: verify Codex skill text; inbox: verify direct exposure of T3 questions; live-turn-guard: verify rejected user steers stay pending and hung app-server RPCs time out |
+| `apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts` | questions-button: normalize /q and /squeeze for Codex turns and steers; bots: `t3_code_bot_NN` turn/start entries; live-turn-guard: keep rejected user steers pending and bound app-server control/steer/rollback/fork RPCs with `withAppServerDeadline` |
 | `apps/server/src/provider/agentContextBudget.json` | bots: MCP tool list budget for the bot actions and `t3_bot_status`; thread-project-move: `t3_thread_move_project` bytes; on conflict rerun `AgentContextBudget.test.ts`; fleet-search: `t3_thread_search` bytes; comma-drafts: `t3_comma_draft` bytes; inbox: verify the direct question tool; inbox: include the decision tools and provider guidance; inbox: `preview` on options; inbox: what counts as an update, its `kinds`, and the user's ratings; inbox: `calendar` on `t3_ask_user` and `requestId` on `t3_comma_draft`; inbox: conversation links for reply checks; scheduled-task-gate-script: account for `gateScript` tool schema bytes; today: account for the structured page in `t3_bot_status`; text-generation-fallbacks: account for `textGenerationModelSelection` and `forkTextGenerationFallbacks` on `t3_environment_preferences_update` |
 | `apps/web/src/components/settings/settingsSearch.ts` | bots: the `/settings/bots` page path, label, nav entry and scope, and its search entries; branding: index sidebar artwork; text-generation-fallbacks: index text generation fallbacks |
 | `apps/web/src/components/AppSidebarLayout.tsx` | branding: match the sidebar toggle contrast to the landscape |
@@ -220,8 +220,8 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/orchestration-v2/ThreadForkService.test.ts` | bots: expects the fork's bot state cleared |
 | `apps/server/src/orchestration-v2/runtimeLayer.test.ts` | bots: bot set, report, and clear keep `updatedAt` and survive settle, and an ask's snooze survives a rebuild and a re-send; thread-project-move: cross-folder move tests, appended at the end |
 | `apps/server/testkit/OrchestratorScenario.ts` | bots: `thread.bot.set`, `thread.bot.report`, `thread.bot.item.snooze` and `thread.bot.inbox` in the command switch; bots: `thread.owner.set` in the command switch; bots: `thread.bot.reply` in the command switch; inbox: `fork.inbox.act` in the command switch; collab: `thread.owner.edit` in the command switch |
-| `apps/server/src/orchestration-v2/RunExecutionService.ts` | bots: reads the bot brief into the turn input; collab: a thread several bots own gets `forkCollabInstructions` |
-| `apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts` | bots: role follows the shared operating guidance in `systemPrompt.append`; `t3_bot_status` on the read-only allow list; inbox: prefer T3 questions and route connected Inbox tools in Claude Plan mode |
+| `apps/server/src/orchestration-v2/RunExecutionService.ts` | bots: reads the bot brief into the turn input; collab: a thread several bots own gets `forkCollabInstructions`; live-turn-guard: retry failed run-start finalization writes in service scope via `forkFinalizationRetry.ts` |
+| `apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts` | bots: role follows the shared operating guidance in `systemPrompt.append`; `t3_bot_status` on the read-only allow list; inbox: prefer T3 questions and route connected Inbox tools in Claude Plan mode; live-turn-guard: keep rejected user steers pending instead of marking them completed |
 | `apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts` | bots: launch helper takes turn overrides; bot brief tests; inbox: prefer T3 questions and route connected Inbox tools in Claude Plan mode |
 | `apps/server/src/mcp/toolkits/thread/handlers.ts` | bots: `set_bot` and `clear_bot` on `t3_thread_organize`; `t3_bot_status` handler; bots: `set_owner` and `clear_owner` dispatch `thread.owner.set`; inbox: register scoped decision tools and exclude non-blocking message-mode Inbox requests from `t3_pending_request` list; collab: `add_owner` and `remove_owner` dispatch `thread.owner.edit` |
 | `packages/provider-core/src/server/ProviderAdapter.ts` | bots: `botInstructions` on the turn input |
@@ -461,6 +461,13 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/mcp/toolkits/environment/tools.ts` | text-generation-fallbacks: expose `textGenerationModelSelection` and `forkTextGenerationFallbacks` on environment tools |
 | `apps/server/src/mcp/toolkits/environment/handlers.ts` | text-generation-fallbacks: return `textGenerationModelSelection` and `forkTextGenerationFallbacks` in environment preferences |
 | `apps/web/src/components/CustomSnoozeDialog.tsx` | natural-snooze: mounts `ForkSnoozeField` above the date/time and duration controls |
+| `apps/server/testkit/story/ProviderEvents.ts` | bots: allow `turnFailed` to carry `retryable: null` so outage stories match adapters |
+| `apps/desktop/src/electron/ElectronUpdater.ts` | auto-update: track macOS autoInstallOnAppQuit staging in `forkMacPrepareInstall.ts` so clicking install right after download does not call native `checkForUpdates()` twice |
+| `apps/server/src/peer/handoff/ThreadHandoff.ts` | bots: refuse moving bot threads and non-PR-watch background commands via `forkThreadHandoffGuard.ts`; preserve attachment notices and fail unlinked confirming moves |
+| `apps/server/src/peer/handoff/ThreadHandoff.test.ts` | bots: verify background-command refusal, bot-move refusal, attachment notices, and unlinked confirming move failure |
+| `packages/client-runtime/src/state/peerLinks.ts` | bots: `threadCanMoveNow` excludes bot threads and non-PR-watch background work |
+| `apps/server/src/peer/handoff/HandoffGit.ts` | live-turn-guard: use `lstat` so force-added ignored directory/broken symlinks survive handoff pack |
+| `apps/server/src/peer/handoff/HandoffGit.test.ts` | live-turn-guard: verify force-added ignored directory/broken symlinks survive handoff pack |
+| `apps/server/stories/QueueAndHolds.story.ts` | live-turn-guard: verify promoting held queued messages clears `queueHeld` |
 
 <!-- prettier-ignore-end -->
-| `apps/server/testkit/story/ProviderEvents.ts` | bots: allow `turnFailed` to carry `retryable: null` so outage stories match adapters |
