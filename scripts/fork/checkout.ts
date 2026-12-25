@@ -392,7 +392,13 @@ function readReport(path: string): JsonReport | undefined {
   }
 }
 
-export function runTests(cwd: string, files: ReadonlyArray<string>, workers = 2): TestRun {
+/** Server tests run one at a time whatever `workers` says, unless `together`. */
+export function runTests(
+  cwd: string,
+  files: ReadonlyArray<string>,
+  workers = 2,
+  together = false,
+): TestRun {
   const folder = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "fork-prove-"));
   const output = NodePath.join(folder, "report.json");
   const startedAt = performance.now();
@@ -403,6 +409,7 @@ export function runTests(cwd: string, files: ReadonlyArray<string>, workers = 2)
       "run",
       ...files,
       `--maxWorkers=${workers}`,
+      ...(together ? ["--fileParallelism"] : []),
       "--reporter=json",
       `--outputFile=${output}`,
     ],
