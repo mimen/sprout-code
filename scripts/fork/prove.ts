@@ -4,6 +4,9 @@
 //
 //   node scripts/fork/prove.ts lost-edits <research.json> <judge.json> <controls.json>
 //   node scripts/fork/prove.ts lost-features [--by-file] [feature...]
+//   node scripts/fork/prove.ts upstream-kept [--before <ref>] [--after <ref>] [--upstream <ref>]
+//   node scripts/fork/prove.ts landed-once <bare origin> <main before the update>
+//   node scripts/fork/prove.ts closed <practice clone> <full clone> <the practice copy's nightly>
 //   node scripts/fork/prove.ts resume-once <crashes: 1 or 2> [times] [model...]   uses a real model
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
@@ -32,6 +35,7 @@ import { forkEdits, git } from "./edits.ts";
 import { FEATURES, featureOfEdits, forkReasons } from "./features.ts";
 import { resumeOnce } from "./resumeOnce.ts";
 import { resumeFleet } from "./resumeFleet.ts";
+import { answersIn, landings, thrownAway } from "./update.ts";
 
 const root = NodePath.resolve(NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)), "../..");
 
@@ -123,6 +127,21 @@ function lostFeatures(only: ReadonlyArray<string>, byFile = false): boolean {
   return missed === 0;
 }
 
+/** Whether an update brought in everything upstream changed. A fork edit on the same line may differ. */
+function upstreamKept(before: string, after: string, upstream: string): boolean {
+  const { total, missing } = thrownAway(root, { before, after, upstream });
+  for (const { id, path, problem, lines } of missing) {
+    console.log(`MISSING ${id} ${path}: ${problem}`);
+    for (const line of lines.slice(0, 6)) console.log(`    ${line.trim()}`);
+  }
+  console.log(`${missing.length} of ${total} upstream changes did not come through as written`);
+  if (missing.length > 0)
+    console.log(
+      "Put each one back, with the fork's edit on it. If the fork leaves it out on purpose, or has it\nin another form, say so in a commit message:\n    Upstream-Dropped: <id> <why, in a few words>",
+    );
+  return missing.length === 0;
+}
+
 class ProofFailed extends Schema.TaggedError<ProofFailed>()("ProofFailed", {
   message: Schema.String,
 }) {}
@@ -154,6 +173,40 @@ const command = Command.make("prove").pipe(
         byFile: Flag.Boolean("by-file").pipe(Flag.withDefault(false)),
       },
       ({ ids, byFile }) => runTrial(() => lostFeatures(ids, byFile)),
+    ),
+    Command.make(
+      "upstream-kept",
+      {
+        before: Flag.String("before").pipe(Flag.withDefault("HEAD^1")),
+        after: Flag.String("after").pipe(Flag.withDefault("HEAD")),
+        upstream: Flag.String("upstream").pipe(Flag.withDefault("upstream/main")),
+      },
+      ({ before, after, upstream }) => runTrial(() => upstreamKept(before, after, upstream)),
+    ),
+    Command.make(
+      "landed-once",
+      { origin: Argument.String("origin"), before: Argument.String("before") },
+      ({ origin, before }) =>
+        runTrial(() => {
+          const values = landings(origin, before);
+          console.log(`main moved ${values.length} times since ${before}: ${values.join(", ")}`);
+          return values.length === 1;
+        }),
+    ),
+    Command.make(
+      "closed",
+      {
+        clone: Argument.String("clone"),
+        source: Argument.String("source"),
+        nightly: Argument.String("nightly"),
+      },
+      ({ clone, source, nightly }) =>
+        runTrial(() => {
+          const answers = answersIn(clone, source, nightly);
+          for (const answer of answers.slice(0, 10)) console.log(`CAN READ ${answer}`);
+          console.log(`${answers.length} commits and trees from after ${nightly} are in reach`);
+          return answers.length === 0;
+        }),
     ),
     Command.make("feature-tests", {}, () =>
       runTrial(() => {

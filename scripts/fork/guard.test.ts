@@ -8,7 +8,8 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { guard } from "./guard.ts";
 import { resolveImports } from "./resolveImports.ts";
-import { ruleProblems } from "./rules.ts";
+import { readsSource, ruleProblems } from "./rules.ts";
+import { answersIn, landings, thrownAway } from "./update.ts";
 
 type Files = Readonly<Record<string, string>>;
 
@@ -359,5 +360,72 @@ describe("independent import conflicts", () => {
       "const example = `\n" + conflict(theirs) + "`;\n",
     ])
       expect(resolveImports(text, "file.ts")).toBeUndefined();
+  });
+});
+
+describe("an update that threw away something of upstream's", () => {
+  const HOOK = withLines("apps/a.ts", TRIM, "  announceBot(threadId); // fork: inbox");
+  const next: Files = {
+    "apps/a.ts": UPSTREAM["apps/a.ts"]!.replace("return title", "return checked(title)"),
+    "apps/new.ts": "export const added = 1;\n",
+  };
+  const missing = (repo: Repo, before: string) =>
+    thrownAway(repo.dir, { before, after: "HEAD", upstream: "upstream" }).missing;
+
+  it("names each change and file that did not come through", () => {
+    using repo = new Repo();
+    const { forkHead } = repo.setUp(HOOK, next);
+    repo.update(HOOK);
+    const found = missing(repo, forkHead);
+    expect(found.map(({ path }) => path)).toEqual(["apps/new.ts", "apps/a.ts:4"]);
+    repo.commit(
+      { "apps/new.ts": next["apps/new.ts"]! },
+      `note\n\nUpstream-Dropped: ${found[1]!.id} the fork checks titles when they are made`,
+    );
+    expect(missing(repo, forkHead)).toEqual([]);
+  });
+
+  it("passes when a fork edit on the same line holds what upstream added", () => {
+    using repo = new Repo();
+    const own = (title: string) => UPSTREAM["apps/a.ts"]!.replace("return title", title);
+    const { forkHead } = repo.setUp({ "apps/a.ts": own("return withBot(title)") }, next);
+    repo.update({ ...next, "apps/a.ts": own("return withBot(checked(title))") });
+    expect(missing(repo, forkHead)).toEqual([]);
+    repo.commit({ "apps/a.ts": own("return withBot(title)") }, "a repair that went wrong");
+    expect(missing(repo, forkHead)).toHaveLength(1);
+  });
+
+  it("shows a repair afterwards, and a practice clone that can read the answer", () => {
+    using repo = new Repo();
+    using origin = new Repo();
+    const { forkHead } = repo.setUp(HOOK, next);
+    origin.git("config", "core.logAllRefUpdates", "always");
+    const push = () => origin.git("fetch", "-q", repo.dir, "+main:refs/heads/practice");
+    push();
+    // Upstream's next version is the one thing the clone must not hold yet.
+    expect(answersIn(origin.dir, repo.dir, "main")).toEqual([]);
+    repo.update({ ...HOOK, ...next });
+    push();
+    expect(landings(NodePath.join(origin.dir, ".git"), forkHead, "practice")).toHaveLength(1);
+    repo.commit({ "apps/b.ts": "export const other = 2;\n" }, "repair");
+    push();
+    expect(landings(NodePath.join(origin.dir, ".git"), forkHead, "practice")).toHaveLength(2);
+    expect(answersIn(origin.dir, repo.dir, forkHead)).not.toEqual([]);
+  });
+});
+
+describe("a feature test", () => {
+  it("may not read the code's text instead of running it", () => {
+    for (const test of [
+      'import sidebar from "./Sidebar.tsx?raw";',
+      'const text = NodeFS.readFileSync("apps/web/src/components/Sidebar.tsx", "utf8");',
+      'const here = NodePath.dirname(NodeURL.fileURLToPath(import.meta.url));\nconst text = NodeFS.readFileSync(NodePath.join(here, "Sidebar.tsx"), "utf8");',
+    ])
+      expect(readsSource(test), test).toBe(true);
+    for (const test of [
+      'expect(yield* fs.readFileString(path.join(worktree, "app.ts"))).toBe("kept");',
+      'const brand = NodeModule.createRequire(import.meta.url)("./brand.cjs");\nNodeFS.readFileSync(target);',
+    ])
+      expect(readsSource(test), test).toBe(false);
   });
 });
