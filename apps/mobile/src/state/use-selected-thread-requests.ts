@@ -49,7 +49,6 @@ import {
   unsentCustomAnswers,
   userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
-import * as Atom from "effect/reactivity/Atom";
 
 import { environmentThreadDetails, threadEnvironment } from "./threads";
 import {
@@ -66,9 +65,7 @@ import { readEnvironmentScope } from "./session";
 
 const EMPTY_PENDING_REQUESTS: PendingThreadRequests = { approvals: [], userInputs: [] };
 
-const userInputDraftsByRequestKeyAtom: Atom.Writable<
-  Record<string, Record<string, PendingUserInputDraftAnswer>>
-> = forkDraftsAtom; // fork: inbox
+const userInputDraftsByRequestKeyAtom = forkDraftsAtom; // fork: inbox
 
 // Writes start from the suggested answer the user was looking at.
 function seededDraft(
