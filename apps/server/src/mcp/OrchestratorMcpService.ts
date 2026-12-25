@@ -95,7 +95,6 @@ import {
 import { foldSearchText } from "@t3tools/shared/path";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
-import { withOneShotContext } from "@t3tools/shared/forkOneShot"; // fork: one-shot
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { resolveModelFavoriteSlug } from "@t3tools/shared/serverSettings";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
@@ -191,9 +190,9 @@ import { WITHHELD, withoutWebhookUrlToken } from "../scheduledTasks/webhookUrlTo
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
-import { forkCommaDraftState } from "@t3tools/contracts/forkCommaDrafts"; // fork: comma-drafts
+import { withOneShotContext } from "@t3tools/shared/forkOneShot"; // fork: one-shot
 import { forkBotInboxSend } from "./forkBotInbox.ts"; // fork: bots
-import { withoutCalendar } from "../orchestration-v2/ForkInboxCalendar.ts"; // fork: inbox
+import { forkCommaDraftText, withoutItemCalendar } from "./forkItemText.ts"; // fork: comma-drafts, inbox
 import { requireGateScriptAccess } from "./forkGateScriptAccess.ts"; // fork: scheduled-task-gate-script
 import { forkThreadLists } from "./forkThreadOwners.ts"; // fork: bots
 import { forkDelegateParent } from "./forkDelegateParent.ts"; // fork: cross-project-delegate
@@ -1342,8 +1341,7 @@ function turnItemText(item: OrchestrationV2TurnItem): string | null {
         .filter((line): line is string => line !== undefined)
         .join("\n");
     case "user_input_request": {
-      const questions = item.questions.map(withoutCalendar); // fork: inbox
-      if (item.questionAnswer === undefined) return jsonText(questions);
+      if (item.questionAnswer === undefined) return jsonText(item.questions);
       const attachmentsByQuestionId = Object.fromEntries(
         Object.entries(item.questionAnswer.attachmentsByQuestionId).flatMap(
           ([questionId, attachments]) =>
@@ -1366,7 +1364,7 @@ function turnItemText(item: OrchestrationV2TurnItem): string | null {
       return jsonText({
         answers: item.questionAnswer.answers,
         ...(Object.keys(attachmentsByQuestionId).length === 0 ? {} : { attachmentsByQuestionId }),
-        questions, // fork: inbox
+        questions: item.questions,
       });
     }
     case "file_change":
@@ -1412,7 +1410,7 @@ function turnItemText(item: OrchestrationV2TurnItem): string | null {
     case "feedback_request":
       return `Asked the user to approve a ${item.preview.kind} report about ${item.preview.subject} for the T3 team: ${item.feedbackStatus}.`;
     case "comma_draft": // fork: comma-drafts
-      return `Drafted a message to ${item.recipientName} in Comma (${forkCommaDraftState(item)}): ${item.text}`;
+      return forkCommaDraftText(item);
     case "handoff_request":
       return `Asked the user to move this thread${item.label === undefined ? "" : ` to ${item.label}`}: ${
         item.failure === undefined
@@ -1475,7 +1473,7 @@ function timelineItem(input: {
   readonly messagesByThreadId: ReadonlyMap<ThreadId, OrchestrationV2ThreadProjection["messages"]>;
 }): OrchestratorMcpThreadTimelineItem {
   const { item } = input.row;
-  const itemText = turnItemText(item);
+  const itemText = turnItemText(withoutItemCalendar(item)); // fork: inbox
   const text =
     itemText === null ? null : withoutWebhookUrlToken(itemText + input.pastedTextSources);
   const offset = textPageStart(text, input.textOffset ?? 0);

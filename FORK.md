@@ -150,8 +150,9 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `scripts/build-desktop-artifact.test.ts` | identity: expects the fork's bundle id |
 | `apps/desktop/src/app/DesktopAppIdentity.test.ts` | identity: expects the fork's profile and name |
 | `apps/desktop/src/app/DesktopClerk.test.ts` | identity: expects the fork's profile directory |
-| `packages/shared/package.json` | one-shot: `./forkOneShot` subpath export |
-| `apps/server/src/orchestration-v2/ProviderTurnStartService.ts` | one-shot: prepends the hidden instruction to the provider text; device-sender: carried upstream #20112, drop on merge; bots: recovery handoff passes the bot thread so scheduled fresh runs bound history; live-turn-guard: note failed delegated completion wakes on the parent's next turn via `forkUndeliveredDelegatedTasks.ts` |
+| `packages/shared/package.json` | one-shot: `./forkOneShot` subpath export; device-sender: `./forkUserDevice` subpath export |
+| `apps/server/src/orchestration-v2/ProviderTurnStartService.ts` | bots: recovery handoff passes the bot thread so scheduled fresh runs bound history; live-turn-guard: note failed delegated completion wakes on the parent's next turn via `forkUndeliveredDelegatedTasks.ts` |
+| `apps/server/src/orchestration-v2/restartSteerPrompt.ts` | one-shot: prepends the hidden instruction to the provider text; device-sender: carried upstream #20112, drop on merge |
 | `apps/server/src/serverSettings.ts` | env-name: migrates saved environment names before other migrations rewrite the settings file |
 | `apps/server/src/server.ts` | stale-picker: closes abandoned pickers; server: starts the services and jobs in `forkServer.ts`; collab: includes the collaboration reactor; crash-resume: resumes interrupted agents |
 | `packages/contracts/src/orchestratorMcp.ts` | one-shot: `settleWhenDone` on `create_threads` entries; bots: `inbox` send mode and delivery, so `runId` and `status` are optional; bots: `ownerBotThreadId` list filter, and `ownerBotThreadId` and `archived` on list items; scheduled-task-model: `modelSelection` on scheduled task list/create/update schemas; collab: `coOwnerBotThreadIds` on list items; scheduled-task-gate-script: expose optional `gateScript` on `schedule_task` and `list_scheduled_tasks` |
@@ -177,7 +178,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `packages/contracts/src/orchestrationV2.ts` | device-sender: carried upstream #20112, drop on merge; bots: `botId`, `botReport`, `latestRunAgentSent`, `thread.bot.*` and its event; cross-project-delegate: optional `projectId` on `delegated_task.request`; thread-project-move: `keepWorktreePath` on `thread.project.adopt-folder`; bots: `ownerBotThreadId` and `thread.owner.set`; bots: `botReply` and `thread.bot.reply`; bots: shell fields in the shell patch; comma-drafts: `comma_draft` turn item and `comma_draft.record` internal command; inbox: decisions and authors; bots: /here sender attribution; bots: `botChatAt` on threads and shells; bots: `botLimit` on threads and shells; inbox: `forkTalk` on items, `forkInboxTalk` on messages; inbox: `forkLand` on the respond command and `forkLanding` on its item; inbox: `briefings` on `thread.bot.report`; inbox: `forkCalendar` on a question, `forkOffered` on its item, `forkOffer` on the answer (`forkCalendar.ts`); collab: `coOwnerBotThreadIds` and `thread.owner.edit`; today: publish a daily briefing with a bot report |
 | `packages/contracts/src/orchestrationV2ShellWire.ts` | bots: wire policy keeps the fork's bots shell fields; collab: `coOwnerBotThreadIds` |
 | `packages/provider-core/src/server/runtimeInstructions.test.ts` | device-sender: carried #20112 `withUserDevice` tests beside upstream's; bots: the bot section comes last |
-| `packages/provider-core/src/server/runtimeInstructions.ts` | device-sender: carried upstream #20112, drop on merge; bots: `botInstructions` as the last section |
+| `packages/provider-core/src/server/runtimeInstructions.ts` | bots: `botInstructions` as the last section |
 | `packages/provider-core/src/server/subagentProjection.ts` | bots: subagent children start with no bot or bot state; collab: a subagent drops the co-owners |
 | `apps/web/src/components/auth/PairingRouteSurface.tsx` | pairing-hash: submits a pairing token that arrives by hashchange (dada3d110b) |
 | `apps/web/src/routes/_chat.index.tsx` | bots: a launch onto the index opens the Chief of staff thread before any draft starts |
@@ -194,12 +195,9 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/mobile-nitro/src/features/home/ThreadRowLines.tsx` | bots: a bot among the threads keeps its icon; owner-item: the Owner item draws the owning bots |
 | `apps/mobile/src/features/home/HomeScreen.tsx` | inbox: `ForkInboxLink` where the Inbox has no tab, and thread counts from its list; bots-tab: `useForkBotsTabProps` filters the list to the tab it is drawn in; bots-tab: on Bots, `useForkBotsTab` swaps in the bot tree, the usual bots above it, row renderer, and the frame that indents owned rows and leads search rows with their bot; bots: `useForkNeedsYou` lifts threads waiting on the user into a section on top of Chats |
 | `apps/web/src/components/threadActionMenu.logic.ts` | bots: Bot submenu splice and menu ids |
-| `apps/server/src/mcp/toolkits/thread/tools.ts` | strict-thread-target: unknown keys must not retarget a caller-default write; bots: `set_bot` and `clear_bot` actions with a `botId` input; `t3_bot_status` in the toolkit; fleet-search: `t3_thread_search` description, `picker` source, and `author` on hits; bots: `set_owner` and `clear_owner` organize actions; inbox: register scoped decision tools; collab: `add_owner` and `remove_owner` |
+| `apps/server/src/mcp/toolkits/thread/tools.ts` | bots: `set_bot` and `clear_bot` actions with a `botId` input; `t3_bot_status` in the toolkit; fleet-search: `t3_thread_search` description, `picker` source, and `author` on hits; bots: `set_owner` and `clear_owner` organize actions; inbox: register scoped decision tools; collab: `add_owner` and `remove_owner` |
 | `apps/server/src/mcp/toolkits/core.test.ts` | strict-thread-target: merge, cancel, and model change with `threadIds` stay off the caller; fleet-search: a picker hit keeps `author` and time on the wire |
-| `apps/server/src/mcp/toolkits/orchestrator/tools.ts` | strict-thread-target: `t3_thread_update` rejects an unknown thread key; bots: `t3_thread_send` describes `inbox`; scheduled-task-gate-script: accept optional `gateScript` on `schedule_task` |
-| `apps/server/src/mcp/toolkits/attachment/tools.ts` | strict-thread-target: `t3_thread_send_attachments` rejects an unknown thread key |
-| `apps/server/src/mcp/toolkits/pullRequests/tools.ts` | strict-thread-target: link, unlink, list, and watch reject an unknown thread key |
-| `apps/server/src/mcp/toolkits/worktree/tools.ts` | strict-thread-target: `t3_worktree_list` rejects an unknown thread key |
+| `apps/server/src/mcp/toolkits/orchestrator/tools.ts` | bots: `t3_thread_send` describes `inbox`; scheduled-task-gate-script: accept optional `gateScript` on `schedule_task` |
 | `apps/web/src/hooks/useScratchProject.ts` | scratch-machine: a remembered machine wins over the primary environment for no-project threads |
 | `apps/web/src/hooks/useScratchProject.test.ts` | scratch-machine: injects the remembered machine and covers its precedence |
 | `apps/web/src/components/chat/useDraftEnvironmentRouting.ts` | scratch-machine: switching a no-project draft's machine remembers it |
@@ -261,7 +259,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/orchestration-v2/messageSearchIndex.ts` | fleet-search: the index holds messages agents send in; exports foldedMessageSearchText; fleet-search: archived threads stay in the index, and `searchableThreadCondition` takes `includeArchived` |
 | `apps/server/src/persistence/Sqlite.ts` | fleet-search: one-time index upgrade after migrations; bots: ensure fork-owned projection indexes via `forkSqliteIndexes.ts` |
 | `apps/server/src/persistence/Migrations/069_ThreadMessageSearch.test.ts` | fleet-search: expects sent-in notices indexed |
-| `apps/server/src/mcp/McpHttpServer.ts` | comma-drafts: registers the `t3_comma_draft` toolkit |
+| `apps/server/src/mcp/McpHttpServer.ts` | comma-drafts: registers the `t3_comma_draft` toolkit; strict-thread-target: `refusesUnknownKeys` marks the tools in `forkStrictTools.ts` strict as every toolkit registers |
 | `apps/server/src/orchestration-v2/runtimeLayer.ts` | comma-drafts: provides `CommaDrafts`; bots: provides `ForkBotLimits` to the orchestrator |
 | `apps/server/src/provider/AgentContextBudget.test.ts` | comma-drafts: mocks `CommaDrafts` |
 | `packages/contracts/src/clientRpcPermissions.ts` | comma-drafts: `fork.commaDrafts.act` and `fork.commaDrafts.history` need operate |

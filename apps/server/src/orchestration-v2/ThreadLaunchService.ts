@@ -16,7 +16,6 @@ import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import type { GitCommandError } from "@t3tools/contracts/git";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type {
-  OrchestrationV2MessageSender,
   OrchestrationV2Actor,
   OrchestrationV2CreationSource,
   OrchestrationV2DelegatedFrom,
@@ -104,7 +103,7 @@ export type ThreadLaunchWorkspaceStrategy =
     };
 
 export interface ThreadLaunchInitialMessage {
-  readonly sender?: OrchestrationV2MessageSender;
+  readonly sender?: import("@t3tools/contracts/forkMessageSender").OrchestrationV2MessageSender; // fork: device-sender
   readonly messageId?: MessageId;
   readonly scheduledTaskId?: ScheduledTaskId;
   readonly senderThreadId?: ThreadId;

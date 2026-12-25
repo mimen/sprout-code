@@ -1,4 +1,3 @@
-import { withOneShotContext } from "@t3tools/shared/forkOneShot"; // fork: one-shot
 import {
   CommandId,
   GitRefName,
@@ -68,10 +67,10 @@ import {
   resolveProjectId,
   unavailable,
 } from "../../threadAccess.ts";
-import { readThread } from "../../threadAccess.ts"; // fork: thread-project-move
-import { moveThreadToProject } from "../../../project/ForkThreadProjectMove.ts"; // fork: thread-project-move
 import { ThreadToolkit } from "../thread/tools.ts";
 import { ProjectToolkit } from "./tools.ts";
+import { withOneShotContext } from "@t3tools/shared/forkOneShot"; // fork: one-shot
+import { moveProjectHandlers } from "./forkMoveProject.ts"; // fork: thread-project-move
 import { forkOwnLaunchedThreads } from "../../forkThreadOwners.ts"; // fork: bots
 
 const isAboveCeilingError = Schema.is(OrchestratorRuntimeModeAboveCeilingError);
@@ -981,19 +980,7 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
     // registered workspace is still refused.
     { linkedCallers: "allowed" },
   ),
-  // fork: thread-project-move
-  t3_thread_move_project: McpToolAccess.writesEnvironment((input) =>
-    readThread(input.threadId).pipe(
-      Effect.flatMap(({ projection }) =>
-        moveThreadToProject({ threadId: projection.thread.id, projectId: input.projectId }).pipe(
-          Effect.mapError(
-            (error) =>
-              new OrchestratorMcpFailure({ code: "invalid_request", message: error.reason }),
-          ),
-        ),
-      ),
-    ),
-  ),
+  ...moveProjectHandlers, // fork: thread-project-move
   t3_project_update: McpToolAccess.writesEnvironment((input) =>
     Effect.gen(function* () {
       const projects = yield* Project.ProjectService;

@@ -29,7 +29,6 @@ import {
   type OrchestrationV2ServerCommand,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2CreationSource,
-  type OrchestrationV2MessageSender,
   type OrchestrationV2LinkedSender,
   type OrchestrationV2ThreadReference,
   type OrchestrationV2Run,
@@ -96,7 +95,6 @@ import {
   neverStarted,
 } from "./RestartBackgroundNote.ts";
 import { contextBoundaryOrdinal } from "./contextBoundary.ts";
-import { withVerifiedSender } from "../auth/messageSender.ts"; // fork: device-sender
 import * as LegacyV1ThreadImporter from "./legacy/LegacyV1ThreadImporter.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { ThreadWorktreeRestore } from "../workspace/restoreMissingWorktree.ts";
@@ -108,15 +106,13 @@ export type ThreadManagementSendMode = "auto" | "queue" | "steer" | "restart";
 export interface ThreadManagementProvenance {
   readonly createdBy: OrchestrationV2Actor;
   readonly creationSource: OrchestrationV2CreationSource;
-  readonly sender?: OrchestrationV2MessageSender;
+  readonly sender?: import("@t3tools/contracts/forkMessageSender").OrchestrationV2MessageSender; // fork: device-sender
 }
 
 export function withCreationProvenance(
   command: OrchestrationV2Command,
   { sender, ...provenance }: ThreadManagementProvenance,
 ): OrchestrationV2Command {
-  // fork: device-sender. A client cannot claim which device it is.
-  if (command.type === "message.dispatch") command = withVerifiedSender(command, sender);
   switch (command.type) {
     case "thread.create": {
       // Only the server can supply these fields when launching a thread.
@@ -131,7 +127,10 @@ export function withCreationProvenance(
       } = command;
       return { ...rest, ...provenance };
     }
-    case "message.dispatch":
+    case "message.dispatch": {
+      const { sender: _claimed, ...unclaimed } = command;
+      return { ...unclaimed, ...provenance, ...(sender === undefined ? {} : { sender }) };
+    }
     case "runtime-request.respond":
     case "thread.fork":
     case "thread.merge_back":

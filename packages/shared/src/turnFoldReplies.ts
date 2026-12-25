@@ -1,6 +1,5 @@
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { looksLikeInterimNarration } from "./orchestrationV2Timeline.ts";
-import { openQuestionReplies } from "./forkOpenQuestionReplies.ts"; // fork: inbox
 
 type AssistantMessagePhase = Extract<
   OrchestrationV2TurnItem,
@@ -188,6 +187,29 @@ function replyBefore(
   return null;
 }
 
+/** fork: inbox. The message an open question follows, which may be commentary. */
+export function selectOpenQuestionReplyIds(
+  entries: ReadonlyArray<TurnFoldReplyEntry>,
+  onUnread?: TurnFoldUnreadHandler,
+): ReadonlySet<string> {
+  const ids = new Set<string>();
+  for (const [index, entry] of entries.entries()) {
+    if (entry.kind !== "open-question") continue;
+    const reply = replyBefore(
+      entries,
+      index,
+      (skipped) =>
+        skipped.kind === "open-question" ||
+        skipped.kind === "question-answer" ||
+        skipped.kind === "interactive-pause" ||
+        isAsyncAssistantReply(skipped) ||
+        toolMatches(skipped, QUESTION_TOOL_RE, onUnread),
+    );
+    if (reply !== null) ids.add(reply.id);
+  }
+  return ids;
+}
+
 /** A reply long enough to be an answer rather than narration between tool calls. */
 export function isSubstantiveReply(reply: { readonly text: string }): boolean {
   const text = reply.text.trim();
@@ -270,10 +292,3 @@ export function selectRetainedTurnFoldAssistantIds(
   }
   return retained;
 }
-
-/** fork: inbox. The message an open question follows, which may be commentary. */
-export const selectOpenQuestionReplyIds = openQuestionReplies(
-  replyBefore,
-  (skipped, onUnread) =>
-    isAsyncAssistantReply(skipped) || toolMatches(skipped, QUESTION_TOOL_RE, onUnread),
-);

@@ -6,7 +6,7 @@ import {
 import type { ProviderAdapterSessionRuntime } from "@t3tools/provider-core/server/ProviderAdapter";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 import { withOneShotInstruction } from "@t3tools/shared/forkOneShot"; // fork: one-shot
-import { withUserDevice } from "@t3tools/provider-core/server/runtimeInstructions"; // fork: device-sender
+import { withUserDevice } from "@t3tools/shared/forkUserDevice"; // fork: device-sender
 import * as Effect from "effect/Effect";
 
 import { isSlashCommandMessage } from "./ContextHandoffDelivery.ts";

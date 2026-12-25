@@ -89,6 +89,7 @@ import * as FeedbackHandlers from "./toolkits/feedback/handlers.ts";
 import { FeedbackToolkit } from "./toolkits/feedback/tools.ts";
 import * as CommaDraftHandlers from "./toolkits/forkCommaDrafts/handlers.ts"; // fork: comma-drafts
 import { CommaDraftToolkit } from "./toolkits/forkCommaDrafts/tools.ts"; // fork: comma-drafts
+import { withStrictTargets } from "./forkStrictTools.ts"; // fork: strict-thread-target
 import * as Feedback from "../feedback/FeedbackService.ts";
 import { EnvironmentToolkit } from "./toolkits/environment/tools.ts";
 import * as EnvironmentHandlers from "./toolkits/environment/handlers.ts";
@@ -763,7 +764,8 @@ const decodeAsAdvertised = <Tools extends Record<string, Tool.Any>>(
   toolkit: Toolkit.Toolkit<Tools>,
 ): Toolkit.Toolkit<Tools> =>
   Toolkit.make(
-    ...Object.values(toolkit.tools).map((tool) =>
+    ...withStrictTargets(toolkit.tools).map((tool) =>
+      // fork: strict-thread-target
       tool.setParameters(
         advertisedArgumentsOnly(tool).pipe(
           Schema.decodeTo(Schema.toCodecJson(tool.parametersSchema)),

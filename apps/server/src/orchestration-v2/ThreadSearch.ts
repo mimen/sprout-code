@@ -14,13 +14,10 @@ import {
   ThreadPullRequestLink,
 } from "@t3tools/contracts/threadPullRequest";
 import {
+  OrchestrationThreadSearchSource,
   type OrchestrationSearchThreadsInput,
   type OrchestrationSearchThreadsResult,
 } from "@t3tools/contracts/threadSearch";
-import {
-  ForkThreadSearchAuthor,
-  ForkThreadSearchMessageSource,
-} from "@t3tools/contracts/forkFleetSearch"; // fork: fleet-search
 import * as DateTime from "effect/DateTime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -55,15 +52,7 @@ import {
 } from "./messageSearchIndex.ts";
 import { loadOlderSettledThreadsPage } from "./ShellStream.ts";
 import { withoutWebhookUrlToken } from "../scheduledTasks/webhookUrlToken.ts";
-import {
-  mergeRankedMatches,
-  messageAuthor,
-  onlyThread,
-  pickerAnswerHitsQuery,
-  rankedByAuthor,
-  inboxHitsQuery, // fork: inbox
-  userAuthoredFirst,
-} from "./ForkFleetSearch.ts"; // fork: fleet-search
+import * as Fleet from "./ForkFleetSearch.ts"; // fork: fleet-search, inbox
 
 // When the user last wrote in the thread aliased `threads`, as the clients
 // rank recency; agent notices and scheduled task prompts in the user role do not count.
@@ -122,16 +111,14 @@ const SearchRequest = Schema.Struct({
   projectIds: Schema.NullOr(TokenList),
   /** Threads the caller already lists, left out before the hit limit. */
   excludedThreadIds: TokenList,
-  /** fork: fleet-search. An agent's search: archived threads, sent-in messages, and answers too. */
-  fleet: Schema.optionalKey(Schema.Boolean),
-  threadId: Schema.optionalKey(Schema.NullOr(ThreadId)), // fork: fleet-search
+  ...Fleet.RequestFields, // fork: fleet-search
 });
 const SearchRow = Schema.Struct({
   messageId: MessageId,
   threadId: ThreadId,
   projectId: ProjectId,
-  source: ForkThreadSearchMessageSource, // fork: fleet-search
-  author: ForkThreadSearchAuthor, // fork: fleet-search
+  source: OrchestrationThreadSearchSource,
+  ...Fleet.RowFields, // fork: fleet-search
   text: Schema.String,
   hasSearchText: Schema.Number,
   messageCreatedAt: Schema.NullOr(IsoDateTime),
@@ -499,8 +486,7 @@ export const messageHitsQuery = (
     hitLimit,
     projectIds,
     excludedThreadIds,
-    fleet = false,
-    threadId = null, // fork: fleet-search
+    ...scope // fork: fleet-search
   }: typeof SearchRequest.Encoded,
 ) => {
   const index = sql.literal(
@@ -532,10 +518,9 @@ export const messageHitsQuery = (
     FROM orchestration_v2_projection_threads AS threads
     CROSS JOIN projection_projects AS projects
       ON projects.project_id = threads.project_id
-    WHERE ${searchableThreadCondition(sql, "threads", fleet)} -- fork: fleet-search
+    WHERE ${Fleet.searchedThreads(sql, scope)} -- fork: fleet-search
       AND projects.deleted_at IS NULL
       ${projectIds === null ? sql`` : sql`AND threads.project_id IN (SELECT value FROM json_each(${projectIds}))`}
-      ${threadId === null ? sql`` : sql`AND threads.thread_id = ${threadId}`} -- fork: fleet-search
       AND threads.thread_id NOT IN (SELECT value FROM json_each(${excludedThreadIds}))
   `;
   // SQLite checks the join to eligible after every WHERE term, so with a project scope most
@@ -582,7 +567,6 @@ export const messageHitsQuery = (
             messages.message_id AS "messageId",
             messages.thread_id AS "threadId",
             eligible.project_id AS "projectId",
-            ${messageAuthor(sql)} AS author, -- fork: fleet-search
             messages.role AS source,
             COALESCE(messages.search_text, json_extract(messages.payload_json, '$.text')) AS text,
             messages.search_text IS NOT NULL AS "hasSearchText",
@@ -611,7 +595,6 @@ export const messageHitsQuery = (
             messages.message_id AS "messageId",
             messages.thread_id AS "threadId",
             eligible.project_id AS "projectId",
-            ${messageAuthor(sql)} AS author, -- fork: fleet-search
             messages.role AS source,
             COALESCE(messages.search_text, json_extract(messages.payload_json, '$.text')) AS text,
             messages.search_text IS NOT NULL AS "hasSearchText",
@@ -626,13 +609,7 @@ export const messageHitsQuery = (
     }
       -- Answers to an agent's question show inside its question card, where
       -- neither find nor a jump can reach them.
-      -- fork: fleet-search. An agent's search reads them and messages agents sent in.
-      ${
-        fleet
-          ? sql``
-          : sql`AND messages.message_id NOT LIKE 'async-answer:%'
-            AND ${messageAuthor(sql)} <> 'bot-sent'`
-      }
+      ${Fleet.readableMessages(sql, scope)} -- fork: fleet-search
       -- Nor can they reach a rolled-back turn, or a message of a stopped turn
       -- that no shown item carries, such as a queued prompt that never ran.
       AND NOT EXISTS (
@@ -703,8 +680,8 @@ export interface ThreadSearchHit {
   readonly threadId: ThreadId;
   readonly projectId: ProjectId;
   readonly title: string;
-  readonly source: "title" | ForkThreadSearchMessageSource; // fork: fleet-search
-  readonly author?: ForkThreadSearchAuthor; // fork: fleet-search
+  readonly source: "title" | Fleet.Source; // fork: fleet-search
+  readonly author?: Fleet.Author; // fork: fleet-search
   readonly snippet?: string;
   readonly messageCreatedAt?: string | null;
 }
@@ -902,21 +879,11 @@ const isUntouchedAutomated = (
 export const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
 
-  const searchRows = SqlSchema.findAll({
+  const searchRows = Fleet.findAll(sql, {
+    // fork: fleet-search, inbox
     Request: SearchRequest,
     Result: SearchRow,
     execute: (request) => messageHitsQuery(sql, request),
-  });
-  // fork: fleet-search
-  const inboxRows = SqlSchema.findAll({
-    Request: SearchRequest,
-    Result: SearchRow,
-    execute: (request) => inboxHitsQuery(sql, request),
-  }); // fork: inbox
-  const pickerRows = SqlSchema.findAll({
-    Request: SearchRequest,
-    Result: SearchRow,
-    execute: (request) => pickerAnswerHitsQuery(sql, request),
   });
 
   const threadOpens = SqlSchema.findAll({
@@ -1031,7 +998,7 @@ export const make = Effect.gen(function* () {
     // since that is what they remember asking, then the newest by when it was
     // written. Row order is not age: imported histories arrive in one batch.
     type Hit = {
-      readonly row: ReturnType<typeof rankedByAuthor<typeof SearchRow.Type>>; // fork: fleet-search
+      readonly row: typeof SearchRow.Type;
       /** The message as it reads, links as their text. */
       readonly text: string;
       readonly quality: number;
@@ -1051,19 +1018,12 @@ export const make = Effect.gen(function* () {
           has("orchestration_v2_message_cjk_search"),
         );
         if (messageSearch === null) return [];
-        const request = {
+        return yield* searchRows({
           ...messageSearch,
           projectIds: input.projectIds,
           excludedThreadIds: [...(input.excludedThreadIds ?? [])],
-          fleet: input.fleet ?? false,
-          ...(input.threadId === undefined ? {} : { threadId: input.threadId }), // fork: fleet-search
-        };
-        const messages = yield* searchRows(request);
-        // fork: fleet-search. Picker answers have no index, so every token narrows them.
-        const { substrings } = buildMessageSearch(input.query, false, false) ?? messageSearch;
-        const hits = [...messages, ...(yield* inboxRows({ ...request, substrings }))]; // fork: inbox
-        if (input.fleet === true) hits.push(...(yield* pickerRows({ ...request, substrings })));
-        return hits.map(rankedByAuthor);
+          ...Fleet.searchScope(input, buildMessageSearch(input.query, false, false)), // fork: fleet-search
+        });
       }),
     );
     const best = new Map<ThreadId, Hit>();
@@ -1124,7 +1084,7 @@ export const make = Effect.gen(function* () {
       }),
     );
     const now = DateTime.toEpochMillis(yield* DateTime.now);
-    const rankedByRelevance = rankMessageMatches(
+    const ranked = rankMessageMatches(
       [...best.values()].map((hit) => ({
         ...hit,
         source: hit.row.source,
@@ -1136,16 +1096,14 @@ export const make = Effect.gen(function* () {
       now,
       { picks: input.picks ?? true },
     );
-    // fork: fleet-search
-    const ranked = input.fleet ? userAuthoredFirst(rankedByRelevance) : rankedByRelevance;
     return {
-      matches: ranked.slice(0, limit).map(({ row, text, quality, offset }) => ({
+      // fork: fleet-search
+      matches: Fleet.bestMatches(ranked, input, limit, ({ row, text, quality, offset }) => ({
         hits: hitCount(row.threadId),
         threadId: row.threadId,
         messageId: row.messageId,
         projectId: row.projectId,
-        source: row.foundIn, // fork: fleet-search
-        author: row.author, // fork: fleet-search
+        source: row.source,
         snippet: buildSearchSnippet(text, offset),
         messageCreatedAt: row.messageCreatedAt,
         quality,
@@ -1154,38 +1112,7 @@ export const make = Effect.gen(function* () {
   });
 
   const search: ThreadSearch["Service"]["search"] = (input) =>
-    searchMessages({ ...input, projectIds: input.projectIds ?? null }).pipe(
-      // fork: fleet-search. Client search reads neither picker answers nor authors.
-      Effect.map(({ matches }) => ({
-        matches: matches.flatMap(({ author: _author, source, ...match }) =>
-          source === "picker" ? [] : [{ ...match, source }],
-        ),
-      })),
-    );
-
-  // fork: fleet-search. A bot searches by topic, often a bot's name, so a thread whose title
-  // matches still gives its messages when the titles leave room. A read of its own keeps a busy
-  // titled thread from crowding the others out of the hit limit.
-  const titledThreadMessages = Effect.fn("ThreadSearch.titledThreadMessages")(function* (
-    input: {
-      readonly query: string;
-      readonly projectId?: ProjectId | undefined;
-      readonly threadId?: ThreadId | undefined;
-    },
-    titled: ReadonlySet<ThreadId>,
-    room: boolean,
-  ) {
-    if (!room || titled.size === 0) return [];
-    const { matches } = yield* searchMessages({
-      query: input.query,
-      limit: 50,
-      projectIds: input.projectId === undefined ? null : [input.projectId],
-      ...(input.threadId === undefined ? {} : { threadId: input.threadId }),
-      picks: false,
-      fleet: true,
-    });
-    return matches.filter((match) => titled.has(match.threadId));
-  });
+    Fleet.forClients(searchMessages({ ...input, projectIds: input.projectIds ?? null })); // fork: fleet-search
 
   const rankTitles = Effect.fn("ThreadSearch.rankTitles")(function* <
     Row extends CachedSubject,
@@ -1301,7 +1228,7 @@ export const make = Effect.gen(function* () {
       candidates.map((subject) => [subject.base.id, subject.title] as const),
     );
     const titleRanked = yield* rankTitles({
-      candidates,
+      candidates: Fleet.onlyThread(candidates, input.threadId), // fork: fleet-search
       normalizedQuery,
       now,
       // An agent's search has no use for the user's palette picks.
@@ -1313,28 +1240,23 @@ export const make = Effect.gen(function* () {
       title: item.title,
       source: "title",
     }));
-    // fork: fleet-search. Optional single-thread filter.
-    if (input.threadId !== undefined)
-      titleHits.splice(
-        0,
-        limit,
-        ...titleRanked.flatMap(({ item }) => onlyThread(item, input.threadId)),
-      );
     // The message slots are for threads the titles miss: a weaker title match
     // found again by its messages would push out a better one.
     const shown = new Set(titleRanked.map(({ item }) => item.base.id));
-    const { matches } = yield* searchMessages({
+    const { matches } = yield* Fleet.agentSearch(
+      searchMessages,
+      input,
+      titleHits,
+      limit,
+    )({
+      // fork: fleet-search
       query: input.query,
       limit: 50,
       projectIds: input.projectId === undefined ? null : [input.projectId],
-      ...(input.threadId === undefined ? {} : { threadId: input.threadId }), // fork: fleet-search
       excludedThreadIds: shown,
       picks: false,
-      fleet: true, // fork: fleet-search
     });
-    // fork: fleet-search
-    const titledMatches = yield* titledThreadMessages(input, shown, titleHits.length < limit);
-    const messageHits = mergeRankedMatches(matches, titledMatches)
+    const messageHits = matches
       .filter((match) => titleById.has(match.threadId))
       .map(({ quality: _quality, hits: _hits, messageId: _messageId, ...match }) => ({
         ...match,
@@ -1342,8 +1264,7 @@ export const make = Effect.gen(function* () {
       }));
     // Titles come first, but a fifth of the slots stay for message matches,
     // as the palette keeps its "In messages" section.
-    const untitled = messageHits.filter((match) => !shown.has(match.threadId)).length; // fork: fleet-search
-    const messageSlots = Math.min(untitled, Math.floor(limit / 5));
+    const messageSlots = Math.min(Fleet.untitled(messageHits, shown), Math.floor(limit / 5)); // fork: fleet-search
     return {
       matches: [...titleHits.slice(0, limit - messageSlots), ...messageHits].slice(0, limit),
     };
