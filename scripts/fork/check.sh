@@ -9,8 +9,11 @@ node scripts/fork/guard.ts
 node scripts/fork/rules.ts
 # Electron 44 has no install script; without this, desktop test files race to extract it in a fresh checkout.
 vp run --filter @t3tools/desktop ensure:electron
-# Upstream's one-pass format, lint, and type check with the Effect diagnostics.
-vp run check
+# The stages of `vp run check`, on four threads, which stays under 10 GB. One thread per core took 16 GB, and
+# busy machines killed it.
+vp run --filter @t3tools/marketing typecheck
+node_modules/.bin/vp fmt --check --threads=4
+node_modules/.bin/effect-tsgo vp lint --threads=4 --type-aware --type-check
 # Upstream's cross-architecture Windows probe test fails on macOS hosts at the base tag too.
 # The two Linux theme icon tests write T3Code.png and t3code.png, which are one file on macOS's case-insensitive filesystem.
 vp test run apps/desktop/src scripts/build-desktop-artifact.test.ts scripts/lib \

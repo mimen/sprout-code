@@ -70,6 +70,8 @@ const SCREENS: ReadonlyArray<Screen> = [
     open: async (page, app) => {
       await go("/bots/questions")(page, app);
       await page.getByText("Order the paper lanterns").filter({ visible: true }).first().click();
+      // The page opens on this question, so only a picked answer sets it apart from the one above.
+      await page.getByText("Not yet", { exact: true }).filter({ visible: true }).first().click();
     },
     shows: /They cost \$80/,
   },
