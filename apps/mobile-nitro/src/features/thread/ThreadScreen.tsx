@@ -1662,17 +1662,8 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
   const [expandedRows, setExpandedRows] = useState<ReadonlySet<string>>(new Set());
   // fork: inbox search
   const ready = threadLoaded && !historyLoading && historyError === null;
-  const onDecision = () => setJumpAnchor(null); // The newest jump owns the list's anchor.
-  const forkInput = {
-    threadRef,
-    questions,
-    forkDecisionId,
-    items,
-    ready,
-    setExpandedRows,
-    onDecision,
-  };
-  const fork = useForkTimeline(forkInput);
+  const list = { setExpandedRows, setJumpAnchor };
+  const fork = useForkTimeline({ threadRef, questions, forkDecisionId, items, ready }, list);
   const { jumpDecision } = fork;
   const revealedMessageId = jumpId ?? jumpAnchor?.sourceId ?? fork.revealedMessageId;
   // Latched from the first rows: the user message the thread opens at, or null for its end.

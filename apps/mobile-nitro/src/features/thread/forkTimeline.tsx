@@ -18,17 +18,20 @@ import { useForkDecisionJump } from "./useForkDecisionJump.ts";
 import { type ForkQuestions, ForkQuestionsContext } from "./useForkQuestions.tsx";
 
 /** What the Inbox adds to a thread's timeline: its open questions, and the decision it shows. */
-export function useForkTimeline(input: {
-  readonly threadRef: ScopedThreadRef;
-  readonly questions: ForkQuestions | null;
-  readonly forkDecisionId: string | undefined;
-  readonly items: ReadonlyArray<OrchestrationV2ProjectedTurnItem>;
-  readonly ready: boolean;
-  readonly setExpandedRows: Dispatch<SetStateAction<ReadonlySet<string>>>;
-  /** A decision opened, so an earlier message jump lets go of the list. */
-  readonly onDecision: () => void;
-}) {
-  const { threadRef, questions, forkDecisionId, items, ready, setExpandedRows, onDecision } = input;
+export function useForkTimeline(
+  input: {
+    readonly threadRef: ScopedThreadRef;
+    readonly questions: ForkQuestions | null;
+    readonly forkDecisionId: string | undefined;
+    readonly items: ReadonlyArray<OrchestrationV2ProjectedTurnItem>;
+    readonly ready: boolean;
+  },
+  list: {
+    readonly setExpandedRows: Dispatch<SetStateAction<ReadonlySet<string>>>;
+    readonly setJumpAnchor: (anchor: null) => void;
+  },
+) {
+  const { threadRef, questions, forkDecisionId, items, ready } = input;
   const decision = useForkDecisionJump(threadRef, forkDecisionId, items, ready, questions?.reveal);
   const { decisionKey } = decision;
   const measureQuestions = useForkQuestionPlaces(questions, threadRef, items);
@@ -36,8 +39,8 @@ export function useForkTimeline(input: {
   if (openedDecision !== decisionKey) {
     setOpenedDecision(decisionKey);
     if (decisionKey) {
-      onDecision();
-      setExpandedRows((current) => new Set(current).add(decisionKey));
+      list.setJumpAnchor(null); // The newest jump owns the list's anchor.
+      list.setExpandedRows((current) => new Set(current).add(decisionKey));
     }
   }
   return { ...decision, threadRef, questions, measureQuestions };
