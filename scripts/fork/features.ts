@@ -196,6 +196,13 @@ export const FEATURES: ReadonlyArray<Feature> = [
     ],
   },
   {
+    id: "bot-row-editor",
+    does: "Settings, Bots arranges what bot rows show, apart from the thread rows' own layout.",
+    labels: ["bots"],
+    paths: /settings\/SidebarRowLayoutRow/,
+    tests: [`${web}/ChatView.forkQuestions.browser.test.tsx`],
+  },
+  {
     id: "bots-sidebar",
     does: "Bots have their own section in the sidebar, with a robot, a status and the threads they own.",
     labels: ["bots", "bot-rails"],
