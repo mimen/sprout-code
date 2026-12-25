@@ -164,6 +164,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/mcp/toolkits/project/handlers.ts` | one-shot: `t3_thread_launch` attaches the record; thread-project-move: `t3_thread_move_project` handler; bots: a bot thread owns the thread it launches |
 | `apps/server/src/mcp/toolkits/orchestrator/handlers.ts` | bots: a bot thread owns the threads `create_threads` starts; scheduled-task-model: forward `modelSelection` on `schedule_task` updates; scheduled-task-gate-script: forward `gateScript` on `schedule_task` |
 | `apps/web/src/components/chat/ComposerControlsBar.tsx` | one-shot: renders the draft toggle as the first resting block |
+| `apps/web/src/components/ChatView.browser.test.tsx` | live-turn-guard: a failed message with only an image offers Copy message too |
 | `apps/web/src/components/chat/useComposerSend.ts` | one-shot: send path adds the record to a first message; settle-command: runs `/settle`; live-turn-guard: offer Copy message when an attachment-only send fails after drafting new text |
 | `apps/server/src/auth/EnvironmentAuth.ts` | device-sender: carried upstream #20112, drop on merge |
 | `apps/server/src/auth/utils.ts` | device-sender: carried upstream #20112, drop on merge |
