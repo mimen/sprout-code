@@ -16,7 +16,6 @@ import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import type { GitCommandError } from "@t3tools/contracts/git";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type {
-  OrchestrationV2MessageSender,
   OrchestrationV2Actor,
   OrchestrationV2CreationSource,
   OrchestrationV2DelegatedFrom,
@@ -104,7 +103,7 @@ export type ThreadLaunchWorkspaceStrategy =
     };
 
 export interface ThreadLaunchInitialMessage {
-  readonly sender?: OrchestrationV2MessageSender;
+  readonly sender?: import("@t3tools/contracts/forkMessageSender").OrchestrationV2MessageSender; // fork: device-sender
   readonly messageId?: MessageId;
   readonly scheduledTaskId?: ScheduledTaskId;
   readonly senderThreadId?: ThreadId;
@@ -874,6 +873,14 @@ const make = Effect.gen(function* () {
         const shouldFetch = remote !== null;
         yield* setupTracker.stageStatus(threadId, "fetch", shouldFetch ? "running" : "skipped");
         let fetchedBase = false;
+        // Closed once the worktree exists: the setup script this waits for can run for minutes.
+        const checkoutScope = yield* Scope.fork(yield* Effect.scope);
+        const preparedCheckout =
+          remote !== null && taskPlan === null
+            ? yield* git
+                .prepareWorktreeCheckout(project.workspaceRoot, requestedBaseRef)
+                .pipe(Scope.provide(checkoutScope))
+            : undefined;
         if (remote !== null) {
           const remoteBase = yield* git
             .fetchWorktreeBaseCommit({
@@ -996,7 +1003,7 @@ const make = Effect.gen(function* () {
                     baseRefName,
                     path: null,
                   },
-                  { progress },
+                  { progress, preparedCheckout },
                 )
                 .pipe(
                   Effect.catchIf(
@@ -1054,6 +1061,7 @@ const make = Effect.gen(function* () {
                   }),
                   Effect.mapError(mapError(input, "provision-worktree", threadId)),
                 );
+        yield* Scope.close(checkoutScope, Exit.void);
         worktreePath = worktree.path;
         branch = worktree.refName;
         createdWorktreePath = worktreePath;
@@ -1339,6 +1347,7 @@ const make = Effect.gen(function* () {
       yield* awaitAsyncSetup;
       yield* setupTracker.finish(threadId, "done");
     }).pipe(
+      Effect.scoped,
       Effect.onError((cause) =>
         Effect.gen(function* () {
           const cancelled = Cause.hasInterruptsOnly(cause);

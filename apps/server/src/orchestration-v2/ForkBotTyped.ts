@@ -1,5 +1,6 @@
 import { isForkBotChatMessage } from "@t3tools/contracts/forkBots";
 import { MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
@@ -44,7 +45,7 @@ export const loadForkBotTyped = Effect.fn("ForkBotTyped.load")(function* (
       AND json_extract(message.payload_json, '$.idleCompaction') IS NULL
       AND json_extract(message.payload_json, '$.notification') IS NULL
       AND json_extract(message.payload_json, '$.delegatedCompletion') IS NULL
-  `;
+  `.pipe(NodeSqliteClient.readOnly);
   const counts = new Map<string, { threadId: ThreadId; count: number; lastTypedAt: string }>();
   for (const { threadId, id, text, createdAt } of rows) {
     if (!isForkBotChatMessage({ id: MessageId.make(id), text, createdBy: "user" })) continue;

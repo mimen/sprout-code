@@ -1,11 +1,6 @@
-import { canResumeInboxSignIn, waitForInboxSignIn } from "./ForkInboxSignIn.ts"; // fork: inbox
-import { AuthOrchestrationOperateScope, AuthProvidersManageScope } from "@t3tools/contracts/auth";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
 import {
-  AuthSessionId,
-  CommandId,
-  RuntimeRequestId,
   EventId,
   ProjectId,
   ProviderSessionId,
@@ -33,6 +28,9 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
+import { canResumeInboxSignIn, waitForInboxSignIn } from "./ForkInboxSignIn.ts"; // fork: inbox
+import { AuthOrchestrationOperateScope, AuthProvidersManageScope } from "@t3tools/contracts/auth";
+import { AuthSessionId, CommandId, RuntimeRequestId } from "@t3tools/contracts/baseSchemas"; // fork: inbox
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProviderSessionManager from "../orchestration-v2/ProviderSessionManager.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";

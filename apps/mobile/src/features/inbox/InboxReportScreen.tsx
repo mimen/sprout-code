@@ -275,6 +275,7 @@ function Report(props: {
         <View style={{ marginHorizontal: -PAGE_GUTTER }}>
           <ThreadHtmlRender
             forkPage
+            citeItemId={undefined}
             environmentId={environmentId}
             threadId={threadId}
             render={forkInboxBriefingPage(report)}

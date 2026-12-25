@@ -58,6 +58,7 @@ import {
   type OrchestratorMcpThreadListInput,
   type OrchestratorMcpThreadListItem,
   type OrchestratorMcpThreadListResult,
+  type OrchestratorMcpThreadListRow,
   type OrchestratorMcpThreadReadInput,
   type OrchestratorMcpThreadReadResult,
   type OrchestratorMcpThreadRun,
@@ -85,7 +86,10 @@ import {
   type ServerProvider,
   type ServerProviderModel,
 } from "@t3tools/contracts/server";
-import { resolveProjectProviderInstanceEnabled } from "@t3tools/contracts/settings";
+import {
+  resolveProjectProviderInstanceEnabled,
+  type ServerSettings as ServerSettingsValues,
+} from "@t3tools/contracts/settings";
 import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
 import {
   getProviderOptionCurrentValue,
@@ -95,7 +99,6 @@ import {
 import { foldSearchText } from "@t3tools/shared/path";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
-import { withOneShotContext } from "@t3tools/shared/forkOneShot"; // fork: one-shot
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { resolveModelFavoriteSlug } from "@t3tools/shared/serverSettings";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
@@ -174,6 +177,7 @@ import {
   resolveRuntimeMode,
   runtimeModeRank,
   taskPrompt,
+  withoutAgentModePicks,
 } from "./delegatedTaskModes.ts";
 import {
   assertSendableThread,
@@ -191,9 +195,9 @@ import { WITHHELD, withoutWebhookUrlToken } from "../scheduledTasks/webhookUrlTo
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
-import { forkCommaDraftState } from "@t3tools/contracts/forkCommaDrafts"; // fork: comma-drafts
+import { withOneShotContext } from "@t3tools/shared/forkOneShot"; // fork: one-shot
 import { forkBotInboxSend } from "./forkBotInbox.ts"; // fork: bots
-import { withoutCalendar } from "../orchestration-v2/ForkInboxCalendar.ts"; // fork: inbox
+import { forkCommaDraftText, withoutItemCalendar } from "./forkItemText.ts"; // fork: comma-drafts, inbox
 import { requireGateScriptAccess } from "./forkGateScriptAccess.ts"; // fork: scheduled-task-gate-script
 import { forkThreadLists } from "./forkThreadOwners.ts"; // fork: bots
 import { forkDelegateParent } from "./forkDelegateParent.ts"; // fork: cross-project-delegate
@@ -607,6 +611,30 @@ function knownOptions(
 ): ReadonlyArray<ProviderOptionSelection> | undefined {
   if (options === undefined || descriptors === undefined) return options;
   return options.filter((option) => descriptors.some((descriptor) => descriptor.id === option.id));
+}
+
+const selectsModel = (selection: ModelSelection, provider: ServerProvider, model: string) =>
+  selection.instanceId === provider.instanceId &&
+  (advertisedModel(provider, selection.model)?.slug ?? selection.model) ===
+    (advertisedModel(provider, model)?.slug ?? model);
+
+/**
+ * The options the user saved with their default or fallback model, when a delegated task runs that
+ * model. An agent's own mode is left out: a saved one must not widen what the task may do.
+ */
+export function savedModelOptions(
+  settings: Pick<ServerSettingsValues, "defaultModelSelection" | "fallbackModelSelection">,
+  provider: ServerProvider,
+  model: string,
+): ReadonlyArray<ProviderOptionSelection> | undefined {
+  const saved = [settings.defaultModelSelection, settings.fallbackModelSelection].find(
+    (selection) => selection !== null && selectsModel(selection, provider, model),
+  );
+  const descriptors = advertisedModel(provider, model)?.capabilities?.optionDescriptors;
+  return withoutAgentModePicks(
+    knownOptions(withLegacyUltracodeEffort(descriptors, saved?.options), descriptors),
+    descriptors ?? [],
+  );
 }
 
 /** Skip checks without descriptors; reject duplicate IDs because consumers disagree on precedence. */
@@ -1176,6 +1204,60 @@ function listItemFromShell(
   };
 }
 
+const withoutUnset = <T extends object>(fields: T) =>
+  Object.fromEntries(
+    Object.entries(fields).filter(
+      ([, value]) => Boolean(value) && !(Array.isArray(value) && value.length === 0),
+    ),
+  ) as Partial<T>;
+
+/**
+ * A listed thread for the caller. Only a thread's agent gets the short row: the CLI and linked
+ * environments can run an older version, whose schema needs every field.
+ */
+export function threadListRowFor(
+  scope: Pick<McpInvocationScope, "thread">,
+  listedProjectId: ProjectId | null,
+  item: OrchestratorMcpThreadListRow,
+): OrchestratorMcpThreadListRow {
+  if (scope.thread === undefined) return item;
+  const {
+    projectId,
+    latestRunId: _latestRunId,
+    interactionMode,
+    linkedPullRequest,
+    pullRequests,
+    pullRequestCount,
+    openPullRequestCount,
+    settled: _settled,
+    snoozed: _snoozed,
+    pinned,
+    blockedOnThreadWait,
+    pendingBackgroundTasks,
+    waitingForInput,
+    parentThreadId,
+    relationshipToParent,
+    ...row
+  } = item;
+  return {
+    ...row,
+    ...(projectId === listedProjectId ? {} : { projectId }),
+    ...(interactionMode === "default" ? {} : { interactionMode }),
+    ...withoutUnset({
+      linkedPullRequest,
+      pullRequests,
+      pullRequestCount,
+      openPullRequestCount,
+      pinned,
+      blockedOnThreadWait,
+      pendingBackgroundTasks,
+      waitingForInput,
+      parentThreadId,
+      relationshipToParent,
+    }),
+  };
+}
+
 function detailActiveRunId(
   shell: OrchestrationV2ThreadShell,
   projection: Pick<OrchestrationV2ThreadProjection, "runs">,
@@ -1342,8 +1424,7 @@ function turnItemText(item: OrchestrationV2TurnItem): string | null {
         .filter((line): line is string => line !== undefined)
         .join("\n");
     case "user_input_request": {
-      const questions = item.questions.map(withoutCalendar); // fork: inbox
-      if (item.questionAnswer === undefined) return jsonText(questions);
+      if (item.questionAnswer === undefined) return jsonText(item.questions);
       const attachmentsByQuestionId = Object.fromEntries(
         Object.entries(item.questionAnswer.attachmentsByQuestionId).flatMap(
           ([questionId, attachments]) =>
@@ -1366,7 +1447,7 @@ function turnItemText(item: OrchestrationV2TurnItem): string | null {
       return jsonText({
         answers: item.questionAnswer.answers,
         ...(Object.keys(attachmentsByQuestionId).length === 0 ? {} : { attachmentsByQuestionId }),
-        questions, // fork: inbox
+        questions: item.questions,
       });
     }
     case "file_change":
@@ -1412,7 +1493,7 @@ function turnItemText(item: OrchestrationV2TurnItem): string | null {
     case "feedback_request":
       return `Asked the user to approve a ${item.preview.kind} report about ${item.preview.subject} for the T3 team: ${item.feedbackStatus}.`;
     case "comma_draft": // fork: comma-drafts
-      return `Drafted a message to ${item.recipientName} in Comma (${forkCommaDraftState(item)}): ${item.text}`;
+      return forkCommaDraftText(item);
     case "handoff_request":
       return `Asked the user to move this thread${item.label === undefined ? "" : ` to ${item.label}`}: ${
         item.failure === undefined
@@ -1475,7 +1556,7 @@ function timelineItem(input: {
   readonly messagesByThreadId: ReadonlyMap<ThreadId, OrchestrationV2ThreadProjection["messages"]>;
 }): OrchestratorMcpThreadTimelineItem {
   const { item } = input.row;
-  const itemText = turnItemText(item);
+  const itemText = turnItemText(withoutItemCalendar(item)); // fork: inbox
   const text =
     itemText === null ? null : withoutWebhookUrlToken(itemText + input.pastedTextSources);
   const offset = textPageStart(text, input.textOffset ?? 0);
@@ -1609,7 +1690,7 @@ function timelineItemsWithinBudget(
  */
 function threadListRowsWithinBudget(
   envelope: Omit<OrchestratorMcpThreadListResult, "threads" | "nextCursor">,
-  rows: ReadonlyArray<OrchestratorMcpThreadListItem>,
+  rows: ReadonlyArray<OrchestratorMcpThreadListRow>,
 ): number {
   // The page ends with `null` or a cursor below `total`: count the wider of the two.
   let bytes = Math.max(
@@ -1978,7 +2059,20 @@ const make = Effect.gen(function* () {
       providers: withWorkspaceModels(input.providers, input.cwd),
     });
     if (instanceId === undefined) return resolved;
+    const cwd = input.cwd;
     return resolved.pipe(
+      // The folder can offer options, such as its own agents, that the machine's models lack.
+      Effect.catchIf(
+        (error) => error.code === "invalid_request" && input.target?.options !== undefined,
+        (error) =>
+          cwd === undefined
+            ? Effect.fail(error)
+            : scanWorkspace(instanceId, cwd, { modelsOnly: true }).pipe(
+                Effect.flatMap((providers) =>
+                  resolveTarget({ ...input, providers: withWorkspaceModels(providers, cwd) }),
+                ),
+              ),
+      ),
       Effect.catchIf(
         (error) => error.code === "provider_unavailable" || error.code === "model_unavailable",
         () =>
@@ -2152,16 +2246,22 @@ const make = Effect.gen(function* () {
       });
     }
 
-    const inheritsOptions =
-      instanceId === inheritedSelection.instanceId &&
-      (advertised?.slug ?? model) ===
-        (advertisedModel(provider, inheritedSelection.model)?.slug ?? inheritedSelection.model);
-    let options = inheritsOptions
-      ? knownOptions(
-          withLegacyUltracodeEffort(descriptors, inheritedSelection.options),
-          descriptors,
-        )
-      : undefined;
+    let options: ReadonlyArray<ProviderOptionSelection> | undefined;
+    if (selectsModel(inheritedSelection, provider, model)) {
+      options = knownOptions(
+        withLegacyUltracodeEffort(descriptors, inheritedSelection.options),
+        descriptors,
+      );
+    } else if (input.skipProjectEnablementFilter !== true) {
+      const settings = yield* serverSettings.getSettings.pipe(
+        Effect.mapError(() => failure("orchestration_error", "Unable to read server settings.")),
+      );
+      options = savedModelOptions(
+        resolveProjectSettings(settings, input.parent.thread.projectId).settings,
+        provider,
+        model,
+      );
+    }
     if (requestedOptions !== undefined || antigravityTarget !== undefined) {
       const selections = new Map(
         (requestedOptions?.length === 0 ? [] : (options ?? [])).map((selection) => [
@@ -4196,7 +4296,9 @@ const make = Effect.gen(function* () {
         }
       }
       const currentThreadId = parent?.thread.id ?? null;
-      const rows = page.map((shell) => listItemFromShell(scope, shell, nowMs));
+      const rows = page.map((shell) =>
+        threadListRowFor(scope, projectId, listItemFromShell(scope, shell, nowMs)),
+      );
       const kept = threadListRowsWithinBudget({ projectId, currentThreadId, total }, rows);
       // A page cut short for size resumes at the first thread left out.
       const leftOut = page.at(kept);

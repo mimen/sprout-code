@@ -29,7 +29,6 @@ import {
   type OrchestrationV2ServerCommand,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2CreationSource,
-  type OrchestrationV2MessageSender,
   type OrchestrationV2LinkedSender,
   type OrchestrationV2ThreadReference,
   type OrchestrationV2Run,
@@ -96,7 +95,6 @@ import {
   neverStarted,
 } from "./RestartBackgroundNote.ts";
 import { contextBoundaryOrdinal } from "./contextBoundary.ts";
-import { withVerifiedSender } from "../auth/messageSender.ts"; // fork: device-sender
 import * as LegacyV1ThreadImporter from "./legacy/LegacyV1ThreadImporter.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { ThreadWorktreeRestore } from "../workspace/restoreMissingWorktree.ts";
@@ -108,15 +106,13 @@ export type ThreadManagementSendMode = "auto" | "queue" | "steer" | "restart";
 export interface ThreadManagementProvenance {
   readonly createdBy: OrchestrationV2Actor;
   readonly creationSource: OrchestrationV2CreationSource;
-  readonly sender?: OrchestrationV2MessageSender;
+  readonly sender?: import("@t3tools/contracts/forkMessageSender").OrchestrationV2MessageSender; // fork: device-sender
 }
 
 export function withCreationProvenance(
   command: OrchestrationV2Command,
   { sender, ...provenance }: ThreadManagementProvenance,
 ): OrchestrationV2Command {
-  // fork: device-sender. A client cannot claim which device it is.
-  if (command.type === "message.dispatch") command = withVerifiedSender(command, sender);
   switch (command.type) {
     case "thread.create": {
       // Only the server can supply these fields when launching a thread.
@@ -131,7 +127,10 @@ export function withCreationProvenance(
       } = command;
       return { ...rest, ...provenance };
     }
-    case "message.dispatch":
+    case "message.dispatch": {
+      const { sender: _claimed, ...unclaimed } = command;
+      return { ...unclaimed, ...provenance, ...(sender === undefined ? {} : { sender }) };
+    }
     case "runtime-request.respond":
     case "thread.fork":
     case "thread.merge_back":
@@ -196,6 +195,8 @@ export interface ThreadManagementSendInput {
   readonly attachments: ReadonlyArray<ChatAttachment>;
   readonly modelSelection?: ModelSelection;
   readonly mode: ThreadManagementSendMode;
+  /** fork: inbox. A steer that finds no running turn fails, so its caller can leave a note instead. */
+  readonly forkOnlyRunning?: true;
   /** Start a new provider session; the orchestrator queues it instead of steering. */
   readonly freshContext?: boolean;
   /** Ask the run for a result as data matching this JSON Schema; it is queued, never steered. */
@@ -316,11 +317,10 @@ export class ThreadManagementNoSteerableRunError extends Schema.TaggedError<Thre
   "ThreadManagementNoSteerableRunError",
   {
     threadId: ThreadId,
-    mode: Schema.Literals(["steer", "restart"]),
   },
 ) {
   override get message(): string {
-    return `Thread ${this.threadId} has no running turn that can be ${this.mode === "steer" ? "steered" : "restarted"}.`;
+    return `Thread ${this.threadId} has no running turn that can be restarted.`;
   }
 }
 
@@ -1044,14 +1044,16 @@ const make = Effect.gen(function* () {
     }
     const steerableRun = mode === "queue" ? undefined : latestSteerableRun(target);
     const explicitSteer = mode === "steer" || mode === "restart";
-    const missingSteeringTarget = explicitSteer && steerableRun === undefined;
     // A command receipt outlives its target turn. Dispatch validates and replays it.
-    if (missingSteeringTarget && !(yield* hasReceipt(input.commandId))) {
-      return yield* new ThreadManagementNoSteerableRunError({
-        threadId: input.threadId,
-        mode,
-      });
+    const replaysWithoutTarget =
+      explicitSteer && steerableRun === undefined && (yield* hasReceipt(input.commandId));
+    const needsRun = mode === "restart" || input.forkOnlyRunning === true; // fork: inbox
+    if (needsRun && steerableRun === undefined && !replaysWithoutTarget) {
+      return yield* new ThreadManagementNoSteerableRunError({ threadId: input.threadId });
     }
+    // With nothing to steer, a steer starts or queues a turn as `auto` does. The intent lets
+    // dispatch do the same under the thread lock when the turn ends after this check.
+    const deliveryIntent = mode === "steer" && steerableRun === undefined ? "auto" : mode;
 
     let dispatchMode: Extract<
       OrchestrationV2Command,
@@ -1074,7 +1076,7 @@ const make = Effect.gen(function* () {
     // Turn start would fail on its own after the send reported success; a replay keeps its answer.
     // A live steer, a receipt replay without a target turn and a compaction need no workspace.
     if (
-      !missingSteeringTarget &&
+      !replaysWithoutTarget &&
       dispatchMode.type !== "steer_active" &&
       !isCompactionCommandMessage({
         role: "user",
@@ -1113,7 +1115,9 @@ const make = Effect.gen(function* () {
       ...(input.freshContext ? { freshContext: true } : {}),
       ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
       dispatchMode,
-      ...(mode === "auto" ? { deliveryIntent: "auto" } : {}),
+      ...((deliveryIntent === "auto" || deliveryIntent === "steer") && !input.forkOnlyRunning // fork: inbox
+        ? { deliveryIntent }
+        : {}),
       ...(mode === "queue" ? { explicitQueue: true as const } : {}),
       createdBy: input.createdBy,
       creationSource: input.creationSource,
@@ -2445,6 +2449,17 @@ const make = Effect.gen(function* () {
           : [],
       ),
     );
+    // A coordinator can have thousands of finished children; checking each one costs several reads.
+    const idleChildThreadIds = new Set(
+      subagents.some(
+        (task) =>
+          task.origin === "app_owned" &&
+          task.childThreadId !== null &&
+          !activeChildThreadIds.has(task.childThreadId),
+      )
+        ? yield* orchestrator.listIdleAppOwnedChildThreadIds(input.threadId)
+        : [],
+    );
     const stoppedChildThreadIds = new Set<ThreadId>();
     for (const task of subagents) {
       if (task.origin !== "app_owned") continue;
@@ -2487,6 +2502,7 @@ const make = Effect.gen(function* () {
       // Follow-up tasks reuse a child thread; walk its subtree only once.
       if (stoppedChildThreadIds.has(threadId)) continue;
       stoppedChildThreadIds.add(threadId);
+      if (idleChildThreadIds.has(threadId) && !activeChildThreadIds.has(threadId)) continue;
       yield* Effect.gen(function* () {
         let shouldStop = activeChildThreadIds.has(threadId);
         let hasAppOwnedChildren = true;

@@ -169,7 +169,6 @@ const runReactor = (
                 ? Effect.fail(
                     new ThreadManagementService.ThreadManagementNoSteerableRunError({
                       threadId: send.threadId,
-                      mode: "steer",
                     }),
                   )
                 : Ref.update(sends, (recorded) => [...recorded, send]).pipe(

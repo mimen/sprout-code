@@ -123,6 +123,7 @@ const make = Effect.gen(function* () {
             text: message.text,
             attachments: [],
             mode: "steer",
+            forkOnlyRunning: true,
             createdBy: "agent",
             creationSource: "mcp",
           })

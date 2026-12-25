@@ -33,6 +33,7 @@ import {
   OrchestrationV2UserInputQuestion,
 } from "@t3tools/contracts/orchestrationV2";
 import { readForkPullRequestEnding } from "@t3tools/contracts/forkInboxPullRequest";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -680,6 +681,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
 
   const readable = <A, E>(read: Effect.Effect<A, E>) =>
     read.pipe(
+      NodeSqliteClient.readOnly,
       Effect.tapError((cause) => Effect.logWarning("inbox: read failed", { cause })),
       Effect.mapError(() => new ForkInboxReadError({ message: "Could not read the Inbox." })),
     );

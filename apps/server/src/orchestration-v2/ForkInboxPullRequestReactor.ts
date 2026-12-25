@@ -13,6 +13,7 @@ import {
 } from "@t3tools/contracts/orchestrationV2";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -100,7 +101,7 @@ const readOpenReviews = Effect.fn("ForkInboxPullRequestReactor.read")(function* 
         AND json_extract(payload_json, '$.botId') IS NOT NULL
         AND json_extract(payload_json, '$.settledOverride') IS NOT 'settled'
         AND json_array_length(payload_json, '$.botReport.items') > 0`,
-  ]);
+  ]).pipe(NodeSqliteClient.readOnly);
   return [
     ...asked.flatMap((row): OpenReview[] => {
       const question = Option.getOrUndefined(decodeQuestion(row.question));

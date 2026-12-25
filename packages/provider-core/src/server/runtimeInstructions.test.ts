@@ -3,8 +3,8 @@ import { assert, describe, expect, it } from "@effect/vitest";
 import {
   buildRuntimeInstructions,
   PULL_REQUEST_LINKING_INSTRUCTIONS,
-  withUserDevice,
 } from "./runtimeInstructions.ts";
+import { withUserDevice } from "@t3tools/shared/forkUserDevice";
 
 describe("buildRuntimeInstructions", () => {
   it("lists a multi-folder thread's folders and leaves single-folder text unchanged", () => {

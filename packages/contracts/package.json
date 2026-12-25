@@ -41,6 +41,7 @@
     "./forkCalendar": "./src/forkCalendar.ts",
     "./forkCollab": "./src/forkCollab.ts",
     "./forkCommaDrafts": "./src/forkCommaDrafts.ts",
+    "./forkMessageSender": "./src/forkMessageSender.ts",
     "./forkFleetSearch": "./src/forkFleetSearch.ts",
     "./forkInbox": "./src/forkInbox.ts",
     "./forkInboxFacts": "./src/forkInboxFacts.ts",

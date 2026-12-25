@@ -1,10 +1,11 @@
 import { activeForkBotLimit } from "@t3tools/contracts/forkBots";
 import { CommandId, MessageId, RunId, type ThreadId } from "@t3tools/contracts/baseSchemas";
-import type {
-  OrchestrationV2ConversationMessage,
-  OrchestrationV2DomainEvent,
-  OrchestrationV2Run,
-  OrchestrationV2TurnItem,
+import {
+  idleCompactionOf,
+  type OrchestrationV2ConversationMessage,
+  type OrchestrationV2DomainEvent,
+  type OrchestrationV2Run,
+  type OrchestrationV2TurnItem,
 } from "@t3tools/contracts/orchestrationV2";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import * as Cause from "effect/Cause";
@@ -376,11 +377,12 @@ export const makeLayer = (options?: { readonly delaysMs?: ReadonlyArray<number> 
           const scope = reactorScope;
           if (!scope) return;
 
-          const { thread, runs, turnItems, runtimeRequests } = yield* projections.getThreadRecords(
-            input.threadId,
-            ["runs", "turnItems", "runtimeRequests"],
-            { turnItemRunIds: [input.runId] },
-          );
+          const { thread, runs, turnItems, runtimeRequests, messages } =
+            yield* projections.getThreadRecords(
+              input.threadId,
+              ["runs", "turnItems", "runtimeRequests", "messages"],
+              { turnItemRunIds: [input.runId] },
+            );
           if (
             !thread.botId ||
             thread.archivedAt !== null ||
@@ -390,12 +392,14 @@ export const makeLayer = (options?: { readonly delaysMs?: ReadonlyArray<number> 
             return;
           }
           // Queued messages wait behind limited work, so they must not stop it from moving.
-          if (ForkBotLimits.limitedForkBotRun({ thread, runs, turnItems }) !== null) {
+          if (ForkBotLimits.limitedForkBotRun({ thread, runs, turnItems, messages }) !== null) {
             return yield* requestSweep;
           }
           // What is queued behind the failure is about to start or be held; the retry looks again.
           const latest = latestRunOf(runs);
           if (!latest || latest.id !== input.runId || latest.status !== "failed") return;
+          const latestMessage = messages.find((message) => message.id === latest.userMessageId);
+          if (latestMessage !== undefined && idleCompactionOf(latestMessage) !== undefined) return;
           if (
             runtimeRequests.some(
               (req) => req.status === "pending" && req.responseCapability.type === "live",

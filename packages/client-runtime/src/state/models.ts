@@ -27,6 +27,7 @@ import type { M } from "gt-i18n";
 
 import { formatSubagentDisplayTitle } from "./subagentDisplay.ts";
 import type { EnvironmentConnectionPhase } from "../connection/presentation.ts";
+import { forkThreadShell, type ForkThreadShell } from "./forkThreadShell.ts"; // fork: bots, collab, inbox
 
 export interface EnvironmentProject extends OrchestrationProjectShell {
   readonly environmentId: EnvironmentId;
@@ -203,7 +204,8 @@ function threadRunStatusIsActive(status: ThreadRuntimeSummary["status"]): boolea
   );
 }
 
-export interface EnvironmentThreadShell {
+export interface EnvironmentThreadShell extends ForkThreadShell {
+  // fork: bots, collab, inbox
   readonly environmentId: EnvironmentId;
   /** Set only while `threadFollowsConnection`, so a phase change leaves idle rows as they are. */
   readonly connectionPhase?: EnvironmentConnectionPhase | undefined;
@@ -235,7 +237,6 @@ export interface EnvironmentThreadShell {
   readonly latestUserAuthoredMessageAt?: string | null;
   readonly hasPendingApprovals: boolean;
   readonly hasPendingUserInput: boolean;
-  readonly hasBlockingUserInput?: boolean; // fork: inbox
   readonly pendingUserInputAt?: string | null;
   readonly pendingSubagentRequest?: PendingSubagentRequest | null;
   /** Guest messages waiting for the owner to send or dismiss. */
@@ -262,17 +263,6 @@ export interface EnvironmentThreadShell {
     | null;
   readonly pinnedAt: string | null;
   readonly autoSettleDisabledAt?: string | null;
-  readonly botId: string | null; // fork: bots
-  readonly botReport?: import("@t3tools/contracts/forkBots").ForkBotReport | null; // fork: bots
-  readonly botReply?: import("@t3tools/contracts/forkBots").ForkBotReply | null; // fork: bots
-  readonly botChatAt?: string | null; // fork: bots
-  readonly botLimit?: import("@t3tools/contracts/forkBots").ForkBotLimit | null; // fork: bots
-  /** fork: bots. The bot thread that owns this one and keeps following it. */
-  readonly ownerBotThreadId?: import("@t3tools/contracts/baseSchemas").ThreadId | null;
-  /** fork: collab. The other bots that own it, equal to the first. */
-  readonly coOwnerBotThreadIds?: ReadonlyArray<import("@t3tools/contracts/baseSchemas").ThreadId>;
-  /** fork: bots. Another thread's agent sent the latest run's message. */
-  readonly latestRunAgentSent?: boolean;
   readonly pinOrderKey: string | null;
   readonly activeOrderKey: string | null;
   readonly activeOrderAt?: string | null;
@@ -433,12 +423,6 @@ export function presentThreadShell(
     ...(thread.latestUserAuthoredMessageAt === undefined
       ? {}
       : { latestUserAuthoredMessageAt: nullableIso(thread.latestUserAuthoredMessageAt) }),
-    // fork: inbox. Keep async questions discoverable without taking a running thread out of Working.
-    ...(!waitsOnUserAction &&
-    thread.pendingRuntimeRequest?.kind === "user_input" &&
-    thread.pendingRuntimeRequest.blocking === false
-      ? { hasBlockingUserInput: false }
-      : {}),
     hasPendingApprovals:
       thread.pendingRuntimeRequest !== null &&
       thread.pendingRuntimeRequest.kind !== "user_input" &&
@@ -469,14 +453,7 @@ export function presentThreadShell(
     limitRecovery: thread.limitRecovery ?? null,
     pinnedAt: nullableIso(thread.pinnedAt ?? null),
     autoSettleDisabledAt: nullableIso(thread.autoSettleDisabledAt ?? null),
-    botId: thread.botId ?? null, // fork: bots
-    ...(thread.botReport ? { botReport: thread.botReport } : {}), // fork: bots
-    ...(thread.botReply ? { botReply: thread.botReply } : {}), // fork: bots
-    ...(thread.botChatAt ? { botChatAt: thread.botChatAt } : {}), // fork: bots
-    ...(thread.botLimit ? { botLimit: thread.botLimit } : {}), // fork: bots
-    ...(thread.ownerBotThreadId ? { ownerBotThreadId: thread.ownerBotThreadId } : {}), // fork: bots
-    ...(thread.coOwnerBotThreadIds ? { coOwnerBotThreadIds: thread.coOwnerBotThreadIds } : {}), // fork: collab
-    ...(thread.latestRunAgentSent ? { latestRunAgentSent: true } : {}), // fork: bots
+    ...forkThreadShell(thread, waitsOnUserAction), // fork: bots, collab, inbox
     pinOrderKey: thread.pinOrderKey ?? null,
     activeOrderKey: thread.activeOrderKey ?? null,
     ...(thread.activeOrderAt === undefined

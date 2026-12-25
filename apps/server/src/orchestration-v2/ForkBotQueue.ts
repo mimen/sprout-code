@@ -4,6 +4,7 @@ import {
   type ForkBotQueueResult,
 } from "@t3tools/contracts/forkBots";
 import * as Effect from "effect/Effect";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
@@ -34,7 +35,7 @@ export const makeForkBotQueue = Effect.gen(function* () {
         AND deleted_at IS NULL
         AND json_extract(payload_json, '$.botId') IS NOT NULL
       ORDER BY settled, json_extract(payload_json, '$.botReport.reportedAt') DESC
-    `;
+    `.pipe(NodeSqliteClient.readOnly);
     const seen = new Set<string>();
     const entries: Array<ForkBotQueueEntry> = [];
     for (const row of rows) {

@@ -18,12 +18,13 @@ import {
   runMigrations,
 } from "./Migrations.ts";
 import { missingDatabaseError } from "./databaseMigrationHead.ts";
+import { upgradeFleetMessageSearch } from "../orchestration-v2/ForkFleetSearch.ts"; // fork: fleet-search
+import { ensureForkProjectionIndexes } from "../orchestration-v2/forkSqliteIndexes.ts"; // fork: bots
 import { initializeV2Database } from "./initializeV2Database.ts";
-import { withFleetMessageSearch } from "../orchestration-v2/ForkFleetSearch.ts"; // fork: fleet-search
 import * as ServerConfig from "../config.ts";
 import * as ServerOwnership from "../serverOwnership.ts";
 
-const WAL_SIZE_LIMIT_BYTES = 128 * 1024 * 1024;
+export const WAL_SIZE_LIMIT_BYTES = 128 * 1024 * 1024;
 
 export const SqliteClientLayer = Context.Reference<typeof NodeSqliteClient.layer>(
   "t3/persistence/Sqlite/SqliteClientLayer",
@@ -143,10 +144,12 @@ const makeLayerSetup = <E, R>(
           yield* sql`ANALYZE sqlite_schema;`;
         }
       }
+      yield* upgradeFleetMessageSearch(sql); // fork: fleet-search
+      yield* ensureForkProjectionIndexes(sql); // fork: bots
       lastSetup.durationMs = Math.max(0, (yield* Clock.currentTimeMillis) - startedAtMs);
       lastSetup.migrated = latest < BUILD_MIGRATION_HEAD;
     }).pipe(Effect.withSpan("Sqlite.setup")),
-  ).pipe(withFleetMessageSearch); // fork: fleet-search
+  );
 
 const layerSetup = makeLayerSetup(runMigrations());
 
