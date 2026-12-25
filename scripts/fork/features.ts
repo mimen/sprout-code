@@ -9,7 +9,7 @@ export interface Feature {
   readonly id: string;
   /** What Milad would miss. */
   readonly does: string;
-  /** The `fork: <label>` marks on its edits. */
+  /** The `fork: <label>` marks on its edits. Empty when it lives only in the fork's own files. */
   readonly labels: ReadonlyArray<string>;
   /** Narrows a label that covers several features. The first feature that matches an edit owns it. */
   readonly paths?: RegExp;

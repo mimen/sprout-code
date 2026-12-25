@@ -97,6 +97,10 @@ function lostFeatures(only: ReadonlyArray<string>, byFile = false): boolean {
 
   let missed = 0;
   for (const feature of features) {
+    if (feature.labels.length === 0) {
+      console.log(`OWN     ${feature.id}: only in the fork's own files, which no update touches`);
+      continue;
+    }
     const tests = feature.tests;
     const edits = withUses(root, "HEAD", editsOf(feature, owners), [...owners.keys()]);
     const run =
