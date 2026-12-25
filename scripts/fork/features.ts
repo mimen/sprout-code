@@ -237,6 +237,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${server}/mcp/forkBotInbox.test.ts`,
       `${server}/mcp/forkThreadOwners.test.ts`,
       `${server}/mcp/toolkits/thread/forkBots.test.ts`,
+      `${v2}/threadGroups.forkBots.test.ts`,
     ],
     also: [
       `${v2}/forkSqliteIndexes.test.ts`,
@@ -245,7 +246,6 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${v2}/ForkBotQueue.test.ts`,
       `${v2}/ForkBotReplyReactor.test.ts`,
       `${v2}/ThreadForkService.test.ts`,
-      `${v2}/threadGroups.forkBots.test.ts`,
       "apps/server/stories/ForkBotChat.story.ts",
       "apps/server/stories/ForkBotSessionContinuity.story.ts",
     ],
