@@ -1,6 +1,6 @@
 import { ForkInboxJump } from "./ForkInboxJump"; // fork: inbox
 import { ForkQuestionRow } from "./ForkQuestionCard"; // fork: inbox
-import { isForkQuestionEntry } from "./forkQuestionRows"; // fork: inbox
+import { answerFilesOnly, isForkQuestionEntry } from "./forkQuestionRows"; // fork: inbox
 import { TimelinePendingApprovalRow } from "./TimelinePendingApprovalRow";
 import { workEntryIconName } from "@t3tools/client-runtime/work-log/entry-icon";
 import { WorkLogDetails, WorkLogRow } from "./WorkLog";
@@ -368,9 +368,8 @@ export const SimpleWorkEntryRow = memo(function SimpleWorkEntryRow(props: WorkEn
       <ForkQuestionRow item={item}>
         {item.questionAnswer && (
           <QuestionAnswerHistory
-            answer={item.questionAnswer}
+            answer={answerFilesOnly(item.questionAnswer)}
             questions={item.questions}
-            attachmentsOnly
             hidden={false}
             revealRef={findRevealRef(() => {})}
           />
@@ -1010,13 +1009,11 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
 }
 
 function QuestionAnswerHistory({
-  attachmentsOnly, // fork: inbox
   answer,
   questions,
   hidden,
   revealRef,
 }: {
-  attachmentsOnly?: boolean; // fork: inbox
   answer: import("@t3tools/contracts/providerPolicy").UserInputAttachmentAnswerPayload;
   questions: ReturnType<typeof userInputRequestQuestions>;
   hidden: boolean;
@@ -1042,12 +1039,12 @@ function QuestionAnswerHistory({
       {entries.map((entry) => {
         return (
           <div key={entry.id} className="space-y-1">
-            {!attachmentsOnly && answer.questionTextById?.[entry.id] ? (
+            {answer.questionTextById?.[entry.id] ? (
               <p className="whitespace-pre-wrap text-sm text-muted-foreground">
                 {answer.questionTextById[entry.id]}
               </p>
             ) : null}
-            {!attachmentsOnly && entry.text ? (
+            {entry.text ? (
               <p className="ms-3 whitespace-pre-wrap text-sm text-muted-foreground">{entry.text}</p>
             ) : null}
             <div className="flex flex-wrap gap-2">

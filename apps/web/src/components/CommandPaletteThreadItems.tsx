@@ -1,4 +1,4 @@
-import { useForkPaletteBotItem } from "./CommandPalette.forkBots"; // fork: bots
+import { useForkBotItems } from "./CommandPalette.forkBots"; // fork: bots
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { findForMessageMatch, openThreadFindOnQuery } from "./chat/threadFindStore";
 import {
@@ -156,7 +156,6 @@ function useThreadActionItems(input: {
   const messages = useMessages();
   const gt = useGT();
   const threads = usePaletteThreadShells();
-  const forkBotItem = useForkPaletteBotItem(runThread); // fork: bots
   const { projectEnvironmentLocationById } = useEnvironmentLookups();
   const providerEntryByEnvironmentAndInstanceId = useAtomValue(
     providerEntryByEnvironmentAndInstanceIdAtom,
@@ -165,7 +164,6 @@ function useThreadActionItems(input: {
   return buildThreadActionItems(
     {
       threads,
-      forkBotItem, // fork: bots
       ...(projectEnvironmentLocationById.size > 1
         ? {
             environmentLabelOf: (thread: (typeof threads)[number]) =>
@@ -272,7 +270,11 @@ export function useCommandPaletteThreadItems(input: {
       params: buildThreadRouteParams(scopeThreadRef(thread.environmentId, thread.id)),
     });
   });
-  const threadItems = useThreadActionItems({ activeThread, runThread });
+  const threadItems = useForkBotItems(
+    useThreadActionItems({ activeThread, runThread }), // fork: bots
+    usePaletteThreadShells(),
+    runThread,
+  );
 
   const itemByValue = new Map(threadItems.map((item) => [item.value, item]));
   const itemForMatch = (match: EnvironmentThreadSearchMatch) =>
