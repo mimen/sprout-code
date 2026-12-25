@@ -13,6 +13,7 @@ vp run --filter @t3tools/desktop ensure:electron
 vp run --filter @t3tools/marketing typecheck
 node_modules/.bin/vp fmt --check --threads=4
 scripts/fork/lint.sh
+scripts/fork/phone-bundle.sh
 # Upstream's cross-architecture Windows probe test fails on macOS hosts at the base tag too.
 # The two Linux theme icon tests write T3Code.png and t3code.png, which are one file on macOS's case-insensitive filesystem.
 vp test run apps/desktop/src scripts/build-desktop-artifact.test.ts scripts/lib \

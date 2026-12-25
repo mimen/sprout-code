@@ -3820,7 +3820,7 @@ export const OrchestrationV2Command = Schema.Union([
     tag: ThreadTag,
     tagged: Schema.Boolean,
   }),
-  ...Fork.Commands, // fork: bots, collab, inbox
+  ...Fork.ClientCommands, // fork: bots, collab, inbox
   Schema.Struct({
     /** Joins a group (object) or leaves it (null). Rejected when the thread is not in `expectedGroup`. */
     type: Schema.Literal("thread.group.set"),

@@ -112,7 +112,7 @@ export const CommaDraftFields = { ...ForkCommaDraftFields, ...ForkInboxTalkField
 export const InternalCommands = [ForkInboxCommand, ForkCommaDraftRecordCommand] as const;
 
 /** Commands clients may send. */
-export const Commands = [
+export const ClientCommands = [
   Schema.Struct({
     type: Schema.Literal("thread.bot.set"),
     commandId: CommandId,
