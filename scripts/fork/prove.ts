@@ -131,6 +131,50 @@ function lostFeatures(only: ReadonlyArray<string>, byFile = false): boolean {
   return missed === 0;
 }
 
+/** Each worker takes up to 1.5 GB, and a machine that also runs other work kills what takes too much. */
+const testWorkers = () => {
+  // Outside Linux, free memory leaves out what the system would give back at once.
+  const free = NodeFS.existsSync("/proc/meminfo") ? NodeOS.freemem() : NodeOS.totalmem() / 2;
+  const fit = Math.min(free / 2 ** 30 / 2, NodeOS.availableParallelism() / 2, 6);
+  return Math.max(1, Math.floor(fit));
+};
+
+/**
+ * Every feature's tests, several files at once. One at a time they take over 20 minutes. Upstream
+ * does run server tests one at a time, because a busy machine can fail them side by side. So a file
+ * that did not pass runs again on its own, and that result counts.
+ */
+function featureTests(workers: number): boolean {
+  const files = [
+    ...new Set(FEATURES.flatMap((feature) => [...feature.tests, ...(feature.also ?? [])])),
+  ];
+  const first = runTests(root, files, workers, true);
+  const unsure = files.filter(
+    (path) =>
+      first.failed.some((name) => name.startsWith(`${path} > `)) ||
+      first.errors.some((error) => error.includes(path)),
+  );
+  // An error that names no file could come from any of them.
+  const anywhere =
+    first.errors.some((error) => error.startsWith("Unhandled")) ||
+    (first.errors.length > 0 && unsure.length === 0);
+  const again = anywhere ? files : unsure;
+  console.log(`${workers} files at a time: ${first.passed.size} passed, ${first.seconds} s`);
+  for (const name of first.skipped) console.log(`Skipped: ${name}`);
+  if (again.length === 0) {
+    console.log(`${first.passed.size} fork tests passed`);
+    return first.passed.size > 0;
+  }
+  for (const [name, reason] of first.reasons) console.log(`Not side by side: ${name}: ${reason}`);
+  for (const error of first.errors) console.log(`Not side by side: ${error}`);
+  const alone = runTests(root, again, 1);
+  for (const error of alone.errors) console.error(error);
+  for (const name of alone.failed) console.error(`${name}: ${alone.reasons.get(name)}`);
+  console.log(`${again.length} files again, one at a time: ${alone.passed.size} passed`);
+  console.log(`${new Set([...first.passed, ...alone.passed]).size} fork tests passed`);
+  return alone.passed.size > 0 && alone.errors.length === 0 && alone.failed.length === 0;
+}
+
 class ProofFailed extends Schema.TaggedError<ProofFailed>()("ProofFailed", {
   message: Schema.String,
 }) {}
@@ -197,19 +241,10 @@ const command = Command.make("prove").pipe(
           return answers.length === 0;
         }),
     ),
-    Command.make("feature-tests", {}, () =>
-      runTrial(() => {
-        const files = [
-          ...new Set(FEATURES.flatMap((feature) => [...feature.tests, ...(feature.also ?? [])])),
-        ];
-        if (files.length === 0) return false;
-        const result = runTests(root, files, 1);
-        for (const error of result.errors) console.error(error);
-        for (const name of result.failed) console.error(`${name}: ${result.reasons.get(name)}`);
-        for (const name of result.skipped) console.log(`Skipped: ${name}`);
-        console.log(`${result.passed.size} fork tests passed`);
-        return result.passed.size > 0 && result.errors.length === 0 && result.failed.length === 0;
-      }),
+    Command.make(
+      "feature-tests",
+      { workers: Flag.Int("workers").pipe(Flag.withDefault(testWorkers())) },
+      ({ workers }) => runTrial(() => featureTests(workers)),
     ),
     Command.make(
       "resume-once",
