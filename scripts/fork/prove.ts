@@ -162,7 +162,9 @@ const command = Command.make("prove").pipe(
         ];
         if (files.length === 0) return false;
         const result = runTests(root, files, 1);
-        for (const error of [...result.errors, ...result.failed]) console.error(error);
+        for (const error of result.errors) console.error(error);
+        for (const name of result.failed) console.error(`${name}: ${result.reasons.get(name)}`);
+        for (const name of result.skipped) console.log(`Skipped: ${name}`);
         console.log(`${result.passed.size} fork tests passed`);
         return result.passed.size > 0 && result.errors.length === 0 && result.failed.length === 0;
       }),
