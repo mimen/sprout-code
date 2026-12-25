@@ -58,7 +58,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/orchestration-v2/ProjectionStore.test.ts` | bots: `latestRunAgentSent` test, appended at the end; fleet-search: archived threads stay indexed |
 | `apps/mobile-nitro/src/features/keyboard/CommandPalette.tsx` | bots: show bot identity and filter the palette to bots; today: open Today |
 | `apps/mobile-nitro/src/features/keyboard/commandPaletteItems.ts` | bots: match bots by name, team and parent |
-| `apps/mobile-nitro/src/features/thread/ComposerCommandMenu.tsx` | bots: show bot icons on @ results |
+| `apps/mobile-nitro/src/features/thread/ComposerCommandMenu.tsx` | bots: show bot icons on @ results; settle-command: offers `/settle` |
 | `apps/mobile-nitro/src/state/preferences.logic.ts` | bots: keep or dismiss bot suggestions on the device |
 | `apps/mobile/src/features/keyboard/CommandPalette.tsx` | bots: show bot identity and filter the palette to bots; today: open Today |
 | `apps/mobile/src/features/keyboard/commandPaletteItems.ts` | bots: match bots by name, team and parent |
@@ -202,7 +202,6 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/web/src/hooks/useScratchProject.ts` | scratch-machine: a remembered machine wins over the primary environment for no-project threads |
 | `apps/web/src/hooks/useScratchProject.test.ts` | scratch-machine: injects the remembered machine and covers its precedence |
 | `apps/web/src/components/chat/useDraftEnvironmentRouting.ts` | scratch-machine: switching a no-project draft's machine remembers it |
-| `apps/web/src/components/ComposerPromptEditorTiptap.tsx` | inbox: share prompt typography between chat and request editors |
 | `apps/web/src/components/chat/ComposerAttachmentStrip.tsx` | inbox: allow attachment previews without snapshot or annotation actions |
 | `apps/web/src/components/chat/ComposerPrimaryActions.tsx` | inbox: use the shared reply and completion actions for human tasks |
 | `apps/web/src/components/chat/ChatComposer.tsx` | questions-button: renders `/q` and `/squeeze` beside attach, `/here` in a bot's thread, and sends it through the composer's submit path; inbox: name the question being answered, hold a reply that cannot be sent, and show what waits on the thread; settle-command: runs `/settle` |
@@ -326,7 +325,6 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/mobile-nitro/src/navigation/detailScreens.tsx` | inbox: registers the Inbox's four screens; today: register the briefing screen |
 | `apps/mobile-nitro/src/navigation/rootNavigation.ts` | inbox: where an Inbox link and an undone answer open; today: route links to Today |
 | `apps/mobile-nitro/src/state/threadList.ts` | inbox: exports every machine's connection, which the Inbox list reads |
-| `apps/mobile-nitro/src/ui/Icon.tsx` | inbox: the glyphs in `icons/forkInboxSymbols.ts` |
 | `apps/mobile/src/App.tsx` | inbox: `installForkInboxDelivery` sends saved answers |
 | `apps/mobile/src/Stack.tsx` | inbox: the Inbox's five routes; `bots/questions` opens it; today: bots/today opens the briefing |
 | `apps/mobile/src/components/ui/FilePreviewModal.android.tsx` | inbox: a Choose button when the pictures are a question's options |
@@ -338,17 +336,13 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/mobile-nitro/src/navigation/appLinks.test.ts` | inbox: `bots/questions` still leads to the Inbox |
 | `apps/mobile/modules/t3-native-controls/ios/T3NativeImageViewer.swift` | inbox: a Choose button when the pictures are a question's options |
 | `apps/server/src/orchestration-v2/EventSink.ts` | inbox: Undo reopens an item without the answer it recorded |
-| `apps/web/src/index.css` | inbox: the tint under words a bot changed |
 | `apps/server/src/orchestration-v2/WireProjection.ts` | inbox: a thread goes to clients with a count of its reports, not months of them; a question goes without its calendar, which only the opened Inbox item carries |
 | `packages/provider-core/src/server/McpProviderSessions.ts` | inbox: `findHtmlRender` reads a published page without consuming it, for the page a bot sends as a report |
 | `apps/mobile/src/features/threads/HtmlRenderWebView.tsx` | inbox: `forkPage` draws a report as tall as its page, so the screen scrolls it (`forkPageHeight.ts`) |
 | `apps/server/src/orchestration-v2/threadGroups.ts` | bots: `canShareGroup` excludes bot threads (`botId != null`) so bots do not auto-group launched or forked threads |
-| `apps/mobile-nitro/src/features/thread/ComposerCommandMenu.tsx` | settle-command: offers `/settle` |
 | `apps/mobile/src/features/threads/use-composer-command-menu.test.ts` | settle-command: verify `/settle` replaces a provider command of that name |
 | `apps/mobile/src/features/threads/use-composer-command-menu.ts` | settle-command: offers `/settle` |
 | `apps/web/src/components/chat/useComposerMenuItems.ts` | settle-command: offers `/settle` |
-| `apps/web/src/components/chat/useThreadLifecycle.tsx` | settle-command: shares the settle shortcut's action with `/settle` |
-| `apps/web/src/composer-logic.ts` | settle-command: adds `settle` to the built-in commands |
 | `docs/user/composer.md` | settle-command: documents `/settle` |
 | `packages/client-runtime/src/state/composerDispatch.test.ts` | settle-command: verify `/settle` runs in the composer |
 | `packages/client-runtime/src/state/composerDispatch.ts` | settle-command: `/settle` never queues or steers |
@@ -415,24 +409,14 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/mobile-nitro/ios/ReactNitroWidgets/WidgetModels.swift` | branding: show the fork name and mark in the activity widget |
 | `apps/mobile-nitro/ios/T3Intents/T3IntentDispatch.swift` | branding: name the app when opening a shortcut |
 | `apps/mobile-nitro/ios/T3Intents/T3Intents.swift` | branding: label App Shortcuts with the new name |
-| `apps/mobile-nitro/src/features/connection/WelcomeIntro.tsx` | branding: show the sprout and wordmark at first launch |
 | `apps/mobile-nitro/src/features/settings/AboutScreens.tsx` | branding: link to the fork and credit upstream in About |
-| `apps/mobile-nitro/src/widgets/subscriptionUsageSnapshot.ts` | branding: show the fork name and mark in the usage widget |
 | `apps/mobile/metro.config.js` | branding: apply fork copy and translation keys during mobile builds |
 | `apps/mobile/modules/t3-agent-notifications/android/src/main/res/drawable/agent_activity_mark.xml` | branding: draw the sprout on the Android activity widget |
 | `apps/mobile/modules/t3-composer-editor/android/src/main/java/expo/modules/t3composereditor/T3ComposerEditorModule.kt` | branding: use the fork name in native Android controls and prompts |
 | `apps/mobile/modules/t3-native-controls/android/src/main/java/expo/modules/t3nativecontrols/T3NativeControlsModule.kt` | branding: use the fork name in native Android controls and prompts |
 | `apps/mobile/plugins/withWidgetLogoAsset.cjs` | branding: supply the Pixel sprout to the widget extension |
 | `apps/mobile/src/components/CompactBrandTitle.tsx` | branding: use the fork wordmark in compact headers |
-| `apps/mobile/src/components/T3Wordmark.tsx` | branding: render the fork wordmark at the existing component boundary |
-| `apps/mobile/src/components/brandAssets.ts` | branding: route mobile art to the Pixel assets |
-| `apps/mobile/src/components/ui/WelcomeIntro.tsx` | branding: show the sprout and wordmark at first launch |
 | `apps/mobile/src/features/settings/SettingsAboutRouteScreen.tsx` | branding: link to the fork and credit upstream in About |
-| `apps/mobile/src/widgets/AgentActivity.tsx` | branding: show the fork name and mark in the activity widget |
-| `apps/mobile/src/widgets/AgentActivityWidget.tsx` | branding: show the fork name and mark in the activity widget |
-| `apps/mobile/src/widgets/SubscriptionUsage.android.tsx` | branding: show the fork name and mark in the usage widget |
-| `apps/mobile/src/widgets/SubscriptionUsage.tsx` | branding: show the fork name and mark in the usage widget |
-| `apps/mobile/src/widgets/subscriptionUsageSnapshot.ts` | branding: show the fork name and mark in the usage widget |
 | `apps/server/src/provider/codexAuthCallback.raw.html` | branding: identify the app on the Codex sign-in page |
 | `apps/server/src/speech/signIn.raw.html` | branding: identify the app on speech sign-in |
 | `apps/server/src/startup.raw.html` | branding: identify the app during startup |
@@ -478,6 +462,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/requestUrl.ts` | live-turn-guard: parse comma-separated and mixed-case `x-forwarded-proto` headers |
 | `apps/mobile-nitro/src/state/threadOutbox.ts` | live-turn-guard: mint a fresh `commandId` on chat retry and set `resendAfterSocketLoss: false` on outbox sends |
 | `apps/mobile/src/state/threadOutboxDelivery.ts` | live-turn-guard: set `resendAfterSocketLoss: false` on outbox new-thread sends |
+| `apps/mobile/src/state/threadOutboxDelivery.permissions.test.ts` | live-turn-guard: an outbox new-thread send must carry `resendAfterSocketLoss: false` |
 | `apps/server/src/workspace/WorkspaceFileSystem.ts` | live-turn-guard: reject writes to server-internal state and secrets paths via `isServerInternalPath` |
 | `apps/server/src/workspace/TaskFolders.ts` | live-turn-guard: compare canonicalized paths in `removeWorktree` so symlinked worktree aliases clean up task folders; lease sibling repositories in `locked` via `forkTaskFolderWorkspaceLease.ts` |
 | `apps/server/src/storageCleanup.ts` | live-turn-guard: clean parent root-scope checkpoint refs inside Git submodules before erasing scope rows via `forkSubmoduleCheckpointCleanup.ts`; lease all sibling repositories in `removeTaskFolder` via `forkTaskFolderWorkspaceLease.ts` and record `taskFolder.root` when kept |
