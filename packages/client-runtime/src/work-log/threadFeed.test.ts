@@ -112,6 +112,25 @@ it("keeps an MCP app call's tool activity beside its app card", () => {
   expect(activities[0]?.getFullDetail()).toContain("@type:view");
 });
 
+it("finds a draft the jump pill points to", () => {
+  const item: OrchestrationV2TurnItem = {
+    ...base("comma-draft:1", "2026-08-29T00:00:00.000Z", 1),
+    type: "comma_draft",
+    conversationId: "conversation",
+    draftId: "draft",
+    draftUpdatedAt: 1,
+    platform: "imessage",
+    recipientName: "Sam",
+    recipientAddress: "",
+    text: "Doors are at 9",
+    attachments: [],
+    url: "",
+    draftStatus: "open",
+  };
+  const feed = buildThreadFeed([projected(item, 0)]);
+  expect(feed.some((entry) => threadFeedEntryMatchesSource(entry, item.id))).toBe(true);
+});
+
 it("keeps historical plan detail accessible from its paged turn item", () => {
   const item = {
     ...base("historical-plan", "2026-08-29T00:00:00.000Z", 1),
@@ -163,25 +182,6 @@ it("finds text an agent sent with send_to_user by its item id", () => {
   };
   const feed = buildThreadFeed([projected(item, 0)]);
   expect(feed).toMatchObject([{ type: "sent-message", itemId: item.id, text: "Draft plan" }]);
-  expect(feed.some((entry) => threadFeedEntryMatchesSource(entry, item.id))).toBe(true);
-});
-
-it("finds a draft the jump pill points to", () => {
-  const item: OrchestrationV2TurnItem = {
-    ...base("comma-draft:1", "2026-08-29T00:00:00.000Z", 1),
-    type: "comma_draft",
-    conversationId: "conversation",
-    draftId: "draft",
-    draftUpdatedAt: 1,
-    platform: "imessage",
-    recipientName: "Sam",
-    recipientAddress: "",
-    text: "Doors are at 9",
-    attachments: [],
-    url: "",
-    draftStatus: "open",
-  };
-  const feed = buildThreadFeed([projected(item, 0)]);
   expect(feed.some((entry) => threadFeedEntryMatchesSource(entry, item.id))).toBe(true);
 });
 

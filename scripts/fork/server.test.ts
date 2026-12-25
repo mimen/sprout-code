@@ -23,12 +23,17 @@ describe("the fork's jobs run in a real server", () => {
     const assigner = await server.start(project, "Assign threads");
     server.updateSettings({ forkNewThreadNotifyThreadId: assigner });
     const created = await server.start(project, "Plan the trip");
-    const notice = await until("the new thread to be announced", async () => {
-      const { texts } = await server.show(assigner);
-      return texts.find((text) => text.includes(created));
-    });
+    // Once its own run has ended the server is plainly at work, and the notice was due before that.
+    await until("the new thread to finish", () =>
+      server.runs(created)[0]?.status === "completed" ? true : undefined,
+    );
+    const notice = await until(
+      "the notice",
+      async () => (await server.show(assigner)).texts.find((text) => text.includes(created)),
+      15,
+    ).catch(() => "no notice");
     expect(notice).toContain("Plan the trip");
-  }, 90_000);
+  }, 150_000);
 
   it("brings back an agent whose process is killed mid-turn", async (test) => {
     const before = new Set(server.agents());

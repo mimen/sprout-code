@@ -29,7 +29,6 @@ import {
   type OrchestrationV2ServerCommand,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2CreationSource,
-  type OrchestrationV2MessageSender,
   type OrchestrationV2LinkedSender,
   type OrchestrationV2ThreadReference,
   type OrchestrationV2Run,
@@ -107,7 +106,7 @@ export type ThreadManagementSendMode = "auto" | "queue" | "steer" | "restart";
 export interface ThreadManagementProvenance {
   readonly createdBy: OrchestrationV2Actor;
   readonly creationSource: OrchestrationV2CreationSource;
-  readonly sender?: OrchestrationV2MessageSender;
+  readonly sender?: import("@t3tools/contracts/forkMessageSender").OrchestrationV2MessageSender; // fork: device-sender
 }
 
 export function withCreationProvenance(

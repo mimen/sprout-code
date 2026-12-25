@@ -2,12 +2,13 @@ import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import type {
   OrchestrationV2AppThread,
-  OrchestrationV2PendingBackgroundTask,
+  OrchestrationV2ThreadHandoff,
+  OrchestrationV2ThreadShell,
 } from "@t3tools/contracts/orchestrationV2";
 import { isPullRequestWatchTask } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import type * as SqlClient from "effect/sql/SqlClient";
+import * as SqlClient from "effect/sql/SqlClient";
 
 const BOT_HANDOFF_REFUSAL = "Bot threads stay on their machine and cannot be moved.";
 
@@ -19,21 +20,42 @@ export const forkRefuseThreadHandoff = (
   thread: Pick<OrchestrationV2AppThread, "botId">,
 ): string | undefined => (thread.botId != null ? BOT_HANDOFF_REFUSAL : undefined);
 
-/** Classifies non-PR-watch background tasks that would keep mutating the source checkout. */
-const forkBackgroundWorkBlocker = (
-  tasks: ReadonlyArray<OrchestrationV2PendingBackgroundTask> | undefined,
-): "subagents" | "background" | null => {
-  if (!tasks || tasks.length === 0) return null;
-  if (tasks.some((task) => task.kind === "subagent")) return "subagents";
-  if (tasks.some((task) => !isPullRequestWatchTask(task))) return "background";
-  return null;
-};
+/**
+ * Why commands and monitors keep a thread here: they outlive their turn and still change the
+ * checkout a move would pack. Undefined while subagents run, which T3's own check names.
+ */
+export const forkBackgroundWork = <E, R>(
+  threads: {
+    readonly getThreadShell: (
+      threadId: ThreadId,
+    ) => Effect.Effect<Pick<OrchestrationV2ThreadShell, "pendingBackgroundTasks"> | null, E, R>;
+  },
+  threadId: ThreadId,
+) =>
+  threads.getThreadShell(threadId).pipe(
+    Effect.map((shell) => {
+      const tasks = shell?.pendingBackgroundTasks ?? [];
+      return tasks.every((task) => task.kind !== "subagent") &&
+        tasks.some((task) => !isPullRequestWatchTask(task))
+        ? BACKGROUND_WORK_STILL_RUNS
+        : undefined;
+    }),
+    Effect.orElseSucceed(() => undefined),
+  );
+
+type Handoff<State> = Extract<OrchestrationV2ThreadHandoff, { readonly state: State }>;
+
+/** A move that ended before it began, with why. */
+export const forkFailedMove = (
+  { acceptedAt: _a, projectId: _p, continuationPrompt: _c, ...handoff }: Handoff<"pending">,
+  lastError: string,
+): Handoff<"failed"> => ({ ...handoff, state: "failed", lastError });
 
 const MAX_IMPORTED_MESSAGE_CHARS = 200_000;
 const MAX_LISTED_ATTACHMENTS = 5;
 
 /** Preserves attachment-only messages and notes dropped attachments within the 200k import limit. */
-export const forkFormatImportedMessageText = (
+const forkFormatImportedMessageText = (
   text: string,
   attachments: ReadonlyArray<Pick<ChatAttachment, "name">>,
 ): string | null => {
@@ -50,17 +72,19 @@ export const forkFormatImportedMessageText = (
   return `${text.slice(0, budget)}\n\n${note}`;
 };
 
-export const forkBackgroundBlockerMessage = (
-  tasks: ReadonlyArray<OrchestrationV2PendingBackgroundTask> | undefined,
-  subagentsMessage: string,
-): string | null => {
-  const blocker = forkBackgroundWorkBlocker(tasks);
-  return blocker === "subagents"
-    ? subagentsMessage
-    : blocker === "background"
-      ? BACKGROUND_WORK_STILL_RUNS
-      : null;
-};
+/** Messages as the import takes them. One with neither words nor attachments keeps its empty text. */
+export const forkWithAttachmentNotes = <
+  Message extends {
+    readonly text: string;
+    readonly attachments: ReadonlyArray<Pick<ChatAttachment, "name">>;
+  },
+>(
+  messages: ReadonlyArray<Message>,
+) =>
+  messages.map((message) => ({
+    ...message,
+    text: forkFormatImportedMessageText(message.text, message.attachments) ?? "",
+  }));
 
 const forkLinkGoneMessage = (label: string): string =>
   `The link to ${label} is gone; a copy of this thread may already be running there. Re-link and try again, or dismiss to continue here.`;
@@ -105,7 +129,7 @@ const MAX_SCHEDULE_NOTICE_CHARS = 4_000;
 const MAX_SCHEDULE_PROMPT_CHARS = 240;
 
 /** Builds a bounded notice describing enabled schedules bound to a moving thread. */
-export const forkScheduleHandoffNotice = (
+const forkScheduleHandoffNotice = (
   sqlOpt: Option.Option<SqlClient.SqlClient>,
   threadId: ThreadId,
 ): Effect.Effect<string> => {
@@ -143,6 +167,12 @@ export const forkScheduleHandoffNotice = (
     Effect.orElseSucceed(() => ""),
   );
 };
+
+/** Reads those notices, or nothing where no database is provided. */
+export const forkScheduleNotices = Effect.map(
+  Effect.serviceOption(SqlClient.SqlClient),
+  (sql) => (threadId: ThreadId) => forkScheduleHandoffNotice(sql, threadId),
+);
 
 export const forkBuildContinuationPrompt = (
   continuation: string,

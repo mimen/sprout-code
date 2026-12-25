@@ -108,12 +108,6 @@ export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
         delegatedFrom: _delegatedFrom,
         launchedFrom: _launchedFrom,
         workflowRun: _workflowRun,
-        handoff: _handoff,
-        movedSubagentBranches: _movedSubagentBranches,
-        // The source's rewind is not the fork's to wait on.
-        rollbackRequestId: _rollbackRequestId,
-        // A side chat or a hidden fork joins no group, and no fork does while Thread groups is off.
-        group: _group,
         // fork: bots — bot state belongs only to the source thread, never its forks.
         botReport: _botReport,
         botReply: _botReply,
@@ -122,6 +116,12 @@ export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
         ownerBotThreadId: _ownerBotThreadId,
         coOwnerBotThreadIds: _coOwnerBotThreadIds, // fork: collab
         botInbox: _botInbox,
+        handoff: _handoff,
+        movedSubagentBranches: _movedSubagentBranches,
+        // The source's rewind is not the fork's to wait on.
+        rollbackRequestId: _rollbackRequestId,
+        // A side chat or a hidden fork joins no group, and no fork does while Thread groups is off.
+        group: _group,
         ...inherited
       } = input.sourceProjection.thread;
       const contextThreadId = input.sideChat ? null : sideChatContextThreadId(sourceLineage);

@@ -10,6 +10,7 @@ import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
   idleCompactionOf,
   type OrchestrationV2AppThread,
+  type OrchestrationV2Command,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2Run,
@@ -40,6 +41,9 @@ import * as ServerConfig from "../config.ts";
 import { isRestartContinuationDisabled } from "../forkLiveTurnGuard.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { isActiveRun } from "./CommandPolicy.ts";
+import { applyToProjection, type ProjectionStoreV2Shape } from "./ProjectionStore.ts";
+import type { ThreadCommandExecutor } from "./ThreadCommandExecutor.ts";
 
 const MINUTE_MS = 60_000;
 /** A limit reported without a reset is tried again after as long as it has lasted, within these. */
@@ -302,25 +306,16 @@ function forkBotPick(
     : selection;
 }
 
-export const makeOrchestratorBotRouting = <
-  P extends Pick<OrchestrationV2ThreadProjection, "thread" | "runs" | "turnItems" | "messages">,
-  InterruptErr,
-  CommandRef,
-  MappedErr,
->(
-  hasRunInterruptRequest: (
-    threadId: ThreadId,
-    runId: RunId,
-  ) => Effect.Effect<boolean, InterruptErr>,
-  forkBotLimits: ForkBotLimits["Service"] | undefined,
-  applyToProjection: (projection: P, event: OrchestrationV2DomainEvent) => P,
-  isActiveRun: (run: OrchestrationV2Run) => boolean,
+type Message = Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>;
+
+/** Where a bot's work goes, for the orchestrator. */
+export const makeOrchestratorBotRouting = Effect.fnUntraced(function* <MappedErr>(
+  projectionStore: Pick<ProjectionStoreV2Shape, "hasRunInterruptRequest">,
   mapDispatchError: (
-    command: CommandRef,
-  ) => <A>(
-    effect: Effect.Effect<A, InterruptErr | SqlError.SqlError>,
-  ) => Effect.Effect<A, MappedErr>,
-) => {
+    command: Message,
+  ) => <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, MappedErr, R>,
+) {
+  const forkBotLimits = Option.getOrUndefined(yield* Effect.serviceOption(ForkBotLimits));
   const placeForkBot = Effect.fnUntraced(function* (
     projection: Pick<OrchestrationV2ThreadProjection, "thread" | "runs" | "turnItems" | "messages">,
     pick: ModelSelection | undefined,
@@ -328,7 +323,8 @@ export const makeOrchestratorBotRouting = <
   ) {
     const limitedRun = limitedForkBotRun(projection);
     const owedRun =
-      limitedRun === null || (yield* hasRunInterruptRequest(projection.thread.id, limitedRun.id))
+      limitedRun === null ||
+      (yield* projectionStore.hasRunInterruptRequest(projection.thread.id, limitedRun.id))
         ? null
         : limitedRun;
     const placed = yield* (
@@ -340,21 +336,9 @@ export const makeOrchestratorBotRouting = <
       : { ...placed, owedRun, held: placed.waiting || owedRun !== null };
   });
 
-  const routeBotTurn = Effect.fnUntraced(function* <
-    C extends CommandRef & {
-      readonly threadId: ThreadId;
-      readonly messageId: string;
-      readonly modelSelection?: ModelSelection | undefined;
-      readonly idleCompaction?: unknown;
-      readonly manualContinuationOfRunId?: RunId | undefined;
-      readonly restartContinuationOfRunId?: RunId | undefined;
-      readonly usageLimitContinuationOfRunId?: RunId | undefined;
-      readonly steerFollowUpOfRunId?: RunId | undefined;
-    },
-    EmitErr,
-  >(
-    projection: P,
-    command: C,
+  const routeBotTurn = Effect.fnUntraced(function* <EmitErr>(
+    projection: OrchestrationV2ThreadProjection,
+    command: Message,
     emit: (
       event: Omit<OrchestrationV2DomainEvent, "id">,
     ) => Effect.Effect<OrchestrationV2DomainEvent, EmitErr>,
@@ -397,7 +381,44 @@ export const makeOrchestratorBotRouting = <
   });
 
   return { placeForkBot, routeBotTurn };
-};
+});
+type PlaceForkBot = Effect.Success<ReturnType<typeof makeOrchestratorBotRouting>>["placeForkBot"];
+
+/** Outside a turn nothing else moves a waiting bot, so its reactor calls this. */
+export const resumer = <E1, R1, E2, R2, E3, R3, Failure>(
+  threads: Pick<ThreadCommandExecutor["Service"], "withLock">,
+  tools: {
+    readonly placeForkBot: PlaceForkBot;
+    readonly readCommandProjection: (
+      threadId: ThreadId,
+      recent: { readonly omitOlderCompletedRuns: true; readonly keepRunIds: ReadonlyArray<RunId> },
+    ) => Effect.Effect<OrchestrationV2ThreadProjection, E1, R1>;
+    readonly writeSystemEvents: (events: ForkBotPlacement["events"]) => Effect.Effect<void, E2, R2>;
+    readonly startNextQueuedRun: (threadId: ThreadId) => Effect.Effect<unknown, E3, R3>;
+  },
+  failure: (threadId: ThreadId, cause: unknown) => Failure,
+) =>
+  Effect.fn("Orchestrator.resumeForkBot")(
+    function* (threadId: ThreadId) {
+      const projection = yield* tools.readCommandProjection(threadId, {
+        omitOlderCompletedRuns: true,
+        keepRunIds: [],
+      });
+      const { handoff } = projection.thread;
+      if (handoff !== undefined && handoff.state !== "failed") return null;
+      if (projection.runs.some(isActiveRun)) return null;
+      const queued = projection.runs.some(
+        (run) => run.status === "queued" && run.queueHeld !== true,
+      );
+      const bot = yield* tools.placeForkBot(projection, undefined, queued);
+      if (bot === null) return null;
+      yield* tools.writeSystemEvents(bot.events);
+      if (queued && !bot.held) yield* tools.startNextQueuedRun(threadId);
+      return bot;
+    },
+    (effect, threadId) =>
+      threads.withLock(threadId, effect).pipe(Effect.mapError((cause) => failure(threadId, cause))),
+  );
 
 export interface ForkBotPlacement {
   /** The thread as the next run needs it: its selection, and the marker that explains it. */

@@ -2913,8 +2913,8 @@ export function makeClaudeQueryOptions(input: {
   readonly sdkSettings?: string | ClaudeSdkSettings;
   readonly environment?: NodeJS.ProcessEnv;
   readonly mcpServers?: ClaudeQueryOptions["mcpServers"];
-  readonly agentFeedback?: AgentFeedbackMode;
   readonly botInstructions?: string | undefined; // fork: bots
+  readonly agentFeedback?: AgentFeedbackMode;
   /** The thread's T3 MCP session holds the `preview` capability. */
   readonly browserToolsAvailable?: boolean;
   /** The thread's T3 MCP session holds the `device` capability. */
@@ -3204,7 +3204,6 @@ export const CLAUDE_READ_ONLY_T3_MCP_ALLOWED_TOOLS: ReadonlyArray<string> = [
   "mcp__t3-code__t3_background_wait",
   "mcp__t3-code__t3_thread_list",
   "mcp__t3-code__t3_thread_wait",
-  "mcp__t3-code__t3_list_requests", // fork: inbox
   "mcp__t3-code__t3_worktree_status",
   "mcp__t3-code__t3_worktree_list",
   "mcp__t3-code__t3_project_list",
@@ -3221,6 +3220,7 @@ export const CLAUDE_READ_ONLY_T3_MCP_ALLOWED_TOOLS: ReadonlyArray<string> = [
   "mcp__t3-code__send_to_user",
   "mcp__t3-code__t3_submit_output",
   "mcp__t3-code__t3_bot_status", // fork: bots
+  "mcp__t3-code__t3_list_requests", // fork: inbox
 ];
 
 // The name this adapter registers T3's MCP server under, and so the one Claude gives for it.

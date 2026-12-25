@@ -44,7 +44,7 @@ import { openThreadHandoffDialog, readCanMoveThreads } from "../state/threadHand
 import { threadEnvironment } from "../state/threads";
 import { threadTriagePermitted, useOrchestrationCommand } from "../state/use-orchestration-command";
 import { readEnvironmentScope } from "../state/session";
-import { readForkBotMenuState, useForkBotMenuHandler } from "../state/forkBots"; // fork: bots
+import { useForkHeaderMenu } from "../state/forkBotMenu"; // fork: bots
 import {
   readEnvironmentServerConfigLoaded,
   readEnvironmentSupportsAutoSettleOptOut,
@@ -91,6 +91,7 @@ export function useThreadActionMenu(input: {
   const { threadRef, projectCwd, onStartRename, onFind, canShareWithGuest, shortcutLabel } = input;
   const router = useRouter();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
+  const withForkBots = useForkHeaderMenu(); // fork: bots
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
   const {
     settleThread,
@@ -105,7 +106,6 @@ export function useThreadActionMenu(input: {
     markThreadUnread,
     turnThreadIntoProject,
   } = useThreadActions();
-  const handleForkBotMenu = useForkBotMenuHandler(); // fork: bots
   const setThreadGroups = useSetThreadGroups();
   const regenerateThreadTitle = useOrchestrationCommand(threadEnvironment.regenerateTitle, {
     reportFailure: false,
@@ -176,7 +176,6 @@ export function useThreadActionMenu(input: {
           threadCanStartHandoff(thread.handoff) && readCanMoveThreads(threadRef.environmentId),
         canTurnIntoProject: canTurnThreadIntoProject(threadRef),
         ...(shortcutLabel ? { shortcutLabel } : {}),
-        forkBots: readForkBotMenuState(threadRef.environmentId, thread.botId, threadRef.threadId), // fork: bots
       },
       m,
     );
@@ -196,7 +195,6 @@ export function useThreadActionMenu(input: {
         );
         return;
       }
-      if (await handleForkBotMenu(threadRef, thread, action)) return; // fork: bots
       if (action.startsWith("snooze:")) {
         const preset =
           action === "snooze:custom"
@@ -441,7 +439,7 @@ export function useThreadActionMenu(input: {
           return;
       }
     };
-    return { items, run };
+    return withForkBots({ items, run }, threadRef, thread); // fork: bots
   };
 
   const openMenu = (position: { x: number; y: number }, source?: ContextMenuSource) => {

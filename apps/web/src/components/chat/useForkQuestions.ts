@@ -11,7 +11,7 @@ import {
   type QuestionReplyEvent,
 } from "@t3tools/client-runtime/state/thread-requests";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
-import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useGT } from "gt-react";
 import { createContext, useLayoutEffect, useState, type RefObject } from "react";
@@ -32,6 +32,7 @@ import {
   moveReplyToMessage,
   readQuestionReply,
   requestHoldsText,
+  scopeToRequest,
   useQuestionReplies,
   useSentAnswers,
 } from "./forkQuestionDrafts";
@@ -192,9 +193,12 @@ export function useForkQuestions(input: {
       focus();
     }),
     /** Emptying a reply that can no longer be sent lets go of it. */
-    onReplyChange: useStableCallback(() => {
-      if (conflict) sync();
-    }),
+    replyChanges:
+      (change: (questionId: string, value: string) => void) =>
+      (questionId: string, value: string) => {
+        change(questionId, value);
+        if (conflict) sync();
+      },
   };
 }
 
@@ -208,3 +212,53 @@ export type ForkQuestions = ReturnType<typeof useForkQuestions> & {
 };
 
 export const ForkQuestionsContext = createContext<ForkQuestions | null>(null);
+
+/** A callback that hands the composer back first, for something only a message can carry. */
+export const useReleasingReply = <Args extends ReadonlyArray<unknown>, Result>(
+  forkQuestions: Pick<ReturnType<typeof useForkQuestions>, "release">,
+  callback: (...args: Args) => Result,
+) =>
+  useStableCallback((...args: Args) => {
+    forkQuestions.release();
+    return callback(...args);
+  });
+
+interface DraftScope {
+  readonly environmentId: EnvironmentId;
+  readonly activeThreadId: ThreadId | null;
+}
+
+/** Answering from a question's own card, with the composer's handlers pointed at that card. */
+export function useForkCardAnswers<Scope extends DraftScope>(
+  forkQuestions: Pick<ReturnType<typeof useForkQuestions>, "attach" | "explainHeld">,
+  draftScope: Scope,
+  handlers: {
+    readonly select: (
+      questionId: string,
+      value: string,
+      scope: ReturnType<typeof scopeToRequest<Scope>>,
+    ) => boolean;
+    readonly advance: (
+      taskClick: ForkTaskClick | undefined,
+      scope: ReturnType<typeof scopeToRequest<Scope>>,
+    ) => void;
+  },
+) {
+  const { environmentId, activeThreadId } = draftScope;
+  return {
+    onSelect: useStableCallback((request: PendingUserInput, questionId: string, value: string) => {
+      if (
+        !forkQuestions.attach(request) &&
+        activeThreadId &&
+        requestHoldsText({ environmentId, threadId: activeThreadId }, request)
+      ) {
+        forkQuestions.explainHeld();
+        return false;
+      }
+      return handlers.select(questionId, value, scopeToRequest(draftScope, request));
+    }),
+    onAnswer: useStableCallback((request: PendingUserInput, taskClick?: ForkTaskClick) =>
+      handlers.advance(taskClick, scopeToRequest(draftScope, request)),
+    ),
+  };
+}

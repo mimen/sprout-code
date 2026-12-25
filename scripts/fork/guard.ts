@@ -78,7 +78,11 @@ export function guard(
   if (oldUpstream === newUpstream)
     return { before: release, lost: undefined, explained: new Map() };
   const reasons = explained(cwd, before, "HEAD");
-  const lost = lostEdits(cwd, { before, after: "HEAD", oldUpstream, newUpstream });
+  const lost = lostEdits(
+    cwd,
+    { before, after: "HEAD", oldUpstream, newUpstream },
+    { inPlace: true },
+  );
   return {
     before,
     lost: lost.filter(({ edit }) => !isExplained(reasons, edit)),
@@ -90,6 +94,9 @@ const WHY: Record<LostEdit["reason"], string> = {
   gone: "is gone",
   "file-gone": "went with its file, which upstream removed",
   "old-lines-back": "is there, but so is the upstream code it replaced",
+  displaced: "is in the file, but not where it was, though upstream did not touch that spot",
+  twice: "is there twice",
+  changed: "reads differently, or the code around it does, though upstream did not touch that spot",
 };
 
 function main() {

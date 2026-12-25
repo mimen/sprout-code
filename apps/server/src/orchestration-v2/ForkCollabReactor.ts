@@ -16,6 +16,7 @@ import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
 import { forkParked } from "../serverActivation.ts";
+import * as ForkBots from "./ForkBots.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 
@@ -34,6 +35,16 @@ export function forkCollabInstructions(
     "</collab>",
   ].join("\n");
 }
+
+/** What a turn on this thread is told besides its message: a bot's brief, or how to share a thread. */
+export const forkTurnInstructions = Effect.fn("ForkCollab.turnInstructions")(function* (
+  bots: Parameters<typeof ForkBots.forkBotInstructions>[0],
+  thread: OrchestrationV2AppThread,
+) {
+  const botInstructions =
+    (yield* ForkBots.forkBotInstructions(bots, thread.botId)) ?? forkCollabInstructions(thread);
+  return botInstructions === undefined ? {} : { botInstructions };
+});
 
 const collabNote = (thread: Pick<OrchestrationV2AppThread, "id" | "title">, settled: boolean) =>
   settled

@@ -1,6 +1,4 @@
-import { ForkInboxJump } from "./ForkInboxJump"; // fork: inbox
-import { ForkQuestionRow } from "./ForkQuestionCard"; // fork: inbox
-import { isForkQuestionEntry } from "./forkQuestionRows"; // fork: inbox
+import { forkWorkRow } from "./forkWorkRow"; // fork: inbox
 import { TimelinePendingApprovalRow } from "./TimelinePendingApprovalRow";
 import { workEntryIconName } from "@t3tools/client-runtime/work-log/entry-icon";
 import { WorkLogDetails, WorkLogRow } from "./WorkLog";
@@ -356,28 +354,8 @@ function rowRelatedThreads(
 
 export const SimpleWorkEntryRow = memo(function SimpleWorkEntryRow(props: WorkEntryRowProps) {
   const item = props.workEntry.projectedItem?.item;
-  if (
-    props.workEntry.id.startsWith("item:fork:inbox:") &&
-    props.workEntry.id.endsWith(":delivery")
-  ) {
-    return <ForkInboxJump id={props.workEntry.id} topic={props.workEntry.label} />;
-  }
-  // fork: inbox
-  if (item?.type === "user_input_request" && isForkQuestionEntry(props.workEntry)) {
-    return (
-      <ForkQuestionRow item={item}>
-        {item.questionAnswer && (
-          <QuestionAnswerHistory
-            answer={item.questionAnswer}
-            questions={item.questions}
-            attachmentsOnly
-            hidden={false}
-            revealRef={findRevealRef(() => {})}
-          />
-        )}
-      </ForkQuestionRow>
-    );
-  }
+  const forkRow = forkWorkRow(props.workEntry, QuestionAnswerHistory); // fork: inbox
+  if (forkRow) return forkRow;
   const childThreadId =
     item?.type === "notification" ? notificationChildThreadId(item.source) : undefined;
   if (item?.type !== "notification" || childThreadId === undefined) {
@@ -1010,13 +988,11 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
 }
 
 function QuestionAnswerHistory({
-  attachmentsOnly, // fork: inbox
   answer,
   questions,
   hidden,
   revealRef,
 }: {
-  attachmentsOnly?: boolean; // fork: inbox
   answer: import("@t3tools/contracts/providerPolicy").UserInputAttachmentAnswerPayload;
   questions: ReturnType<typeof userInputRequestQuestions>;
   hidden: boolean;
@@ -1042,12 +1018,12 @@ function QuestionAnswerHistory({
       {entries.map((entry) => {
         return (
           <div key={entry.id} className="space-y-1">
-            {!attachmentsOnly && answer.questionTextById?.[entry.id] ? (
+            {answer.questionTextById?.[entry.id] ? (
               <p className="whitespace-pre-wrap text-sm text-muted-foreground">
                 {answer.questionTextById[entry.id]}
               </p>
             ) : null}
-            {!attachmentsOnly && entry.text ? (
+            {entry.text ? (
               <p className="ms-3 whitespace-pre-wrap text-sm text-muted-foreground">{entry.text}</p>
             ) : null}
             <div className="flex flex-wrap gap-2">

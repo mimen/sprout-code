@@ -45,8 +45,7 @@ import {
   ProviderOptionSelections,
 } from "./model.ts";
 import { ModelSelection } from "./modelSelection.ts";
-import { FORK_BOT_DEFAULT_FALLBACKS } from "./forkBots.ts"; // fork: bots
-import { FORK_TEXT_GENERATION_DEFAULT_FALLBACKS } from "./forkTextGeneration.ts"; // fork: text-generation-fallbacks
+import * as Fork from "./forkSettings.ts"; // fork: bots, new-thread-notify, text-generation-fallbacks
 import { ProjectScript, type ProjectMutation } from "./project.ts";
 import { DEFAULT_RUNTIME_MODE, RuntimeMode } from "./providerPolicy.ts";
 import { BrowserProfile, BrowserProfileId, DEFAULT_BROWSER_PROFILE_ID } from "./browserProfile.ts";
@@ -637,14 +636,10 @@ export const ClientSettingsSchema = Schema.Struct({
   threadDetailsOrder: Schema.Array(Schema.String).pipe(
     Schema.withDecodingDefault(Effect.succeed([])),
   ),
+  ...Fork.ClientFields, // fork: bots
   // Sidebar thread row item ids per line ("top", "title", "bottom", "hidden"). Ids missing from
   // every line use the client's default line, so new items appear and unknown ids survive a downgrade.
   sidebarRowLayout: Schema.Record(Schema.String, Schema.Array(Schema.String)).pipe(
-    Schema.withDecodingDefault(Effect.succeed({})),
-  ),
-  // fork: bots. The bot rows' own layout, stored like `sidebarRowLayout`. V2 dropped layouts saved
-  // against the first, three-line default.
-  forkBotRowLayoutV2: Schema.Record(Schema.String, Schema.Array(Schema.String)).pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
   // When `sidebarRowLayout` last changed here or by an agent; only newer agent sets apply.
@@ -1551,18 +1546,7 @@ export const ServerSettings = Schema.Struct({
   ),
 
   worktreesDirectory: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
-  /** fork: bots. Folder of bot briefs, one `<botId>.md` each; empty turns bots off. */
-  forkBotsDirectory: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
-  /** fork: bots. Where a bot runs while its subscription is limited, in order; empty waits. */
-  forkBotFallbacks: Schema.Array(ModelSelection).pipe(
-    Schema.withDecodingDefault(Effect.succeed([...FORK_BOT_DEFAULT_FALLBACKS])),
-  ),
-  /** fork: bots. The hub every bot run is posted to; empty turns posting off. */
-  forkBotHubUrl: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
-  /** fork: bots. The hub bearer, or an `op://` reference the server reads with `op read`. */
-  forkBotHubBearer: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
-  /** fork: new-thread-notify. The thread told of each new top-level thread; empty turns it off. */
-  forkNewThreadNotifyThreadId: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+  ...Fork.ServerFields, // fork: bots, new-thread-notify, text-generation-fallbacks
   /** macOS only, Labs beta: clone new worktrees from a cached checkout instead of writing every file. */
   fastWorktreeCheckout: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /** Labs: deletes tool calls and reasoning of idle threads, and tool output from before a compaction. */
@@ -1777,10 +1761,6 @@ export const ServerSettings = Schema.Struct({
         ],
       }),
     ),
-  ),
-  /** fork: text-generation-fallbacks. Backup models tried in order when the primary text generation model is unavailable, out of usage, or fails. */
-  forkTextGenerationFallbacks: Schema.Array(ModelSelection).pipe(
-    Schema.withDecodingDefault(Effect.succeed([...FORK_TEXT_GENERATION_DEFAULT_FALLBACKS])),
   ),
   threadTitleInstructions: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
   branchNamingMode: BranchNamingMode.pipe(
@@ -2400,12 +2380,7 @@ export const ServerSettingsPatch = Schema.Struct({
     }),
   ),
   worktreesDirectory: Schema.optionalKey(TrimmedString),
-  // fork: bots. Where bot briefs live, and the hub their runs are posted to.
-  forkBotsDirectory: Schema.optionalKey(TrimmedString),
-  forkBotFallbacks: Schema.optionalKey(Schema.Array(ModelSelection)),
-  forkBotHubUrl: Schema.optionalKey(TrimmedString),
-  forkBotHubBearer: Schema.optionalKey(TrimmedString),
-  forkNewThreadNotifyThreadId: Schema.optionalKey(TrimmedString), // fork: new-thread-notify
+  ...Fork.ServerPatchFields, // fork: bots, new-thread-notify, text-generation-fallbacks
   fastWorktreeCheckout: Schema.optionalKey(Schema.Boolean),
   deleteOldToolCalls: Schema.optionalKey(Schema.Boolean),
   responseStreamingMode: Schema.optionalKey(ResponseStreamingMode),
@@ -2519,7 +2494,6 @@ export const ServerSettingsPatch = Schema.Struct({
   addProjectBaseDirectory: Schema.optionalKey(TrimmedString),
   ghqCloneLayout: Schema.optionalKey(Schema.Boolean),
   textGenerationModelSelection: Schema.optionalKey(ModelSelectionPatch),
-  forkTextGenerationFallbacks: Schema.optionalKey(Schema.Array(ModelSelection)), // fork: text-generation-fallbacks
   threadTitleInstructions: Schema.optionalKey(TrimmedString),
   branchNamingMode: Schema.optionalKey(BranchNamingMode),
   branchNamePrefix: Schema.optionalKey(TrimmedString),

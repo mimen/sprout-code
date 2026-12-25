@@ -1,6 +1,3 @@
-import { forkThreadTaskAnswers, type ForkTaskClick } from "./forkThreadTask"; // fork: inbox
-import { useForkQuestions } from "./useForkQuestions"; // fork: inbox
-import { replyWasKept, requestHoldsText, settleSentAnswer } from "./forkQuestionDrafts"; // fork: inbox
 import { useMessages, msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
@@ -29,6 +26,9 @@ import {
   type DraftId,
   useComposerDraftStore,
 } from "../../composerDraftStore";
+import { type ForkTaskClick, withForkTaskAnswers } from "./forkThreadTask"; // fork: inbox
+import { useForkCardAnswers, useForkQuestions } from "./useForkQuestions"; // fork: inbox
+import { replyWasKept, scopeToRequest, settleSentAnswer } from "./forkQuestionDrafts"; // fork: inbox
 import { useStableCallback } from "../../hooks/useStableCallback";
 import {
   getUploadedAttachments,
@@ -585,26 +585,29 @@ export function usePendingThreadRequests(input: {
     }));
   };
 
+  const forkAttached = scopeToRequest(draftScope, activePendingUserInput); // fork: inbox
   const onSelectActivePendingUserInputOption = (
     questionId: string,
     optionValue: string,
-    request = activePendingUserInput, // fork: inbox
+    { activePendingUserInput, activePendingRequestKey, draftScope } = forkAttached, // fork: inbox
   ) => {
-    if (!request) {
+    if (!activePendingUserInput) {
       return false;
     }
-    const requestKey = userInputDraftKey(environmentId, activeThreadId, request.requestId); // fork: inbox
     // The option replaces the custom answer. Anything typed there is the user's text, so it
     // goes back to the thread draft instead of vanishing, with what was attached to it.
-    const displacedAnswer = readPendingUserInputDraft({
-      ...draftScope,
-      activePendingUserInput: request,
-    }).activePendingDraftAnswers[questionId]?.customAnswer;
+    const displacedAnswer =
+      readPendingUserInputDraft(draftScope).activePendingDraftAnswers[questionId]?.customAnswer;
     const currentPrompt =
       useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.prompt ?? "";
     const nextPrompt = carryDisplacedCustomAnswerIntoPrompt(currentPrompt, displacedAnswer);
     const questionTarget = activeThreadId
-      ? questionAttachmentDraftId(environmentId, activeThreadId, request.requestId, questionId)
+      ? questionAttachmentDraftId(
+          environmentId,
+          activeThreadId,
+          activePendingUserInput.requestId,
+          questionId,
+        )
       : null;
     // The answer can be attachments alone, so they leave the question with or without text.
     // Without room for them the option is not taken: they would be sent with it.
@@ -627,7 +630,7 @@ export function usePendingThreadRequests(input: {
       setComposerDraftPrompt(composerDraftTarget, nextPrompt);
       displacedAnswers.current.push({
         draft: displacedDraftKey,
-        key: `${requestKey}:${questionId}`,
+        key: `${activePendingRequestKey}:${questionId}`,
         text: displacedAnswer ?? "",
         attachmentIds,
       });
@@ -650,25 +653,29 @@ export function usePendingThreadRequests(input: {
       }
     }
     setPendingUserInputAnswersByRequestId((existing) => {
-      const question = request.questions.find((entry) => entry.id === questionId);
+      const question = activePendingUserInput.questions.find((entry) => entry.id === questionId);
       if (!question) {
         return existing;
       }
 
       return {
         ...existing,
-        [requestKey]: {
-          ...existing[requestKey],
+        [activePendingRequestKey]: {
+          ...existing[activePendingRequestKey],
           [questionId]: togglePendingUserInputOptionSelection(
             question,
-            existing[requestKey]?.[questionId],
+            existing[activePendingRequestKey]?.[questionId],
             optionValue,
           ),
         },
       };
     });
     // fork: inbox. The composer may be holding a message instead of this reply.
-    if (request !== activePendingUserInput && !forkQuestions.attach(request)) return true;
+    if (
+      activePendingUserInput !== forkAttached.activePendingUserInput &&
+      !forkQuestions.attach(activePendingUserInput)
+    )
+      return true;
     promptRef.current = "";
     composerRef.current?.resetCursorState({ cursor: 0 });
     return true;
@@ -734,23 +741,22 @@ export function usePendingThreadRequests(input: {
 
   // fork: inbox
   const onChangeActivePendingUserInputCustomAnswer = useStableCallback(
-    (questionId: string, value: string) => {
-      setActivePendingUserInputCustomAnswer(questionId, value);
-      forkQuestions.onReplyChange();
-    },
+    forkQuestions.replyChanges(setActivePendingUserInputCustomAnswer),
   );
 
   const onAdvanceActivePendingUserInput = (
     taskClick?: ForkTaskClick,
-    request = activePendingUserInput,
+    { activePendingUserInput, draftScope } = forkAttached, // fork: inbox
   ) => {
-    // fork: inbox
-    if (!request || request.responseCapability === "not_resumable") return;
-    if (request === forkQuestions.attached && forkQuestions.conflict) return;
-    const { activePendingProgress, activePendingResolvedAnswers } = readPendingUserInputDraft({
-      ...draftScope,
-      activePendingUserInput: request,
-    });
+    if (!activePendingUserInput || activePendingUserInput.responseCapability === "not_resumable") {
+      return;
+    }
+    if (activePendingUserInput === forkQuestions.attached && forkQuestions.conflict) return; // fork: inbox
+    const { activePendingProgress, activePendingResolvedAnswers } = withForkTaskAnswers(
+      readPendingUserInputDraft(draftScope), // fork: inbox
+      activePendingUserInput,
+      taskClick,
+    );
     if (!activePendingProgress) return;
     if (
       activeThreadId &&
@@ -759,7 +765,7 @@ export function usePendingThreadRequests(input: {
         questionAttachmentDraftId(
           environmentId,
           activeThreadId,
-          request.requestId,
+          activePendingUserInput.requestId,
           activePendingProgress.activeQuestion.id,
         ),
         m,
@@ -773,20 +779,14 @@ export function usePendingThreadRequests(input: {
         hasActiveVoiceInputForQuestionRequest(
           environmentId,
           activeThreadId,
-          request.requestId,
-          request.questions,
+          activePendingUserInput.requestId,
+          activePendingUserInput.questions,
         )
       ) {
         return;
       }
-      // fork: inbox
-      if (taskClick || activePendingProgress.activeQuestion?.forkTask) {
-        const answers = forkThreadTaskAnswers(request, activePendingProgress, taskClick);
-        if (answers) void onRespondToUserInput(request.requestId, answers);
-        return;
-      }
       if (activePendingResolvedAnswers) {
-        void onRespondToUserInput(request.requestId, activePendingResolvedAnswers);
+        void onRespondToUserInput(activePendingUserInput.requestId, activePendingResolvedAnswers);
       }
       return;
     }
@@ -807,30 +807,15 @@ export function usePendingThreadRequests(input: {
   );
 
   // fork: inbox
-  const onSelectForkQuestion = useStableCallback(
-    (request: PendingUserInput, questionId: string, value: string) => {
-      if (
-        !forkQuestions.attach(request) &&
-        forkThreadRef &&
-        requestHoldsText(forkThreadRef, request)
-      ) {
-        forkQuestions.explainHeld();
-        return false;
-      }
-      return onSelectActivePendingUserInputOption(questionId, value, request);
-    },
-  );
-  const onAnswerForkQuestion = useStableCallback(
-    (request: PendingUserInput, taskClick?: ForkTaskClick) =>
-      onAdvanceActivePendingUserInput(taskClick, request),
-  );
+  const forkCardAnswers = useForkCardAnswers(forkQuestions, draftScope, {
+    select: onSelectActivePendingUserInputOption,
+    advance: onAdvanceActivePendingUserInput,
+  });
 
   return {
     pendingApprovals,
     pendingUserInputs,
-    forkQuestions, // fork: inbox
-    onSelectForkQuestion, // fork: inbox
-    onAnswerForkQuestion, // fork: inbox
+    forkQuestions: { ...forkQuestions, ...forkCardAnswers }, // fork: inbox
     activePendingApproval,
     activePendingUserInput,
     activePendingIsResponding,

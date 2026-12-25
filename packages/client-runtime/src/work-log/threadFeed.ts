@@ -1,13 +1,3 @@
-import {
-  forkInboxLink,
-  forkInboxPeers,
-  forkInboxDetail,
-  forkInboxWorkDetail,
-} from "./forkInboxLinks.ts"; // fork: inbox
-export { forkInboxDetail, forkInboxAuthor } from "./forkInboxLinks.ts"; // fork: inbox
-import { isForkQuestionItem } from "./forkQuestionPassages.ts"; // fork: inbox
-export * from "./forkQuestionPassages.ts"; // fork: inbox
-import { forkInboxAnswerVisibleOnCard } from "@t3tools/contracts/forkInbox"; // fork: inbox
 import type { ThreadPendingApproval, ThreadPendingUserInput } from "../state/threadRequests.ts";
 import { getProjectionArrayReplacementIndex } from "../state/orchestrationV2Projection.ts";
 import type { ThreadHistoryRow } from "../state/threadHistoryMerge.ts";
@@ -67,6 +57,8 @@ import {
   type T3McpToolLogo,
   type T3McpToolPresentation,
 } from "@t3tools/shared/t3McpToolPresentation";
+import * as Fork from "./forkThreadFeedHooks.ts"; // fork: inbox, comma-drafts
+export * from "./forkThreadFeed.ts"; // fork: inbox, comma-drafts
 import { resolveT3McpToolPresentation } from "@t3tools/shared/t3McpToolPresentationCopy";
 import {
   type EnvironmentId,
@@ -124,7 +116,7 @@ export type PendingUserInput = ThreadPendingUserInput;
 
 export interface ThreadFeedActivity {
   readonly forkWorkSourceId?: string; // fork: inbox
-  readonly forkLink?: ReturnType<typeof forkInboxLink>; // fork: inbox
+  readonly forkLink?: ReturnType<typeof Fork.forkInboxLink>; // fork: inbox
   readonly id: string;
   readonly createdAt: string;
   readonly runId: RunId | null;
@@ -547,13 +539,6 @@ export function isFeedbackRequestActivityGroup(entry: ThreadFeedActivityGroup): 
   );
 }
 
-/** fork: comma-drafts */
-export function isCommaDraftActivityGroup(entry: ThreadFeedActivityGroup): boolean {
-  return (
-    entry.activities.length === 1 && entry.activities[0]?.projectedItem.item.type === "comma_draft"
-  );
-}
-
 export function isHandoffRequestActivityGroup(entry: ThreadFeedActivityGroup): boolean {
   return (
     entry.activities.length === 1 &&
@@ -608,12 +593,11 @@ function itemIsProminent(item: OrchestrationV2TurnItem): boolean {
     item.type === "thread_created" ||
     item.type === "system_notice" ||
     item.type === "proposed_plan" ||
-    isForkQuestionItem(item) || // fork: inbox
+    Fork.isForkProminentItem(item) || // fork: inbox, comma-drafts
     item.type === "secret_request" ||
     item.type === "feedback_request" ||
     item.type === "handoff_request" ||
-    item.type === "link_request" ||
-    item.type === "comma_draft" // fork: comma-drafts
+    item.type === "link_request"
   );
 }
 
@@ -1008,15 +992,8 @@ export function formatItemFullDetail(
   resolve: M = mSource,
 ): string {
   // fork: inbox. Keep the decision and its revisions in copied history.
-  const decision = forkInboxDetail(item, resolve, "copy");
-  if (decision && item.type === "user_input_request") {
-    const response =
-      item.questionAnswer &&
-      getQuestionAnswerHistory(item.questionAnswer, item.questions, resolve).entries.flatMap(
-        (entry) => entry.attachments.map((file) => file.name),
-      );
-    return [decision, ...(response ?? []), forkInboxWorkDetail(item)].filter(Boolean).join("\n\n");
-  }
+  const decision = Fork.copiedDecision(item, resolve);
+  if (decision) return decision;
   if (item.type === "user_input_request" && item.questionAnswer) {
     return getQuestionAnswerHistory(item.questionAnswer, item.questions, resolve)
       .entries.map(({ question, text, attachments }) =>
@@ -1206,11 +1183,6 @@ export function createWorkRowCopyCoordinator(
   return { copy, cancel };
 }
 
-// fork: inbox. Search identifies the source item, while native lists key the projected row.
-export function threadFeedActivityId(row: OrchestrationV2ProjectedTurnItem) {
-  return `${row.visibility}:${row.sourceThreadId}:${row.sourceItemId}`;
-}
-
 function toFeedActivity(
   row: OrchestrationV2ProjectedTurnItem,
   attemptId: RunAttemptId | null,
@@ -1245,7 +1217,7 @@ function toFeedActivity(
       .join("\n");
   });
   return {
-    id: threadFeedActivityId(row),
+    id: Fork.threadFeedActivityId(row), // fork: inbox
     createdAt,
     runId: item.runId,
     attemptId,
@@ -1522,14 +1494,8 @@ export function threadFeedEntryMatchesSource(
     return entry.itemId === sourceId;
   if (entry.type !== "activity-group") return false;
   const item = entry.activities?.[0]?.projectedItem.item;
-  if (entry.activities?.[0]?.forkWorkSourceId === sourceId) return true; // fork: inbox
-  if (entry.activities?.[0]?.forkLink?.delivery) return item?.id === sourceId; // fork: inbox
-  // fork: inbox. Everything the phones' jump pill points to.
-  if (
-    item &&
-    (isForkQuestionItem(item) || item.type === "comma_draft" || item.type === "secret_request")
-  )
-    return item.id === sourceId;
+  const forkMatch = Fork.matchesSource(entry.activities?.[0], sourceId); // fork: inbox, comma-drafts
+  if (forkMatch !== undefined) return forkMatch;
   return item?.type === "proposed_plan" && item.id === sourceId;
 }
 
@@ -3439,7 +3405,7 @@ interface ThreadFeedBuild {
   readonly locale: string | undefined;
   readonly attempts: ReadonlyArray<OrchestrationV2RunAttempt> | undefined;
   readonly nodes: ReadonlyArray<OrchestrationV2ExecutionNode> | undefined;
-  readonly inboxPeers: ReturnType<typeof forkInboxPeers>; // fork: inbox
+  readonly inboxPeers: ReturnType<typeof Fork.forkInboxPeers>; // fork: inbox
   readonly foldedAnswerRunIdByMessageId: ReadonlyMap<string, RunId | null>;
   readonly delegatedChildrenByRun: ReadonlyMap<RunId, ReadonlySet<string>>;
   readonly feed: ReadonlyArray<ThreadFeedEntry>;
@@ -3562,7 +3528,7 @@ export function buildThreadFeed(
   };
   // Thread-wide facts that change rows anywhere in the feed. A cached prefix
   // is reused only while these match the build that produced it.
-  // Native answers that start a later run stay at that run’s position.
+  // An answer that started a later run stays a normal message at that run's position.
   const foldedAnswerRunIdByMessageId = new Map<string, RunId | null>();
   const delegatedChildrenByRun = new Map<RunId, Set<string>>();
   // A stopped compaction's own row already says it stopped. A `/compact` run stopped
@@ -3588,8 +3554,8 @@ export function buildThreadFeed(
       compactedRunIds.add(item.runId);
     }
   }
+  const inboxPeers = Fork.forkInboxPeers(foldedAnswerRunIdByMessageId.size ? visibleTurnItems : []); // fork: inbox
 
-  const inboxPeers = forkInboxPeers(foldedAnswerRunIdByMessageId.size ? visibleTurnItems : []); // fork: inbox
   let restartIndex = -1;
   if (
     previous !== null &&
@@ -3633,7 +3599,7 @@ export function buildThreadFeed(
     if (
       item.type === "user_message" &&
       !peer &&
-      forkInboxAnswerVisibleOnCard(foldedAnswerRunIdByMessageId, item.messageId, item.runId) // fork: inbox
+      Fork.forkInboxAnswerVisibleOnCard(foldedAnswerRunIdByMessageId, item.messageId, item.runId) // fork: inbox
     )
       continue;
     if (
@@ -3649,19 +3615,7 @@ export function buildThreadFeed(
     // fork: inbox. The peer can page in or out while the source row stays cached.
     if (peer) {
       const activity = toFeedActivity(row, attemptId, resolve, locale);
-      entries.push({
-        type: "activity",
-        id: activity.id,
-        createdAt: activity.createdAt,
-        runId: item.runId,
-        activity: {
-          ...activity,
-          prominent: true,
-          ...(item.type === "user_input_request" || item.type === "user_message"
-            ? { forkLink: forkInboxLink(row, peer) }
-            : { forkWorkSourceId: item.id }),
-        },
-      });
+      entries.push(Fork.peerEntry(activity, row, peer));
       entryRows.push(index);
       continue;
     }

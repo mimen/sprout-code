@@ -13,6 +13,7 @@
     "./pullRequestArtifact": "./src/pullRequestArtifact.ts",
     "./changedFileKind": "./src/changedFileKind.ts",
     "./forkOneShot": "./src/forkOneShot.ts",
+    "./forkUserDevice": "./src/forkUserDevice.ts",
     "./authScopeOptions": "./src/authScopeOptions.ts",
     "./orchestrationV2ThreadError": "./src/orchestrationV2ThreadError.ts",
     "./delimitedPreview": "./src/delimitedPreview.ts",

@@ -56,7 +56,7 @@ export type ComposerCommandItem =
   | {
       id: string;
       type: "slash-command";
-      command: ComposerSlashCommand;
+      command: ComposerSlashCommand | "settle"; // fork: settle-command
       label: string;
       description: string;
     }

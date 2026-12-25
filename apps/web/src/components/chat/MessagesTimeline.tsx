@@ -1,8 +1,4 @@
 import type { ProviderMentionSkill } from "@t3tools/client-runtime/providerSkills";
-import { THREAD_FIND_BAR_RESERVED_HEIGHT } from "./ThreadFindBar"; // fork: inbox
-import { ForkInboxJumps, useForkInboxTargets } from "./ForkInboxJump"; // fork: inbox
-import { ForkQuestionJump } from "./ForkQuestionJump"; // fork: inbox
-import { ForkQuestionMark } from "./ForkQuestionCard"; // fork: inbox
 import { readAloudController } from "../../speech/readAloud";
 import { setReadAloudRevealer } from "../../speech/readAloudHighlight";
 import { readAloudSourceAt } from "../../speech/readAloudHighlight";
@@ -10,6 +6,11 @@ import { toastReadAloudError } from "./ReadAloudButton";
 import { T, useGT, useMessages, Var } from "gt-react";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import type { ThreadRunSummary } from "@t3tools/client-runtime/state/models";
+import { THREAD_FIND_BAR_RESERVED_HEIGHT } from "./ThreadFindBar"; // fork: inbox
+import { ForkInboxJumps, useForkInboxTargets } from "./ForkInboxJump"; // fork: inbox
+import { ForkQuestionJump } from "./ForkQuestionJump"; // fork: inbox
+import { ForkQuestionMark } from "./ForkQuestionCard"; // fork: inbox
+import { useForkBotReplyReveal } from "./useForkBotReplyReveal"; // fork: bots
 import {
   historyGapSeamsByRow,
   INITIAL_THREAD_HISTORY_AUTO_LOAD_STATE,
@@ -42,7 +43,6 @@ import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2
 import type { WorktreeSetupSnapshot } from "@t3tools/contracts/worktreeSetup";
 import { deriveTimelineMinimapItems } from "./timelineMinimapItems";
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
-import { useForkBotReplyReveal } from "./useForkBotReplyReveal"; // fork: bots
 import {
   expandRunFold,
   INITIAL_RUN_FOLDS,
@@ -1737,7 +1737,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
     rows,
     contentInsetEndAdjustment,
   });
-
   // fork: bots. An unseen reply on a bot thread opens in view, like a find match.
   useForkBotReplyReveal({
     threadRef: citationThreadRef,
@@ -1745,6 +1744,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     listRef,
     ready: findListReady && !restoringThreadPosition,
   });
+
   const activeFindDeferredTurnKey =
     activeFindMatch === null
       ? null

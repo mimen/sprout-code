@@ -32,7 +32,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "../ui/dialog";
-import { type ForkRowLayoutTarget, ForkRowLayoutTargetContext } from "./forkRowLayoutTarget";
+import { type ForkRowLayoutTarget, ForkRowLayoutTargetProvider } from "./forkRowLayoutTarget";
 import { SettingResetButton, SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 import { SidebarRowLayoutEditor } from "./SidebarRowLayoutRow";
@@ -104,9 +104,9 @@ export function ForkBotRowLayoutRow() {
               </DialogDescription>
             </DialogHeader>
             <DialogPanel>
-              <ForkRowLayoutTargetContext value={target}>
+              <ForkRowLayoutTargetProvider target={target}>
                 <SidebarRowLayoutEditor sensorRef={sensorRef} />
-              </ForkRowLayoutTargetContext>
+              </ForkRowLayoutTargetProvider>
             </DialogPanel>
             <DialogFooter variant="bare">
               <Button

@@ -8,7 +8,8 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { guard } from "./guard.ts";
 import { resolveImports } from "./resolveImports.ts";
-import { ruleProblems } from "./rules.ts";
+import { readsSource, ruleProblems } from "./rules.ts";
+import { answersIn, landings, thrownAway } from "./update.ts";
 
 type Files = Readonly<Record<string, string>>;
 
@@ -139,6 +140,24 @@ describe("an update that dropped a fork edit", () => {
     expect(repo.lost()).toContain("tidy();");
   });
 
+  const guarded = "  if (isBot(threadId)) return title;";
+  it.each([
+    ["put the edit below the code it ran before", ["  return title;", guarded]],
+    ["kept the edit twice", [guarded, guarded, "  return title;"]],
+    [
+      "narrowed when the edit applies",
+      ["  if (!title && isBot(threadId)) return title;", "  return title;"],
+    ],
+    ["changed upstream's code beside the edit", [guarded, "  return threadId;"]],
+  ])("is refused when it %s", (_, body) => {
+    using repo = new Repo();
+    const next = { "apps/b.ts": "export const other = 2;\n" };
+    repo.setUp(withLines("apps/a.ts", TRIM, guarded), next);
+    const merged = UPSTREAM["apps/a.ts"]!.replace("  return title;", body.join("\n"));
+    repo.update({ "apps/a.ts": merged, ...next });
+    expect(repo.lost()?.[0]).toBe(guarded.trim());
+  });
+
   it("is refused when the edit was added after the last release", () => {
     using repo = new Repo();
     const next = { "apps/b.ts": "export const other = 2;\n" };
@@ -167,6 +186,20 @@ describe("an update that tidied a fork edit up", () => {
     using repo = new Repo();
     repo.setUp(withLines("apps/a.ts", TRIM, ...before), next);
     repo.update({ ...withLines("apps/a.ts", TRIM, ...after), ...next });
+    expect(repo.lost()).toEqual([]);
+  });
+
+  it("passes when upstream rewrote the code around the edit and the edit moved with it", () => {
+    using repo = new Repo();
+    const upstream = UPSTREAM["apps/a.ts"]!.replace(
+      `${TRIM}\n  return title;`,
+      "  if (!threadId) return threadId;\n  return threadId.trim();",
+    );
+    repo.setUp(withLines("apps/a.ts", TRIM, "  announceBot(threadId);"), { "apps/a.ts": upstream });
+    repo.update({
+      "apps/a.ts": upstream.replace("  if (", "  announceBot(threadId);\n  if ("),
+      "apps/b.ts": UPSTREAM["apps/b.ts"]!,
+    });
     expect(repo.lost()).toEqual([]);
   });
 
@@ -256,6 +289,15 @@ describe("contributing a fork hook", () => {
     ]);
   });
 
+  it("rejects a fork test that no feature names, since no release would run it", () => {
+    using repo = new Repo();
+    repo.setUp({}, {});
+    repo.commit({ "apps/forkLost.test.ts": "it('works', () => {});\n" }, "add a test");
+    expect(problems(repo)).toMatchObject([
+      { where: "apps/forkLost.test.ts", problem: expect.stringContaining("no feature names it") },
+    ]);
+  });
+
   it("allows a small registered hook and a separate implementation", () => {
     using repo = new Repo();
     repo.setUp({}, {});
@@ -332,5 +374,81 @@ describe("independent import conflicts", () => {
       "const example = `\n" + conflict(theirs) + "`;\n",
     ])
       expect(resolveImports(text, "file.ts")).toBeUndefined();
+  });
+});
+
+describe("an update that threw away something of upstream's", () => {
+  const HOOK = withLines("apps/a.ts", TRIM, "  announceBot(threadId); // fork: inbox");
+  const next: Files = {
+    "apps/a.ts": UPSTREAM["apps/a.ts"]!.replace("return title", "return checked(title)"),
+    "apps/new.ts": "export const added = 1;\n",
+  };
+  const missing = (repo: Repo, before: string) =>
+    thrownAway(repo.dir, { before, after: "HEAD", upstream: "upstream" }).missing;
+
+  it("names each change and file that did not come through", () => {
+    using repo = new Repo();
+    const { forkHead } = repo.setUp(HOOK, next);
+    repo.update(HOOK);
+    const found = missing(repo, forkHead);
+    expect(found.map(({ path }) => path)).toEqual(["apps/new.ts", "apps/a.ts:4"]);
+    repo.commit(
+      { "apps/new.ts": next["apps/new.ts"]! },
+      `note\n\nUpstream-Dropped: ${found[1]!.id} the fork checks titles when they are made`,
+    );
+    expect(missing(repo, forkHead)).toEqual([]);
+  });
+
+  it("passes when a fork edit on the same line holds what upstream added", () => {
+    using repo = new Repo();
+    const own = (title: string) => UPSTREAM["apps/a.ts"]!.replace("return title", title);
+    const { forkHead } = repo.setUp({ "apps/a.ts": own("return withBot(title)") }, next);
+    repo.update({ ...next, "apps/a.ts": own("return withBot(checked(title))") });
+    expect(missing(repo, forkHead)).toEqual([]);
+    repo.commit({ "apps/a.ts": own("return withBot(title)") }, "a repair that went wrong");
+    expect(missing(repo, forkHead)).toHaveLength(1);
+  });
+
+  it("shows a repair afterwards", () => {
+    using repo = new Repo();
+    using origin = new Repo();
+    const { forkHead } = repo.setUp(HOOK, next);
+    origin.git("config", "core.logAllRefUpdates", "always");
+    const push = () => origin.git("fetch", "-q", repo.dir, "+main:refs/heads/practice");
+    push();
+    repo.update({ ...HOOK, ...next });
+    push();
+    expect(landings(NodePath.join(origin.dir, ".git"), forkHead, "practice")).toHaveLength(1);
+    repo.commit({ "apps/b.ts": "export const other = 2;\n" }, "repair");
+    push();
+    expect(landings(NodePath.join(origin.dir, ".git"), forkHead, "practice")).toHaveLength(2);
+  });
+
+  it("shows a practice clone that can read what came after its nightly", () => {
+    using repo = new Repo();
+    using clone = new Repo();
+    const { first } = repo.setUp(HOOK, next);
+    clone.git("fetch", "-q", "--no-tags", repo.dir, "+main:refs/remotes/origin/main");
+    // An old side branch that ended where the nightly already was gives nothing away.
+    repo.git("branch", "old-side", repo.git("commit-tree", `${first}^{tree}`, "-m", "same files"));
+    expect(answersIn(clone.dir, repo.dir, first)).toEqual([]);
+    clone.git("fetch", "-q", "--no-tags", repo.dir, "+upstream:refs/remotes/upstream/main");
+    expect(answersIn(clone.dir, repo.dir, first)).toHaveLength(2);
+  });
+});
+
+describe("a feature test", () => {
+  it("may not read the code's text instead of running it", () => {
+    for (const test of [
+      'import sidebar from "./Sidebar.tsx?raw";',
+      'const text = NodeFS.readFileSync("apps/web/src/components/Sidebar.tsx", "utf8");',
+      'const here = NodePath.dirname(NodeURL.fileURLToPath(import.meta.url));\nconst text = NodeFS.readFileSync(NodePath.join(here, "Sidebar.tsx"), "utf8");',
+    ])
+      expect(readsSource(test), test).toBe(true);
+    for (const test of [
+      'expect(yield* fs.readFileString(path.join(worktree, "app.ts"))).toBe("kept");',
+      'const brand = NodeModule.createRequire(import.meta.url)("./brand.cjs");\nNodeFS.readFileSync(target);',
+    ])
+      expect(readsSource(test), test).toBe(false);
   });
 });

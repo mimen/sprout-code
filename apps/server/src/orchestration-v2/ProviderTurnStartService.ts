@@ -1,4 +1,3 @@
-import { withOneShotInstruction } from "@t3tools/shared/forkOneShot"; // fork: one-shot
 import {
   CommandId,
   RunId,
@@ -9,7 +8,7 @@ import {
   type MessageId,
   type ProviderTurnId,
 } from "@t3tools/contracts/baseSchemas";
-import { forkLoadUndeliveredNote } from "./forkUndeliveredDelegatedTasks.ts"; // fork: live-turn-guard
+import { forkLoadUndeliveredNote } from "./forkUndeliveredDelegatedTasks.ts"; // fork: delegates-recover
 import { PROVIDER_SEND_TURN_MAX_INPUT_CHARS } from "@t3tools/contracts/chatAttachment";
 import {
   WORKSPACE_MISSING_ERROR_CODE,
@@ -116,7 +115,6 @@ import {
   knownProviderFailureMessage,
   makeProviderFailure,
 } from "@t3tools/provider-core/server/failure";
-import { withUserDevice } from "@t3tools/provider-core/server/runtimeInstructions";
 import * as RunExecutionService from "./RunExecutionService.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
 import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
@@ -1942,22 +1940,13 @@ export const layer: Layer.Layer<
                 ? { ...item, text: promptMessage.text }
                 : item,
             );
-      const {
-        promptText: steerPromptText,
-        promptAttachments,
-        carriedSteerMessageIds,
-      } = yield* restartSteerPrompt({
+      const { promptText, promptAttachments, carriedSteerMessageIds } = yield* restartSteerPrompt({
         attempt,
         attempts: projection.attempts,
         providerMessage: promptMessage,
         manualResume,
         session,
       }).pipe(Effect.provideService(ProjectionStore.ProjectionStoreV2, projectionStore));
-      // fork: one-shot
-      const promptText = withOneShotInstruction(
-        withUserDevice(steerPromptText, providerMessage.sender),
-        providerMessage.context,
-      );
       // Part of the user text, so every way a turn starts carries it, after the user's own words.
       const userText =
         run.outputSchema === undefined || goalCommand || isProviderCommand(providerMessage)
@@ -2105,7 +2094,7 @@ export const layer: Layer.Layer<
         run,
         providerThread.id,
         compactionMessageIds(),
-      ); // fork: live-turn-guard
+      ); // fork: delegates-recover
       const turnContext = [
         !compactionMessageIds().has(run.userMessageId) &&
         previousTurnInterruptedOnFailure({ run, runs: projection.runs, providerTurns })
@@ -2115,7 +2104,7 @@ export const layer: Layer.Layer<
           ? ""
           : restartCancelledBackgroundWorkNote(restartCancelledWork),
         stoppedTasks.length === 0 ? "" : stoppedDelegatedTasksNote(stoppedTasks),
-        undeliveredDelegatedNote, // fork: live-turn-guard
+        undeliveredDelegatedNote, // fork: delegates-recover
         stoppedPullRequestWatches.length === 0
           ? ""
           : stoppedPullRequestWatchesNote(stoppedPullRequestWatches),

@@ -1,9 +1,11 @@
 import { assert, it } from "@effect/vitest";
-import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import type { ThreadManagementService } from "../orchestration-v2/ThreadManagementService.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ForkThreadOwners from "./forkThreadOwners.ts";
 
@@ -61,4 +63,80 @@ it.layer(Layer.provideMerge(ForkThreadOwners.layer, SqlitePersistence.layerMemor
       }),
     );
   },
+);
+
+type ThreadReads = Parameters<typeof ForkThreadOwners.forkThreadLists>[0];
+const listed = [
+  { id: "owned-old", projectId: "a", archived: false, updatedAt: 1 },
+  { id: "owned-done", projectId: "a", archived: true, updatedAt: 3 },
+  { id: "owned-elsewhere", projectId: "b", archived: false, updatedAt: 2 },
+  { id: "free", projectId: "a", archived: false, updatedAt: 4 },
+].map((thread) => ({ ...thread, updatedAt: DateTime.makeUnsafe(thread.updatedAt) }));
+const reads = {
+  listProjectThreads: ({ projectId }) =>
+    Effect.succeed(
+      listed.filter(
+        (thread) => !thread.archived && (projectId === undefined || thread.projectId === projectId),
+      ),
+    ),
+  listActiveThreadPage: () => Effect.die("an owner list pages its own threads"),
+  getShellSnapshot: ({ location, threadIds }) => {
+    const found = listed.filter(
+      (thread) => threadIds.includes(thread.id) && thread.archived === (location === "archive"),
+    );
+    return Effect.succeed(
+      location === "archive"
+        ? { threads: [], archivedThreads: found }
+        : { threads: found, archivedThreads: [] },
+    );
+  },
+} satisfies {
+  readonly [Read in keyof ThreadReads]: (input: {
+    readonly projectId?: string;
+    readonly location?: string;
+    readonly threadIds: ReadonlyArray<string>;
+  }) => unknown;
+} as unknown as Pick<ThreadManagementService["Service"], keyof ThreadReads>;
+
+it.effect("lists a bot's threads newest first, archived too, or only the unowned ones", () =>
+  Effect.gen(function* () {
+    const of = ForkThreadOwners.forkThreadLists(reads);
+    assert.strictEqual(yield* of(undefined), reads);
+
+    const owned = yield* of(ThreadId.make("bot:cfo"));
+    const all = yield* owned.listProjectThreads({ includeSubagents: true });
+    assert.deepStrictEqual(
+      all.map(({ id }) => String(id)),
+      ["owned-done", "owned-elsewhere", "owned-old"],
+    );
+    const page = yield* owned.listActiveThreadPage({
+      projectId: ProjectId.make("a"),
+      cursor: 1,
+      limit: 1,
+    });
+    assert.deepStrictEqual(
+      [page.threads.map(({ id }) => String(id)), page.total],
+      [["owned-old"], 2],
+    );
+    // The handler picks one of the two lists by `archived`; an owner's list holds both kinds.
+    const shells = yield* owned.getShellSnapshot({ location: "active", threadIds: [] });
+    assert.deepStrictEqual(shells.threads, shells.archivedThreads);
+    assert.strictEqual(shells.threads.length, 3);
+
+    const unowned = yield* of(null);
+    const free = yield* unowned.listActiveThreadPage({ projectId: null, cursor: 0, limit: 10 });
+    assert.deepStrictEqual([free.threads.map(({ id }) => String(id)), free.total], [["free"], 1]);
+  }).pipe(
+    Effect.provideService(ForkThreadOwners.ForkThreadOwners, {
+      owned: () =>
+        Effect.succeed([
+          { threadId: ThreadId.make("owned-old"), archived: 0 },
+          { threadId: ThreadId.make("owned-done"), archived: 1 },
+          { threadId: ThreadId.make("owned-elsewhere"), archived: 0 },
+        ]),
+      claimed: Effect.succeed(
+        ["owned-old", "owned-elsewhere"].map((id) => ({ threadId: ThreadId.make(id) })),
+      ),
+    }),
+  ),
 );

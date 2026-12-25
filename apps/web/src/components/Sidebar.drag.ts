@@ -8,7 +8,7 @@ import {
   type SidebarListMarker,
   type SidebarSection,
 } from "./Sidebar.logic";
-import { botsBlock } from "./Sidebar.forkBots.logic"; // fork: bots
+import { belowBotsBlock, botsBlock } from "./Sidebar.forkBots.logic"; // fork: bots
 
 const stationary = { x: 0, y: 0, scaleX: 1, scaleY: 1 };
 const hidden = { ...stationary, scaleY: 0 };
@@ -110,6 +110,7 @@ export function createSidebarCollisionDetection(
     activationY?: number | null;
   } = {},
 ): CollisionDetection {
+  if (options.items) options = { ...options, items: belowBotsBlock(options.items) }; // fork: bots
   const validity = new Map<string, boolean>();
   const { items, activationY } = options;
   const dividerId = sidebarMarkerId("pinned-divider");
@@ -154,7 +155,7 @@ export function createSidebarCollisionDetection(
               ?.node.current?.getBoundingClientRect().top;
       // The divider itself is a slot on the far side of the source.
       const firstActive = divider + (source.section === "pinned" ? 0 : 1);
-      const from = section === "pinned" ? botsBlock(items).length : firstActive; // fork: bots
+      const from = section === "pinned" ? 0 : firstActive;
       const fromShelf = source.section === "settled" || source.section === "snoozed";
       const to = section === "pinned" ? firstActive : shelf + (fromShelf ? 1 : 0);
       if (section === "pinned" || (shelfTop !== undefined && pointer.y < shelfTop)) {
@@ -210,9 +211,9 @@ export function createSidebarSortingStrategy(input: {
       }
     }
     const groups: Record<SidebarSection, Row[]> = {
+      pinned: [],
       needs: [], // fork: bots
       bots: [], // fork: bots
-      pinned: [],
       active: [],
       working: [],
       snoozed: [],
@@ -222,6 +223,7 @@ export function createSidebarSortingStrategy(input: {
     let slimHeight = input.slimHeight;
     let headerScale: number | undefined;
     for (const [index, item] of items.entries()) {
+      if (item.kind === "thread" && (item.section === "bots" || item.section === "needs")) continue; // fork: bots
       if (item.kind === "marker") {
         if (isShelfHeader(item)) {
           const height = rects[index]?.height;
@@ -234,8 +236,7 @@ export function createSidebarSortingStrategy(input: {
       if (item.kind === "thread" && item.group === undefined) {
         if (item.section === "pinned" || item.section === "active" || item.section === "working")
           cardHeight ??= rects[index]?.height;
-        else if (item.section !== "bots" && item.section !== "needs")
-          slimHeight ??= rects[index]?.height; // fork: bots
+        else slimHeight ??= rects[index]?.height;
       }
       // A heading whose last listed member is leaving has no row after the drop.
       const emptied =

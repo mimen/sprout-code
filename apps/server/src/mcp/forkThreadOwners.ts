@@ -1,11 +1,13 @@
-import { CommandId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { CommandId, type ProjectId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
 
+import type { ThreadManagementService } from "../orchestration-v2/ThreadManagementService.ts";
 import { loadCaller, unavailable } from "./threadAccess.ts";
 
 /** fork: bots. A thread a bot thread launches is that bot's to follow. */
@@ -74,6 +76,89 @@ export class ForkThreadOwners extends Context.Reference<ForkThreadOwnersShape>(
   "t3/mcp/ForkThreadOwners",
   { defaultValue: () => ({ owned: () => Effect.succeed([]), claimed: Effect.succeed([]) }) },
 ) {}
+
+type ThreadLists = Pick<
+  ThreadManagementService["Service"],
+  "getShellSnapshot" | "listActiveThreadPage" | "listProjectThreads"
+>;
+type ReadError = SqlError.SqlError | Effect.Error<ReturnType<ThreadLists[keyof ThreadLists]>>;
+/** The same reads. Any of them may now fail the way the owner lookup or another one does. */
+type OwnerThreadLists = {
+  readonly [Read in keyof ThreadLists]: (
+    ...args: Parameters<ThreadLists[Read]>
+  ) => Effect.Effect<Effect.Success<ReturnType<ThreadLists[Read]>>, ReadError>;
+};
+
+/**
+ * fork: bots. What `t3_thread_list` reads for its `ownerBotThreadId`: every thread that bot owns,
+ * archived ones included, newest first; or with null, only threads nobody owns.
+ */
+export const forkThreadLists = (threads: ThreadLists) =>
+  Effect.fn("mcp.forkThreadLists")(function* (
+    ownerBotThreadId: ThreadId | null | undefined,
+  ): Effect.fn.Return<OwnerThreadLists> {
+    if (ownerBotThreadId === undefined) return threads;
+    const owners = yield* ForkThreadOwners;
+    if (ownerBotThreadId === null) {
+      const unowned: OwnerThreadLists["listProjectThreads"] = Effect.fn("mcp.forkUnownedThreads")(
+        function* (input) {
+          const listed = yield* threads.listProjectThreads(input);
+          const claimed = new Set((yield* owners.claimed).map((row) => row.threadId));
+          return listed.filter((thread) => !claimed.has(thread.id));
+        },
+      );
+      return {
+        getShellSnapshot: threads.getShellSnapshot,
+        listProjectThreads: unowned,
+        listActiveThreadPage: ({ projectId, cursor, limit }) =>
+          unowned({ projectId: projectId ?? undefined, includeSubagents: true }).pipe(
+            Effect.map((open) => ({
+              threads: open.slice(cursor, cursor + limit),
+              total: open.length,
+            })),
+          ),
+      };
+    }
+    // The handler lists first and then asks for the page's shells, so one read serves both.
+    const owned = yield* Effect.cached(
+      Effect.gen(function* () {
+        const rows = yield* owners.owned(ownerBotThreadId);
+        const read = (location: "active" | "archive") => {
+          const threadIds = rows.flatMap((row) =>
+            Boolean(row.archived) === (location === "archive") ? [row.threadId] : [],
+          );
+          return threadIds.length === 0
+            ? Effect.succeed([])
+            : threads.getShellSnapshot({ location, threadIds }).pipe(
+                // An archive read returns its shells as `archivedThreads`.
+                Effect.map((result) => [...result.threads, ...result.archivedThreads]),
+              );
+        };
+        return [...(yield* read("active")), ...(yield* read("archive"))].toSorted(
+          (left, right) =>
+            DateTime.toEpochMillis(right.updatedAt) - DateTime.toEpochMillis(left.updatedAt),
+        );
+      }),
+    );
+    const ownedIn = (projectId: ProjectId | null | undefined) =>
+      Effect.map(owned, (shells) =>
+        shells.filter((shell) => projectId == null || shell.projectId === projectId),
+      );
+    return {
+      getShellSnapshot: (options) =>
+        Effect.all([threads.getShellSnapshot({ ...options, threadIds: [] }), owned]).pipe(
+          Effect.map(([empty, shells]) => ({ ...empty, threads: shells, archivedThreads: shells })),
+        ),
+      listProjectThreads: ({ projectId }) => ownedIn(projectId),
+      listActiveThreadPage: ({ projectId, cursor, limit }) =>
+        ownedIn(projectId).pipe(
+          Effect.map((shells) => ({
+            threads: shells.slice(cursor, cursor + limit),
+            total: shells.length,
+          })),
+        ),
+    };
+  });
 
 export const layer = Layer.effect(
   ForkThreadOwners,

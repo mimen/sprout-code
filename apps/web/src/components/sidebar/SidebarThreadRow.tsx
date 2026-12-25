@@ -1,10 +1,7 @@
-import { BotInboxBadge } from "./ForkInboxBadge"; // fork: inbox
-import type { BotInboxCount } from "@t3tools/client-runtime/state/fork-bots-section"; // fork: inbox
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
-import { forkShownProject, forkThreadOwnerIds } from "@t3tools/client-runtime/thread-row-layout"; // fork: no-project-label, owner-item
 import { ThreadHoverCard, ThreadHoverCardTrigger } from "../ThreadHoverCard";
 import { ThreadTerminalStatusButton } from "../ThreadStatusIndicators";
 import { discardComposerDraft } from "../../lib/discardComposerDraft";
@@ -12,7 +9,6 @@ import { formatWorktreePathForDisplay } from "../../worktreeCleanup";
 import { projectIconTintClassName } from "../../projectIconColors";
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import { requestCustomSnooze } from "../customSnoozeDialogStore";
-import { ForkSnoozeField } from "../ForkSnoozeField"; // fork: natural-snooze
 import { useSupportsMultiplePullRequests } from "~/hooks/useSupportsMultiplePullRequests";
 import { useDeadlinePassed } from "~/hooks/useDeadline";
 import { resolveThreadCurrentPullRequestLink } from "@t3tools/client-runtime/thread-pull-requests";
@@ -165,7 +161,6 @@ import { MiddleTruncate } from "../ui/middle-truncate";
 import {
   resolveSidebarRowLines,
   sidebarRowItemFlexClassName,
-  sidebarRowStatusCompact, // fork: compact-status
   type SidebarRowItemId,
   type SidebarRowLayout,
   type SidebarRowLine,
@@ -177,9 +172,13 @@ import { useOwnerWindow } from "~/lib/ownerWindow";
 import { visibleClock } from "~/lib/visibleClock";
 import { useThreadHasUnsentDraft } from "../../composerDraftStore";
 import { useThreadIntentPrefetch } from "./useThreadIntentPrefetch";
-import { type ForkBotRowView, forkBotRowItemClassName } from "./forkBotRow"; // fork: bots
+
+import type { BotInboxCount } from "@t3tools/client-runtime/state/fork-bots-section"; // fork: inbox
+import { forkShownProject } from "@t3tools/client-runtime/thread-row-layout"; // fork: no-project-label
+import { ForkSnoozeField } from "../ForkSnoozeField"; // fork: natural-snooze
+import type { ForkBotRowView } from "./forkBotRow"; // fork: bots
 import { ForkBotRail } from "./ForkBotRail"; // fork: bot-rails
-import { ForkThreadBotMark, ForkThreadOwners } from "./ForkThreadOwnerMark"; // fork: bots, owner-item
+import * as ForkRow from "./forkRowItems"; // fork: bots, compact-status, owner-item, pin-chip
 
 // The fields thread rows show. Provider status pushes refresh `checkedAt`,
 // status and auth on every provider; leaving those out keeps each
@@ -195,9 +194,6 @@ export type SidebarProviderEntry = Pick<
   | "acpRegistryIconUrl"
   | "models"
 >;
-// fork: compact-status. Icon only keeps a status's words for screen readers.
-const COMPACT_STATUS_CLASS_NAME = "[&_[data-status-text]]:sr-only";
-
 function PendingSyncLabel() {
   return (
     <SharedTooltipTrigger
@@ -1187,7 +1183,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     : formatModelSlugName(thread.modelSelection.model);
 
   const projectIconFallbacks = props.projectIconFallbacks ?? [];
-  const shownProject = forkShownProject(props.project); // fork: no-project-label
   const detailsTooltip = (
     <SidebarThreadTooltip
       thread={checkoutThread}
@@ -1421,7 +1416,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     (["top", "middle", "bottom"] as const).some((line) =>
       props.layout[line].some((token) => token.id === "title" && token.form === "wrap"),
     );
-  const title = isRenaming ? (
+  const plainTitle = isRenaming ? ( // fork: bots
     <ThreadRenameInput
       title={renamingTitle}
       onTitleChange={onRenameTitleChange}
@@ -1475,6 +1470,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       ) : null}
     </span>
   );
+  // fork: bots, inbox
+  const title = ForkRow.rowTitle(plainTitle, props, isRenaming);
 
   const prBadgeShape = useSharedThreadPullRequestBadge(
     thread.environmentId,
@@ -1549,11 +1546,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       <SquarePenIcon aria-hidden className={draftPenClassName} />
     </SharedTooltipTrigger>
   ) : null;
-  // fork: pin-chip. A pinned group's heading carries the pin for its threads.
-  const pinnedByGroup = variant === "outline" && props.section === "pinned";
   const showPin =
+    ForkRow.forkShowsPin(props) && // fork: pin-chip
     props.isPinned &&
-    !pinnedByGroup &&
     (!sortable?.isDragging || (props.dragOverPinned && props.dropVerb === null));
   const pinIndicator = showPin ? (
     props.pinningSupported && canOperateThread && !sortable?.isDragging ? (
@@ -1603,9 +1598,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   );
   // Components are created here rather than in itemNode, where the compiler cannot cache them:
   // a fresh element would re-render each one whenever the row does.
-  const projectFavicon = shownProject ? (
+  const projectFavicon = props.project ? (
     <ProjectFavicon
-      project={shownProject}
+      project={props.project}
       fallbackProjects={projectIconFallbacks}
       className={cn(
         "size-4 shrink-0",
@@ -1686,17 +1681,17 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       </SharedTooltipTrigger>
     ) : null;
   // The status takes the time's place, wherever the layout puts the time.
-  const threadStatusNode = pendingSync ? ( // fork: bots
+  const statusNode = ForkRow.hasOwnStatus(props.bot) ? ( // fork: bots
+    props.bot.status
+  ) : pendingSync ? (
     <PendingSyncLabel />
   ) : topStatus ? (
     <ThreadTopStatusLabel topStatus={topStatus} status={status} thread={thread} />
   ) : null;
-  const statusNode = props.bot && !props.bot.urgent ? props.bot.status : threadStatusNode; // fork: bots
-  const ownerIds = forkThreadOwnerIds(thread); // fork: owner-item
   const itemNode = (token: SidebarRowToken): ReactNode => {
     switch (token.id) {
       case "projectIcon":
-        return projectFavicon;
+        return forkShownProject(props.project) ? projectFavicon : null; // fork: no-project-label
       case "projectName":
         return props.projectDisplayName ? (
           <span
@@ -1768,35 +1763,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       case "time":
         return (
           // Inline, the status shrinks last rather than spilling, and its icon matches the line's text.
-          <span
-            className={cn(
-              "min-w-0 shrink-[0.01] truncate text-secondary-label text-xs tabular-nums [&_svg]:size-3.5",
-              token.form === "compact" && COMPACT_STATUS_CLASS_NAME, // fork: compact-status
-            )}
-          >
+          <span className="min-w-0 shrink-[0.01] truncate text-secondary-label text-xs tabular-nums [&_svg]:size-3.5">
             {statusNode ?? activityTime}
           </span>
-        );
-      case "pin": // fork: pin-chip
-        return pinIndicator;
-      case "owner": // fork: owner-item
-        return ownerIds.length === 0 ? null : (
-          <ForkThreadOwners
-            environmentId={thread.environmentId}
-            ownerIds={ownerIds}
-            names={token.form === "wide"}
-          />
         );
       case "title":
         return (
           <>
-            {props.bot ? null : <ForkThreadBotMark thread={thread} /> /* fork: bots */}
-            {(!isRenaming && props.bot?.label) || title /* fork: bots */}
-            {
-              props.inbox && !isRenaming ? (
-                <BotInboxBadge {...props.inbox} />
-              ) : null /* fork: inbox */
-            }
+            {title}
             {isRegeneratingTitle ? (
               <span role="status" className="sr-only">
                 <T>Regenerating title</T>
@@ -1804,8 +1778,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             ) : null}
           </>
         );
-      default:
-        return props.bot?.item(token) ?? null; // fork: bots
+      default: // fork: bots, owner-item, pin-chip
+        return ForkRow.forkRowItem(token, { thread, bot: props.bot, pin: pinIndicator });
     }
   };
   // Each item is built once per render, though line folding asks for it before the line draws it.
@@ -1842,9 +1816,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       (token) =>
         token.id !== "projectIcon" &&
         token.id !== "projectName" &&
+        token.id !== "pin" && // fork: pin-chip
         token.id !== "title" &&
         token.id !== "time" &&
-        token.id !== "pin" && // fork: pin-chip
         !endsOutline(token),
     );
   const outlineEnd = (["pullRequest", "agents"] as const).flatMap((id) =>
@@ -1913,7 +1887,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   // Read from the layout: agents folded in from another line join after it.
   const slotTime = props.layout.top.at(-1)?.id === "time" ? props.layout.top.at(-1) : undefined;
   const timeInStatusSlot = slotTime !== undefined;
-  const statusCompact = sidebarRowStatusCompact(props.layout); // fork: compact-status
   // A hidden time leaves the status in the corner, so a status never goes missing.
   const statusInSlot = timeInStatusSlot || props.layout.hidden.some((token) => token.id === "time");
   const topTokens = tokensFor("top").filter((token) => token !== slotTime);
@@ -1939,15 +1912,17 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   // A growing title is hinted at one line: a card that has not painted yet can be one line short.
   // Summed in px at the 16px default, then set in rem so the card grows with the interface font
   // size like its contents do.
-  const cardHeight = `${
-    sidebarCardHeightRem({
-      middleFolds,
-      bottomFolds,
-      titleLine,
-      reservesWrappedTitle: titleWraps && !titleGrows,
-    }) - (props.bot ? 0.5 : 0) /* fork: bots */
-  }rem`;
-  const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
+  const threadCardHeight = `${sidebarCardHeightRem({
+    // fork: bots
+    middleFolds,
+    bottomFolds,
+    titleLine,
+    reservesWrappedTitle: titleWraps && !titleGrows,
+  })}rem`;
+  const cardHeight = ForkRow.cardHeight(threadCardHeight, props.bot); // fork: bots
+  const shows = (id: SidebarRowItemId) =>
+    (id !== "projectIcon" || forkShownProject(props.project) !== null) && // fork: no-project-label
+    !props.layout.hidden.some((token) => token.id === id);
 
   if (variant !== "card") {
     const outline = variant === "outline";
@@ -2055,7 +2030,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         >
           {/* `contents` keeps one-line rows a single flex row. */}
           <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
-            {inFolder || !shownProject || !shows("projectIcon") ? null : (
+            {inFolder || !shows("projectIcon") ? null : (
               <span
                 className={cn(
                   "flex shrink-0 items-center transition-opacity",
@@ -2074,13 +2049,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             )}
             {outline && shows("projectIcon") ? projectFavicon : null}
             {draftIndicator}
-            <ForkThreadBotMark thread={thread} /> {/* fork: bots */}
             {title}
-            {
-              props.inbox && !isRenaming ? (
-                <BotInboxBadge {...props.inbox} />
-              ) : null /* fork: inbox */
-            }
             {outline ? (
               // The title keeps most of the line: a long machine name truncates first.
               <span className="flex max-w-[40%] min-w-0 items-center gap-1.5">
@@ -2089,7 +2058,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             ) : multiline ? (
               titleLineItems
             ) : null}
-            {shows("pin") ? pinIndicator : null /* fork: pin-chip */}
+            {pinIndicator}
             {hostPressureIcon}
             {multiline || !shows("terminals") ? null : terminalStatusIcon}
             {multiline || !shows("issues") ? null : issueBadge}
@@ -2256,8 +2225,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       // that have not rendered yet, so a hint off by a pixel lands it a pixel short per row above.
       className={cn(
         "list-none py-0.5 [content-visibility:auto]",
+        ForkRow.rowClassName(props, statusInSlot), // fork: bots, compact-status
         sortable?.isDragging && "relative z-20",
-        props.bot && forkBotRowItemClassName(props.bot), // fork: bots
         props.dragInGroup && "ps-5",
       )}
       style={{ ...sortableRootProps.style, containIntrinsicSize: `auto ${cardHeight}` }}
@@ -2292,8 +2261,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             unstyled contents would overflow a fixed height onto the next card. */}
         <div
           className={cn(
-            "relative z-10 px-(--sidebar-row-content-inset)",
-            props.bot ? "py-1" : "py-(--sidebar-content-inset)", // fork: bots
+            "relative z-10 px-(--sidebar-row-content-inset) py-(--sidebar-content-inset)",
             titleGrows ? "min-h-(--sidebar-card-height)" : "h-(--sidebar-card-height)",
           )}
           style={{ "--sidebar-card-height": cardHeight } as CSSProperties}
@@ -2323,9 +2291,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               <span
                 className={cn(
                   "group/sidebar-status-slot relative ml-auto flex h-5 shrink-0 items-stretch justify-end text-xs",
-                  // fork: bots. Wide enough for the time and the icon-only Settle, so hover never
-                  // moves the asks badge beside the name.
-                  props.bot && statusInSlot && "min-w-10",
                   props.sweepAction !== null && "hidden",
                   jumpHintLabel && JUMP_HINT_SLOT_CLASS_NAME,
                 )}
@@ -2342,7 +2307,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                           snoozeMenuOpen && "absolute right-0 opacity-0",
                         ),
                     "flex items-center self-center justify-self-end tabular-nums text-secondary-label",
-                    statusCompact && COMPACT_STATUS_CLASS_NAME, // fork: compact-status
                   )}
                 >
                   {statusInSlot && statusNode !== null ? (
@@ -2516,7 +2480,6 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
   );
   const checkoutThread = withoutRemovedCheckout(thread, visibleGitStatus, props.project);
   const projectIconFallbacks = props.projectIconFallbacks ?? [];
-  const shownProject = forkShownProject(props.project); // fork: no-project-label
   const branchMismatch = resolveLocalCheckoutBranchMismatch({
     effectiveEnvMode: thread.worktreePath === null ? "local" : "worktree",
     activeWorktreePath: thread.worktreePath,
@@ -2618,9 +2581,9 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
           />
         }
       >
-        {shownProject ? (
+        {props.project && forkShownProject(props.project) ? ( // fork: no-project-label
           <ProjectFavicon
-            project={shownProject}
+            project={props.project}
             fallbackProjects={projectIconFallbacks}
             className={cn(
               "size-4 shrink-0 transition-opacity",

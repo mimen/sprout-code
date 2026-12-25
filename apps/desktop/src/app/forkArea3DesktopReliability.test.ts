@@ -1,9 +1,14 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 
+import * as ElectronWindow from "../electron/ElectronWindow.ts";
+import * as DesktopSshPasswordPrompts from "../ssh/DesktopSshPasswordPrompts.ts";
 import { forkWatchPromptRendererDisconnect } from "../ssh/forkSshPromptDisconnect.ts";
 import {
   forkMakeAuthReturnWindowOpener,
@@ -85,4 +90,55 @@ describe("Area 3 desktop reliability fixes (N1/N3)", () => {
         expect(opened).toBe(1);
       }),
   );
+
+  it.effect("N1: a password prompt ends when the window that shows it reloads", () => {
+    const reloads = new Set<() => void>();
+    const sent: Array<string> = [];
+    const window = {
+      isDestroyed: () => false,
+      isMinimized: () => false,
+      focus: () => {},
+      once: () => {},
+      removeListener: () => {},
+      webContents: {
+        send: (channel: string) => void sent.push(channel),
+        on: (event: string, listener: () => void) =>
+          void (event === "did-navigate" && reloads.add(listener)),
+        removeListener: (_event: string, listener: () => void) => void reloads.delete(listener),
+      },
+    } as unknown as Electron.BrowserWindow;
+    return Effect.gen(function* () {
+      const prompts = yield* DesktopSshPasswordPrompts.DesktopSshPasswordPrompts;
+      const prompt = yield* prompts
+        .request({
+          destination: "devbox",
+          username: "milad",
+          prompt: "Enter the SSH password.",
+          attempt: 1,
+        })
+        .pipe(Effect.exit, Effect.forkScoped);
+      yield* Effect.yieldNow;
+      yield* Effect.yieldNow;
+      expect(sent).toHaveLength(1);
+      expect(prompt.pollUnsafe()).toBeUndefined();
+
+      for (const reload of reloads) reload();
+      yield* Effect.yieldNow;
+      yield* Effect.yieldNow;
+      expect(prompt.pollUnsafe(), "the prompt still waits for an answer").toBeDefined();
+    }).pipe(
+      Effect.provide(
+        DesktopSshPasswordPrompts.layer().pipe(
+          Layer.provide(
+            Layer.succeed(ElectronWindow.ElectronWindow, {
+              main: Effect.succeedSome(window),
+              currentMainOrFirst: Effect.succeedSome(window),
+              focusedMainOrFirst: Effect.succeedSome(window),
+            } as unknown as ElectronWindow.ElectronWindow["Service"]),
+          ),
+          Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+        ),
+      ),
+    );
+  });
 });

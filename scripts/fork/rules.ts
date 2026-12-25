@@ -75,6 +75,28 @@ function newEditProblems(edit: Edit, labels: ReadonlySet<string>): ReadonlyArray
   return problems;
 }
 
+/** Tests that read source on purpose, because reading it is what the feature does. */
+const MAY_READ_SOURCE = new Set([
+  "apps/mobile/app.config.fork.test.ts", // Runs the brand step on upstream's files.
+  "scripts/build-desktop-artifact.test.ts", // Upstream's own test of its release files.
+]);
+
+/**
+ * Whether a test looks at the code's text instead of running it. Such a test fails when the edit is
+ * gone and still passes when the feature is broken.
+ */
+export function readsSource(test: string): boolean {
+  if (/from ["'][^"']+\?raw["']/.test(test)) return true;
+  const here = String.raw`import\.meta\.(?:url|dirname|filename)|__dirname`;
+  const folders = [...test.matchAll(new RegExp(`const (\\w+) = [^;]*?(?:${here})`, "g"))]
+    .filter((match) => !match[0].includes("createRequire"))
+    .map((match) => String.raw`\b${match[1]}\b`);
+  const source = String.raw`["'\x60](?:\.{0,2}/)*(?:apps|packages|scripts|src)/[^"'\x60]*\.(?:tsx?|swift|kt|css)["'\x60]`;
+  return new RegExp(
+    `readFile(?:Sync|String)?\\((?:(?!readFile)[^;]){0,300}?(?:${[here, source, ...folders].join("|")})`,
+  ).test(test);
+}
+
 export function ruleProblems(
   cwd: string,
   options: { readonly upstream?: string | undefined; readonly before?: string | undefined } = {},
@@ -83,7 +105,9 @@ export function ruleProblems(
   const before = options.before ?? lastRelease(cwd, upstream);
   const base = (ref: string) => git(cwd, "merge-base", ref, upstream).trim();
   const problems: Array<Problem> = FEATURES.flatMap((feature) => {
-    const missing = feature.tests.filter((path) => !NodeFS.existsSync(NodePath.join(root, path)));
+    const missing = [...feature.tests, ...(feature.also ?? [])].filter(
+      (path) => !NodeFS.existsSync(NodePath.join(root, path)),
+    );
     return feature.tests.length > 0 && missing.length === 0
       ? []
       : [
@@ -97,6 +121,16 @@ export function ruleProblems(
           },
         ];
   });
+  for (const path of new Set(FEATURES.flatMap(({ tests }) => tests))) {
+    const file = NodePath.join(root, path);
+    if (MAY_READ_SOURCE.has(path) || !NodeFS.existsSync(file)) continue;
+    if (readsSource(NodeFS.readFileSync(file, "utf8")))
+      problems.push({
+        where: path,
+        problem: "reads the code's text, so it would still pass with the feature broken",
+        fix: "Run the feature instead, and check what the user would see.",
+      });
+  }
   const labels = knownLabels();
   const inventory = forkReasons(cwd);
   for (const path of inventory.keys()) {
@@ -109,8 +143,24 @@ export function ruleProblems(
       });
     }
   }
-  // An update moves every edit it touches, so scripts/fork/guard.ts judges those instead.
   const newUpstream = base("HEAD");
+  const listed = new Set(FEATURES.flatMap(({ tests, also }) => [...tests, ...(also ?? [])]));
+  for (const path of git(
+    cwd,
+    "diff",
+    "--name-only",
+    "--no-renames",
+    "--diff-filter=A",
+    newUpstream,
+    "HEAD",
+  ).split("\n"))
+    if (/\.(test|story)\.tsx?$/.test(path) && !path.startsWith("scripts/") && !listed.has(path))
+      problems.push({
+        where: path,
+        problem: "is a test only the fork has, and no feature names it, so no release runs it",
+        fix: "Add it in scripts/fork/features.ts: under `tests` if it fails once the feature's edits are gone, else under `also`.",
+      });
+  // An update moves every edit it touches, so scripts/fork/guard.ts judges those instead.
   if (base(before) !== newUpstream) return problems;
 
   const known = new Set(forkEdits(cwd, newUpstream, before).map((edit) => edit.id));

@@ -20,13 +20,13 @@ import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import * as Schema from "effect/Schema";
 import { useLayoutEffect, useState } from "react";
+import { ForkSnoozeField } from "../ForkSnoozeField"; // fork: natural-snooze
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useDeadlinePassed } from "../../hooks/useDeadline";
 import { observeResize } from "~/lib/observeResize";
 import { useUiStateStore } from "../../uiStateStore";
 import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "../Sidebar.snooze";
 import { requestCustomSnooze } from "../customSnoozeDialogStore";
-import { ForkSnoozeField } from "../ForkSnoozeField"; // fork: natural-snooze
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import type { ProjectIconColor } from "@t3tools/contracts/project";
@@ -78,7 +78,9 @@ import {
 } from "../ui/menu";
 
 type Thread = EnvironmentThreadShell;
-interface Outline {
+// fork: bots. Only upstream's own sections group their threads.
+type Outline = AnyOutline & { readonly section: Exclude<SidebarSection, "bots" | "needs"> };
+interface AnyOutline {
   readonly id: string;
   readonly group: ThreadGroup;
   readonly members: readonly Thread[];
@@ -160,7 +162,9 @@ function sidebarOutlines(
       groupIcons.set(thread.group.id, thread.group.icon);
   }
   for (const [section, threads] of sections) {
-    for (const [groupId, members] of threadGroups(threads)) {
+    if (section === "bots" || section === "needs") continue; // fork: bots
+    // fork: flat-settled. Settled rows never get group outlines.
+    for (const [groupId, members] of threadGroups(section === "settled" ? [] : threads)) {
       const keys = members.map((t) => scopedThreadKey(scopeThreadRef(t.environmentId, t.id)));
       const id = `group:${section}:${groupId}`;
       const group = members[0]!.group!;
@@ -538,16 +542,12 @@ export function SidebarThreadGroup(props: {
             </MenuItem>
           )}
           <MenuSeparator />
-          {
-            /* fork: bots */ section === "bots" ||
-            section === "needs" ||
-            threadGroupPinnable(section) ? (
-              <MenuItem disabled={!props.canPin} onClick={() => props.onPin(id)}>
-                {section === "pinned" ? <PinOffIcon /> : <PinIcon />}
-                {section === "pinned" ? <T>Unpin group</T> : <T>Pin group</T>}
-              </MenuItem>
-            ) : null
-          }
+          {threadGroupPinnable(section) ? (
+            <MenuItem disabled={!props.canPin} onClick={() => props.onPin(id)}>
+              {section === "pinned" ? <PinOffIcon /> : <PinIcon />}
+              {section === "pinned" ? <T>Unpin group</T> : <T>Pin group</T>}
+            </MenuItem>
+          ) : null}
           <MenuItem disabled={!props.canSettle} onClick={props.onSettle}>
             {settled ? <Undo2Icon /> : <CircleCheckIcon />}
             {settled ? <T>Reopen group</T> : <T>Settle group</T>}

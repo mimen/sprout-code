@@ -1,4 +1,3 @@
-import { inboxTools } from "./forkInbox.ts"; // fork: inbox
 import {
   ScheduledTaskId,
   TrimmedNonEmptyString,
@@ -33,8 +32,6 @@ import {
   OrchestrationSearchThreadsInput,
   OrchestrationThreadSearchMatch,
 } from "@t3tools/contracts/threadSearch";
-import { ForkBotId } from "@t3tools/contracts/forkBots";
-import { ForkThreadSearchAuthor, ForkThreadSearchSource } from "@t3tools/contracts/forkFleetSearch";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Schema from "effect/Schema";
 import * as McpSchema from "effect/ai/McpSchema";
@@ -46,6 +43,9 @@ import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../../../scheduledTasks/ScheduledTaskService.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
+import { inboxTools } from "./forkInbox.ts"; // fork: inbox
+import { ForkBotId } from "@t3tools/contracts/forkBots"; // fork: bots
+import { ForkThreadSearchAuthor, ForkThreadSearchSource } from "@t3tools/contracts/forkFleetSearch"; // fork: fleet-search
 import { ForkBotStatusTool } from "./forkBotStatus.ts"; // fork: bots
 
 const ThreadOrganizeTool = Tool.make("t3_thread_organize", {
@@ -154,9 +154,7 @@ const QueueTool = Tool.make("t3_queue", {
     queueEntry,
     OrchestrationV2DispatchCommandResult,
   ]),
-})
-  .annotate(Tool.Strict, true) // fork: strict-thread-target
-  .annotate(Tool.Destructive, true);
+}).annotate(Tool.Destructive, true);
 
 const question = Schema.Struct({
   forkContext: Schema.optional(Schema.String), // fork: inbox
@@ -195,7 +193,6 @@ const PendingRequestTool = Tool.make("t3_pending_request", {
     OrchestrationV2DispatchCommandResult,
   ]),
 })
-  .annotate(Tool.Strict, true) // fork: strict-thread-target
   .annotate(Tool.Destructive, true)
   .annotate(Tool.OpenWorld, true);
 
@@ -216,9 +213,7 @@ const ThreadConfigureTool = Tool.make("t3_thread_configure", {
   }),
   success: Schema.Union([threadConfiguration, OrchestrationV2DispatchCommandResult]),
   dependencies: [...commandTool.dependencies, ProviderRegistry.ProviderRegistry],
-})
-  .annotate(Tool.Strict, true) // fork: strict-thread-target
-  .annotate(Tool.Destructive, true);
+}).annotate(Tool.Destructive, true);
 
 const ThreadTransferTool = Tool.make("t3_thread_transfer", {
   ...commandTool,
@@ -245,9 +240,7 @@ const ThreadTransferTool = Tool.make("t3_thread_transfer", {
       ),
     }),
   ]),
-})
-  .annotate(Tool.Strict, true) // fork: strict-thread-target
-  .annotate(Tool.Destructive, true);
+}).annotate(Tool.Destructive, true);
 
 const ThreadSearchTool = Tool.make("t3_thread_search", {
   ...commandTool,

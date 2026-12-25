@@ -679,6 +679,8 @@ export interface ProviderAdapterTurnInput {
   readonly resume?: true;
   readonly attemptId: RunAttemptId;
   readonly rootNodeId: NodeId;
+  /** fork: bots. The thread's bot brief, read fresh for this turn. */
+  readonly botInstructions?: string;
   readonly providerThread: OrchestrationV2ProviderThread;
   readonly message: ProviderAdapterTurnMessage;
   /** Leading characters of `message.text` that are inline handoff context, not the user's words. */
@@ -697,8 +699,6 @@ export interface ProviderAdapterTurnInput {
     /** ISO time the note was last set, so a resent note reads as earlier state, not news. */
     readonly updatedAt?: string;
   }>;
-  /** fork: bots. The thread's bot brief, read fresh for this turn. */
-  readonly botInstructions?: string;
   /** The highest stored turn ordinal of a provider thread in an app thread, or 0. */
   readonly readLatestProviderTurnOrdinal?: (input: {
     readonly threadId: ThreadId;

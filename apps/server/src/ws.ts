@@ -64,7 +64,6 @@ import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
 import { OrchestrationDispatchCommandError } from "@t3tools/contracts/orchestrationDispatch";
 import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
 import {
-  type OrchestrationV2MessageSender,
   type OrchestrationV2Command,
   type OrchestrationV2SearchThreadInput,
   type OrchestrationV2ThreadProjection,
@@ -197,7 +196,6 @@ import * as Workflows from "./workflows/Workflows.ts";
 import * as WorkflowRuntime from "./workflows/WorkflowRuntime.ts";
 import * as SecretRequests from "./secrets/SecretRequests.ts";
 import * as FeedbackStore from "./feedback/FeedbackStore.ts";
-import * as CommaDrafts from "./forkCommaDrafts/CommaDrafts.ts"; // fork: comma-drafts
 import * as GuestShareService from "./guest/GuestShareService.ts";
 import {
   SHELL_EVENT_BATCH_SIZE,
@@ -266,8 +264,6 @@ import * as ProviderInstanceRegistry from "./provider/ProviderInstanceRegistry.t
 import * as AcpRegistrySupport from "@t3tools/provider-acp-registry/server/AcpRegistrySupport";
 import * as AcpRegistryRuntimeCoordinator from "@t3tools/provider-acp-registry/server/AcpRegistryRuntimeCoordinator";
 import * as ProviderMaintenanceRunner from "./provider/providerMaintenanceRunner.ts";
-import { writeInboxAction } from "./terminal/ForkInboxAction.ts"; // fork: inbox
-import { startInboxSignIn } from "./provider/ForkInboxSignIn.ts"; // fork: inbox
 import * as ProviderAuthService from "./provider/ProviderAuthService.ts";
 import * as ProviderInstallation from "./provider/providerInstallation.ts";
 import * as ServerSelfUpdate from "./cloud/selfUpdate.ts";
@@ -311,8 +307,6 @@ import * as VcsStatusBroadcaster from "./vcs/VcsStatusBroadcaster.ts";
 import * as VcsProvisioningService from "./vcs/VcsProvisioningService.ts";
 import * as GitWorkflowService from "./git/GitWorkflowService.ts";
 import { assertCheckoutIdle } from "./git/sharedCheckoutGuard.ts";
-// fork: live-turn-guard
-import { forkCaptureWorktreeRefreshGuard } from "./git/forkReusedWorktreeGuard.ts";
 import { refreshPushedPullRequests } from "./git/refreshPushedPullRequests.ts";
 import { linkCreatedPullRequest } from "./git/linkCreatedPullRequest.ts";
 import * as ReviewService from "./review/ReviewService.ts";
@@ -332,7 +326,6 @@ import * as DefectReporter from "./observability/DefectReporter.ts";
 import * as EventLoopMonitor from "./observability/EventLoopMonitor.ts";
 import * as BackgroundPolicy from "./background/BackgroundPolicy.ts";
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
-import { resolveMessageSender } from "./auth/messageSender.ts"; // fork: device-sender
 import { requiredScopeForDeviceList, rpcAuthorizationError } from "./auth/RpcAuthorization.ts";
 import * as RpcAuthorization from "./auth/RpcAuthorization.ts";
 import * as RpcInstrumentation from "./observability/RpcInstrumentation.ts";
@@ -356,11 +349,7 @@ import { pullRequestSyncKey } from "./pullRequest/pullRequestSyncKey.ts";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as PullRequestSyncReactor from "./orchestration-v2/PullRequestSyncReactor.ts";
 import * as SourceControlDiscovery from "./sourceControl/SourceControlDiscovery.ts";
-import * as ForkBots from "./orchestration-v2/ForkBots.ts"; // fork: bots
-import * as ForkBotQueue from "./orchestration-v2/ForkBotQueue.ts"; // fork: bots
-import * as ForkBotQuestions from "./orchestration-v2/ForkBotQuestions.ts"; // fork: bots
-import { checksLanding } from "./orchestration-v2/ForkInboxLandingCheck.ts"; // fork: inbox
-import * as ForkInboxIndex from "./orchestration-v2/ForkInboxIndex.ts"; // fork: inbox
+import * as Fork from "./forkWs.ts"; // fork: bots, inbox, comma-drafts, device-sender, live-turn-guard
 import * as OtlpEndpointCheck from "./observability/OtlpEndpointCheck.ts";
 import * as TextGenerators from "./textGeneration/TextGenerators.ts";
 import * as SourceControlRepositoryService from "./sourceControl/SourceControlRepositoryService.ts";
@@ -3275,11 +3264,10 @@ export const layerOrchestrationReadWsRpc = OrchestrationReadWsRpcGroup.toLayer(
 export const layerOrchestrationDispatchWsRpc = (options: {
   readonly currentSession: EnvironmentAuth.AuthenticatedSession;
   readonly clientAnalyticsProps: Readonly<Record<string, unknown>>;
-  readonly messageSender?: OrchestrationV2MessageSender | undefined; // fork: device-sender
 }) =>
   OrchestrationDispatchWsRpcGroup.toLayer(
     Effect.gen(function* () {
-      const { currentSession, clientAnalyticsProps: originProps, messageSender } = options;
+      const { currentSession, clientAnalyticsProps: originProps } = options;
       const intakeContext = yield* Effect.context<
         | ThreadManagementService.ThreadManagementService
         | ThreadLaunchService.ThreadLaunchService
@@ -3334,27 +3322,27 @@ export const layerOrchestrationDispatchWsRpc = (options: {
                 .enqueueCommand(
                   (command.type === "prepared-run.retry"
                     ? threadLaunch.retryPreparation(command)
-                    : ThreadMessageIntake.dispatchCommand(
+                    : Fork.landingChecked(ThreadMessageIntake.dispatchCommand)(
+                        // fork: inbox
                         ThreadManagementService.withCreationProvenance(command, {
                           createdBy: "user",
                           creationSource:
                             ("creationSource" in command ? command.creationSource : undefined) ??
                             "web",
-                          ...(messageSender === undefined ? {} : { sender: messageSender }), // fork: device-sender
+                          ...Fork.sentFrom(currentSession), // fork: device-sender
                         }),
                         {
                           managesProviders:
                             currentSession.scopes.includes(AuthProvidersManageScope),
                         },
-                      ).pipe(checksLanding(command))
-                  ) // fork: inbox
-                    .pipe(
-                      Effect.provide(intakeContext),
-                      Effect.provideService(
-                        CanRememberProjectApproval,
-                        currentSession.scopes.includes(AuthSettingsWriteScope),
-                      ),
+                      )
+                  ).pipe(
+                    Effect.provide(intakeContext),
+                    Effect.provideService(
+                      CanRememberProjectApproval,
+                      currentSession.scopes.includes(AuthSettingsWriteScope),
                     ),
+                  ),
                 )
                 .pipe(
                   Effect.tap((result) =>
@@ -3435,7 +3423,7 @@ export const layerTerminalWsRpc = TerminalWsRpcGroup.toLayer(
         ),
       [WS_METHODS.terminalWrite]: (input, metadata) =>
         input.forkInboxAction // fork: inbox. RpcAuthorization also requires operate here.
-          ? writeInboxAction(input, terminalManager, threadManagement)
+          ? Fork.writeInboxAction(input, terminalManager, threadManagement)
           : terminalManager.write(input, terminalViewerId(metadata)),
       [WS_METHODS.terminalResize]: (input, metadata) =>
         terminalManager.resize(input, terminalViewerId(metadata)),
@@ -3461,7 +3449,6 @@ export const layerTerminalWsRpc = TerminalWsRpcGroup.toLayer(
 
 const layerWsRpc = (
   currentSession: EnvironmentAuth.AuthenticatedSession,
-  messageSender: OrchestrationV2MessageSender, // fork: device-sender
   clientAnalyticsProps: Readonly<Record<string, unknown>>,
   serverBrowser: ServerBrowser.ServerBrowser["Service"],
   reportProfiles: ServerBrowser.ProfileReporter,
@@ -3481,7 +3468,6 @@ const layerWsRpc = (
     layerOrchestrationDispatchWsRpc({
       currentSession,
       clientAnalyticsProps,
-      messageSender, // fork: device-sender
     }),
     layerVcsStatusAndWorkspaceWsRpc,
     layerTerminalWsRpc,
@@ -3523,7 +3509,6 @@ const layerWsRpc = (
           new WorkflowRequestError({ message: error.message });
         const secretRequests = yield* SecretRequests.SecretRequests;
         const feedbackStore = yield* FeedbackStore.FeedbackStore;
-        const commaDrafts = yield* CommaDrafts.CommaDrafts; // fork: comma-drafts
         const guestShares = yield* GuestShareService.GuestShareService;
         const pullRequests = yield* PullRequestService.PullRequestService;
         const issues = yield* IssueService.IssueService;
@@ -3595,12 +3580,6 @@ const layerWsRpc = (
         const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
         const usageLimitSources = yield* UsageLimitSources.UsageLimitSources;
         const sourceControlDiscovery = yield* SourceControlDiscovery.SourceControlDiscovery;
-        // fork: bots. Bot files, and the queue of what bots wait on the user for.
-        const forkBots = yield* ForkBots.ForkBots;
-        const forkBotQueue = yield* ForkBotQueue.makeForkBotQueue;
-        const forkBotQuestions = yield* ForkBotQuestions.makeForkBotQuestions;
-        const forkInboxIndex = yield* ForkInboxIndex.makeForkInboxIndex; // fork: inbox
-        const forkSessions = yield* SessionStore.SessionStore; // fork: inbox
         const secretCheck = yield* SecretCheck.SecretCheck;
         const otlpEndpointCheck = yield* OtlpEndpointCheck.OtlpEndpointCheck;
         const textGenerators = yield* TextGenerators.TextGenerators;
@@ -3634,6 +3613,7 @@ const layerWsRpc = (
           currentSession.scopes.includes(requiredScope)
             ? effect
             : Effect.fail(rpcAuthorizationError(requiredScope));
+        const fork = yield* Fork.makeHandlers(currentSessionId, authorizeEffect); // fork: bots, inbox, comma-drafts
 
         const listAcpRegistryProviders = Effect.fn("ws.acpRegistry.listProviders")(function* (
           input: AcpRegistryListProvidersInput,
@@ -3952,7 +3932,7 @@ const layerWsRpc = (
                                 ...(input.initialMessage.context === undefined
                                   ? {}
                                   : { context: input.initialMessage.context }),
-                                sender: messageSender, // fork: device-sender
+                                ...Fork.sentFrom(currentSession), // fork: device-sender
                               },
                             }),
                         createdBy: "user",
@@ -4162,8 +4142,6 @@ const layerWsRpc = (
               Effect.map((file) => ({ file })),
             ),
           [WS_METHODS.agentFeedbackAnswerRequest]: (input) => feedbackStore.answer(input),
-          [WS_METHODS.forkCommaDraftHistory]: (input) => commaDrafts.history(input), // fork: comma-drafts
-          [WS_METHODS.forkCommaDraftAct]: (input) => commaDrafts.act(input), // fork: comma-drafts
           [WS_METHODS.scheduledTasksListWebhookDeliveries]: (input) =>
             Effect.annotateCurrentSpan({ "scheduled_task.id": input.id }).pipe(
               Effect.andThen(scheduledTasks.listWebhookDeliveries(input)),
@@ -4388,20 +4366,7 @@ const layerWsRpc = (
               );
               return { outcome };
             }),
-          [WS_METHODS.providerAuthStart]: (input) =>
-            input.forkInbox // fork: inbox
-              ? authorizeEffect(
-                  AuthOrchestrationOperateScope,
-                  startInboxSignIn(
-                    input,
-                    input.forkInbox,
-                    currentSessionId,
-                    forkSessions,
-                    providerAuth,
-                    threadManagement,
-                  ),
-                )
-              : providerAuth.start(input, currentSessionId),
+          [WS_METHODS.providerAuthStart]: fork.startSignIn, // fork: inbox
           [WS_METHODS.providerAuthRespond]: (input) =>
             Effect.annotateCurrentSpan({ instanceId: input.instanceId }).pipe(
               Effect.andThen(providerAuth.respond(input, currentSessionId)),
@@ -4522,14 +4487,7 @@ const layerWsRpc = (
               Effect.as({}),
             ),
           [WS_METHODS.serverDiscoverSourceControl]: (_input) => sourceControlDiscovery.discover,
-          [WS_METHODS.forkBotsList]: (_input) => forkBots.list, // fork: bots
-          [WS_METHODS.forkBotQueue]: (_input) => forkBotQueue, // fork: bots
-          [WS_METHODS.forkBotQuestions]: forkBotQuestions, // fork: bots
-          // fork: inbox
-          [WS_METHODS.forkInboxList]: forkInboxIndex.list,
-          [WS_METHODS.forkInboxItem]: forkInboxIndex.item,
-          [WS_METHODS.forkInboxHistory]: forkInboxIndex.history,
-          [WS_METHODS.forkInboxBriefings]: forkInboxIndex.briefings,
+          ...fork.handlers, // fork: bots, inbox, comma-drafts
           [WS_METHODS.serverCheckSecretSource]: (input) => secretCheck.check(input.source),
           [WS_METHODS.serverGetTraceDiagnostics]: (_input) =>
             TraceDiagnostics.readTraceDiagnostics({
@@ -5068,7 +5026,7 @@ const layerWsRpc = (
                   ),
                 )
               : // fork: live-turn-guard
-                forkCaptureWorktreeRefreshGuard((wt) =>
+                Fork.forkCaptureWorktreeRefreshGuard((wt) =>
                   assertCheckoutIdle("GitWorkflowService.preparePullRequestThread", wt),
                 ).pipe(Effect.flatMap((opts) => gitWorkflow.preparePullRequestThread(input, opts)))
             ).pipe(Effect.tap(() => refreshStatusForCwd(input.cwd))),
@@ -5227,7 +5185,6 @@ export const WS_RPC_SERVER_OPTIONS = {
 
 export interface WsConnectionContext {
   readonly session: EnvironmentAuth.AuthenticatedSession;
-  readonly messageSender: OrchestrationV2MessageSender; // fork: device-sender
   readonly clientAnalyticsProps: Readonly<Record<string, unknown>>;
   readonly settingsClient: ServerSettings.SettingsClient;
   readonly directFileAttachments?: ExecutionEnvironmentCapabilities["fileAttachments"] | undefined;
@@ -5279,12 +5236,6 @@ export const makeWsRoute = <E, R>(
         delete NodeHttpServerRequest.toIncomingMessage(request).headers["sec-websocket-extensions"];
       }
       const clientAnalyticsProps = readClientAnalyticsProps(request);
-      // fork: device-sender
-      const messageSender = yield* resolveMessageSender(
-        request,
-        session.client,
-        clientAnalyticsProps.surface,
-      );
       yield* analytics.watchOwners(readClientOwners(request), "client");
       const ackWindow = parseSocketAckWindow(
         url.value.searchParams.get(SOCKET_ACK_WINDOW_QUERY_PARAM),
@@ -5311,8 +5262,7 @@ export const makeWsRoute = <E, R>(
         }),
       );
       const connection: WsConnectionContext = {
-        session,
-        messageSender, // fork: device-sender
+        session: yield* Fork.withSender(session, request, clientAnalyticsProps.surface), // fork: device-sender
         clientAnalyticsProps,
         settingsClient: readSettingsClient(url.value),
         directFileAttachments: isDirectRouteRequest(request)
@@ -5395,7 +5345,6 @@ export const layer = Layer.unwrap(
               Effect.map(serverBrowser.profileReporter, (reportProfiles) =>
                 layerWsRpc(
                   connection.session,
-                  connection.messageSender, // fork: device-sender
                   connection.clientAnalyticsProps,
                   serverBrowser,
                   reportProfiles,
