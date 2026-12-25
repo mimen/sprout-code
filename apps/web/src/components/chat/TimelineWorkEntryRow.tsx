@@ -1,6 +1,4 @@
-import { ForkInboxJump } from "./ForkInboxJump"; // fork: inbox
-import { ForkQuestionRow } from "./ForkQuestionCard"; // fork: inbox
-import { answerFilesOnly, isForkQuestionEntry } from "./forkQuestionRows"; // fork: inbox
+import { forkWorkRow } from "./forkWorkRow"; // fork: inbox
 import { TimelinePendingApprovalRow } from "./TimelinePendingApprovalRow";
 import { workEntryIconName } from "@t3tools/client-runtime/work-log/entry-icon";
 import { WorkLogDetails, WorkLogRow } from "./WorkLog";
@@ -356,27 +354,8 @@ function rowRelatedThreads(
 
 export const SimpleWorkEntryRow = memo(function SimpleWorkEntryRow(props: WorkEntryRowProps) {
   const item = props.workEntry.projectedItem?.item;
-  if (
-    props.workEntry.id.startsWith("item:fork:inbox:") &&
-    props.workEntry.id.endsWith(":delivery")
-  ) {
-    return <ForkInboxJump id={props.workEntry.id} topic={props.workEntry.label} />;
-  }
-  // fork: inbox
-  if (item?.type === "user_input_request" && isForkQuestionEntry(props.workEntry)) {
-    return (
-      <ForkQuestionRow item={item}>
-        {item.questionAnswer && (
-          <QuestionAnswerHistory
-            answer={answerFilesOnly(item.questionAnswer)}
-            questions={item.questions}
-            hidden={false}
-            revealRef={findRevealRef(() => {})}
-          />
-        )}
-      </ForkQuestionRow>
-    );
-  }
+  const forkRow = forkWorkRow(props.workEntry, QuestionAnswerHistory); // fork: inbox
+  if (forkRow) return forkRow;
   const childThreadId =
     item?.type === "notification" ? notificationChildThreadId(item.source) : undefined;
   if (item?.type !== "notification" || childThreadId === undefined) {

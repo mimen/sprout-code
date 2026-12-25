@@ -19,21 +19,14 @@ import { type PendingUserInput } from "../../session-logic";
 import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import { derivePendingUserInputProgress } from "../../pendingUserInput";
 import { CheckboxMark } from "../ui/checkbox";
-import { Collapsible, CollapsiblePanel } from "../ui/collapsible";
+import { Collapsible, CollapsiblePanel } from "../ui/collapsible"; // fork: inbox
 import { cn, isMacPlatform } from "~/lib/utils";
 import { isEditableFocused } from "~/lib/editableFocus";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { isInSideChatPane } from "~/lib/sideChatPane";
-import {
-  ForkOptionKey as Kbd,
-  ForkOptionText,
-  ForkQuestionBanner as ComposerBanner,
-  ForkQuestionMarkdown as ChatMarkdown,
-  ForkQuestionTrigger as CollapsibleTrigger,
-  ForkQuestionPanel,
-  type ForkQuestionPlace,
-  useForkRadioClassName,
-} from "./ForkQuestionPanel"; // fork: inbox
+import * as Fork from "./ForkQuestionPanel"; // fork: inbox
+
+const { ChatMarkdown, CollapsibleTrigger, ComposerBanner, Kbd } = Fork.pieces; // fork: inbox
 
 interface PendingUserInputPanelProps {
   pendingUserInputs: PendingUserInput[];
@@ -49,6 +42,7 @@ interface PendingUserInputPanelProps {
   onDismiss: (requestId: RuntimeRequestId) => void;
 }
 
+// fork: inbox
 const UpstreamPanel = memo(function ComposerPendingUserInputPanel({
   pendingUserInputs,
   cwd,
@@ -87,8 +81,8 @@ export const ComposerPendingUserInputPanel = ({
   forkInline,
   forkReadingContext,
   ...props
-}: PendingUserInputPanelProps & ForkQuestionPlace) => (
-  <ForkQuestionPanel panel={UpstreamPanel} {...{ props, forkInline, forkReadingContext }} />
+}: PendingUserInputPanelProps & Fork.ForkQuestionPlace) => (
+  <Fork.ForkQuestionPanel panel={UpstreamPanel} {...{ props, forkInline, forkReadingContext }} />
 );
 
 const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard({
@@ -370,7 +364,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                         <OptionRadio checked={isSelected} />
                       )}
                     </span>
-                    <ForkOptionText
+                    <Fork.ForkOptionText // fork: inbox
                       option={option}
                       className="min-w-0 flex-1 flex flex-col gap-0.5"
                     >
@@ -385,7 +379,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                           {option.description}
                         </span>
                       ) : null}
-                    </ForkOptionText>
+                    </Fork.ForkOptionText>
                     {index < 9 && !backgroundThread ? ( // fork: inbox
                       <span className="flex h-5 min-w-7 shrink-0 items-center justify-end sm:min-w-6">
                         <Kbd>{`${shortcutBadgePrefix}${index + 1}`}</Kbd>
@@ -435,7 +429,7 @@ function OptionRadio({ checked }: { checked: boolean }) {
       aria-hidden
       className={cn(
         "relative inline-flex size-4.5 shrink-0 items-center justify-center rounded-full border border-foreground/55 bg-background not-dark:bg-clip-padding sm:size-4 dark:bg-input/32",
-        useForkRadioClassName(), // fork: inbox
+        Fork.useForkRadioClassName(), // fork: inbox
         checked ? "shadow-none" : "shadow-xs/5",
       )}
     >

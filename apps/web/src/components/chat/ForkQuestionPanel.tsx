@@ -96,7 +96,7 @@ export function ForkQuestionPanel<Props extends QuestionPanelProps>({
 const HeaderCollapsedContext = createContext(false);
 
 /** The panel's heading. A question from the Inbox has its own, which does not fold the panel. */
-export function ForkQuestionTrigger({
+function ForkQuestionTrigger({
   "data-pending-user-input-toggle": toggle,
   ...props
 }: ComponentProps<typeof CollapsibleTrigger> & {
@@ -172,7 +172,7 @@ function ForkQuestionScroll(props: ComponentProps<typeof ComposerBanner.Scroll>)
   return <ComposerBanner.Scroll {...props} {...(inline ? { className: "max-h-none" } : {})} />;
 }
 
-export const ForkQuestionBanner = {
+const ForkQuestionBanner = {
   ...ComposerBanner,
   Content: ForkQuestionTitle,
   Dismiss: ForkQuestionDismiss,
@@ -180,7 +180,7 @@ export const ForkQuestionBanner = {
 };
 
 /** The question's text, or the longer context an agent gave with it. */
-export function ForkQuestionMarkdown({
+function ForkQuestionMarkdown({
   text,
   className = "",
   cwd,
@@ -222,7 +222,7 @@ export function ForkOptionText({
   );
 }
 
-export function ForkOptionKey(props: ComponentProps<typeof Kbd>) {
+function ForkOptionKey(props: ComponentProps<typeof Kbd>) {
   return use(ForkQuestionContext)?.inline ? (
     <span className="min-w-5 text-center text-xs text-muted-foreground tabular-nums">
       {props.children}
@@ -235,3 +235,11 @@ export function ForkOptionKey(props: ComponentProps<typeof Kbd>) {
 /** The radio of a card in the conversation has a lighter ring. */
 export const useForkRadioClassName = () =>
   use(ForkQuestionContext)?.inline ? "border-input" : undefined;
+
+/** The pieces the panel draws under upstream's names. */
+export const pieces = {
+  ChatMarkdown: ForkQuestionMarkdown,
+  CollapsibleTrigger: ForkQuestionTrigger,
+  ComposerBanner: ForkQuestionBanner,
+  Kbd: ForkOptionKey,
+};
