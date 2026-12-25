@@ -2124,9 +2124,13 @@ describe("AntigravityAdapter work after the prompt ends", () => {
         const finals = finalAssistantTexts(agy.harness.events());
         assert.include(finals, steerAnswer);
         assert.include(finals, secondSteerAnswer);
+        // fork: live-turn-guard -- immediate steers now report acceptance so orchestration settles them.
         assert.deepStrictEqual(
           steerEvents(agy.harness.events()).filter(([id]) => id === secondSteerId),
-          [],
+          [
+            [secondSteerId, "pending", false],
+            [secondSteerId, "completed", false],
+          ],
         );
       }).pipe(Effect.provide(layerSession)),
     );

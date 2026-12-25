@@ -1828,8 +1828,12 @@ const make = Effect.gen(function* () {
   )(function* (input) {
     const target = path.resolve(input.cwd, input.path);
     const found = yield* store.findContaining(target);
+    const cmp = found === null ? "" : yield* comparable(target); // fork: live-turn-guard
     const taskFolder =
-      found !== null && (target === found.root || target === found.projectPath) ? found : null;
+      found !== null &&
+      (cmp === (yield* comparable(found.root)) || cmp === (yield* comparable(found.projectPath)))
+        ? found
+        : null; // fork: live-turn-guard
     // A project added through a symbolic link into the worktree only matches once resolved.
     const removedPaths = (yield* Effect.forEach(
       taskFolder === null

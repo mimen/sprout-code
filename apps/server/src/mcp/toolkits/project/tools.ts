@@ -27,6 +27,8 @@ import {
   OrchestratorMcpThreadImportResult,
 } from "@t3tools/contracts";
 import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path"; // fork: thread-project-move
+import * as ScheduledTaskService from "../../../scheduledTasks/ScheduledTaskService.ts"; // fork: thread-project-move
 import * as DocumentText from "../../../provider/DocumentText.ts";
 import * as ServerConfig from "../../../config.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
@@ -204,6 +206,13 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
     ),
     /** Set by a linked environment launching its agent's delegated task here; ignored otherwise. */
     delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
+    // fork: one-shot
+    settleWhenDone: Schema.optional(
+      Schema.Boolean.annotate({
+        description:
+          "One-shot: tell the agent no follow-ups will come and settle the thread when its first run completes. Needs a message.",
+      }),
+    ),
     /** Set by a linked environment whose workflow run this thread is a step of; ignored otherwise. */
     workflowRun: Schema.optional(OrchestrationV2WorkflowOrigin),
   }),
@@ -230,6 +239,26 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
 })
   .annotate(Tool.Destructive, true)
   .annotate(Tool.OpenWorld, true);
+
+// fork: thread-project-move
+const ThreadMoveProjectTool = Tool.make("t3_thread_move_project", {
+  ...shared,
+  description:
+    "Move an idle No project thread into another project. Threads sharing its folder and their scheduled tasks move too; the folder and cwd stay.",
+  parameters: Schema.Struct({
+    environmentId: OrchestratorMcpEnvironmentTarget,
+    threadId: ThreadId,
+    projectId: ProjectId,
+  }),
+  success: Schema.Struct({ projectId: ProjectId, threadIds: Schema.Array(ThreadId) }),
+  dependencies: [
+    ...shared.dependencies,
+    ManagedProjectFolders.ManagedProjectFolders,
+    ScheduledTaskService.ScheduledTaskService,
+    FileSystem.FileSystem,
+    Path.Path,
+  ],
+}).annotate(Tool.Destructive, true);
 
 const ThreadImportTool = Tool.make("t3_thread_import", {
   ...shared,
@@ -260,4 +289,5 @@ export const ProjectToolkit = Toolkit.make(
   ProjectUpdateTool,
   ProjectDeleteTool,
   ProjectCloneTool,
+  ThreadMoveProjectTool, // fork: thread-project-move
 );

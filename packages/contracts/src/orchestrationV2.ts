@@ -1,5 +1,17 @@
+import {
+  ForkPreparedAction,
+  ForkInboxAct,
+  ForkInboxCommand,
+  ForkInboxSnooze,
+  ForkInboxWork,
+} from "./forkInbox.ts"; // fork: inbox
+import { ForkInboxLand, ForkInboxLanding } from "./forkInboxFacts.ts"; // fork: inbox
+import { ForkTodayInput } from "./forkToday.ts"; // fork: today
+import { ForkCalendar, ForkOffered, ForkOfferTimes } from "./forkCalendar.ts"; // fork: inbox
 import { OrchestrationMessageContext } from "./composerContext.ts";
+import { ForkCommaDraftFields, ForkCommaDraftRecordCommand } from "./forkCommaDrafts.ts"; // fork: comma-drafts
 import { withRecordIdTable } from "./orchestrationV2IdTable.ts";
+import { OrchestrationV2MessageSender } from "./forkMessageSender.ts"; // fork: device-sender
 import { withCompactShellWire } from "./orchestrationV2ShellWire.ts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -54,6 +66,24 @@ import { AssetImageDimensions } from "./assets.ts";
 import { ChatAttachment } from "./chatAttachment.ts";
 import { ThreadGuestShare } from "./guestShare.ts";
 import { StoredThreadTags, ThreadTag } from "./threadTags.ts";
+import {
+  ForkBotId,
+  ForkBotInboxAdd,
+  ForkBotInboxMessage,
+  ForkBotItemId,
+  ForkBotItemDue,
+  ForkBotItemSnoozeFields,
+  ForkBotLimit,
+  ForkBotResolutions,
+  ForkBotReply,
+  ForkBotReport,
+  ForkBotReportInputItems,
+  forkHerePrompt,
+  isForkHereCommand,
+} from "./forkBots.ts"; // fork: bots
+import { ForkBotUpdateInputs, ForkInboxFacts } from "./forkInboxFacts.ts"; // fork: inbox
+import { ForkInboxTalkFields, ForkInboxTalkSend } from "./forkInboxTalk.ts"; // fork: inbox
+import { ForkBriefingIssue } from "./forkBriefings.ts"; // fork: inbox
 import { ThreadTitleRegenerationOutcome } from "./threadTitle.ts";
 import { ThreadToolOverrides } from "./agentTools.ts";
 import {
@@ -654,6 +684,16 @@ export const OrchestrationV2AppThread = Schema.Struct({
   group: Schema.optional(Schema.NullOr(ThreadGroup)),
   /** MCP servers and skills this thread switches on or off. Absent: tools follow settings. */
   toolOverrides: Schema.optional(ThreadToolOverrides),
+  botId: Schema.optional(Schema.NullOr(Schema.String)), // fork: bots
+  botReport: Schema.optional(Schema.NullOr(ForkBotReport)), // fork: bots
+  botReply: Schema.optional(Schema.NullOr(ForkBotReply)), // fork: bots
+  botChatAt: Schema.optional(Schema.NullOr(IsoDateTime)), // fork: bots
+  botLimit: Schema.optional(Schema.NullOr(ForkBotLimit)), // fork: bots
+  /** fork: bots. The bot thread that owns this one and keeps following it. */
+  ownerBotThreadId: Schema.optional(Schema.NullOr(ThreadId)),
+  /** fork: collab. The other bot threads that own this one, equal to the first. */
+  coOwnerBotThreadIds: Schema.optional(Schema.Array(ThreadId)),
+  botInbox: Schema.optional(Schema.Array(ForkBotInboxMessage)), // fork: bots
   lastVisitedAt: Schema.NullOr(Schema.DateTimeUtc).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
@@ -779,6 +819,8 @@ export function withMessageSenderNote(
           : agent && message.creationSource === "mcp"
             ? "[T3 Code: this message came through T3 Code's tools, not from the user typing in this chat.]"
             : undefined;
+  // fork: bots. A forwarded check-in must retain its sender instead of invoking a human session.
+  if (isForkHereCommand(text)) return forkHerePrompt(message, text, note);
   if (note === undefined || LEADING_COMMAND.test(text)) return text;
   return text === "" ? note : `${note}\n\n${text}`;
 }
@@ -1686,6 +1728,8 @@ export const OrchestrationV2Notification = Schema.Struct({
 });
 export type OrchestrationV2Notification = typeof OrchestrationV2Notification.Type;
 
+export { OrchestrationV2MessageSender }; // fork: device-sender
+
 /** Why T3 Code compacted a thread on its own, on the `/compact` it sent. */
 export const OrchestrationV2IdleCompaction = Schema.Literals(["beforeCacheExpires", "onReturn"]);
 export type OrchestrationV2IdleCompaction = typeof OrchestrationV2IdleCompaction.Type;
@@ -1705,6 +1749,7 @@ export const OrchestrationV2ConversationMessage = Schema.Struct({
   /** A message that named no model; it runs on the thread's selection at start. */
   followsThreadSelection: Schema.optional(Schema.Literal(true)),
   senderThreadId: Schema.optional(ThreadId),
+  sender: Schema.optional(OrchestrationV2MessageSender), // fork: device-sender
   linkedSender: Schema.optional(OrchestrationV2LinkedSender),
   idleCompaction: Schema.optional(OrchestrationV2IdleCompaction),
   /**
@@ -1744,6 +1789,20 @@ export const OrchestrationV2PlanStep = Schema.Struct({
 export type OrchestrationV2PlanStep = typeof OrchestrationV2PlanStep.Type;
 
 export const OrchestrationV2UserInputQuestion = Schema.Struct({
+  forkSnoozedUntil: Schema.optional(Schema.NullOr(IsoDateTime)), // fork: inbox
+  forkTaskClaim: Schema.optional(Schema.String), // fork: inbox
+  forkTask: Schema.optional(Schema.Boolean), // fork: inbox
+  forkPreparedAction: Schema.optional(ForkPreparedAction), // fork: inbox
+  forkManualAuth: Schema.optional(Schema.Boolean), // fork: inbox
+  forkSignInInstanceId: Schema.optional(ProviderInstanceId), // fork: inbox
+  forkReportItemId: Schema.optional(ForkBotItemId), // fork: inbox
+  forkReportDue: Schema.optional(ForkBotItemDue), // fork: inbox
+  forkContext: Schema.optional(Schema.String), // fork: inbox
+  forkFacts: Schema.optional(ForkInboxFacts), // fork: inbox
+  forkCalendar: Schema.optional(ForkCalendar), // fork: inbox
+  forkThreadId: Schema.optional(ThreadId), // fork: inbox
+  forkAuthor: Schema.optional(Schema.Struct({ driver: ProviderDriverKind, at: IsoDateTime })), // fork: inbox
+  forkRevision: Schema.optional(PositiveInt), // fork: inbox
   id: TrimmedNonEmptyString,
   header: TrimmedNonEmptyString,
   question: TrimmedNonEmptyString,
@@ -2237,6 +2296,14 @@ function turnItemSchema<T extends Schema.DateTimeUtc | Schema.DateTimeUtcFromStr
       ...base,
       type: Schema.Literal("user_input_request"),
       requestId: RuntimeRequestId,
+      forkWork: Schema.optional(ForkInboxWork), // fork: inbox
+      forkResolvedBy: Schema.optional(OrchestrationV2Actor), // fork: inbox
+      forkExpired: Schema.optional(Schema.Literal(true)), // fork: inbox
+      forkLanding: Schema.optional(ForkInboxLanding), // fork: inbox
+      forkOffered: Schema.optional(ForkOffered), // fork: inbox
+      ...ForkInboxTalkFields, // fork: inbox
+      forkReopenedAs: Schema.optional(RuntimeRequestId), // fork: inbox
+      forkPriorQuestions: Schema.optional(Schema.Array(OrchestrationV2UserInputQuestion)), // fork: inbox
       questions: Schema.Array(OrchestrationV2UserInputQuestion),
       questionAnswer: Schema.optional(UserInputAttachmentAnswerPayload),
       responseMode: Schema.optional(Schema.Literal("message")),
@@ -2393,6 +2460,12 @@ function turnItemSchema<T extends Schema.DateTimeUtc | Schema.DateTimeUtcFromStr
     }),
     Schema.Struct({
       ...base,
+      ...ForkCommaDraftFields,
+      ...ForkInboxTalkFields,
+      forkQuestion: Schema.optional(OrchestrationV2UserInputQuestion),
+    }), // fork: comma-drafts
+    Schema.Struct({
+      ...base,
       type: Schema.Literal("subagent"),
       subagentId: NodeId,
       origin: Schema.Literals(["provider_native", "app_owned"]),
@@ -2492,6 +2565,7 @@ export const OrchestrationV2DomainEvent = Schema.Union([
       "thread.active-reordered",
       "thread.tags-updated",
       "thread.tool-overrides-updated",
+      "thread.bot-set", // fork: bots
       "thread.visited",
       "thread.marked-unread",
       "thread.metadata-updated",
@@ -2719,6 +2793,8 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   latestRunRequestedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   latestRunStartedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   latestRunCompletedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
+  /** fork: bots. Another thread's agent sent the latest run's message. */
+  latestRunAgentSent: Schema.optional(Schema.Boolean),
   latestRunStopRequested: Schema.optional(Schema.Boolean),
   /** The latest run answers a background-work progress wake, like a Monitor line, not a terminal one. Absent from older servers. */
   latestRunBackgroundWake: Schema.optional(Schema.Boolean),
@@ -2773,6 +2849,15 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   group: Schema.optional(Schema.NullOr(ThreadGroup)),
   /** MCP servers and skills this thread switches on or off. Absent: tools follow settings. */
   toolOverrides: Schema.optional(ThreadToolOverrides),
+  botId: Schema.optional(Schema.NullOr(Schema.String)), // fork: bots
+  botReport: Schema.optional(Schema.NullOr(ForkBotReport)), // fork: bots
+  botReply: Schema.optional(Schema.NullOr(ForkBotReply)), // fork: bots
+  botChatAt: Schema.optional(Schema.NullOr(IsoDateTime)), // fork: bots
+  botLimit: Schema.optional(Schema.NullOr(ForkBotLimit)), // fork: bots
+  /** fork: bots. The bot thread that owns this one and keeps following it. */
+  ownerBotThreadId: Schema.optional(Schema.NullOr(ThreadId)),
+  /** fork: collab. The other bot threads that own this one, equal to the first. */
+  coOwnerBotThreadIds: Schema.optional(Schema.Array(ThreadId)),
   lastVisitedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   opens: Schema.optional(LenientThreadOpens),
   titleRegeneration: Schema.optional(
@@ -2817,6 +2902,7 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   latestRunRequestedAt: OrchestrationV2ThreadShell.fields.latestRunRequestedAt,
   latestRunStartedAt: OrchestrationV2ThreadShell.fields.latestRunStartedAt,
   latestRunCompletedAt: OrchestrationV2ThreadShell.fields.latestRunCompletedAt,
+  latestRunAgentSent: OrchestrationV2ThreadShell.fields.latestRunAgentSent, // fork: bots
   latestRunStopRequested: OrchestrationV2ThreadShell.fields.latestRunStopRequested,
   latestRunBackgroundWake: OrchestrationV2ThreadShell.fields.latestRunBackgroundWake,
   latestRunQuiet: OrchestrationV2ThreadShell.fields.latestRunQuiet,
@@ -2862,6 +2948,13 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   tags: OrchestrationV2ThreadShell.fields.tags,
   group: OrchestrationV2ThreadShell.fields.group,
   toolOverrides: OrchestrationV2ThreadShell.fields.toolOverrides,
+  botId: OrchestrationV2ThreadShell.fields.botId, // fork: bots
+  botReport: OrchestrationV2ThreadShell.fields.botReport, // fork: bots
+  botReply: OrchestrationV2ThreadShell.fields.botReply, // fork: bots
+  botChatAt: OrchestrationV2ThreadShell.fields.botChatAt, // fork: bots
+  botLimit: OrchestrationV2ThreadShell.fields.botLimit, // fork: bots
+  ownerBotThreadId: OrchestrationV2ThreadShell.fields.ownerBotThreadId, // fork: bots
+  coOwnerBotThreadIds: OrchestrationV2ThreadShell.fields.coOwnerBotThreadIds, // fork: collab
   lastVisitedAt: OrchestrationV2ThreadShell.fields.lastVisitedAt,
   opens: OrchestrationV2ThreadShell.fields.opens,
   titleRegeneration: OrchestrationV2ThreadShell.fields.titleRegeneration,
@@ -3373,6 +3466,7 @@ export const OrchestrationV2DomainEventJson = Schema.Union([
       "thread.active-reordered",
       "thread.tags-updated",
       "thread.tool-overrides-updated",
+      "thread.bot-set", // fork: bots
       "thread.visited",
       "thread.marked-unread",
       "thread.pull-request-synced",
@@ -3563,6 +3657,7 @@ export const OrchestrationV2Command = Schema.Union([
         text: Schema.String,
         attachments: Schema.Array(ChatAttachment),
         context: Schema.optional(OrchestrationMessageContext),
+        sender: Schema.optional(OrchestrationV2MessageSender), // fork: device-sender
         titleSeed: Schema.optional(TrimmedNonEmptyString),
         scheduledTaskId: Schema.optional(ScheduledTaskId),
         senderThreadId: Schema.optional(ThreadId),
@@ -3658,6 +3753,67 @@ export const OrchestrationV2Command = Schema.Union([
     threadId: ThreadId,
     tag: ThreadTag,
     tagged: Schema.Boolean,
+  }),
+  // fork: bots
+  Schema.Struct({
+    type: Schema.Literal("thread.bot.set"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    botId: Schema.NullOr(ForkBotId),
+  }),
+  // fork: bots
+  Schema.Struct({
+    type: Schema.Literal("thread.bot.report"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    asks: NonNegativeInt,
+    owed: Schema.optional(NonNegativeInt),
+    status: Schema.String,
+    due: Schema.Boolean,
+    items: Schema.optional(ForkBotReportInputItems),
+    updates: Schema.optional(ForkBotUpdateInputs),
+    briefings: Schema.optional(Schema.Array(ForkBriefingIssue)),
+    today: Schema.optional(Schema.NullOr(ForkTodayInput)), // fork: today
+    preserveItems: Schema.optional(Schema.Boolean),
+    clearItems: Schema.optional(Schema.Boolean),
+    session: Schema.optional(TrimmedNonEmptyString),
+  }),
+  // fork: bots. Snoozes one logged ask until a time, or wakes it.
+  Schema.Struct({
+    type: Schema.Literal("thread.bot.item.snooze"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    ...ForkBotItemSnoozeFields,
+  }),
+  // fork: bots. Records the reply to a run the user started on a bot thread.
+  Schema.Struct({
+    type: Schema.Literal("thread.bot.reply"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    reply: ForkBotReply,
+  }),
+  // fork: bots. Hands the thread to a bot thread that owns it, or clears the owner.
+  Schema.Struct({
+    type: Schema.Literal("thread.owner.set"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    ownerBotThreadId: Schema.NullOr(ThreadId),
+  }),
+  // fork: collab. Adds or removes one owner and leaves the rest.
+  Schema.Struct({
+    type: Schema.Literal("thread.owner.edit"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    change: Schema.Literals(["add", "remove"]),
+    ownerBotThreadId: ThreadId,
+  }),
+  // fork: bots. Leaves a message for the bot's next run, and drops the ones a run took.
+  Schema.Struct({
+    type: Schema.Literal("thread.bot.inbox"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    add: Schema.optional(ForkBotInboxAdd),
+    delivered: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
   }),
   Schema.Struct({
     /** Joins a group (object) or leaves it (null). Rejected when the thread is not in `expectedGroup`. */
@@ -3835,12 +3991,15 @@ export const OrchestrationV2Command = Schema.Union([
   }),
   Schema.Struct({
     type: Schema.Literal("message.dispatch"),
+    forkInboxTalk: Schema.optional(ForkInboxTalkSend), // fork: inbox
+    forkBotResolutions: Schema.optional(ForkBotResolutions), // fork: inbox
     notification: Schema.optional(OrchestrationV2Notification),
     /** Sends this pending guest message; the server uses the guest's text, not `text`. */
     guestMessageId: Schema.optional(GuestMessageId),
     ...OrchestrationV2CreationFields,
     scheduledTaskId: Schema.optional(ScheduledTaskId),
     senderThreadId: Schema.optional(ThreadId),
+    sender: Schema.optional(OrchestrationV2MessageSender), // fork: device-sender
     linkedSender: Schema.optional(OrchestrationV2LinkedSender),
     idleCompaction: Schema.optional(OrchestrationV2IdleCompaction),
     /** Start a new provider session without the thread's earlier context. Never steers. */
@@ -3975,6 +4134,9 @@ export const OrchestrationV2Command = Schema.Union([
   }),
   Schema.Struct({
     type: Schema.Literal("runtime-request.respond"),
+    forkRevision: Schema.optional(PositiveInt), // fork: inbox
+    forkLand: Schema.optional(ForkInboxLand), // fork: inbox
+    forkOffer: Schema.optional(ForkOfferTimes), // fork: inbox
     commandId: CommandId,
     threadId: ThreadId,
     requestId: RuntimeRequestId,
@@ -3988,8 +4150,11 @@ export const OrchestrationV2Command = Schema.Union([
     createdBy: Schema.optional(OrchestrationV2Actor),
     creationSource: Schema.optional(OrchestrationV2CreationSource),
   }),
+  ForkInboxSnooze, // fork: inbox
+  ForkInboxAct, // fork: inbox
   Schema.Struct({
     type: Schema.Literal("thread.user-input.dismiss"),
+    forkRevision: Schema.optional(PositiveInt), // fork: inbox
     commandId: CommandId,
     threadId: ThreadId,
     requestId: RuntimeRequestId,
@@ -4034,6 +4199,7 @@ export const OrchestrationV2Command = Schema.Union([
     modelSelection: ModelSelection,
     runtimeMode: RuntimeMode,
     interactionMode: ProviderInteractionMode,
+    projectId: Schema.optional(ProjectId), // fork: cross-project-delegate
     workspaceStrategy: Schema.optional(OrchestrationV2ThreadLaunchWorkspaceStrategy),
     // Defaults to settled_only; fire-and-forget wakes require always.
     completionWake: Schema.optional(Schema.Literals(["always", "settled_only"])),
@@ -4080,6 +4246,8 @@ export type OrchestrationV2Command = typeof OrchestrationV2Command.Type;
 
 // Excluded from dispatchCommand so only the server can send these.
 const OrchestrationV2InternalCommand = Schema.Union([
+  ForkInboxCommand, // fork: inbox
+  ForkCommaDraftRecordCommand, // fork: comma-drafts
   // The server issues this after checking the value against the run's declared schema.
   Schema.Struct({
     type: Schema.Literal("run.output.submit"),
@@ -4128,6 +4296,8 @@ const OrchestrationV2InternalCommand = Schema.Union([
     commandId: CommandId,
     threadId: ThreadId,
     projectId: ProjectId,
+    /** fork: thread-project-move. A thread with its own folder keeps it in a project rooted elsewhere. */
+    keepWorktreePath: Schema.optional(Schema.Boolean),
   }),
   /**
    * After a push, the thread's watches forget whether their checks were running, since the push

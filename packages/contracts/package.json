@@ -11,6 +11,66 @@
       "types": "./src/index.ts",
       "import": "./src/index.ts"
     },
+    "./forkBotQuestions": {
+      "types": "./src/forkBotQuestions.ts",
+      "import": "./src/forkBotQuestions.ts"
+    },
+    "./forkBots": {
+      "types": "./src/forkBots.ts",
+      "import": "./src/forkBots.ts"
+    },
+    "./forkToday": {
+      "types": "./src/forkToday.ts",
+      "import": "./src/forkToday.ts"
+    },
+    "./forkBriefings": {
+      "types": "./src/forkBriefings.ts",
+      "import": "./src/forkBriefings.ts"
+    },
+    "./forkCalendar": {
+      "types": "./src/forkCalendar.ts",
+      "import": "./src/forkCalendar.ts"
+    },
+    "./forkCollab": {
+      "types": "./src/forkCollab.ts",
+      "import": "./src/forkCollab.ts"
+    },
+    "./forkCommaDrafts": {
+      "types": "./src/forkCommaDrafts.ts",
+      "import": "./src/forkCommaDrafts.ts"
+    },
+    "./forkFleetSearch": {
+      "types": "./src/forkFleetSearch.ts",
+      "import": "./src/forkFleetSearch.ts"
+    },
+    "./forkInbox": {
+      "types": "./src/forkInbox.ts",
+      "import": "./src/forkInbox.ts"
+    },
+    "./forkInboxFacts": {
+      "types": "./src/forkInboxFacts.ts",
+      "import": "./src/forkInboxFacts.ts"
+    },
+    "./forkInboxList": {
+      "types": "./src/forkInboxList.ts",
+      "import": "./src/forkInboxList.ts"
+    },
+    "./forkInboxPullRequest": {
+      "types": "./src/forkInboxPullRequest.ts",
+      "import": "./src/forkInboxPullRequest.ts"
+    },
+    "./forkInboxTalk": {
+      "types": "./src/forkInboxTalk.ts",
+      "import": "./src/forkInboxTalk.ts"
+    },
+    "./forkPreparedAction": {
+      "types": "./src/forkPreparedAction.ts",
+      "import": "./src/forkPreparedAction.ts"
+    },
+    "./forkTextGeneration": {
+      "types": "./src/forkTextGeneration.ts",
+      "import": "./src/forkTextGeneration.ts"
+    },
     "./settings": {
       "types": "./src/settings.ts",
       "import": "./src/settings.ts"

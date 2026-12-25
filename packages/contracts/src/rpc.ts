@@ -200,6 +200,28 @@ import {
   ReviewDiffPreviewResult,
 } from "./review.ts";
 import { KeybindingsConfigError } from "./keybindings.ts";
+import { ForkBotQueueResult, ForkBotsListResult } from "./forkBots.ts"; // fork: bots
+import {
+  ForkBotQuestionsError,
+  ForkBotQuestionsInput,
+  ForkBotQuestionsResult,
+} from "./forkBotQuestions.ts"; // fork: bots
+import {
+  ForkInboxBriefingsInput,
+  ForkInboxBriefingsResult,
+  ForkInboxHistoryResult,
+  ForkInboxItemInput,
+  ForkInboxItemResult,
+  ForkInboxListResult,
+  ForkInboxReadError,
+} from "./forkInboxList.ts"; // fork: inbox
+import {
+  ForkCommaDraftHistoryInput,
+  ForkCommaDraftHistoryResult,
+  ForkCommaDraftActInput,
+  ForkCommaDraftActResult,
+  ForkCommaDraftError,
+} from "./forkCommaDrafts.ts"; // fork: comma-drafts
 import { OrchestrationSearchThreadsError } from "./threadSearch.ts";
 import {
   ProviderMcpSignInCompleteInput,
@@ -669,6 +691,16 @@ export const WS_METHODS = {
   serverGetSettings: "server.getSettings",
   serverUpdateSettings: "server.updateSettings",
   serverDiscoverSourceControl: "server.discoverSourceControl",
+  // fork: bots. Bot files, and the queue of what bots wait on the user for.
+  forkBotsList: "fork.bots.list",
+  forkBotQueue: "fork.bots.queue",
+  forkBotQuestions: "fork.bots.questions",
+  forkInboxList: "fork.inbox.list",
+  forkInboxItem: "fork.inbox.item",
+  forkInboxHistory: "fork.inbox.history",
+  forkInboxBriefings: "fork.inbox.briefings",
+  forkCommaDraftHistory: "fork.commaDrafts.history",
+  forkCommaDraftAct: "fork.commaDrafts.act", // fork: comma-drafts
   serverCheckSecretSource: "server.checkSecretSource",
   serverSearchAcpRegistry: "server.searchAcpRegistry",
   serverPrepareAcpRegistryAgent: "server.prepareAcpRegistryAgent",
@@ -1193,6 +1225,63 @@ const WsServerDiscoverSourceControlRpc = Rpc.make(WS_METHODS.serverDiscoverSourc
   payload: Schema.Struct({}),
   success: SourceControlDiscoveryResult,
   error: EnvironmentAuthorizationError,
+});
+
+const WsForkBotsListRpc = Rpc.make(WS_METHODS.forkBotsList, {
+  // fork: bots
+  payload: Schema.Struct({}),
+  success: ForkBotsListResult,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsForkBotQueueRpc = Rpc.make(WS_METHODS.forkBotQueue, {
+  // fork: bots
+  payload: Schema.Struct({}),
+  success: ForkBotQueueResult,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsForkBotQuestionsRpc = Rpc.make(WS_METHODS.forkBotQuestions, {
+  // fork: bots
+  payload: ForkBotQuestionsInput,
+  success: ForkBotQuestionsResult,
+  error: Schema.Union([ForkBotQuestionsError, EnvironmentAuthorizationError]),
+});
+
+const WsForkInboxListRpc = Rpc.make(WS_METHODS.forkInboxList, {
+  // fork: inbox
+  payload: Schema.Struct({}),
+  success: ForkInboxListResult,
+  error: Schema.Union([ForkInboxReadError, EnvironmentAuthorizationError]),
+});
+const WsForkInboxItemRpc = Rpc.make(WS_METHODS.forkInboxItem, {
+  payload: ForkInboxItemInput,
+  success: ForkInboxItemResult,
+  error: Schema.Union([ForkInboxReadError, EnvironmentAuthorizationError]),
+});
+const WsForkInboxHistoryRpc = Rpc.make(WS_METHODS.forkInboxHistory, {
+  payload: Schema.Struct({}),
+  success: ForkInboxHistoryResult,
+  error: Schema.Union([ForkInboxReadError, EnvironmentAuthorizationError]),
+});
+const WsForkInboxBriefingsRpc = Rpc.make(WS_METHODS.forkInboxBriefings, {
+  payload: ForkInboxBriefingsInput,
+  success: ForkInboxBriefingsResult,
+  error: Schema.Union([ForkInboxReadError, EnvironmentAuthorizationError]),
+});
+
+const WsForkCommaDraftHistoryRpc = Rpc.make(WS_METHODS.forkCommaDraftHistory, {
+  // fork: comma-drafts
+  payload: ForkCommaDraftHistoryInput,
+  success: ForkCommaDraftHistoryResult,
+  error: Schema.Union([ForkCommaDraftError, EnvironmentAuthorizationError]),
+});
+
+const WsForkCommaDraftActRpc = Rpc.make(WS_METHODS.forkCommaDraftAct, {
+  // fork: comma-drafts
+  payload: ForkCommaDraftActInput,
+  success: ForkCommaDraftActResult,
+  error: Schema.Union([ForkCommaDraftError, EnvironmentAuthorizationError]),
 });
 
 const WsServerCheckSecretSourceRpc = Rpc.make(WS_METHODS.serverCheckSecretSource, {
@@ -2810,6 +2899,16 @@ export const WsRpcGroup = RpcGroup.make(
   WsPeerLinksPairClientRpc,
   WsPeerLinksPairLinkRpc,
   WsServerDiscoverSourceControlRpc,
+  WsForkBotsListRpc, // fork: bots
+  WsForkBotQueueRpc, // fork: bots
+  WsForkBotQuestionsRpc, // fork: bots
+  // fork: inbox
+  WsForkInboxListRpc,
+  WsForkInboxItemRpc,
+  WsForkInboxHistoryRpc,
+  WsForkInboxBriefingsRpc,
+  WsForkCommaDraftHistoryRpc, // fork: comma-drafts
+  WsForkCommaDraftActRpc, // fork: comma-drafts
   WsServerCheckSecretSourceRpc,
   WsServerSearchAcpRegistryRpc,
   WsServerPrepareAcpRegistryAgentRpc,

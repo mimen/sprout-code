@@ -46,6 +46,8 @@ import { openThreadHandoffDialog, readCanMoveThreads } from "../state/threadHand
 import { threadEnvironment } from "../state/threads";
 import { threadTriagePermitted, useOrchestrationCommand } from "../state/use-orchestration-command";
 import { readEnvironmentScope } from "../state/session";
+import { useForkBotMenuHandler } from "../state/forkBots"; // fork: bots
+import { forkThreadMenuItems } from "../state/forkBotMenu"; // fork: bots
 import {
   readEnvironmentServerConfigLoaded,
   readEnvironmentSupportsAutoSettleOptOut,
@@ -93,6 +95,7 @@ export function useThreadActionMenu(input: {
   const router = useRouter();
   const projects = useProjects();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
+  const handleForkBotMenu = useForkBotMenuHandler(); // fork: bots
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
   const logicalProjectKeyByPhysicalKey = buildPhysicalToLogicalProjectKeyMap({
     projects,
@@ -204,6 +207,7 @@ export function useThreadActionMenu(input: {
         );
         return;
       }
+      if (await handleForkBotMenu(threadRef, thread, action)) return; // fork: bots
       if (action.startsWith("snooze:")) {
         const preset =
           action === "snooze:custom"
@@ -442,7 +446,7 @@ export function useThreadActionMenu(input: {
           return;
       }
     };
-    return { items, run };
+    return { items: forkThreadMenuItems(items, threadRef, thread, m), run }; // fork: bots
   };
 
   const openMenu = (position: { x: number; y: number }, source?: ContextMenuSource) => {

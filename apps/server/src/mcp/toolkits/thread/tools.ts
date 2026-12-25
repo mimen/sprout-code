@@ -1,3 +1,6 @@
+import { ForkBotId } from "@t3tools/contracts/forkBots";
+import { ForkThreadSearchAuthor, ForkThreadSearchSource } from "@t3tools/contracts/forkFleetSearch";
+import { inboxTools } from "./forkInbox.ts"; // fork: inbox
 import {
   OrchestratorMcpEnvironmentTarget,
   ScheduledTaskId,
@@ -33,10 +36,11 @@ import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../../../scheduledTasks/ScheduledTaskService.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
+import { ForkBotStatusTool } from "./forkBotStatus.ts"; // fork: bots
 
 const ThreadOrganizeTool = Tool.make("t3_thread_organize", {
   description:
-    "Pin, snooze, settle, archive, or mark a thread unread. Omit `threadId` for this thread, `snoozedUntil` to never wake. Settling this thread applies at turn end. A failed turn or queued message leaves it active.",
+    "Pin, snooze, settle, archive, mark unread, or set a thread's bot or owner. Omit `threadId` for this thread, `snoozedUntil` to never wake. `set_bot` needs `botId`, a bot file name without `.md`; `set_owner` needs `ownerThreadId`, the bot thread that owns and follows this one, and replaces every owner; `add_owner` and `remove_owner` change one, for work that needs several bots over several rounds. Settling this thread applies at turn end. A failed turn or queued message leaves it active.",
   parameters: Schema.Struct({
     environmentId: OrchestratorMcpEnvironmentTarget,
     threadId: Schema.optional(ThreadId),
@@ -50,8 +54,19 @@ const ThreadOrganizeTool = Tool.make("t3_thread_organize", {
       "archive",
       "unarchive",
       "mark_unread",
+      // fork: bots
+      "set_bot",
+      "clear_bot",
+      "set_owner",
+      "clear_owner",
+      // fork: collab
+      "add_owner",
+      "remove_owner",
     ]),
     snoozedUntil: Schema.optional(IsoDateTime),
+    // fork: bots
+    botId: Schema.optional(ForkBotId),
+    ownerThreadId: Schema.optional(ThreadId),
   }),
   success: Schema.Union([
     OrchestrationV2DispatchCommandResult,
@@ -128,9 +143,13 @@ const QueueTool = Tool.make("t3_queue", {
     queueEntry,
     OrchestrationV2DispatchCommandResult,
   ]),
-}).annotate(Tool.Destructive, true);
+})
+  .annotate(Tool.Strict, true) // fork: strict-thread-target
+  .annotate(Tool.Destructive, true);
 
 const question = Schema.Struct({
+  forkContext: Schema.optional(Schema.String), // fork: inbox
+  forkRevision: Schema.optional(Schema.Number), // fork: inbox
   id: Schema.String,
   header: Schema.String,
   question: Schema.String,
@@ -165,6 +184,7 @@ const PendingRequestTool = Tool.make("t3_pending_request", {
     OrchestrationV2DispatchCommandResult,
   ]),
 })
+  .annotate(Tool.Strict, true) // fork: strict-thread-target
   .annotate(Tool.Destructive, true)
   .annotate(Tool.OpenWorld, true);
 
@@ -185,7 +205,9 @@ const ThreadConfigureTool = Tool.make("t3_thread_configure", {
   }),
   success: Schema.Union([threadConfiguration, OrchestrationV2DispatchCommandResult]),
   dependencies: [...commandTool.dependencies, ProviderRegistry.ProviderRegistry],
-}).annotate(Tool.Destructive, true);
+})
+  .annotate(Tool.Strict, true) // fork: strict-thread-target
+  .annotate(Tool.Destructive, true);
 
 const ThreadTransferTool = Tool.make("t3_thread_transfer", {
   ...commandTool,
@@ -212,16 +234,20 @@ const ThreadTransferTool = Tool.make("t3_thread_transfer", {
       ),
     }),
   ]),
-}).annotate(Tool.Destructive, true);
+})
+  .annotate(Tool.Strict, true) // fork: strict-thread-target
+  .annotate(Tool.Destructive, true);
 
 const ThreadSearchTool = Tool.make("t3_thread_search", {
   ...commandTool,
   description:
-    "Search active threads by title, branch, PR, project, then message text. Skips subagent threads. `projectId`: one project, else yours, else all outside a thread. Not exhaustive.",
+    // fork: fleet-search
+    "Search threads, archived too, by title, branch, PR, project, then messages: the user's turns and picker answers, agent replies, and messages other agents sent in. Message hits carry `author` (user, agent, bot-sent) and `messageCreatedAt`; the user's own words rank first. Skips subagent threads. `threadId`: limit hits to one thread. `projectId`: one project, else yours (unless `threadId` is set), else all outside a thread. Not exhaustive.",
   parameters: Schema.Struct({
     environmentId: OrchestratorMcpEnvironmentTarget,
     ...OrchestrationSearchThreadsInput.fields,
     projectId: Schema.optional(ProjectId),
+    threadId: Schema.optional(ThreadId), // fork: fleet-search
   }),
   success: Schema.Struct({
     currentThreadId: Schema.optional(Schema.NullOr(ThreadId)),
@@ -231,7 +257,8 @@ const ThreadSearchTool = Tool.make("t3_thread_search", {
         projectId: OrchestrationThreadSearchMatch.fields.projectId,
         title: Schema.String,
         link: Schema.optional(Schema.String),
-        source: Schema.Literals(["title", "user", "assistant"]),
+        source: ForkThreadSearchSource, // fork: fleet-search
+        author: Schema.optional(ForkThreadSearchAuthor), // fork: fleet-search
         snippet: Schema.optional(OrchestrationThreadSearchMatch.fields.snippet),
         messageCreatedAt: Schema.optional(OrchestrationThreadSearchMatch.fields.messageCreatedAt),
       }),
@@ -288,4 +315,6 @@ export const ThreadToolkit = Toolkit.make(
   PendingRequestTool,
   QueueTool,
   SubmitOutputTool,
+  ...inboxTools, // fork: inbox
+  ForkBotStatusTool, // fork: bots
 );

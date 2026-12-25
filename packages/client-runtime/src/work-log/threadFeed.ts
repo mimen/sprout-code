@@ -49,6 +49,16 @@ import {
   type T3McpToolLogo,
   type T3McpToolPresentation,
 } from "@t3tools/shared/t3McpToolPresentation";
+import {
+  forkInboxLink,
+  forkInboxPeers,
+  forkInboxDetail,
+  forkInboxWorkDetail,
+} from "./forkInboxLinks.ts"; // fork: inbox
+export { forkInboxDetail, forkInboxAuthor } from "./forkInboxLinks.ts"; // fork: inbox
+import { isForkQuestionItem } from "./forkQuestionPassages.ts"; // fork: inbox
+export * from "./forkQuestionPassages.ts"; // fork: inbox
+import { forkInboxAnswerVisibleOnCard } from "@t3tools/contracts/forkInbox"; // fork: inbox
 import { resolveT3McpToolPresentation } from "@t3tools/shared/t3McpToolPresentationCopy";
 import type {
   ChatAttachment,
@@ -100,6 +110,8 @@ export type PendingApproval = ThreadPendingApproval;
 export type PendingUserInput = ThreadPendingUserInput;
 
 export interface ThreadFeedActivity {
+  readonly forkWorkSourceId?: string; // fork: inbox
+  readonly forkLink?: ReturnType<typeof forkInboxLink>; // fork: inbox
   readonly id: string;
   readonly createdAt: string;
   readonly runId: RunId | null;
@@ -494,6 +506,13 @@ export function isFeedbackRequestActivityGroup(entry: ThreadFeedActivityGroup): 
   );
 }
 
+/** fork: comma-drafts */
+export function isCommaDraftActivityGroup(entry: ThreadFeedActivityGroup): boolean {
+  return (
+    entry.activities.length === 1 && entry.activities[0]?.projectedItem.item.type === "comma_draft"
+  );
+}
+
 export function isHandoffRequestActivityGroup(entry: ThreadFeedActivityGroup): boolean {
   return (
     entry.activities.length === 1 &&
@@ -548,10 +567,12 @@ function itemIsProminent(item: OrchestrationV2TurnItem): boolean {
     item.type === "thread_created" ||
     item.type === "system_notice" ||
     item.type === "proposed_plan" ||
+    isForkQuestionItem(item) || // fork: inbox
     item.type === "secret_request" ||
     item.type === "feedback_request" ||
     item.type === "handoff_request" ||
-    item.type === "link_request"
+    item.type === "link_request" ||
+    item.type === "comma_draft" // fork: comma-drafts
   );
 }
 
@@ -677,6 +698,8 @@ function itemIcon(item: OrchestrationV2TurnItem): ThreadFeedActivity["icon"] {
       return "message";
     case "handoff_request":
       return "computer";
+    case "comma_draft": // fork: comma-drafts
+      return "message";
     case "link_request":
       return "globe";
   }
@@ -760,6 +783,8 @@ function itemSummary(
       return resolve(msg("Feedback for the T3 team"));
     case "handoff_request":
       return resolve(msg("Move this thread"));
+    case "comma_draft": // fork: comma-drafts
+      return resolve(msg`Draft to ${{ name: item.recipientName }}`);
     case "link_request":
       return resolve(msg`Link ${{ target: linkRequestTargetName(item, resolve) }}`);
     case "dynamic_tool": {
@@ -841,6 +866,8 @@ function itemPreview(item: OrchestrationV2TurnItem, resolve: M): string | null {
       return item.preview.subject;
     case "handoff_request":
       return item.acceptedLabel ?? item.label ?? null;
+    case "comma_draft": // fork: comma-drafts
+      return item.text;
     case "subagent":
       return item.result ?? item.progress ?? item.prompt;
     case "dynamic_tool":
@@ -942,6 +969,16 @@ export function formatItemFullDetail(
   item: OrchestrationV2TurnItem,
   resolve: M = mSource,
 ): string {
+  // fork: inbox. Keep the decision and its revisions in copied history.
+  const decision = forkInboxDetail(item, resolve, "copy");
+  if (decision && item.type === "user_input_request") {
+    const response =
+      item.questionAnswer &&
+      getQuestionAnswerHistory(item.questionAnswer, item.questions, resolve).entries.flatMap(
+        (entry) => entry.attachments.map((file) => file.name),
+      );
+    return [decision, ...(response ?? []), forkInboxWorkDetail(item)].filter(Boolean).join("\n\n");
+  }
   if (item.type === "user_input_request" && item.questionAnswer) {
     return getQuestionAnswerHistory(item.questionAnswer, item.questions, resolve)
       .entries.map(({ question, text, attachments }) =>
@@ -1131,6 +1168,11 @@ export function createWorkRowCopyCoordinator(
   return { copy, cancel };
 }
 
+// fork: inbox. Search identifies the source item, while native lists key the projected row.
+export function threadFeedActivityId(row: OrchestrationV2ProjectedTurnItem) {
+  return `${row.visibility}:${row.sourceThreadId}:${row.sourceItemId}`;
+}
+
 function toFeedActivity(
   row: OrchestrationV2ProjectedTurnItem,
   attemptId: RunAttemptId | null,
@@ -1167,7 +1209,7 @@ function toFeedActivity(
       .join("\n");
   });
   return {
-    id: `${row.visibility}:${row.sourceThreadId}:${row.sourceItemId}`,
+    id: threadFeedActivityId(row),
     createdAt,
     runId: item.runId,
     attemptId,
@@ -1413,6 +1455,14 @@ export function threadFeedEntryMatchesSource(
   if (entry.type === "message") return entry.id === sourceId;
   if (entry.type !== "activity-group") return false;
   const item = entry.activities?.[0]?.projectedItem.item;
+  if (entry.activities?.[0]?.forkWorkSourceId === sourceId) return true; // fork: inbox
+  if (entry.activities?.[0]?.forkLink?.delivery) return item?.id === sourceId; // fork: inbox
+  // fork: inbox. Everything the phones' jump pill points to.
+  if (
+    item &&
+    (isForkQuestionItem(item) || item.type === "comma_draft" || item.type === "secret_request")
+  )
+    return item.id === sourceId;
   return item?.type === "proposed_plan" && item.id === sourceId;
 }
 
@@ -2331,6 +2381,7 @@ export function deriveThreadFeedPresentation(
     if (
       entry.type === "activity-group" &&
       toolCallVisibility !== "showAll" &&
+      entry.activities[0]?.forkWorkSourceId !== revealedMessageId && // fork: inbox
       !(display.hasSubagents && isAgentGroup(entry))
     ) {
       const shown = activityGroupForVisibility(entry, toolCallVisibility);
@@ -2578,6 +2629,7 @@ export function deriveThreadFeedPresentation(
       ) {
         const activities = visibleEntry.activities.filter(
           (activity) =>
+            activity.forkWorkSourceId === revealedMessageId || // fork: inbox
             !workEntryHiddenByToolCallVisibility(activity.workEntry, toolCallVisibility),
         );
         visibleEntry =
@@ -3150,6 +3202,7 @@ interface ThreadFeedBuild {
   readonly locale: string | undefined;
   readonly attempts: ReadonlyArray<OrchestrationV2RunAttempt> | undefined;
   readonly nodes: ReadonlyArray<OrchestrationV2ExecutionNode> | undefined;
+  readonly inboxPeers: ReturnType<typeof forkInboxPeers>; // fork: inbox
   readonly foldedAnswerRunIdByMessageId: ReadonlyMap<string, RunId | null>;
   readonly delegatedChildrenByRun: ReadonlyMap<RunId, ReadonlySet<string>>;
   readonly feed: ReadonlyArray<ThreadFeedEntry>;
@@ -3241,7 +3294,7 @@ export function buildThreadFeed(
   };
   // Thread-wide facts that change rows anywhere in the feed. A cached prefix
   // is reused only while these match the build that produced it.
-  // An answer that started a later run stays a normal message at that run's position.
+  // Native answers that start a later run stay at that run’s position.
   const foldedAnswerRunIdByMessageId = new Map<string, RunId | null>();
   const delegatedChildrenByRun = new Map<RunId, Set<string>>();
   for (const { item } of visibleTurnItems) {
@@ -3253,6 +3306,7 @@ export function buildThreadFeed(
       delegatedChildrenByRun.set(item.runId, children);
     }
   }
+  const inboxPeers = forkInboxPeers(foldedAnswerRunIdByMessageId.size ? visibleTurnItems : []); // fork: inbox
 
   const cache = options?.cache;
   const previous = cache?.feedBuild ?? null;
@@ -3263,6 +3317,7 @@ export function buildThreadFeed(
     previous.locale === locale &&
     previous.attempts === options?.attempts &&
     previous.nodes === options?.nodes &&
+    mapsEqual(previous.inboxPeers, inboxPeers) && // fork: inbox
     mapsEqual(previous.foldedAnswerRunIdByMessageId, foldedAnswerRunIdByMessageId) &&
     setMapsEqual(previous.delegatedChildrenByRun, delegatedChildrenByRun)
   ) {
@@ -3304,9 +3359,11 @@ export function buildThreadFeed(
       item.status === "pending"
     )
       continue;
+    const peer = inboxPeers.get(row); // fork: inbox
     if (
       item.type === "user_message" &&
-      foldedAnswerRunIdByMessageId.get(item.messageId) === item.runId
+      !peer &&
+      forkInboxAnswerVisibleOnCard(foldedAnswerRunIdByMessageId, item.messageId, item.runId) // fork: inbox
     )
       continue;
     if (
@@ -3319,6 +3376,25 @@ export function buildThreadFeed(
       continue;
     }
     const attemptId = resolveAttemptId(item);
+    // fork: inbox. The peer can page in or out while the source row stays cached.
+    if (peer) {
+      const activity = toFeedActivity(row, attemptId, resolve, locale);
+      entries.push({
+        type: "activity",
+        id: activity.id,
+        createdAt: activity.createdAt,
+        runId: item.runId,
+        activity: {
+          ...activity,
+          prominent: true,
+          ...(item.type === "user_input_request" || item.type === "user_message"
+            ? { forkLink: forkInboxLink(row, peer) }
+            : { forkWorkSourceId: item.id }),
+        },
+      });
+      entryRows.push(index);
+      continue;
+    }
     const cached = projectedEntriesCache.get(row);
     if (cached?.attemptId === attemptId && cached.locale === locale) {
       for (const entry of cached.entries) {
@@ -3509,6 +3585,7 @@ export function buildThreadFeed(
             locale,
             attempts: options?.attempts,
             nodes: options?.nodes,
+            inboxPeers, // fork: inbox
             foldedAnswerRunIdByMessageId,
             delegatedChildrenByRun,
             feed,

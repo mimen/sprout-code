@@ -1,3 +1,4 @@
+import { forkInboxHistory, forkInboxAnswerVisibleOnCard } from "@t3tools/contracts/forkInbox"; // fork: inbox
 import {
   OrchestrationV2TurnItemJson,
   type OrchestrationV2ProjectedTurnItem,
@@ -510,6 +511,7 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
           const { item } = yield* decode(payload);
           if (item.type === "user_input_request" && item.questionAnswer)
             foldedAnswerRunIds.set(`async-answer:${item.questionAnswer.requestId}`, item.runId);
+          if (payload.entryId.startsWith("item:fork:inbox:")) continue; // fork: inbox renders its own card
         }
         // The timeline hides an empty reply's fallback when its run shows an HTML render or MCP app.
         const embeddedResultRunIds = new Set<OrchestrationV2TurnItem["runId"]>();
@@ -526,8 +528,11 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
           data.rendered ??
           payloads.filter(
             (row) =>
-              row.type !== "user_input_request" &&
-              !(row.type === "user_message" && foldedAnswerRunIds.get(row.entryId) === row.runId),
+              (row.type !== "user_input_request" || row.entryId.startsWith("item:fork:inbox:")) && // fork: inbox
+              !(
+                row.type === "user_message" &&
+                forkInboxAnswerVisibleOnCard(foldedAnswerRunIds, row.entryId, row.runId)
+              ),
           );
         const documents = new Map<number, FindDocument & RenderedDocument>();
         const count = Effect.fnUntraced(function* (row: FindPayload | RenderedDocument) {
@@ -539,16 +544,35 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
           } else {
             const decoded = yield* decode(row);
             const key = textKey(decoded.item, cwd, input.skills ?? [], input.theme);
-            const segments =
-              decoded.item.type === "assistant_message" &&
-              row.emptyText &&
-              embeddedResultRunIds.has(decoded.item.runId)
+            const inbox = forkInboxHistory(decoded.item); // fork: inbox
+            const segments = inbox
+              ? [
+                  inbox.question,
+                  inbox.answer,
+                  inbox.reason ?? "",
+                  inbox.work?.summary ?? "",
+                  ...inbox.revisions.flatMap((r) => r.lines),
+                  inbox.topic ?? inbox.detailTitle ?? "",
+                  ...parseText(
+                    new TextKey({ ...key, text: inbox.context }),
+                    yield* windowsDrivePaths,
+                    homeDirectory,
+                  ),
+                  ...inbox.options,
+                ]
+              : decoded.item.type === "assistant_message" &&
+                  row.emptyText &&
+                  embeddedResultRunIds.has(decoded.item.runId)
                 ? []
                 : yield* Cache.get(
                     key.text.length <= 32_768 ? textCache.text : textCache.largeText,
                     key,
                   );
-            rendered = { ...documentFor(decoded, 0), segments, sourceLength: key.text.length };
+            rendered = {
+              ...documentFor(decoded, 0),
+              segments,
+              sourceLength: inbox ? row.payload.length : key.text.length,
+            };
           }
           const document = {
             ...rendered,
