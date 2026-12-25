@@ -1,3 +1,17 @@
+import {
+  ForkBotListRow,
+  type ForkBotRow,
+  type ForkHeaderRow,
+  ForkInboxLink,
+  type ForkInboxRow,
+  ForkSectionHeader,
+  sameForkBot,
+  sameForkHeader,
+  sameForkInbox,
+  useForkHomeSections,
+} from "./ForkHomeSections.tsx"; // fork: bots
+import { threadCountsAtom } from "../../state/forkInboxList.ts"; // fork: inbox
+import { MACHINE_SYMBOLS } from "@t3tools/client-runtime/machine-symbols";
 import { foldSearchText } from "@t3tools/shared/path";
 import { useAtomValue } from "@effect/atom-react";
 import type {
@@ -55,6 +69,7 @@ import {
 import {
   buildBoringProjectFolderScopes,
   buildHomeProjectScopes,
+  homeProjectDisplayNamesByKey,
   homeProjectIconFallbacksByKey,
   resolveHomeProjectFilterScope,
   resolveProjectFolderNewThreadProject,
@@ -196,7 +211,6 @@ import {
   setActiveThreadSearch,
 } from "./threadSearchHistory.ts";
 import {
-  ENVIRONMENT_MACHINE_SYMBOLS,
   ThreadListRow,
   threadRowsEqual,
   type ThreadRowContext,
@@ -763,9 +777,7 @@ function ChatsContent() {
             value: environment.environmentId,
             label: environment.environmentLabel,
             systemImage:
-              ENVIRONMENT_MACHINE_SYMBOLS[
-                machineByEnvironmentId.get(environment.environmentId) ?? "server"
-              ],
+              MACHINE_SYMBOLS[machineByEnvironmentId.get(environment.environmentId) ?? "server"],
           })),
         ],
         environmentFilter,
@@ -1218,6 +1230,10 @@ function ChatsContent() {
     };
   }, [listChips, chipsKey, hasVisibleThreads, m, selectionMode, cancelSelection, startMultiSelect]);
 
+  const projectDisplayNameByKey = useMemo(
+    () => homeProjectDisplayNamesByKey(projects, projectScopes),
+    [projects, projectScopes],
+  );
   const projectIconFallbacksByKey = useMemo(
     () => homeProjectIconFallbacksByKey(projectScopes),
     [projectScopes],
@@ -1251,6 +1267,7 @@ function ChatsContent() {
       const projectKey = `${environmentId}:${thread.projectId}`;
       return {
         project: projectByKey.get(projectKey) ?? null,
+        projectDisplayName: projectDisplayNameByKey.get(projectKey) ?? null,
         projectIconFallbacks: projectIconFallbacksByKey.get(projectKey),
         canOperate: operate?.canOperate ?? false,
         operateDenied: operate?.denied ?? false,
@@ -1290,6 +1307,7 @@ function ChatsContent() {
     [
       inboxCount, // fork: inbox
       projectByKey,
+      projectDisplayNameByKey,
       projectIconFallbacksByKey,
       operateScopes,
       environmentCount,

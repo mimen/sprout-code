@@ -13,6 +13,7 @@ import * as Atom from "effect/reactivity/Atom";
 
 import {
   applyPreviewServerEvent,
+  evictIdleThreadPreviewState, // fork: live-turn-guard
   previewStateAtom,
   readThreadPreviewState,
   reconcilePreviewServerSessions,
@@ -86,6 +87,7 @@ export function createPreviewSessionSyncAtom<EList = unknown, EEvents = unknown>
 
       get.addFinalizer(() => {
         disposed = true;
+        evictIdleThreadPreviewState(threadRef); // fork: live-turn-guard
       });
       const initialEvent = get.once(eventsAtom);
       get.subscribe(sessionsAtom, (result) => {

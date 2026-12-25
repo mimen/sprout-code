@@ -12,6 +12,7 @@ import {
   ForkCommaDraftPlatform,
 } from "@t3tools/contracts/forkCommaDrafts";
 import { OrchestrationV2UserInputQuestion } from "@t3tools/contracts/orchestrationV2";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -266,14 +267,17 @@ export const makeForkBotQuestions = Effect.gen(function* () {
         : sql<NonNullable<ForkBotQuestionsResult["secretItems"]>[number]>`
     WITH pending AS (
       SELECT i.thread_id, i.turn_item_id, i.ordinal
-      FROM orchestration_v2_projection_turn_items i
-      JOIN orchestration_v2_projection_runs r ON r.run_id=i.run_id AND r.thread_id=i.thread_id
-      JOIN orchestration_v2_projection_threads t ON t.thread_id=i.thread_id
-      WHERE i.status='waiting' AND json_extract(i.payload_json,'$.secretStatus')='pending'
-        AND i.type='secret_request' AND r.status IN ('preparing','starting','running','waiting')
+      FROM orchestration_v2_projection_runs r
+      CROSS JOIN orchestration_v2_projection_turn_items i
+        ON i.thread_id = r.thread_id AND i.run_id = r.run_id
+        AND i.type = 'secret_request' AND i.status = 'waiting'
+      JOIN orchestration_v2_projection_threads t ON t.thread_id = r.thread_id
+      WHERE r.status IN ('queued','preparing','starting','running','waiting')
+        AND r.status IN ('preparing','starting','running','waiting')
+        AND json_extract(i.payload_json,'$.secretStatus')='pending'
         AND t.archived_at IS NULL AND t.deleted_at IS NULL
         AND (json_extract(t.payload_json, '$.botId') IS NULL OR json_extract(t.payload_json, '$.settledOverride') IS NOT 'settled')
-        ${after?.secrets ? sql`AND i.thread_id > ${after.secrets}` : sql``}
+        ${after?.secrets ? sql`AND r.thread_id > ${after.secrets}` : sql``}
     )
     SELECT thread_id AS "threadId", turn_item_id AS "turnItemId" FROM pending
     WHERE thread_id IN (SELECT DISTINCT thread_id FROM pending ORDER BY thread_id LIMIT ${limit})
@@ -284,6 +288,7 @@ export const makeForkBotQuestions = Effect.gen(function* () {
       readDrafts,
       readSecrets,
     ]).pipe(
+      NodeSqliteClient.readOnly,
       Effect.tapError((cause) => Effect.logWarning("bots: questions read failed", { cause })),
       Effect.mapError(() => new ForkBotQuestionsError({ message: "Could not read the Inbox." })),
     );

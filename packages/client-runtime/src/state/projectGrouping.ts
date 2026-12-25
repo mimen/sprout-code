@@ -8,6 +8,7 @@ import {
 import type { SidebarProjectGroupingMode, ClientSettings } from "@t3tools/contracts/settings";
 import { isUncPath } from "@t3tools/shared/path";
 
+import { forkShownProject } from "../forkNoProject.ts"; // fork: no-project-label
 import type { EnvironmentProject } from "./models.ts";
 import { normalizeProjectPathForComparison, preferredPathSeparator } from "./projects.ts";
 import { scratchProjectDefaultLabel } from "./scratchProjectTitle.ts";
@@ -294,6 +295,33 @@ export function isSubfolderOfRepositoryGroup(
     member.repositoryIdentity != null &&
     groupKey === repositoryGroupingKeyOf(member.repositoryIdentity) &&
     Boolean(deriveRepositoryRelativeProjectPath(member))
+  );
+}
+
+/** Each checkout's name in a thread row: its group's, except a subfolder, which keeps its own title. */
+export function projectDisplayNamesByKey(
+  projects: ReadonlyArray<EnvironmentProject>,
+  groups: ReadonlyArray<Pick<ProjectGroup, "key" | "label" | "memberProjectRefs">>,
+): ReadonlyMap<string, string> {
+  const projectByKey = new Map(
+    projects.map((project) => [`${project.environmentId}:${project.id}`, project] as const),
+  );
+  return new Map(
+    groups.flatMap((group) =>
+      group.memberProjectRefs.flatMap((ref) => {
+        const key = `${ref.environmentId}:${ref.projectId}` as const;
+        const project = projectByKey.get(key);
+        if (project && !forkShownProject(project)) return []; // fork: no-project-label
+        return [
+          [
+            key,
+            project && isSubfolderOfRepositoryGroup(group.key, project)
+              ? project.title
+              : group.label,
+          ] as const,
+        ];
+      }),
+    ),
   );
 }
 

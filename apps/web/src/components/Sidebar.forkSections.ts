@@ -100,17 +100,6 @@ export const passedOver = (
         ...[...sections].flatMap(([key, section]) => (section === "bots" ? [key] : [])),
       ]);
 
-/** The names rows show for their projects. A thread without a project shows none. */
-export const projectNames =
-  (projectByKey: ReadonlyMap<string, Parameters<typeof forkShownProject>[0]>) =>
-  (names: Iterable<readonly [string, string]>): Map<string, string> =>
-    new Map(
-      [...names].filter(([key]) => {
-        const project = projectByKey.get(key);
-        return !project || forkShownProject(project) !== null;
-      }),
-    );
-
 // One layout object for every such row, however often the sidebar renders, so memoized rows keep still.
 const noProjectLayouts = new WeakMap<SidebarRowLayout, SidebarRowLayout>();
 function noProjectLayout(layout: SidebarRowLayout) {

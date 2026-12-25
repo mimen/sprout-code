@@ -85,10 +85,12 @@ export function parseNaturalSnooze(
   if (!text.trim()) return { kind: "empty" };
   const now = options.now ?? new Date();
   const timeZone = options.timeZone ?? localZone();
+  const hour12 = hour12ForFormat(options.timestampFormat);
   const parsed = parse(text, {
     now,
     timeZone,
     ...(options.locale ? { locale: options.locale } : {}),
+    ...(hour12 === undefined ? {} : { hour12 }),
     prefer: "future",
     partial: options.partial ?? true,
   });
@@ -108,7 +110,6 @@ export function parseNaturalSnooze(
 
   if (!Number.isFinite(wake.getTime())) return { kind: "unparseable" };
 
-  const hour12 = hour12ForFormat(options.timestampFormat);
   const formatOpts = {
     now,
     timeZone,

@@ -7,6 +7,7 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as FiberMap from "effect/FiberMap";
 import * as Layer from "effect/Layer";
 import type * as Scope from "effect/Scope";
@@ -123,7 +124,7 @@ const make = Effect.gen(function* () {
           SELECT 1 FROM orchestration_v2_projection_runs AS run
           WHERE run.thread_id = request.thread_id AND run.status = 'queued'
         )
-    `;
+    `.pipe(NodeSqliteClient.readOnly);
     yield* Effect.forEach(rows, (row) => watch(ThreadId.make(row.threadId)), { discard: true });
   });
 
