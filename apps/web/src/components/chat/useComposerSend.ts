@@ -5,7 +5,6 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
   isClearComposerCommand,
   isForkComposerCommand,
-  isSettleComposerCommand,
   parseSideChatCommand,
 } from "@t3tools/shared/composerTrigger";
 import { readWorktreeBaseBranch } from "../../worktreeRepositoryChoiceStore";
@@ -115,6 +114,7 @@ import { startComposerTurn, threadEnvironment } from "../../state/threads";
 import { vcsEnvironment } from "../../state/vcs";
 import { runMobileComposerTransition } from "./draftHeroTransition";
 import { withDraftOneShotContext } from "./ForkOneShotToggle"; // fork: one-shot
+import { runForkSettle } from "./forkSettleCommand"; // fork: settle-command
 import { useClientSettingsHydrated } from "../../hooks/useSettings";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { environmentPresentations } from "../../state/presentation";
@@ -282,10 +282,10 @@ interface ComposerSendInput {
   readonly panelAnimationsActive: boolean;
   readonly panelAnimationDurationMs: number;
   readonly keepFullHistory: boolean;
+  readonly onSettleThread: (() => void) | undefined; // fork: settle-command
   /** `/clear` can arm a fresh session on this thread. */
   readonly freshSessionAvailable: boolean;
   readonly onForkLatest: ForkLatest | undefined;
-  readonly onSettleThread: (() => void) | undefined;
   readonly resumeCompactionTokens: number | null;
   readonly usageLimitsKey: string | null;
   readonly usageLimitsOffered: boolean;
@@ -385,9 +385,9 @@ export function useComposerSend(input: ComposerSendInput) {
     panelAnimationsActive,
     panelAnimationDurationMs,
     keepFullHistory,
+    onSettleThread, // fork: settle-command
     freshSessionAvailable,
     onForkLatest,
-    onSettleThread,
     resumeCompactionTokens,
     usageLimitsKey,
     usageLimitsOffered,
@@ -491,6 +491,12 @@ export function useComposerSend(input: ComposerSendInput) {
     },
   ) => {
     e?.preventDefault();
+    // fork: settle-command
+    const typed = detachedOverride?.prompt ?? promptRef.current;
+    const shown =
+      currentRouteThreadKeyRef.current === routeThreadKey ? { promptRef, composerRef } : null;
+    if (!directAnnotation && runForkSettle(typed, composerDraftTarget, shown, onSettleThread))
+      return;
     // What the user pressed send on; uploads below can take a while, and a redirect must not
     // decline approvals for a draft that changed meanwhile.
     let promptAtSend = detachedOverride ? detachedOverride.prompt : promptRef.current;
@@ -500,10 +506,8 @@ export function useComposerSend(input: ComposerSendInput) {
       !activePendingUserInput &&
       pendingApprovals.length === 0 &&
       isForkComposerCommand(promptAtSend);
-    const settle = onSettleThread !== undefined && isSettleComposerCommand(promptAtSend);
     if (
       (fork ||
-        settle ||
         (usageLimitsOffered && usageLimitsKey !== null && isUsageLimitsCommand(promptAtSend))) &&
       !directAnnotation &&
       !draftHasNonPromptContent(composerDraftTarget) &&
@@ -524,11 +528,6 @@ export function useComposerSend(input: ComposerSendInput) {
         }
         return true;
       };
-      if (settle) {
-        clearCommand();
-        onSettleThread();
-        return;
-      }
       if (!fork) {
         if (openUsageLimits()) clearCommand();
         return;

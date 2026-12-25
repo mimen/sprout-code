@@ -1,5 +1,8 @@
-import { forkThreadTask, type ForkTaskClick } from "./forkThreadTask"; // fork: inbox
+import { type ForkTaskClick, withForkTask } from "./forkThreadTask"; // fork: inbox
 import { noteMessageTyping } from "./forkQuestionDrafts"; // fork: inbox
+import { forkReplyFooter } from "./forkReplyFooter"; // fork: inbox
+import { ForkCollapsedReply } from "./ForkCollapsedReply"; // fork: inbox
+import { ForkQuestionsButton } from "./ForkQuestionsButton"; // fork: questions-button
 import { copySnapshot } from "./copySnapshot";
 import { composerRequiresModifier } from "@t3tools/client-runtime/composer-shortcut-context";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
@@ -286,7 +289,6 @@ import {
   ComposerQueuedAttachmentRow,
   ComposerRestingImagePreviews,
 } from "./ComposerAttachmentStrip";
-import { ForkQuestionsButton } from "./ForkQuestionsButton"; // fork: questions-button
 import {
   CollapsedComposerStopAction,
   ComposerPrimaryActions,
@@ -520,6 +522,8 @@ export interface ChatComposerProps {
   forkReply?: "open" | "held" | null;
   forkReplyBar?: React.ReactNode;
   forkInboxMenu?: React.ReactNode; // fork: inbox
+  onForkTask?: ((taskClick: ForkTaskClick) => void) | undefined; // fork: inbox
+  onSettleThread?: (() => void) | undefined; // fork: settle-command. Absent where unavailable.
   composerDraftTarget: ScopedThreadRef | DraftId;
   environmentId: EnvironmentId;
   canOperateThread: boolean;
@@ -562,8 +566,6 @@ export interface ChatComposerProps {
   sideChatAvailable?: boolean;
   sideChatDisabledReason?: string | null;
   onForkLatest?: ForkLatest | undefined;
-  /** Absent where `/settle` is unavailable. */
-  onSettleThread?: (() => void) | undefined;
   /** Arms a fresh session for the next message; absent where `/clear` is unavailable. */
   onFreshSession?: (() => void) | undefined;
   environmentUnavailable: {
@@ -653,7 +655,7 @@ export interface ChatComposerProps {
   onResume: () => void;
   onInterrupt: () => void;
   onSelectActivePendingUserInputOption: (questionId: string, optionValue: string) => boolean;
-  onAdvanceActivePendingUserInput: (taskClick?: ForkTaskClick) => void; // fork: inbox
+  onAdvanceActivePendingUserInput: () => void;
   onDismissActivePendingUserInput: (requestId: RuntimeRequestId) => void;
   onPreviousActivePendingUserInputQuestion: () => void;
   onChangeActivePendingUserInputCustomAnswer: (
@@ -1601,9 +1603,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     pullRequestRepository,
     threadPullRequests,
     sideChatAvailable: props.sideChatAvailable === true,
+    settleAvailable: props.onSettleThread !== undefined, // fork: settle-command
     sideChatDisabledReason: props.sideChatDisabledReason ?? null,
     forkAvailable: props.onForkLatest !== undefined,
-    settleAvailable: props.onSettleThread !== undefined,
     secretAvailable: canStorePastedSecrets && !requiresSelections,
     freshSessionAvailable: props.onFreshSession !== undefined,
     compactSlashCommandAvailable,
@@ -2483,13 +2485,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     );
   const pendingPrimaryAction = activePendingProgress
     ? {
-        // fork: inbox
-        forkTask: forkThreadTask(
-          activePendingUserInput,
-          activePendingProgress,
-          otherQuestionVoiceActive,
-          onAdvanceActivePendingUserInput,
-        ),
         questionIndex: activePendingProgress.questionIndex,
         isLastQuestion: activePendingProgress.isLastQuestion,
         canAdvance:
@@ -2625,6 +2620,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       </>
     ) : null;
 
+  // fork: inbox. A task's button says whether the task is done.
+  const forkPendingAction = withForkTask(
+    pendingPrimaryAction,
+    activePendingUserInput,
+    activePendingProgress,
+    otherQuestionVoiceActive,
+    props.onForkTask,
+  );
   const resolveActiveComposerTrigger = (): {
     snapshot: { value: string; cursor: number; expandedCursor: number };
     trigger: ComposerTrigger | null;
@@ -2734,7 +2737,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         }
         return;
       }
-      if (item.command === "clear" || item.command === "fork" || item.command === "settle") {
+      if (item.command === "clear" || item.command === "fork") {
         const clearCommand = () => {
           if (
             !composerMountedRef.current ||
@@ -2756,11 +2759,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           return applied;
         };
         if (item.command === "fork") void props.onForkLatest?.(clearCommand);
-        else if (clearCommand()) {
-          if (item.command === "settle") props.onSettleThread?.();
-          else props.onFreshSession?.();
-        }
+        else if (clearCommand()) props.onFreshSession?.();
         return;
+      }
+      // fork: settle-command
+      if (item.command === "settle") {
+        if (promptRef.current !== snapshot.value) return;
+        if (!applyPromptReplacement(trigger.rangeStart, trigger.rangeEnd, "")) return;
+        setComposerHighlightedItemId(null);
+        return void props.onSettleThread?.();
       }
       if (item.command === "side" || item.command === "btw") {
         if (props.sideChatDisabledReason) return;
@@ -3352,6 +3359,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       ? promptSuggestion
       : null;
 
+  // fork: inbox. The reply sends from the round button; its card has the labeled one.
+  const forkFooter = forkReplyFooter(forkReply, pendingPrimaryAction, {
+    voiceInputActive,
+    isSendBusy: activePendingIsResponding,
+  });
+  const replyText = forkReply && (activePendingProgress?.customAnswer ?? ""); // fork: inbox
   const canRecallPromptHistory = useStableCallback(
     (targetKey: string, edge: "start" | "end") =>
       composerDraftTargetKey === targetKey &&
@@ -5066,14 +5079,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     : shortcutLabelForCommand(keybindings, "thread.stop", {
         context: { composerEmpty: true, turnRunning: true },
       });
-  // fork: inbox. The reply sends from the round button; its card has the labeled one.
-  const primaryAction = forkReply ? null : pendingPrimaryAction;
-  const forkReplyReady =
-    forkReply === "open" &&
-    pendingPrimaryAction !== null &&
-    pendingPrimaryAction.canAdvance &&
-    pendingPrimaryAction.isComplete;
-  const shownPrompt = forkReply ? (activePendingProgress?.customAnswer ?? "") : prompt;
   const composerForm = (
     <form
       ref={composerFormRef}
@@ -5216,15 +5221,21 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   data-chat-composer-transition-prompt="true"
                   className={cn(
                     "min-w-0 flex-1 truncate bg-transparent p-0 text-left text-sm focus:outline-none",
-                    shownPrompt.trim() ? "text-foreground" : "text-placeholder", // fork: inbox
+                    prompt.trim() ? "text-foreground" : "text-placeholder",
                   )}
                   onPointerDown={(event) => event.preventDefault()}
                   onClick={expandMobileComposerStable}
                   aria-label={gt`Expand composer`}
                 >
-                  {shownPrompt.trim() ? (
+                  {replyText !== null && (replyText.trim() || !showProviderUnavailable) ? (
+                    <ForkCollapsedReply // fork: inbox
+                      prompt={replyText}
+                      skills={selectedProviderSkills}
+                      contextRecords={composerContextRecords}
+                    />
+                  ) : prompt.trim() ? (
                     <CollapsedComposerPromptPreview
-                      prompt={shownPrompt}
+                      prompt={prompt}
                       skills={selectedProviderSkills}
                       contextRecords={composerContextRecords}
                       theme={resolvedTheme}
@@ -5235,8 +5246,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     <span dir="auto" className="block truncate text-start">
                       {offeredPromptSuggestion}
                     </span>
-                  ) : forkReply ? (
-                    gt`Type your reply` // fork: inbox
                   ) : (
                     gt`Ask anything...`
                   )}
@@ -5498,7 +5507,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     <ComposerPrimaryActions
                       compact
                       canOperateThread={canOperateThread}
-                      pendingAction={pendingPrimaryAction}
+                      pendingAction={forkPendingAction} // fork: inbox
                       isRunning={false}
                       canInterrupt={false}
                       isSendBusy={isSendBusy}
@@ -5596,12 +5605,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     key={`${environmentId}:${activeThreadId ?? "new"}`}
                     compact={isComposerPrimaryActionsCompact}
                     canOperateThread={canOperateThread}
-                    pendingAction={primaryAction} // fork: inbox
-                    isRunning={
-                      (phase === "running" || phase === "connecting") &&
-                      !draftRunsLocally &&
-                      !forkReply // fork: inbox
-                    }
+                    pendingAction={forkPendingAction} // fork: inbox
+                    isRunning={(phase === "running" || phase === "connecting") && !draftRunsLocally}
                     canInterrupt={canInterrupt}
                     runId={activeThread?.runtime?.activeRunId ?? null}
                     followUpBehavior={followUpBehavior}
@@ -5609,15 +5614,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     alternateShortcutLabel={alternateSendShortcutLabel}
                     stopShortcutLabel={stopShortcutLabel}
                     voiceInputActive={voiceInputActive}
-                    isSendBusy={forkReply ? activePendingIsResponding : isSendBusy} // fork: inbox
+                    isSendBusy={isSendBusy}
                     isSendHeld={composerSendHeld}
                     sendDisabledReason={primaryActionSendDisabledReason}
                     isEnvironmentUnavailable={primaryActionEnvironmentUnavailable}
                     isPreparingWorktree={isPreparingWorktree}
-                    hasSendableContent={
-                      (forkReply ? forkReplyReady : hasMessageToSend) || voiceInputActive // fork: inbox
-                    }
-                    canResume={showResumeAction && !forkReply} // fork: inbox
+                    hasSendableContent={hasMessageToSend || voiceInputActive}
+                    canResume={showResumeAction}
                     preserveComposerFocusOnPointerDown={isMobileViewport}
                     isEditingQueuedMessage={isEditingQueuedMessage}
                     onSubmitMessage={handleSubmitMessageStable}
@@ -5625,9 +5628,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     onPreviousPendingQuestion={onPreviousActivePendingUserInputQuestion}
                     onInterrupt={handleInterruptPrimaryActionStable}
                     stopRef={footerStopRef}
-                    compactBeforeSendTokens={forkReply ? null : props.resumeCompactionTokens} // fork: inbox
+                    compactBeforeSendTokens={props.resumeCompactionTokens}
                     hideCompactToggle={false}
                     keepFullHistory={props.keepFullHistory}
+                    {...forkFooter} // fork: inbox
                     onToggleKeepFullHistory={props.onToggleKeepFullHistory}
                   >
                     {speechControls}
