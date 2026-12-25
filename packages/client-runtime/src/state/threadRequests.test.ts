@@ -391,16 +391,19 @@ describe("pending v2 questions", () => {
     const b = ask("b");
     const c = ask("c");
 
-    it("keeps chat separate from PR approval until the user explicitly replies", () => {
-      const approval = ask("land", 1, {
-        forkFacts: { pullRequest: { repository: "acme/app", number: 42, botLands: true } },
-      });
-      const state = see(NO_QUESTION_REPLY, [approval]);
-      expect(state.attached).toBeNull();
-      expect(see(state, [approval, a]).attached).toBe(a);
-      const reply = questionReply(state, { type: "attach", question: approval, holds: empty });
-      expect(see(reply, [approval]).attached).toBe(approval);
-    });
+    it.each([true, undefined])(
+      "keeps chat separate from a PR request (botLands %s)",
+      (botLands) => {
+        const approval = ask("land", 1, {
+          forkFacts: { pullRequest: { repository: "acme/app", number: 42, botLands } },
+        });
+        const state = see(NO_QUESTION_REPLY, [approval]);
+        expect(state.attached).toBeNull();
+        expect(see(state, [approval, a]).attached).toBe(a);
+        const reply = questionReply(state, { type: "attach", question: approval, holds: empty });
+        expect(see(reply, [approval]).attached).toBe(approval);
+      },
+    );
 
     it("attaches a new question once, and never over an ordinary message", () => {
       const first = see(NO_QUESTION_REPLY, [a]);

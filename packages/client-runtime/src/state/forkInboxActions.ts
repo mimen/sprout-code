@@ -390,6 +390,13 @@ const sessionSet = (map: WeakMap<object, Set<string>>, session: object) => {
 
 type OpenItem = ForkInboxQuestionItem | ForkInboxDraftItem | ForkInboxSecretItem;
 
+/** What closing a request for an ended pull request needs. A thread's own card has no Inbox entry. */
+export type ForkInboxSettleEntry = Pick<
+  ForkInboxEntry,
+  "environmentId" | "threadId" | "key" | "title" | "createdAt"
+>;
+export type ForkInboxSettleItem = Pick<ForkInboxQuestionItem, "requestId" | "questions" | "status">;
+
 /**
  * What the user can do to an Inbox entry. Everything names the request and version on screen, and the
  * server refuses it once that is no longer the open one, so an answer lands once or comes back.
@@ -787,8 +794,8 @@ export function createForkInboxActions(
      * nothing twice. Resolves whether the request is over.
      */
     async settlePullRequest(
-      entry: ForkInboxEntry,
-      item: ForkInboxQuestionItem,
+      entry: ForkInboxSettleEntry,
+      item: ForkInboxSettleItem,
       pullRequest: ForkPullRequestState,
       /** `watched` when it was open on this page, so the user is told how it ended. */
       seen: { readonly named: boolean; readonly watched: boolean },

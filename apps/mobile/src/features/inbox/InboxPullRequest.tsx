@@ -1,10 +1,15 @@
 import { useAtomValue } from "@effect/atom-react";
 import { StackActions, useFocusEffect, useNavigation } from "@react-navigation/native";
+import type {
+  ForkInboxSettleEntry,
+  ForkInboxSettleItem,
+} from "@t3tools/client-runtime/state/fork-inbox-actions";
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
 import {
   forkInboxPullRequestTarget,
   threadLandingApproval,
-  type ThreadLandingProps,
+  threadPullRequestEntry,
+  type ThreadPullRequestProps,
   isForkInboxPullRequestUnreadable,
 } from "@t3tools/client-runtime/state/fork-inbox-pull-request";
 import type { ForkInboxQuestionItem } from "@t3tools/client-runtime/state/fork-inbox-text";
@@ -81,10 +86,10 @@ type Review = NonNullable<ReturnType<typeof useInboxPullRequest>>;
 
 /** Closes the entry once its pull request ends, on this page or anywhere else. */
 export function useSettleInboxPullRequest(props: {
-  readonly entry: ForkInboxEntry;
-  readonly item: ForkInboxQuestionItem;
+  readonly entry: ForkInboxSettleEntry;
+  readonly item: ForkInboxSettleItem;
   readonly review: Review | null;
-  readonly onClosed: () => void;
+  readonly onClosed?: () => void;
 }) {
   const { entry, item, review } = props;
   const current = review?.current ?? null;
@@ -96,7 +101,7 @@ export function useSettleInboxPullRequest(props: {
     const named = review?.target.named === true;
     void inboxActions
       .settlePullRequest(entry, item, current, { named, watched })
-      .then((over) => over && watched && props.onClosed());
+      .then((over) => over && watched && props.onClosed?.());
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a merge or close arrives with a host read, whoever made it
   useEffect(() => {
@@ -190,16 +195,18 @@ function MergeRow(props: { readonly pr: PullRequestDetail; readonly params: Pull
   return <PullRequestMergeControls pr={props.pr} params={props.params} stack={stack} />;
 }
 
-/** Only mounted for an explicit request to approve a particular PR in the thread. */
-export function ThreadLanding(props: ThreadLandingProps) {
+/** Only mounted for an explicit request to approve or merge a particular PR in the thread. */
+export function ThreadPullRequest(props: ThreadPullRequestProps) {
   const review = useInboxPullRequest({ ...props.thread, category: "code" }, props.request);
   const gt = useGT();
-  if (!review?.target.landing || !review.current)
+  useSettleInboxPullRequest({ ...threadPullRequestEntry(props), review });
+  if (!review?.current)
     return (
       <AppText className="px-3 py-2 text-sm text-muted-foreground">
         {review && !review.error ? gt`Checking pull request…` : gt`Pull request unavailable`}
       </AppText>
     );
+  if (!review.target.landing) return <MergeRow pr={review.current} params={review.params} />;
   const approve = threadLandingApproval(props, review.target, inboxActions);
   return <InboxApproveToLand pr={review.current} approve={approve} showNewest={review.refresh} />;
 }
