@@ -9,7 +9,12 @@ import { AppRoot } from "~/AppRoot";
 import "~/components/ChatView";
 import "~/index.css";
 import { openCommandPalette } from "~/commandPaletteBus";
-import { __setClientSettingsForTests } from "~/hooks/useSettings";
+import { ForkBotRowLayoutRow } from "~/components/settings/ForkBotRowLayout";
+import { SidebarRowLayoutRow } from "~/components/settings/SidebarRowLayoutRow";
+import {
+  __resetClientSettingsPersistenceForTests,
+  __setClientSettingsForTests,
+} from "~/hooks/useSettings";
 import { getRouter } from "~/router";
 import {
   ENVIRONMENT_ID,
@@ -29,11 +34,14 @@ const thread = (
   forkShell: NonNullable<FakeThread["forkShell"]> = {},
 ): FakeThread => ({ ...threadWithHistory(name, 1), title, forkShell: { title, ...forkShell } });
 
-/** The real app on these threads, opened at the first one. */
+/** The real app on these threads, opened at the first one unless `path` says otherwise. */
 async function openApp(
   threads: ReadonlyArray<FakeThread>,
   settings: Partial<ClientSettings> = {},
-  options: Parameters<typeof installFakeEnvironment>[1] = {},
+  {
+    path = `/${ENVIRONMENT_ID}/${threads[0]!.id}`,
+    ...options
+  }: Parameters<typeof installFakeEnvironment>[1] & { readonly path?: string } = {},
 ) {
   await page.viewport(1400, 900);
   const environment = installFakeEnvironment(threads, { acceptCommands: true, ...options });
@@ -42,9 +50,7 @@ async function openApp(
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
     ...settings,
   });
-  const router = getRouter(
-    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${threads[0]!.id}`] }),
-  );
+  const router = getRouter(createMemoryHistory({ initialEntries: [path] }));
   await router.load();
   const app = await render(<AppRoot router={router} />, { router: false });
   return {
@@ -112,6 +118,133 @@ it("shows a pin where the row layout puts it", async () => {
   expect(
     rowOf("Pay the band").querySelector('[aria-label="Unpin thread"], [aria-label="Pinned"]'),
   ).not.toBeNull();
+});
+
+const SETTINGS_KEY = "t3code:client-settings:v1";
+const savedSettings = () =>
+  JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") as Partial<ClientSettings>;
+const forgetSettings = () => ({
+  [Symbol.dispose]: () => localStorage.removeItem(SETTINGS_KEY),
+});
+const HIDDEN_THREAD_ITEMS = [
+  "projectIcon",
+  "pin",
+  "owner:compact",
+  "environment:wide",
+  "branch:wide",
+  "terminals",
+  "subagents",
+  "pullRequest",
+  "issues",
+];
+const THREAD_ROWS = {
+  sidebarRowLayout: {
+    top: ["projectName", "time:wide"],
+    middle: ["title:wrap"],
+    bottom: ["agents"],
+    hidden: HIDDEN_THREAD_ITEMS,
+    keep: [],
+  },
+  sidebarRowLayoutSetAt: "2026-01-01T00:00:00.000Z",
+};
+const HIDDEN_BOT_ITEMS = [
+  "botNextRun",
+  "botGroup",
+  "agents",
+  "projectName",
+  "branch:wide",
+  "pullRequest",
+  "botHubReport",
+];
+
+const button = (name: string) => page.getByRole("button", { name, exact: true });
+const line = (name: string) => page.getByRole("group", { name, exact: true });
+/** Waits until the editor shows an item in this line. */
+const waitForLine = (item: string, to: string) =>
+  vi.waitFor(
+    () => {
+      const chip = document.querySelector<HTMLElement>(`[aria-label="Move ${item}"]`);
+      expect(chip?.dataset.layoutItemLine).toBe(to);
+    },
+    { timeout: 5_000 },
+  );
+/** Sends the arrow key to the item itself, because the app moves focus around while rows redraw. */
+async function moveItem(item: string, key: "ArrowUp" | "ArrowDown", to: string) {
+  const chip = button(`Move ${item}`).element();
+  chip.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+  await waitForLine(item, to);
+}
+
+it("saves what Settings, Bots, Customize moves and hides, and leaves the thread rows alone", async () => {
+  using _settings = forgetSettings();
+  await using _app = await openApp([thread("plain", "Plan the trip")], THREAD_ROWS, {
+    path: "/settings/bots",
+  });
+  await userEvent.click(button("Customize"));
+  await waitForLine("Status line", "hidden");
+  await moveItem("Status line", "ArrowUp", "bottom");
+  for (const to of ["middle", "bottom", "hidden"]) await moveItem("Inbox", "ArrowDown", to);
+  await vi.waitFor(() =>
+    expect(savedSettings().forkBotRowLayoutV2).toEqual({
+      top: ["botIcon", "title:truncate", "spacer", "pin", "time:wide"],
+      middle: [],
+      bottom: ["botStatus"],
+      hidden: ["botAsks", ...HIDDEN_BOT_ITEMS],
+      keep: [],
+    }),
+  );
+  expect(savedSettings()).toMatchObject(THREAD_ROWS);
+});
+
+it("keeps the two row editors' layouts apart, whichever control saves, and across a reload", async () => {
+  using _settings = forgetSettings();
+  await page.viewport(1400, 900);
+  __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, ...THREAD_ROWS });
+  const botRows = {
+    top: ["botIcon", "title:truncate", "botAsks", "spacer", "pin", "time:compact"],
+    middle: [],
+    bottom: ["botStatus", "spacer"],
+    hidden: HIDDEN_BOT_ITEMS,
+    keep: ["middle", "bottom"],
+  };
+  const editors = (
+    <>
+      <ForkBotRowLayoutRow />
+      <SidebarRowLayoutRow />
+    </>
+  );
+  {
+    await using _screen = await render(editors);
+    await userEvent.click(button("Customize").first());
+    await waitForLine("Status line", "hidden");
+    await userEvent.dragAndDrop(button("Move Status line"), line("Bottom"));
+    await waitForLine("Status line", "bottom");
+    await userEvent.click(button("Spacer"));
+    await userEvent.click(button("Show Time and status as"));
+    await userEvent.click(page.getByRole("menuitemradio", { name: "Icon only" }));
+    await userEvent.click(page.getByRole("radio", { name: "Same height" }));
+    await vi.waitFor(() => expect(savedSettings().forkBotRowLayoutV2).toEqual(botRows));
+    expect(savedSettings()).toMatchObject(THREAD_ROWS);
+
+    await userEvent.click(button("Done"));
+    await expect.element(line("Hidden"), { timeout: 5_000 }).not.toBeInTheDocument();
+    await userEvent.click(button("Customize").last());
+    await waitForLine("Provider", "bottom");
+    await moveItem("Provider", "ArrowDown", "hidden");
+    await vi.waitFor(() =>
+      expect(savedSettings().sidebarRowLayout).toEqual({
+        ...THREAD_ROWS.sidebarRowLayout,
+        bottom: [],
+        hidden: ["agents", ...HIDDEN_THREAD_ITEMS],
+      }),
+    );
+    expect(savedSettings().forkBotRowLayoutV2).toEqual(botRows);
+  }
+
+  __resetClientSettingsPersistenceForTests();
+  await using _reloaded = await render(editors);
+  await userEvent.click(button("Customize").first());
+  await waitForLine("Status line", "bottom");
 });
 
 it("snoozes a row until a time typed in words", async () => {
