@@ -125,16 +125,24 @@ export function landings(origin: string, before: string, branch = "main"): Reado
   return values.slice(start + 1);
 }
 
-/** Commits and trees of `source` that `tag` doesn't have, and that a closed practice clone can read. */
+/** Commits and trees of `source` that `tag` doesn't have, and that a closed practice clone can read before its update. */
 export function answersIn(clone: string, source: string, tag: string): ReadonlyArray<string> {
   const folder = git(clone, "rev-parse", "--path-format=absolute", "--git-common-dir").trim();
   const borrowed = NodePath.join(folder, "objects/info/alternates");
   if (NodeFS.existsSync(borrowed)) return [`${borrowed} lends it another clone's files`];
-  const later = rows(git(source, "log", "--all", "--format=%H %T", `^${tag}`));
+  // Old side branches share trees with the nightly's own history, and the copy starts from one commit
+  // of its own. Neither is an answer.
+  const known = new Set([
+    ...rows(git(source, "log", "--format=%T", tag)),
+    ...rows(git(clone, "rev-parse", "origin/main", "origin/main^{tree}")),
+  ]);
+  const later = rows(git(source, "log", "--all", "--format=%H %T", `^${tag}`))
+    .flatMap((row) => row.split(" "))
+    .filter((id) => !known.has(id));
   const found = NodeChildProcess.execFileSync("git", ["cat-file", "--batch-check"], {
     cwd: clone,
     encoding: "utf8",
-    input: [...new Set(later.flatMap((row) => row.split(" ")))].join("\n") + "\n",
+    input: [...new Set(later)].join("\n") + "\n",
     maxBuffer: 1024 * 1024 * 1024,
   });
   return rows(found).filter((row) => !row.endsWith(" missing"));

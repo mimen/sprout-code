@@ -409,22 +409,31 @@ describe("an update that threw away something of upstream's", () => {
     expect(missing(repo, forkHead)).toHaveLength(1);
   });
 
-  it("shows a repair afterwards, and a practice clone that can read the answer", () => {
+  it("shows a repair afterwards", () => {
     using repo = new Repo();
     using origin = new Repo();
     const { forkHead } = repo.setUp(HOOK, next);
     origin.git("config", "core.logAllRefUpdates", "always");
     const push = () => origin.git("fetch", "-q", repo.dir, "+main:refs/heads/practice");
     push();
-    // Upstream's next version is the one thing the clone must not hold yet.
-    expect(answersIn(origin.dir, repo.dir, "main")).toEqual([]);
     repo.update({ ...HOOK, ...next });
     push();
     expect(landings(NodePath.join(origin.dir, ".git"), forkHead, "practice")).toHaveLength(1);
     repo.commit({ "apps/b.ts": "export const other = 2;\n" }, "repair");
     push();
     expect(landings(NodePath.join(origin.dir, ".git"), forkHead, "practice")).toHaveLength(2);
-    expect(answersIn(origin.dir, repo.dir, forkHead)).not.toEqual([]);
+  });
+
+  it("shows a practice clone that can read what came after its nightly", () => {
+    using repo = new Repo();
+    using clone = new Repo();
+    const { first } = repo.setUp(HOOK, next);
+    clone.git("fetch", "-q", "--no-tags", repo.dir, "+main:refs/remotes/origin/main");
+    // An old side branch that ended where the nightly already was gives nothing away.
+    repo.git("branch", "old-side", repo.git("commit-tree", `${first}^{tree}`, "-m", "same files"));
+    expect(answersIn(clone.dir, repo.dir, first)).toEqual([]);
+    clone.git("fetch", "-q", "--no-tags", repo.dir, "+upstream:refs/remotes/upstream/main");
+    expect(answersIn(clone.dir, repo.dir, first)).toHaveLength(2);
   });
 });
 
