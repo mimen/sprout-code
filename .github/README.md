@@ -318,7 +318,7 @@ With the Comma messaging integration, agents can prepare drafts for review. Edit
 - Start a thread on a machine you choose and move it into a project later. <!-- features: scratch-machine thread-project-move -->
 - Thread rows can show a separate pin, display status as an icon and omit the project label when there's no project. <!-- features: pin-chip compact-status no-project-label -->
 - Seek through an audio attachment in chat. Playing another preview pauses the first and keeps its place. <!-- features: audio-seek single-audio -->
-- Set an ordered fallback list for thread titles and other generated text under **Settings → Threads → Text generation** (defaulting to Gemini Helium → Claude Sonnet 5.6 → GPT-6.2 Sol) so a rate-limited or unavailable provider automatically falls through to the next model. <!-- features: text-generation-fallbacks -->
+- Set an ordered fallback list for thread titles and other generated text under **Settings → Threads → Text generation** (defaulting to Gemini Helium → Claude Opus 5.6 → GPT-6.2 Sol) so a rate-limited or unavailable provider automatically falls through to the next model. <!-- features: text-generation-fallbacks -->
 
 #### Sidebar header
 

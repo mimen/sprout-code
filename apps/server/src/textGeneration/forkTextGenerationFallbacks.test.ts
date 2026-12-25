@@ -173,7 +173,7 @@ const makeService = (input: {
   );
 };
 
-it.effect("walks default fallbacks (helium -> sonnet -> sol) when primary fails at runtime", () =>
+it.effect("walks default fallbacks (helium -> opus -> sol) when primary fails at runtime", () =>
   Effect.gen(function* () {
     const calls: ModelSelection[] = [];
     const service = yield* makeService({
@@ -200,7 +200,7 @@ it.effect("walks default fallbacks (helium -> sonnet -> sol) when primary fails 
 
     const primary: ModelSelection = {
       instanceId: ProviderInstanceId.make("claudeAgent"),
-      model: "claude-sonnet-5-6",
+      model: "claude-opus-5-6",
     };
     const result = yield* service.generateThreadTitle({
       cwd: "/tmp",
@@ -210,7 +210,7 @@ it.effect("walks default fallbacks (helium -> sonnet -> sol) when primary fails 
     });
 
     expect(result).toEqual({ title: "Title from codex" });
-    // Sonnet is not tried twice; Helium is tried first, then Sol.
+    // Opus is not tried twice; Helium is tried first, then Sol.
     expect(calls).toEqual([
       primary,
       FORK_TEXT_GENERATION_DEFAULT_FALLBACKS[0],
@@ -254,7 +254,7 @@ it.effect("uses helium first when primary Claude usage window is already exhaust
       linkedContext: "",
       modelSelection: {
         instanceId: ProviderInstanceId.make("claudeAgent"),
-        model: "claude-sonnet-5-6",
+        model: "claude-opus-5-6",
       },
     });
 
@@ -400,7 +400,7 @@ it.effect("skips non-investigating fallbacks for review guides", () =>
       settledReview: "",
       modelSelection: {
         instanceId: ProviderInstanceId.make("claudeAgent"),
-        model: "claude-sonnet-5-6",
+        model: "claude-opus-5-6",
       },
     });
 
@@ -408,7 +408,7 @@ it.effect("skips non-investigating fallbacks for review guides", () =>
     expect(calls).toEqual([
       {
         instanceId: ProviderInstanceId.make("claudeAgent"),
-        model: "claude-sonnet-5-6",
+        model: "claude-opus-5-6",
       },
       FORK_TEXT_GENERATION_DEFAULT_FALLBACKS[2],
     ]);
