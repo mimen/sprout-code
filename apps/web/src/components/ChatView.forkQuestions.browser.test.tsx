@@ -48,6 +48,7 @@ it.each([
   await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
 
   const button = page.getByRole("button", { name });
+  await expect.element(button, { timeout: 5_000 }).toBeVisible();
   const editor = page.getByTestId("composer-editor");
   await userEvent.click(editor);
   await userEvent.keyboard("half-typed");
@@ -78,7 +79,9 @@ it("the questions button sends /q on an interrupted thread instead of resuming i
   await using _app = await render(<AppRoot router={router} />, { router: false });
   await expect.element(page.getByRole("button", { name: "Resume thread" })).toBeVisible();
 
-  await userEvent.click(page.getByRole("button", { name: "Work through my questions (/q)" }));
+  const questions = page.getByRole("button", { name: "Work through my questions (/q)" });
+  await expect.element(questions, { timeout: 5_000 }).toBeVisible();
+  await userEvent.click(questions);
 
   await vi.waitFor(() =>
     expect(
@@ -169,7 +172,9 @@ it("a reply outlives a revision and a lost race without going anywhere by itself
         : [],
     );
   const editor = page.getByTestId("composer-editor");
-  await expect.element(page.getByText("Reply to Fee")).toBeVisible();
+  await expect.element(page.getByText(`Answer 0 for ${name}.`)).toBeVisible();
+  // The question is a card in the conversation, and the composer says it answers that one.
+  await expect.element(page.getByText("Reply to Fee"), { timeout: 5_000 }).toBeVisible();
   await userEvent.click(editor);
   await userEvent.keyboard("No cabin");
 

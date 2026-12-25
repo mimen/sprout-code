@@ -96,6 +96,7 @@ const WHY: Record<LostEdit["reason"], string> = {
   "old-lines-back": "is there, but so is the upstream code it replaced",
   displaced: "is in the file, but not where it was, though upstream did not touch that spot",
   twice: "is there twice",
+  changed: "reads differently, or the code around it does, though upstream did not touch that spot",
 };
 
 function main() {

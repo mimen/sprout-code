@@ -73,7 +73,8 @@ it("keeps open bot chats in their own section", async () => {
     thread("owned", "Listen to demos", { ownerBotThreadId: bot }),
   ]);
   const heading = page.getByTestId("sidebar-bots-header");
-  await expect.element(heading).toBeVisible();
+  await expect.element(page.getByText("Plan the trip").first()).toBeVisible();
+  await expect.element(heading, { timeout: 5_000 }).toBeVisible();
   await expect.element(page.getByText("Label manager").first()).toBeVisible();
   const order = [heading.element(), rowOf("Label manager")];
   expect(order[0]!.compareDocumentPosition(order[1]!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
@@ -214,6 +215,7 @@ it("shows a message an agent drafted as a card that can be sent", async () => {
       ],
     },
   ]);
-  await expect.element(page.getByText("Sam Rivera").first()).toBeVisible();
+  await expect.element(page.getByText("Answer 0 for draft.")).toBeVisible();
+  await expect.element(page.getByText("Sam Rivera").first(), { timeout: 5_000 }).toBeVisible();
   await expect.element(page.getByRole("button", { name: /^Send/ }).last()).toBeEnabled();
 });

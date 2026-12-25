@@ -6,7 +6,7 @@ import {
   type OrchestrationV2Run,
 } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
-import { forkParentInterruptStoppedChild } from "./forkRestartContinuation.ts"; // fork: live-turn-guard
+import { forkParentInterruptStoppedChild } from "./forkRestartContinuation.ts"; // fork: delegates-recover
 import { restartDisabled } from "./ForkRestartGuard.ts"; // fork: live-turn-guard
 import * as Effect from "effect/Effect";
 import type {
@@ -56,7 +56,7 @@ export const restartStopRequested = Effect.fn("RestartContinuation.restartStopRe
       filter: ProjectionRecordFilter,
     ) => Effect.Effect<ProjectionRecords<K>, E>,
     thread: Pick<ProjectionRuntimeRecoveryState["thread"], "id" | "lineage" | "forkedFrom">,
-    source: Pick<OrchestrationV2Run, "id" | "delegatedTaskId" | "requestedAt">, // fork: live-turn-guard
+    source: Pick<OrchestrationV2Run, "id" | "delegatedTaskId" | "requestedAt">, // fork: delegates-recover
   ) {
     const { turnItems } = yield* getThreadRecords(thread.id, ["turnItems"], {
       turnItemRunIds: [source.id],
@@ -91,7 +91,7 @@ export const restartStopRequested = Effect.fn("RestartContinuation.restartStopRe
       lineage.parentThreadId,
       task.runId,
       source,
-    ); // fork: live-turn-guard
+    ); // fork: delegates-recover
   },
 );
 

@@ -1,17 +1,27 @@
 import { describe, expect, it } from "@effect/vitest";
 import type { PullRequestSummary } from "@t3tools/contracts/pullRequest";
 import type { ThreadPullRequestKey } from "@t3tools/contracts/threadPullRequest";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { DEFAULT_TERMINAL_ID } from "@t3tools/contracts/terminal";
+import { SpawnExecutableResolution } from "@t3tools/shared/shell";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as TestClock from "effect/testing/TestClock";
 
 import { forkResolveIdentityDefaultOrigin } from "../project/forkDefaultOriginIdentity.ts";
+import * as ProcessRunner from "../processRunner.ts";
 import { forkMakeShutdownHistoryFlusher } from "../terminal/forkTerminalReliability.ts";
+import * as TerminalManager from "../terminal/Manager.ts";
 import {
   forkMakeServeHeld,
   forkMakeSummaryReader,
@@ -198,5 +208,66 @@ describe("Area 3 PR, origin, and terminal reliability fixes (M1-M5)", () => {
         yield* flush(file, history);
         expect(yield* fs.readFileString(file)).toBe("hello tail\nmore\n");
       }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("M5: a terminal keeps the output it had not saved when the server stops", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const logsDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-term-stop-" });
+      const saved: Array<string> = [];
+      let print = (_data: string) => {};
+      const server = yield* Scope.make();
+      const manager = yield* TerminalManager.makeWithOptions({
+        logsDir,
+        ptyAdapter: {
+          spawn: () =>
+            Effect.succeed({
+              pid: 9000,
+              write: () => {},
+              resize: () => {},
+              kill: () => {},
+              onData: (listener) => {
+                print = listener;
+                return () => {};
+              },
+              onExit: () => () => {},
+            }),
+        },
+        foregroundProcessGroup: (pid) => Effect.succeed(pid),
+        processTable: Effect.succeed([]),
+        processKillGraceMs: 0,
+      }).pipe(
+        Scope.provide(server),
+        Effect.provideService(SpawnExecutableResolution, (command) => command),
+        Effect.provideService(FileSystem.FileSystem, {
+          ...fs,
+          writeFileString: (file, data, options) =>
+            Effect.sync(() => void saved.push(data)).pipe(
+              Effect.andThen(fs.writeFileString(file, data, options)),
+            ),
+        }),
+      );
+      const printed = yield* Deferred.make<void>();
+      yield* manager.subscribe((event) =>
+        event.type === "output" ? Deferred.succeed(printed, undefined) : Effect.void,
+      );
+      yield* manager.open({
+        threadId: ThreadId.make("thread-1"),
+        terminalId: DEFAULT_TERMINAL_ID,
+        cwd: logsDir,
+      });
+      // A save waits for a pause, which the test clock never gives it.
+      print("build finished\n");
+      yield* Deferred.await(printed);
+      expect(saved.join("")).not.toContain("build finished");
+      yield* Scope.close(server, Exit.void);
+      expect(saved.join("")).toContain("build finished");
+    }).pipe(
+      Effect.provide(
+        ProcessRunner.layer.pipe(
+          Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+        ),
+      ),
+    ),
   );
 });

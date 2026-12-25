@@ -5,6 +5,7 @@ import { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as NetService from "@t3tools/shared/Net";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
@@ -62,7 +63,7 @@ it.effect("t3 thread send --mode passes auto/queue/inbox without touching pendin
       ["auto", "started", "Sent."],
     ] as const) {
       delivery = nextDelivery;
-      yield* Command.runWith(threadCommand, { version: "0.0.0" })([
+      const sent = yield* Command.runWith(threadCommand, { version: "0.0.0" })([
         "send",
         threadId,
         `note via ${mode}`,
@@ -70,7 +71,8 @@ it.effect("t3 thread send --mode passes auto/queue/inbox without touching pendin
         mode,
         "--base-dir",
         baseDir,
-      ]).pipe(withSession);
+      ]).pipe(withSession, Effect.exit);
+      assert.isTrue(Exit.isSuccess(sent), `--mode ${mode} was refused`);
 
       assert.deepStrictEqual(calls.at(-1), {
         tool: "t3_thread_send",
