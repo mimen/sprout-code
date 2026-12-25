@@ -35,7 +35,7 @@ import { forkEdits, git } from "./edits.ts";
 import { FEATURES, featureOfEdits, forkReasons } from "./features.ts";
 import { resumeOnce } from "./resumeOnce.ts";
 import { resumeFleet } from "./resumeFleet.ts";
-import { answersIn, landings, thrownAway } from "./update.ts";
+import { answersIn, landings, reportThrownAway, thrownAway } from "./update.ts";
 
 const root = NodePath.resolve(NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)), "../..");
 
@@ -131,21 +131,6 @@ function lostFeatures(only: ReadonlyArray<string>, byFile = false): boolean {
   return missed === 0;
 }
 
-/** Whether an update brought in everything upstream changed. A fork edit on the same line may differ. */
-function upstreamKept(before: string, after: string, upstream: string): boolean {
-  const { total, missing } = thrownAway(root, { before, after, upstream });
-  for (const { id, path, problem, lines } of missing) {
-    console.log(`MISSING ${id} ${path}: ${problem}`);
-    for (const line of lines.slice(0, 6)) console.log(`    ${line.trim()}`);
-  }
-  console.log(`${missing.length} of ${total} upstream changes did not come through as written`);
-  if (missing.length > 0)
-    console.log(
-      "Put each one back, with the fork's edit on it. If the fork leaves it out on purpose, or has it\nin another form, say so in a commit message:\n    Upstream-Dropped: <id> <why, in a few words>",
-    );
-  return missing.length === 0;
-}
-
 class ProofFailed extends Schema.TaggedError<ProofFailed>()("ProofFailed", {
   message: Schema.String,
 }) {}
@@ -185,7 +170,7 @@ const command = Command.make("prove").pipe(
         after: Flag.String("after").pipe(Flag.withDefault("HEAD")),
         upstream: Flag.String("upstream").pipe(Flag.withDefault("upstream/main")),
       },
-      ({ before, after, upstream }) => runTrial(() => upstreamKept(before, after, upstream)),
+      (options) => runTrial(() => reportThrownAway(thrownAway(root, options))),
     ),
     Command.make(
       "landed-once",

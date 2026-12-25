@@ -1,4 +1,4 @@
-// oxlint-disable effecttsgo/node-builtin-import -- Plain helpers for prove.ts, which runs before anything is built.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- Plain helpers for prove.ts, which runs before anything is built.
 // What makes a finished upstream update painless, apart from the fork's own edits, which guard.ts checks.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
@@ -112,6 +112,22 @@ export function thrownAway(
       ({ id, path }) => !reasons.has(id) && !reasons.has(path.split(":")[0]!),
     ),
   };
+}
+
+/** Says which of upstream's changes are missing, and how to answer for them. True when none is. */
+export function reportThrownAway({ total, missing }: ReturnType<typeof thrownAway>): boolean {
+  for (const { id, path, problem, lines } of missing) {
+    console.error(`\nMISSING ${id} ${path}: ${problem}`);
+    for (const line of lines.slice(0, 6)) console.error(`    ${line.trim()}`);
+  }
+  console.log(`${missing.length} of ${total} upstream changes did not come through as written`);
+  if (missing.length > 0)
+    console.error(
+      "Read each one. If it is lost, put it back with the fork's edit on it. If a fork edit stands on" +
+        "\nthe same line, or the fork leaves it out on purpose, say so in a commit message:" +
+        "\n    Upstream-Dropped: <id> <why, in a few words>",
+    );
+  return missing.length === 0;
 }
 
 /** Every value a branch of a bare repository has had since `before`, oldest first. */
