@@ -13,7 +13,27 @@ vp run --filter @t3tools/desktop ensure:electron
 vp run --filter @t3tools/marketing typecheck
 node_modules/.bin/vp fmt --check --threads=4
 scripts/fork/lint.sh
-scripts/fork/phone-bundle.sh
+# Beside the tests the iPhone bundle costs almost no time, but together they take 12 GB.
+if [ -r /proc/meminfo ]; then
+  free_gb=$(awk '/MemAvailable/ {print int($2 / 1048576)}' /proc/meminfo)
+else
+  free_gb=$(($(sysctl -n hw.memsize) / 2147483648))
+fi
+if [ "$free_gb" -ge 14 ]; then
+  bundle_log=$(mktemp)
+  scripts/fork/phone-bundle.sh > "$bundle_log" 2>&1 &
+  bundle=$!
+  finish() {
+    local code=$?
+    wait "$bundle" || code=$?
+    cat "$bundle_log"
+    rm -f "$bundle_log"
+    exit "$code"
+  }
+  trap finish EXIT
+else
+  scripts/fork/phone-bundle.sh
+fi
 # Upstream's cross-architecture Windows probe test fails on macOS hosts at the base tag too.
 # The two Linux theme icon tests write T3Code.png and t3code.png, which are one file on macOS's case-insensitive filesystem.
 vp test run apps/desktop/src scripts/build-desktop-artifact.test.ts scripts/lib \
