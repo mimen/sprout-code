@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- The release check runs this before anything is built.
-// Refuses an upstream update that dropped one of the fork's edits.
+// Refuses an upstream update that dropped one of the fork's edits, or one of upstream's changes.
 //
 //   node scripts/fork/guard.ts [--upstream <ref>] [--before <ref>]
 import * as NodePath from "node:path";
@@ -9,6 +9,7 @@ import * as NodeUtil from "node:util";
 
 import { explained, git, isExplained, lostEdits, type LostEdit } from "./edits.ts";
 import { featureOfEdits, forkReasons } from "./features.ts";
+import { reportThrownAway, thrownAway } from "./update.ts";
 
 const root = NodePath.resolve(NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)), "../..");
 
@@ -108,9 +109,12 @@ function main() {
     console.log(`No upstream update since ${before}, so there is nothing to lose.`);
     return 0;
   }
+  const kept = reportThrownAway(
+    thrownAway(root, { before, after: "HEAD", upstream: values.upstream ?? "upstream/main" }),
+  );
   if (lost.length === 0) {
     console.log(`Every fork edit in ${before} came through the upstream update.`);
-    return 0;
+    return kept ? 0 : 1;
   }
   const owners = featureOfEdits(
     lost.map(({ edit }) => edit),
