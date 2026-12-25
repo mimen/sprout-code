@@ -44,7 +44,13 @@ export function buildBotTree<
   // A settled helper thread that shares a bot never stands in for the bot.
   const live = (candidates: readonly Node[]) =>
     candidates.find(({ thread }) => thread.settledOverride !== "settled") ?? candidates[0];
-  const byBot = Map.groupBy(nodes, ({ key }) => key);
+  // Not Map.groupBy: neither the web app's compile target nor every phone engine promises it.
+  const byBot = new Map<string, Node[]>();
+  for (const node of nodes) {
+    const same = byBot.get(node.key);
+    if (same) same.push(node);
+    else byBot.set(node.key, [node]);
+  }
   const roots: BotTreeNode<T>[] = [];
   const groups = new Map<string, Node[]>();
   for (const node of nodes) {
