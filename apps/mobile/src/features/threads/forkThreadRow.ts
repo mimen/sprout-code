@@ -9,11 +9,19 @@ import {
   forkThreadOwnerIds,
   type SidebarRowLayout,
 } from "@t3tools/client-runtime/thread-row-layout";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ComponentProps } from "react";
 
 import { AppText } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
-import type { ThreadRowItemContent } from "./thread-list-items";
+
+/** The fork's share of a row's content. The row's own type would import this file in a circle. */
+interface ForkRowContent {
+  readonly botId: string | null | undefined;
+  readonly owners: readonly ThreadId[];
+  readonly ownersInteractive: boolean;
+  readonly project: EnvironmentProject | null;
+}
 
 /** A bot's own icon takes the project's place on a card, so its row never shows two. */
 export function forkBotIconInPlace(row: {
@@ -34,16 +42,13 @@ export function forkBotIconInPlace(row: {
 }
 
 /** A card without a project's name closes the gap that leaves. */
-export const forkRowLayout = (
-  layout: SidebarRowLayout,
-  content: Pick<ThreadRowItemContent, "project">,
-) => (content.project ? layout : forkNoProjectLayout(layout));
+export const forkRowLayout = (layout: SidebarRowLayout, content: { readonly project: unknown }) =>
+  content.project ? layout : forkNoProjectLayout(layout);
 
 /** What a row says beyond upstream's: its bot, its owners, and no name for a missing project. */
 export function forkRowContent(
   row: Parameters<typeof forkBotIconInPlace>[0] & { readonly preview?: boolean },
-): Pick<ThreadRowItemContent, "botId" | "owners" | "ownersInteractive"> &
-  Partial<Pick<ThreadRowItemContent, "project">> {
+): ForkRowContent {
   const { thread, rowLayout } = row;
   const selecting = row.selectionMode === true;
   return {

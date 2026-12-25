@@ -3,23 +3,45 @@ import { forkTaskAnswer } from "@t3tools/client-runtime/state/fork-bots";
 import {
   buildPendingUserInputAnswers,
   type PendingUserInputDraftAnswer,
+  setPendingUserInputCustomAnswer,
 } from "@t3tools/client-runtime/state/pending-user-input";
 import {
+  seedUserInputDraftAnswers,
   type ThreadPendingUserInput,
+  type ThreadUserInputQuestion,
   userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import * as Atom from "effect/reactivity/Atom";
 import { useMemo } from "react";
-import { userInputDraftsByRequestKeyAtom } from "./use-selected-thread-requests";
 
-export {
-  setUserInputDraftCustomAnswer,
-  userInputDraftsByRequestKeyAtom,
-} from "./use-selected-thread-requests";
+import { appAtomRegistry } from "./atom-registry";
 
 /** One request's answers by question. */
 export type ForkDrafts = Record<string, PendingUserInputDraftAnswer>;
 const NO_DRAFTS: Readonly<Record<string, ForkDrafts>> = {};
+
+/**
+ * Upstream's drafts by request. They live here, not in use-selected-thread-requests.ts, because the
+ * reply box writes them too and that file imports the reply box.
+ */
+export const userInputDraftsByRequestKeyAtom = Atom.make<Record<string, ForkDrafts>>({}).pipe(
+  Atom.keepAlive,
+  Atom.withLabel("mobile:user-input-drafts"),
+);
+
+/** Writes start from the suggested answer the user was looking at. */
+export function setUserInputDraftCustomAnswer(
+  requestKey: string,
+  question: ThreadUserInputQuestion,
+  customAnswer: string,
+): void {
+  appAtomRegistry.update(userInputDraftsByRequestKeyAtom, (all) => {
+    const seeded = seedUserInputDraftAnswers([question], all[requestKey] ?? {})[question.id];
+    const answer = setPendingUserInputCustomAnswer(question, seeded, customAnswer);
+    return { ...all, [requestKey]: { ...all[requestKey], [question.id]: answer } };
+  });
+}
 
 /** One request's edits by its key, so a keystroke in another question does not redraw this one. */
 export function useRequestDrafts(

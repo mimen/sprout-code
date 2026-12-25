@@ -4,6 +4,7 @@ import { type ForkRequestSource, useForkQuestionSelection } from "./use-fork-que
 import { forkRequestFields } from "./use-fork-question-selection"; // fork: inbox
 import { questionReplies } from "./fork-question-replies"; // fork: inbox
 import { answersFor, type ForkDrafts, useRequestDrafts } from "./fork-answer-drafts"; // fork: inbox
+import { userInputDraftsByRequestKeyAtom as forkDraftsAtom } from "./fork-answer-drafts"; // fork: inbox
 
 import { useEnvironmentServerConfig } from "./entities";
 import {
@@ -65,9 +66,9 @@ import { readEnvironmentScope } from "./session";
 
 const EMPTY_PENDING_REQUESTS: PendingThreadRequests = { approvals: [], userInputs: [] };
 
-const userInputDraftsByRequestKeyAtom = Atom.make<
+const userInputDraftsByRequestKeyAtom: Atom.Writable<
   Record<string, Record<string, PendingUserInputDraftAnswer>>
->({}).pipe(Atom.keepAlive, Atom.withLabel("mobile:user-input-drafts"));
+> = forkDraftsAtom; // fork: inbox
 
 // Writes start from the suggested answer the user was looking at.
 function seededDraft(
@@ -223,8 +224,7 @@ export function useSelectedThreadRequests() {
   return useThreadRequestsForInbox(selectedThread, useSelectedThreadPendingRequests());
 }
 // fork: inbox
-export { returnUnsentAnswersToThreadDraft, setUserInputDraftCustomAnswer };
-export { userInputDraftsByRequestKeyAtom };
+export { returnUnsentAnswersToThreadDraft };
 /** fork: inbox. Keeps attachment preparation, shared drafts and permission checks on one path. */
 export function useThreadRequestsForInbox(...source: ForkRequestSource) {
   const m = useMessages();
