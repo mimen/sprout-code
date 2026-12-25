@@ -1,6 +1,9 @@
+import { useMediaQuery } from "~/hooks/useMediaQuery"; // fork: inbox
+import { ForkDecisionOption, ForkRequestHeader, ForkRequestContext } from "./ForkDecisionPrompt"; // fork: inbox
 import { type RuntimeRequestId, type ScopedThreadRef } from "@t3tools/contracts";
 import { markdownProseDirection, textDirection } from "~/textDirection";
 import { useGT } from "gt-react";
+import { BanIcon } from "lucide-react"; // fork: inbox
 import {
   memo,
   use,
@@ -28,6 +31,8 @@ import { ComposerBanner } from "./ComposerBanner";
 import ChatMarkdown from "../ChatMarkdown";
 
 interface PendingUserInputPanelProps {
+  forkReadingContext?: boolean; // fork: inbox
+  forkInline?: boolean; // fork: inbox. A card in the conversation, sent by its own button.
   pendingUserInputs: PendingUserInput[];
   cwd: string | undefined;
   threadRef: ScopedThreadRef;
@@ -42,6 +47,8 @@ interface PendingUserInputPanelProps {
 }
 
 export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserInputPanel({
+  forkReadingContext = false, // fork: inbox
+  forkInline = false, // fork: inbox
   pendingUserInputs,
   cwd,
   threadRef,
@@ -60,6 +67,8 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
   return (
     <ComposerPendingUserInputCard
       key={activePrompt.requestId}
+      forkReadingContext={forkReadingContext} // fork: inbox
+      forkInline={forkInline} // fork: inbox
       prompt={activePrompt}
       cwd={cwd}
       threadRef={threadRef}
@@ -75,6 +84,8 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
 });
 
 const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard({
+  forkReadingContext, // fork: inbox
+  forkInline, // fork: inbox
   prompt,
   cwd,
   threadRef,
@@ -86,6 +97,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   onAdvance,
   onDismiss,
 }: {
+  forkReadingContext: boolean; // fork: inbox
+  forkInline: boolean; // fork: inbox
   prompt: PendingUserInput;
   cwd: string | undefined;
   threadRef: ScopedThreadRef;
@@ -98,6 +111,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   onDismiss: (requestId: RuntimeRequestId) => void;
 }) {
   const gt = useGT();
+  const phone = useMediaQuery("(max-width: 767px)"); // fork: inbox
   // Message-mode requests remain answerable after their provider turn ends.
   const canRespond = prompt.responseCapability !== "not_resumable";
   const responseDisabled = disabled || isResponding || !canRespond;
@@ -149,7 +163,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
 
   const handleOptionSelection = (questionId: string, optionValue: string) => {
     if (disabled || isResponding) return;
-    if (activeQuestion?.multiSelect) {
+    // fork: inbox. Selecting and submitting are separate actions in both views.
+    if (forkInline || activeQuestion?.multiSelect || activeQuestion?.forkRevision) {
       onToggleOption(questionId, optionValue);
       return;
     }
@@ -250,78 +265,121 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
         setCollapsedQuestionId(open ? null : activeQuestion.id);
       }}
     >
-      <CollapsibleTrigger
-        render={<ComposerBanner.Row render={<button type="button" />} />}
-        title={
-          isCollapsed
-            ? gt`Show the question and its options`
-            : gt`Hide the question and its options`
-        }
-        data-pending-user-input-toggle={isCollapsed ? "collapsed" : "expanded"}
-        className="px-4 py-1.5"
-      >
-        <ComposerBanner.Content>
-          <span
-            className={cn(
-              "min-w-0 text-muted-foreground",
-              isCollapsed ? "max-w-1/2 truncate" : "wrap-anywhere",
-            )}
-            dir={textDirection(activeQuestion.header)}
-          >
-            {activeQuestion.header}
-          </span>
-          {isCollapsed ? (
-            <>
-              <ComposerBanner.Separator />
+      {/* fork: inbox */}
+      {forkInline ||
+      activeQuestion.forkRevision ||
+      prompt.requestId.startsWith("bot-task:") ||
+      prompt.requestId.startsWith("bot-item:") ? (
+        <ForkRequestHeader
+          question={activeQuestion.question}
+          prompt={prompt}
+          inline={forkInline}
+          threadRef={threadRef}
+          disabled={responseDisabled}
+          onDismiss={onDismiss}
+        />
+      ) : (
+        <CollapsibleTrigger
+          render={<ComposerBanner.Row render={<button type="button" />} />}
+          title={
+            isCollapsed
+              ? gt`Show the question and its options`
+              : gt`Hide the question and its options`
+          }
+          data-pending-user-input-toggle={isCollapsed ? "collapsed" : "expanded"}
+          className="px-4 py-1.5"
+        >
+          <ComposerBanner.Content>
+            {/* fork: inbox */}
+            {activeQuestion.forkContext ? (
               <span
-                className={cn("min-w-0 flex-1 truncate text-secondary-label", questionTextAlign)}
+                className={cn(
+                  "min-w-0 text-base leading-snug font-semibold text-foreground",
+                  isCollapsed ? "truncate" : "wrap-anywhere",
+                  questionTextAlign,
+                )}
                 dir={markdownProseDirection(activeQuestion.question)}
               >
                 {activeQuestion.question}
               </span>
-            </>
-          ) : null}
-        </ComposerBanner.Content>
-        <ComposerBanner.Actions className="gap-0">
-          {prompt.questions.length > 1 ? (
-            <ComposerBanner.Count>
-              {questionIndex + 1}/{prompt.questions.length}
-            </ComposerBanner.Count>
-          ) : null}
-          <ComposerBanner.ToggleIcon expanded={!isCollapsed} />
-          {prompt.dismissible ? (
-            <ComposerBanner.Dismiss
-              render={<span role="button" tabIndex={0} />}
-              aria-label={gt`Dismiss question without answering`}
-              title={gt`Dismiss question without answering`}
-              disabled={isResponding}
-              data-pending-user-input-dismiss
-              onClick={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                onDismiss(prompt.requestId);
-              }}
-              onKeyDown={(event) => {
-                if (event.key !== "Enter" && event.key !== " ") return;
-                event.preventDefault();
-                event.stopPropagation();
-                onDismiss(prompt.requestId);
-              }}
-            />
-          ) : null}
-        </ComposerBanner.Actions>
-      </CollapsibleTrigger>
+            ) : (
+              <>
+                <span
+                  className={cn(
+                    "min-w-0 text-muted-foreground",
+                    isCollapsed ? "max-w-1/2 truncate" : "wrap-anywhere",
+                  )}
+                  dir={textDirection(activeQuestion.header)}
+                >
+                  {activeQuestion.header}
+                </span>
+                {isCollapsed ? (
+                  <>
+                    <ComposerBanner.Separator />
+                    <span
+                      className={cn(
+                        "min-w-0 flex-1 truncate text-secondary-label",
+                        questionTextAlign,
+                      )}
+                      dir={markdownProseDirection(activeQuestion.question)}
+                    >
+                      {activeQuestion.question}
+                    </span>
+                  </>
+                ) : null}
+              </>
+            )}
+          </ComposerBanner.Content>
+          <ComposerBanner.Actions className="gap-0">
+            {prompt.questions.length > 1 ? (
+              <ComposerBanner.Count>
+                {questionIndex + 1}/{prompt.questions.length}
+              </ComposerBanner.Count>
+            ) : null}
+            <ComposerBanner.ToggleIcon expanded={!isCollapsed} />
+            {prompt.dismissible ? (
+              <ComposerBanner.Dismiss
+                render={<span role="button" tabIndex={0} />}
+                aria-label={gt`Dismiss question without answering`}
+                title={gt`Dismiss question without answering`}
+                disabled={isResponding}
+                data-pending-user-input-dismiss
+                onClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  onDismiss(prompt.requestId);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter" && event.key !== " ") return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  onDismiss(prompt.requestId);
+                }}
+              >
+                <BanIcon aria-hidden className="size-3.5" />
+              </ComposerBanner.Dismiss>
+            ) : null}
+          </ComposerBanner.Actions>
+        </CollapsibleTrigger>
+      )}
       <CollapsiblePanel>
-        <ComposerBanner.Scroll>
+        <ComposerBanner.Scroll
+          key={activeQuestion.id}
+          className={forkInline ? "max-h-none" : undefined} // fork: inbox
+        >
           <ComposerBanner.Body className="ps-6 pe-4 pb-1 wrap-anywhere sm:ps-5.5">
+            {/* fork: inbox. Shows the decision's context with its question; the detached reader already has it. */}
             <div id={questionTextId}>
-              <ChatMarkdown
-                text={activeQuestion.question}
-                cwd={cwd}
-                threadRef={threadRef}
-                lineBreaks
-                className={cn("pt-0.5 text-foreground/85", questionTextAlign)}
-              />
+              {!forkReadingContext && (
+                <ForkRequestContext
+                  question={activeQuestion.question}
+                  text={activeQuestion.forkContext ?? activeQuestion.question}
+                  expandable={!!activeQuestion.forkContext}
+                  cwd={cwd}
+                  threadRef={threadRef}
+                  className={cn("pt-0.5 text-foreground/85", questionTextAlign)}
+                />
+              )}
             </div>
             {/* Rows span the header row's width so the radios align with the question text and the shortcut column sits under the dismiss button. */}
             <div
@@ -352,25 +410,37 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                       {activeQuestion.multiSelect ? (
                         <CheckboxMark checked={isSelected} variant="contrast" />
                       ) : (
-                        <OptionRadio checked={isSelected} />
+                        <OptionRadio checked={isSelected} soft={forkInline} />
                       )}
                     </span>
-                    <div className="min-w-0 flex-1 flex flex-col gap-0.5">
-                      <span className="text-sm font-medium" dir={textDirection(option.label)}>
-                        {option.label}
-                      </span>
-                      {option.description && option.description !== option.label ? (
-                        <span
-                          className="text-secondary-label text-2xs"
-                          dir={textDirection(option.description)}
-                        >
-                          {option.description}
+                    {/* fork: inbox */}
+                    {activeQuestion.forkContext && !phone ? (
+                      <ForkDecisionOption option={option} />
+                    ) : (
+                      <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+                        <span className="text-sm font-medium" dir={textDirection(option.label)}>
+                          {option.label}
                         </span>
-                      ) : null}
-                    </div>
-                    {index < 9 ? (
+                        {option.description && option.description !== option.label ? (
+                          <span
+                            className="text-secondary-label text-2xs"
+                            dir={textDirection(option.description)}
+                          >
+                            {option.description}
+                          </span>
+                        ) : null}
+                      </div>
+                    )}
+                    {!backgroundThread /* fork: inbox */ && index < 9 ? (
                       <span className="flex h-5 min-w-7 shrink-0 items-center justify-end sm:min-w-6">
-                        <Kbd>{`${shortcutBadgePrefix}${index + 1}`}</Kbd>
+                        {/* fork: inbox */}
+                        {forkInline ? (
+                          <span className="min-w-5 text-center text-xs text-muted-foreground tabular-nums">
+                            {`${shortcutBadgePrefix}${index + 1}`}
+                          </span>
+                        ) : (
+                          <Kbd>{`${shortcutBadgePrefix}${index + 1}`}</Kbd>
+                        )}
                       </span>
                     ) : null}
                   </>
@@ -411,12 +481,14 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
 
 // Drawn with ui/radio-group's look instead of using its Radio: Radio only checks inside a
 // RadioGroup, whose arrow keys select options and would trip the single-select auto-advance.
-function OptionRadio({ checked }: { checked: boolean }) {
+// fork: bots. Exported for the bot questions view.
+function OptionRadio({ checked, soft }: { checked: boolean; soft: boolean }) {
   return (
     <span
       aria-hidden
       className={cn(
-        "relative inline-flex size-4.5 shrink-0 items-center justify-center rounded-full border border-foreground/55 bg-background not-dark:bg-clip-padding sm:size-4 dark:bg-input/32",
+        "relative inline-flex size-4.5 shrink-0 items-center justify-center rounded-full border bg-background not-dark:bg-clip-padding sm:size-4 dark:bg-input/32",
+        soft ? "border-input" : "border-foreground/55", // fork: inbox
         checked ? "shadow-none" : "shadow-xs/5",
       )}
     >

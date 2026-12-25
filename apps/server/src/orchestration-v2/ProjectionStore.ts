@@ -1,3 +1,6 @@
+import { pendingReportItems } from "./ForkBotQuestions.ts"; // fork: inbox
+import { forkBotShellReport } from "@t3tools/contracts/forkBots"; // fork: bots
+import { isForkAgentSentMessage, isForkAgentSentShellRun } from "./ForkBotsShell.ts"; // fork: bots
 import type { ProjectThreadAwarenessV2Input } from "@t3tools/shared/agentAwareness";
 import {
   isIntermediateCheckpointBaseline,
@@ -1025,6 +1028,9 @@ export interface ProjectionStoreV2Shape {
     threadId: ThreadId,
     target: ProjectionProviderControlTarget,
   ) => Effect.Effect<ProjectionProviderControlContext, ProjectionStoreV2Error>;
+  readonly pendingReportItems: (
+    threadId: ThreadId,
+  ) => Effect.Effect<ReadonlySet<string>, ProjectionStoreV2Error>; // fork: inbox
   readonly getRunningTurnContext: (
     threadId: ThreadId,
   ) => Effect.Effect<
@@ -1392,6 +1398,7 @@ export function applyToProjection(
     case "thread.active-reordered":
     case "thread.tags-updated":
     case "thread.tool-overrides-updated":
+    case "thread.bot-set": // fork: bots
     case "thread.pull-request-synced":
     case "thread.issue-synced":
       return {
@@ -1592,6 +1599,7 @@ type ShellThreadRow = {
   readonly latest_run_started_at: string | null;
   readonly latest_run_completed_at: string | null;
   readonly latest_run_stop_requested: number;
+  readonly latest_run_agent_sent: number; // fork: bots
   readonly latest_run_background_wake: number;
   readonly latest_run_quiet_tools_json: string | null;
   readonly active_run_id: string | null;
@@ -1608,6 +1616,7 @@ type ShellThreadRow = {
   readonly blocking_run_completed_at: string | null;
   readonly blocking_run_stop_requested: number;
   readonly blocking_run_background_wake: number;
+  readonly blocking_run_agent_sent: number; // fork: bots
   readonly blocking_failure_payload_json: string | null;
   readonly pending_request_payload_json: string | null;
   readonly pending_secret_request_payload_json: string | null;
@@ -2367,6 +2376,9 @@ export function threadShellFromProjection(
           item.type === "run_interrupt_request" &&
           item.status !== "cancelled",
       ),
+    latestRunAgentSent: projection.messages.some(
+      (message) => message.id === latestRun?.userMessageId && isForkAgentSentMessage(message),
+    ), // fork: bots
     latestRunBackgroundWake:
       latestRun != null && isBackgroundWakeRunForShell(latestRun, projection),
     latestRunQuiet: latestRun != null && isQuietRunForShell(latestRun, projection),
@@ -2425,6 +2437,23 @@ export function threadShellFromProjection(
     ...(projection.thread.toolOverrides === undefined
       ? {}
       : { toolOverrides: projection.thread.toolOverrides }),
+    ...(projection.thread.botId ? { botId: projection.thread.botId } : {}), // fork: bots
+    ...(projection.thread.botReport
+      ? { botReport: forkBotShellReport(projection.thread.botReport) }
+      : {}), // fork: bots
+    ...(!projection.thread.botId &&
+    projection.thread.lineage.relationshipToParent !== "subagent" &&
+    projection.thread.ownerBotThreadId
+      ? {
+          ownerBotThreadId: projection.thread.ownerBotThreadId,
+          ...(projection.thread.coOwnerBotThreadIds?.length
+            ? { coOwnerBotThreadIds: projection.thread.coOwnerBotThreadIds }
+            : {}),
+        }
+      : {}), // fork: bots
+    ...(projection.thread.botReply ? { botReply: projection.thread.botReply } : {}), // fork: bots
+    ...(projection.thread.botChatAt ? { botChatAt: projection.thread.botChatAt } : {}), // fork: bots
+    ...(projection.thread.botLimit ? { botLimit: projection.thread.botLimit } : {}), // fork: bots
     lastVisitedAt: projection.thread.lastVisitedAt,
     opens: projection.thread.opens ?? null,
     titleRegeneration: projection.thread.titleRegeneration ?? null,
@@ -2570,6 +2599,7 @@ type ShellThreadState = {
   readonly latestRunStartedAt: DateTime.Utc | null;
   readonly latestRunCompletedAt: DateTime.Utc | null;
   readonly latestRunStopRequested: boolean;
+  readonly latestRunAgentSent: boolean; // fork: bots
   readonly latestRunBackgroundWake: boolean;
   readonly latestRunQuiet: boolean;
   readonly activeRunId: RunId | null;
@@ -2663,6 +2693,7 @@ function shellFromState(input: {
     latestRunStartedAt: input.state.latestRunStartedAt,
     latestRunCompletedAt: input.state.latestRunCompletedAt,
     latestRunStopRequested: input.state.latestRunStopRequested,
+    ...(input.state.latestRunAgentSent ? { latestRunAgentSent: true } : {}), // fork: bots
     latestRunBackgroundWake: input.state.latestRunBackgroundWake,
     latestRunQuiet: input.state.latestRunQuiet,
     activeRunId: input.state.activeRunId,
@@ -2706,6 +2737,23 @@ function shellFromState(input: {
     ...(input.state.thread.toolOverrides === undefined
       ? {}
       : { toolOverrides: input.state.thread.toolOverrides }),
+    ...(input.state.thread.botId ? { botId: input.state.thread.botId } : {}), // fork: bots
+    ...(input.state.thread.botReport
+      ? { botReport: forkBotShellReport(input.state.thread.botReport) }
+      : {}), // fork: bots
+    ...(!input.state.thread.botId &&
+    input.state.thread.lineage.relationshipToParent !== "subagent" &&
+    input.state.thread.ownerBotThreadId
+      ? {
+          ownerBotThreadId: input.state.thread.ownerBotThreadId,
+          ...(input.state.thread.coOwnerBotThreadIds?.length
+            ? { coOwnerBotThreadIds: input.state.thread.coOwnerBotThreadIds }
+            : {}),
+        }
+      : {}), // fork: bots
+    ...(input.state.thread.botReply ? { botReply: input.state.thread.botReply } : {}), // fork: bots
+    ...(input.state.thread.botChatAt ? { botChatAt: input.state.thread.botChatAt } : {}), // fork: bots
+    ...(input.state.thread.botLimit ? { botLimit: input.state.thread.botLimit } : {}), // fork: bots
     lastVisitedAt: input.state.thread.lastVisitedAt,
     opens: input.state.thread.opens ?? null,
     titleRegeneration: input.state.thread.titleRegeneration ?? null,
@@ -3018,6 +3066,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             case "thread.active-reordered":
             case "thread.tags-updated":
             case "thread.tool-overrides-updated":
+            case "thread.bot-set": // fork: bots
             case "thread.visited":
             case "thread.marked-unread":
             case "thread.metadata-updated":
@@ -3990,6 +4039,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             event.type !== "thread.active-reordered" &&
             event.type !== "thread.tags-updated" &&
             event.type !== "thread.tool-overrides-updated" &&
+            event.type !== "thread.bot-set" && // fork: bots
             event.type !== "thread.visited" &&
             event.type !== "thread.visit-recorded" &&
             event.type !== "thread.marked-unread" &&
@@ -6586,6 +6636,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                   ELSE 0 END
             )
             AND t.archived_at IS NULL
+            -- fork: bots. ForkBotRetryReactor owns a limited bot's work.
+            AND json_extract(t.payload_json, '$.botId') IS NULL
             AND json_extract(t.payload_json, '$.settledOverride') IS NOT 'settled'
             AND json_valid(item.payload_json)
             AND json_extract(item.payload_json, '$.failure.class') = 'usage_limit'
@@ -6616,7 +6668,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                   ${booleanInt(options.autoResume)}
                   OR (${booleanInt(options.snooze)} AND julianday(json_extract(item.payload_json, '$.failure.resetAt')) > julianday(${DateTime.formatIso(options.now)}))
                 )
-                -- A subagent of a settled, archived or deleted parent is abandoned work.
+              )
+            )
+                -- A subagent of a settled, archived or deleted parent is abandoned work. // fork: live-turn-guard
                 AND NOT EXISTS (
                   SELECT 1 FROM orchestration_v2_projection_threads parent
                   WHERE json_extract(t.payload_json, '$.lineage.relationshipToParent') = 'subagent'
@@ -6627,8 +6681,6 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                       OR parent.deleted_at IS NOT NULL
                     )
                 )
-              )
-            )
             AND NOT EXISTS (
               SELECT 1 FROM orchestration_v2_projection_runtime_requests request
               WHERE request.thread_id = t.thread_id AND request.status = 'pending'
@@ -11426,6 +11478,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 WHERE stop_request.thread_id = t.thread_id AND stop_request.run_id = presented.run_id
                   AND stop_request.type = 'run_interrupt_request' AND stop_request.status <> 'cancelled'
               ) AS latest_run_stop_requested,
+              ${isForkAgentSentShellRun(sql, "presented")} AS latest_run_agent_sent, -- fork: bots
               ${isBackgroundWakeShellRun("presented")} AS latest_run_background_wake,
               ${quietShellRunTools("presented")} AS latest_run_quiet_tools_json,
               active.run_id AS active_run_id,
@@ -11472,6 +11525,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                   AND stop_request.type = 'run_interrupt_request' AND stop_request.status <> 'cancelled'
               ) AS blocking_run_stop_requested,
               ${isBackgroundWakeShellRun("blocked")} AS blocking_run_background_wake,
+              ${isForkAgentSentShellRun(sql, "blocked")} AS blocking_run_agent_sent, -- fork: bots
               (
                 SELECT item.payload_json
                 FROM orchestration_v2_projection_turn_items item
@@ -12238,6 +12292,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             ? null
             : DateTime.makeUnsafe(row.latest_run_completed_at);
         let latestRunStopRequested = row.latest_run_stop_requested === 1;
+        let latestRunAgentSent = row.latest_run_agent_sent === 1; // fork: bots
         let latestRunBackgroundWake = row.latest_run_background_wake === 1;
         let latestRunQuiet = yield* quietRunFromToolsJson(row.latest_run_quiet_tools_json);
         if (row.blocking_run_id !== null && row.blocking_failure_payload_json !== null) {
@@ -12253,6 +12308,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             terminalFailureItem = blockingFailure;
             latestRunId = RunId.make(row.blocking_run_id);
             latestRunStopRequested = row.blocking_run_stop_requested === 1;
+            latestRunAgentSent = row.blocking_run_agent_sent === 1; // fork: bots
             latestRunBackgroundWake = row.blocking_run_background_wake === 1;
             latestRunQuiet = false;
             latestRunStatus = "failed";
@@ -12304,6 +12360,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           latestRunStartedAt,
           latestRunCompletedAt,
           latestRunStopRequested,
+          latestRunAgentSent, // fork: bots
           latestRunBackgroundWake,
           latestRunQuiet,
           activeRunId: row.active_run_id === null ? null : RunId.make(row.active_run_id),
@@ -13130,6 +13187,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       getTurnItemTail: readOnReader(getTurnItemTail),
       getInheritedBackgroundTurnItems: readOnReader(getInheritedBackgroundTurnItems),
       getRuntimeRecoveryProjection: readOnReader(getRuntimeRecoveryProjection),
+      pendingReportItems: readOnReader((threadId: ThreadId) =>
+        pendingReportItems(sql, threadId).pipe(Effect.mapError(controlReadError(threadId))),
+      ), // fork: inbox
       getRunningTurnContext: readOnReader(getRunningTurnContext),
       getThreadProviderContext: readOnReader(getThreadProviderContext),
       getRuntimeResponseContext: readOnReader(getRuntimeResponseContext),

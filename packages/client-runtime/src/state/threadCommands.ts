@@ -1,3 +1,4 @@
+import { editForkOwners } from "@t3tools/contracts/forkCollab"; // fork: collab
 import { CommandId, type ModelSelection, type RunId, type ThreadId } from "@t3tools/contracts";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
@@ -51,6 +52,8 @@ import {
   linkThreadIssue,
   respondToThreadApproval,
   respondToThreadUserInput,
+  actOnThreadInbox, // fork: inbox
+  snoozeThreadUserInput, // fork: inbox
   dismissThreadUserInput,
   revertThreadCheckpoint,
   setThreadInteractionMode,
@@ -61,6 +64,9 @@ import {
   reorderPinnedThread,
   reorderActiveThread,
   setThreadAutoSettle,
+  editThreadOwner, // fork: collab
+  setThreadBot, // fork: bots
+  snoozeThreadBotItem, // fork: bots
   settleThread,
   snoozeThread,
   startThreadTurn,
@@ -280,6 +286,37 @@ export function createThreadEnvironmentAtoms<R, E>(
     create: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:create",
       execute: createThread,
+      scheduler,
+      concurrency,
+    }),
+    // fork: bots, collab, inbox
+    setBot: createEnvironmentCommand(runtime, {
+      label: "environment-data:commands:thread:set-bot",
+      execute: withShellReceipt(setThreadBot),
+      scheduler,
+      concurrency,
+    }),
+    editOwner: createEnvironmentCommand(runtime, {
+      label: "environment-data:commands:thread:edit-owner",
+      execute: withShellReceipt(editThreadOwner),
+      scheduler,
+      concurrency,
+    }),
+    snoozeBotItem: createEnvironmentCommand(runtime, {
+      label: "environment-data:commands:thread:snooze-bot-item",
+      execute: snoozeThreadBotItem,
+      scheduler,
+      concurrency,
+    }),
+    snoozeUserInput: createEnvironmentCommand(runtime, {
+      label: "environment-data:commands:thread:snooze-user-input",
+      execute: snoozeThreadUserInput,
+      scheduler,
+      concurrency,
+    }),
+    actOnInbox: createEnvironmentCommand(runtime, {
+      label: "environment-data:commands:thread:act-on-inbox",
+      execute: actOnThreadInbox,
       scheduler,
       concurrency,
     }),
@@ -712,6 +749,15 @@ export function createThreadEnvironmentAtoms<R, E>(
     setAutoSettle: optimistic.wrap(commands.setAutoSettle, (thread, input, now) => ({
       ...thread,
       autoSettleDisabledAt: input.enabled ? null : (thread.autoSettleDisabledAt ?? now),
+    })),
+    setBot: optimistic.wrap(commands.setBot, (thread, input) => ({
+      ...thread,
+      botId: input.botId,
+    })), // fork: bots
+    // fork: collab
+    editOwner: optimistic.wrap(commands.editOwner, (thread, input) => ({
+      ...thread,
+      ...editForkOwners(thread, input),
     })),
     pin: optimistic.wrap(commands.pin, (thread, input, now) => ({
       ...thread,

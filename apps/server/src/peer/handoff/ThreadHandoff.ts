@@ -1,3 +1,4 @@
+import * as ForkHandoffGuard from "./forkThreadHandoffGuard.ts"; // fork: bots
 import {
   CommandId,
   type EnvironmentId,
@@ -31,6 +32,7 @@ import * as Stream from "effect/Stream";
 import * as HttpBody from "effect/http/HttpBody";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as SqlClient from "effect/sql/SqlClient"; // fork: bots
 
 import { runtimeModeRank } from "../../mcp/delegatedTaskModes.ts";
 import type * as McpInvocationContext from "../../mcp/McpInvocationContext.ts";
@@ -201,6 +203,7 @@ const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const random = yield* SecureRandom.SecureRandom;
+  const sqlOpt = yield* Effect.serviceOption(SqlClient.SqlClient); // fork: bots
   const hereId = yield* ServerEnvironment.ServerEnvironment.pipe(
     Effect.flatMap((environment) => environment.getEnvironmentId),
   );
@@ -501,13 +504,17 @@ const make = Effect.gen(function* () {
                 if (
                   message.streaming ||
                   message.notification !== undefined ||
-                  message.delegatedCompletion !== undefined ||
-                  message.text.trim() === ""
+                  message.delegatedCompletion !== undefined // fork: bots
                 )
                   continue;
+                const formatted = ForkHandoffGuard.forkFormatImportedMessageText(
+                  message.text,
+                  message.attachments,
+                ); // fork: bots
+                if (formatted === null) continue;
                 const imported = {
                   role: message.role === "user" ? ("user" as const) : ("assistant" as const),
-                  text: message.text.slice(0, 200_000),
+                  text: formatted, // fork: bots
                   createdAt: DateTime.formatIso(message.createdAt),
                 };
                 bytes += Buffer.byteLength(JSON.stringify(imported)) + 1;
@@ -610,6 +617,11 @@ const make = Effect.gen(function* () {
     if (uncertain) recovering.set(threadId, handoff.handoffId);
     const scope = scopeFor(thread);
     const result = yield* Effect.gen(function* () {
+      const linkGone = yield* ForkHandoffGuard.forkLinkGone(links, handoff); // fork: bots
+      if (linkGone !== undefined) {
+        uncertain = false;
+        return yield* new ThreadHandoffError({ reason: "failed", message: linkGone });
+      }
       const projectId = yield* remoteProject(
         scope,
         handoff.environmentId,
@@ -727,6 +739,7 @@ const make = Effect.gen(function* () {
         : extras.some((extra) => extra.commit !== null && extra.lfs)
           ? ` Some moved subagent branches contain Git LFS pointers. ${LFS_DOWNLOAD_GUIDANCE}`
           : "";
+      const scheduleNotice = yield* ForkHandoffGuard.forkScheduleHandoffNotice(sqlOpt, threadId); // fork: bots
       const importArgs = {
         source: {
           environmentId: hereId,
@@ -739,7 +752,11 @@ const make = Effect.gen(function* () {
         runtimeMode: yield* modeWithinLink(handoff.environmentId, thread.runtimeMode),
         interactionMode: thread.interactionMode,
         messages: yield* conversation(threadId, subagentReports(subagents, extras)),
-        continuationPrompt: continuation.slice(0, 120_000 - lfsNotice.length) + lfsNotice,
+        continuationPrompt: ForkHandoffGuard.forkBuildContinuationPrompt(
+          continuation,
+          lfsNotice,
+          scheduleNotice,
+        ), // fork: bots
         ...(subagentBranches.length === 0 ? {} : { subagentBranches }),
         ...(bundle === undefined ? {} : { bundle }),
       };
@@ -831,13 +848,17 @@ const make = Effect.gen(function* () {
     );
   });
 
-  /** Background subagents outlive their turn and still change the checkout a move would pack. */
-  const subagentsStillWork = (threadId: ThreadId) =>
+  /** Background subagents, commands and monitors outlive their turn and still change the checkout. */
+  const backgroundWorkStillRuns = (threadId: ThreadId) =>
+    // fork: bots
     threads.getThreadShell(threadId).pipe(
-      Effect.map(
-        (shell) => shell?.pendingBackgroundTasks?.some((task) => task.kind === "subagent") ?? false,
-      ),
-      Effect.orElseSucceed(() => false),
+      Effect.map((shell) =>
+        ForkHandoffGuard.forkBackgroundBlockerMessage(
+          shell?.pendingBackgroundTasks,
+          SUBAGENTS_STILL_WORK,
+        ),
+      ), // fork: bots
+      Effect.orElseSucceed(() => null),
     );
 
   const options: ThreadHandoff["Service"]["options"] = Effect.fn("ThreadHandoff.options")(
@@ -857,6 +878,9 @@ const make = Effect.gen(function* () {
           (cause) => new ThreadHandoffError({ reason: "failed", message: cause.message, cause }),
         ),
       );
+      const botRefusal = ForkHandoffGuard.forkRefuseThreadHandoff(records.thread); // fork: bots
+      if (botRefusal !== undefined)
+        return ForkHandoffGuard.forkRefusedHandoffOptions(listed, botRefusal);
       const cwd =
         records.thread.worktreePath ??
         (yield* projects.getById(records.thread.projectId).pipe(
@@ -982,6 +1006,9 @@ const make = Effect.gen(function* () {
         .getThreadRecords(threadId, ["runs"], { messageRoles: [] })
         .pipe(Effect.mapError(notFound));
       const thread = records.thread;
+      const botRefusal = ForkHandoffGuard.forkRefuseThreadHandoff(thread); // fork: bots
+      if (botRefusal !== undefined)
+        return yield* new ThreadHandoffError({ reason: "refused", message: botRefusal });
       if (thread.archivedAt !== null) {
         return yield* new ThreadHandoffError({
           reason: "refused",
@@ -1050,6 +1077,9 @@ const make = Effect.gen(function* () {
         .getThreadRecords(input.threadId, ["runs"])
         .pipe(Effect.mapError(notFound));
       const thread = records.thread;
+      const botRefusal = ForkHandoffGuard.forkRefuseThreadHandoff(thread); // fork: bots
+      if (botRefusal !== undefined)
+        return yield* new ThreadHandoffError({ reason: "refused", message: botRefusal });
       if (thread.archivedAt !== null) {
         return yield* new ThreadHandoffError({
           reason: "refused",
@@ -1144,10 +1174,11 @@ const make = Effect.gen(function* () {
           }
           return settled.thread.handoff;
         }
-        if (yield* subagentsStillWork(input.threadId)) {
+        const backgroundBlocker = yield* backgroundWorkStillRuns(input.threadId); // fork: bots
+        if (backgroundBlocker !== null) {
           return yield* new ThreadHandoffError({
             reason: "refused",
-            message: SUBAGENTS_STILL_WORK,
+            message: backgroundBlocker, // fork: bots
           });
         }
         const moving: OrchestrationV2ThreadHandoff = { state: "departing", ...base };
@@ -1258,12 +1289,14 @@ const make = Effect.gen(function* () {
           yield* setHandoff(threadId, "pending", null, "cancel-by-user", handoff.handoffId);
           return;
         }
-        if (yield* subagentsStillWork(threadId)) {
+        const botRefusal = ForkHandoffGuard.forkRefuseThreadHandoff(records.thread); // fork: bots
+        const backgroundBlocker = botRefusal ?? (yield* backgroundWorkStillRuns(threadId));
+        if (backgroundBlocker !== null) {
           const { acceptedAt: _a, projectId: _p, continuationPrompt: _c, ...failed } = handoff;
           yield* failMove(threadId, "pending", {
             ...failed,
             state: "failed",
-            lastError: SUBAGENTS_STILL_WORK,
+            lastError: backgroundBlocker, // fork: bots
           });
           return;
         }

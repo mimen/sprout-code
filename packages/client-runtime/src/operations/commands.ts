@@ -1,4 +1,7 @@
 import { msg } from "gt-i18n";
+import type { ForkBotResolution } from "@t3tools/contracts/forkBots"; // fork: inbox
+import type { ForkInboxAct } from "@t3tools/contracts/forkInbox"; // fork: inbox
+import type { ForkInboxTalkSend } from "@t3tools/contracts/forkInboxTalk"; // fork: inbox
 import { translatableMessage } from "../errors/translatable.ts";
 import { remapComposerContextAttachments } from "@t3tools/shared/composerContextReferences";
 import {
@@ -220,6 +223,8 @@ interface StartThreadBootstrap {
 }
 
 export interface StartThreadTurnInput extends ThreadCommandInput {
+  readonly forkInboxTalk?: ForkInboxTalkSend | undefined; // fork: inbox
+  readonly forkBotResolutions?: readonly ForkBotResolution[] | undefined; // fork: inbox
   readonly manualContinuationOfRunId?: RunId;
   readonly message: {
     readonly messageId: MessageId;
@@ -263,10 +268,13 @@ export interface RespondToThreadUserInputInput extends ThreadCommandInput {
   readonly requestId: RuntimeRequestId;
   readonly answers: ProviderUserInputAnswers;
   readonly modelSelection?: ModelSelection;
+  readonly forkLand?: import("@t3tools/contracts/forkInboxFacts").ForkInboxLand; // fork: inbox
+  readonly forkOffer?: import("@t3tools/contracts/forkCalendar").ForkOfferTimes; // fork: inbox
   readonly attachmentsByQuestionId?: import("@t3tools/contracts").UserInputAttachments;
 }
 
 export interface DismissThreadUserInputInput extends ThreadCommandInput {
+  readonly forkRevision?: number | undefined; // fork: inbox
   readonly requestId: RuntimeRequestId;
 }
 
@@ -687,6 +695,56 @@ export const pinThread = Effect.fn("EnvironmentCommands.pinThread")(function* (
   });
 });
 
+// fork: bots
+export interface SetThreadBotInput extends ThreadCommandInput {
+  readonly botId: string | null;
+}
+export const setThreadBot = Effect.fn("EnvironmentCommands.setThreadBot")(function* (
+  input: SetThreadBotInput,
+) {
+  return yield* dispatch({
+    type: "thread.bot.set",
+    commandId: yield* allocateCommandId(input),
+    threadId: input.threadId,
+    botId: input.botId,
+  });
+});
+
+// fork: collab
+export interface EditThreadOwnerInput extends ThreadCommandInput {
+  readonly change: "add" | "remove";
+  readonly ownerBotThreadId: ThreadId;
+}
+export const editThreadOwner = Effect.fn("EnvironmentCommands.editThreadOwner")(function* (
+  input: EditThreadOwnerInput,
+) {
+  return yield* dispatch({
+    type: "thread.owner.edit",
+    commandId: yield* allocateCommandId(input),
+    threadId: input.threadId,
+    change: input.change,
+    ownerBotThreadId: input.ownerBotThreadId,
+  });
+});
+
+// fork: bots
+export interface SnoozeThreadBotItemInput extends ThreadCommandInput {
+  readonly itemId: string;
+  /** Null wakes the ask now. */
+  readonly snoozedUntil: string | null;
+}
+export const snoozeThreadBotItem = Effect.fn("EnvironmentCommands.snoozeThreadBotItem")(function* (
+  input: SnoozeThreadBotItemInput,
+) {
+  return yield* dispatch({
+    type: "thread.bot.item.snooze",
+    commandId: yield* allocateCommandId(input),
+    threadId: input.threadId,
+    itemId: input.itemId,
+    snoozedUntil: input.snoozedUntil,
+  });
+});
+
 export interface SetThreadAutoSettleInput extends ThreadCommandInput {
   readonly enabled: boolean;
 }
@@ -960,6 +1018,8 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
     return yield* dispatchMessage(
       {
         type: "message.dispatch",
+        ...(input.forkBotResolutions ? { forkBotResolutions: input.forkBotResolutions } : {}), // fork: inbox
+        ...(input.forkInboxTalk ? { forkInboxTalk: input.forkInboxTalk } : {}), // fork: inbox
         commandId,
         createdBy: "user",
         creationSource: input.creationSource ?? "web",
@@ -999,6 +1059,8 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
   return yield* dispatchMessage(
     {
       type: "message.dispatch",
+      ...(input.forkBotResolutions ? { forkBotResolutions: input.forkBotResolutions } : {}), // fork: inbox
+      ...(input.forkInboxTalk ? { forkInboxTalk: input.forkInboxTalk } : {}), // fork: inbox
       commandId,
       createdBy: "user",
       creationSource: input.creationSource ?? "web",
@@ -1144,6 +1206,8 @@ export const respondToThreadUserInput = Effect.fn("EnvironmentCommands.respondTo
       commandId: yield* allocateCommandId(input),
       threadId: input.threadId,
       requestId: input.requestId,
+      ...(input.forkLand ? { forkLand: input.forkLand } : {}), // fork: inbox
+      ...(input.forkOffer ? { forkOffer: input.forkOffer } : {}), // fork: inbox
       answers: input.answers,
       ...(input.modelSelection === undefined ? {} : { modelSelection: input.modelSelection }),
       ...(input.attachmentsByQuestionId === undefined
@@ -1153,10 +1217,43 @@ export const respondToThreadUserInput = Effect.fn("EnvironmentCommands.respondTo
   },
 );
 
+// fork: inbox
+export const snoozeThreadUserInput = Effect.fn("EnvironmentCommands.snoozeThreadUserInput")(
+  function* (
+    input: ThreadCommandInput & {
+      readonly requestId: RuntimeRequestId;
+      readonly revision: number;
+      readonly snoozedUntil: string | null;
+    },
+  ) {
+    return yield* dispatch({
+      type: "thread.user-input.snooze",
+      commandId: yield* allocateCommandId(input),
+      threadId: input.threadId,
+      requestId: input.requestId,
+      revision: input.revision,
+      snoozedUntil: input.snoozedUntil,
+    });
+  },
+);
+
+// fork: inbox
+export const actOnThreadInbox = Effect.fn("EnvironmentCommands.actOnThreadInbox")(function* (
+  input: ThreadCommandInput & { readonly change: ForkInboxAct["change"] },
+) {
+  return yield* dispatch({
+    type: "fork.inbox.act",
+    commandId: yield* allocateCommandId(input),
+    threadId: input.threadId,
+    change: input.change,
+  });
+});
+
 export const dismissThreadUserInput = Effect.fn("EnvironmentCommands.dismissThreadUserInput")(
   function* (input: DismissThreadUserInputInput) {
     return yield* dispatch({
       type: "thread.user-input.dismiss",
+      ...(input.forkRevision === undefined ? {} : { forkRevision: input.forkRevision }), // fork: inbox
       commandId: yield* allocateCommandId(input),
       threadId: input.threadId,
       requestId: input.requestId,

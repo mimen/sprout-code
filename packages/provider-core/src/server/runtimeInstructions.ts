@@ -1,3 +1,4 @@
+import type { OrchestrationV2MessageSender } from "@t3tools/contracts";
 import type { AgentFeedbackMode } from "@t3tools/contracts";
 
 import type { ProviderAdapterRuntimePolicy } from "./ProviderAdapter.ts";
@@ -24,6 +25,7 @@ export function buildRuntimeInstructions(runtime: {
   readonly reasoningEffort?: string | undefined;
   /** False when the session's system prompt already carries the linking instructions. */
   readonly pullRequestLinking?: boolean;
+  readonly botInstructions?: string | undefined; // fork: bots
   /** Adds the folder list of a multi-folder thread. */
   readonly runtimePolicy?: Pick<ProviderAdapterRuntimePolicy, "cwd" | "workspace"> | undefined;
 }): string {
@@ -44,11 +46,39 @@ export function buildRuntimeInstructions(runtime: {
     runtime.pullRequestLinking === false
       ? runtimeInfo
       : `${runtimeInfo}\n\n${PULL_REQUEST_LINKING_INSTRUCTIONS}`;
-  return [linked + feedback, ...(workspace === "" ? [] : [workspace])].join("\n\n");
+  return [
+    linked + feedback,
+    ...(workspace === "" ? [] : [workspace]),
+    ...(runtime.botInstructions ? [runtime.botInstructions] : []), // fork: bots
+  ].join("\n\n");
 }
 
 function toSingleLine(value: string): string {
   return value.replaceAll(/\s+/g, " ").trim();
+}
+
+/**
+ * Prefixes a user message with the device it was sent from. The agent runs on the server's
+ * machine, so browsers, permission prompts, and localhost links may not reach the user.
+ * Slash commands pass through untouched because adapters parse them from the text.
+ */
+export function withUserDevice(text: string, sender: OrchestrationV2MessageSender | undefined) {
+  if (sender === undefined || text.trimStart().startsWith("/")) return text;
+  const label = toSingleLine(sender.label ?? "");
+  const device = [sender.os, sender.deviceType === "unknown" ? undefined : sender.deviceType]
+    .map((part) => toSingleLine(part ?? ""))
+    .filter((part) => part !== "")
+    .join(" ");
+  const details = [device, sender.surface ?? ""].filter((part) => part !== "").join(", ");
+  const source = label
+    ? `"${label}"${details ? ` (${details})` : ""}`
+    : details
+      ? `a device (${details})`
+      : "an unknown device";
+  const machine = sender.sameMachine
+    ? "on this machine"
+    : `on another machine (${toSingleLine(sender.hostName ?? "") || "unknown host"})`;
+  return `<user_device>The user sent this message from ${source} ${machine}.</user_device>\n\n${text}`;
 }
 
 // Codex truncates context entries over 4,000 bytes, and this block is sent as its own entry.

@@ -462,6 +462,15 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   }
 }
 
+/* fork: inbox. New words since the user last wrote about an item. */
+[data-inbox-tint] ::highlight(t3-inbox-tint) {
+  background-color: color-mix(in srgb, var(--info) 16%, transparent);
+
+  @variant dark {
+    background-color: color-mix(in srgb, var(--info) 28%, transparent);
+  }
+}
+
 [data-thread-find-highlights]::highlight(t3-thread-find-active),
 [data-thread-find-highlights] ::highlight(t3-thread-find-active),
 [data-file-find-highlights]::highlight(t3-file-find-active),

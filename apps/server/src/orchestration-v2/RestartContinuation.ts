@@ -10,7 +10,9 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import { forkParentInterruptStoppedChild } from "./forkRestartContinuation.ts"; // fork: live-turn-guard
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option"; // fork: live-turn-guard
 import type {
   ProjectionRecordField,
   ProjectionRecordFilter,
@@ -18,6 +20,8 @@ import type {
   ProjectionRuntimeRecoveryState,
 } from "./ProjectionStore.ts";
 
+import * as ServerConfig from "../config.ts"; // fork: live-turn-guard
+import { isRestartContinuationDisabled } from "../forkLiveTurnGuard.ts"; // fork: live-turn-guard
 import * as ServerSettings from "../serverSettings.ts";
 import { isNativeMaintenanceCommand } from "./CommandPolicy.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
@@ -42,7 +46,8 @@ const CONTINUE_PROMPT =
 const MAX_CONTINUATION_CHAIN = 3;
 const CONTINUATION_LOOP_WINDOW_MS = 5 * 60 * 1_000;
 
-function restartContinuationBlockReason(
+// fork: crash-resume
+export function restartContinuationBlockReason(
   projection: Pick<
     ProjectionRuntimeRecoveryState,
     "thread" | "runtimeRequests" | "providerTurns" | "turnItems"
@@ -104,7 +109,7 @@ export const restartStopRequested = Effect.fn("RestartContinuation.restartStopRe
       filter: ProjectionRecordFilter,
     ) => Effect.Effect<ProjectionRecords<K>, E>,
     thread: Pick<ProjectionRuntimeRecoveryState["thread"], "id" | "lineage" | "forkedFrom">,
-    source: Pick<OrchestrationV2Run, "id" | "delegatedTaskId">,
+    source: Pick<OrchestrationV2Run, "id" | "delegatedTaskId" | "requestedAt">, // fork: live-turn-guard
   ) {
     const { turnItems } = yield* getThreadRecords(thread.id, ["turnItems"], {
       turnItemRunIds: [source.id],
@@ -133,13 +138,13 @@ export const restartStopRequested = Effect.fn("RestartContinuation.restartStopRe
       !isOrchestrationV2WorkActive(task.status)
     )
       return false;
-    return (
-      (yield* getThreadRecords(lineage.parentThreadId, ["turnItems"], {
-        turnItemTypes: ["run_interrupt_request"],
-        turnItemStatuses: ["completed"],
-        turnItemRunIds: [task.runId],
-      })).turnItems.length > 0
-    );
+    return yield* forkParentInterruptStoppedChild(
+      getThreadRecords,
+      thread.id,
+      lineage.parentThreadId,
+      task.runId,
+      source,
+    ); // fork: live-turn-guard
   },
 );
 
@@ -256,6 +261,10 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
     const skip = (reason: string) =>
       Effect.logInfo("orchestration-v2.restart-continuation.skipped", { ...ids, reason });
     const settings = yield* ServerSettings.ServerSettingsService;
+    const serverConfig = Option.getOrUndefined(
+      yield* Effect.serviceOption(ServerConfig.ServerConfig),
+    );
+    if (isRestartContinuationDisabled(serverConfig)) return yield* skip("disabled"); // fork: live-turn-guard
     const enabled = yield* settings.getSettings.pipe(Effect.orElseSucceed(() => null));
     if (!enabled) return yield* skip("settings-unavailable");
     const threads = yield* ThreadManagementService.ThreadManagementService;
@@ -397,6 +406,10 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
     effect.pipe(
       Effect.andThen(
         Effect.gen(function* () {
+          const serverConfig = Option.getOrUndefined(
+            yield* Effect.serviceOption(ServerConfig.ServerConfig),
+          );
+          if (isRestartContinuationDisabled(serverConfig)) return; // fork: live-turn-guard
           const threads = yield* ThreadManagementService.ThreadManagementService;
           yield* threads.recoverDelegatedTask(input.threadId, { sourceRunId: input.sourceRunId });
         }),

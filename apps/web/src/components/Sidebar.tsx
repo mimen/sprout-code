@@ -148,6 +148,10 @@ import { registerSettleAndAdvance, registerSnoozeAndAdvance } from "../settleAnd
 import { resolveThreadActionProjectRef, startNewThreadFromContext } from "../lib/chatThreadActions";
 import { useClientSettings } from "../hooks/useSettings";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
+import * as ForkSidebar from "./Sidebar.forkSections"; // fork: bots
+import { forkSectionMarker } from "./Sidebar.forkMarkers"; // fork: bots
+import { SidebarInbox } from "./Sidebar.forkInbox"; // fork: inbox
+import { useForkBotMenu } from "../state/forkBotMenu"; // fork: bots
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { useNowMinute } from "../hooks/useNowMinute";
 import {
@@ -551,7 +555,8 @@ function useSidebarThreads(input: {
       ? settledTail.count
       : THREAD_LIST_SETTLED_INITIAL_COUNT;
 
-  const partition = partitionSidebarThreads({
+  // fork: bots
+  const upstreamPartition = partitionSidebarThreads({
     threads,
     scopedProjectKeys,
     delegatedUnderParent,
@@ -563,6 +568,7 @@ function useSidebarThreads(input: {
     clockKey: `${nowMinute}:${snoozeWakeClock}:${inboxReturnsVersion}`,
   });
 
+  const partition = ForkSidebar.useSections(upstreamPartition, shelfRouteThreadKey); // fork: bots
   const { pinnedThreads, activeThreads, workingThreads, snoozedThreads, settledThreads } =
     partition;
   // Older settled threads load in pages; the shelf lists them only as far as they are loaded.
@@ -626,6 +632,7 @@ function useSidebarThreads(input: {
           };
         });
   const orderedThreads = [
+    ...partition.forkOrdered, // fork: bots
     ...pinnedThreads,
     ...(projectFolders === null
       ? activeThreads
@@ -636,6 +643,7 @@ function useSidebarThreads(input: {
   ];
   const sectionByThreadKey = new Map<string, SidebarSection>();
   for (const [list, section] of [
+    ...partition.forkSectionLists, // fork: bots
     [pinnedThreads, "pinned"],
     [activeThreads, "active"],
     [workingThreads, "working"],
@@ -826,6 +834,7 @@ function isOptimisticDropReleased(input: {
   if (thread === undefined || thread.archivedAt !== null) {
     return true;
   }
+  if (thread.botId !== null && thread.botChatAt == null) return true; // fork: bots
   const canonicalSection = effectiveSnoozed(thread, { now })
     ? "snoozed"
     : thread.settledOverride === "settled"
@@ -902,7 +911,8 @@ function useSidebarLookups() {
   const projectByKey = new Map(
     projects.map((project) => [`${project.environmentId}:${project.id}`, project] as const),
   );
-  const projectDisplayNameByKey = new Map(
+  // fork: no-project-label
+  const projectDisplayNameByKey = ForkSidebar.projectNames(projectByKey)(
     projectGroups.flatMap((group) =>
       group.memberProjectRefs.map((ref) => {
         const key = `${ref.environmentId}:${ref.projectId}` as const;
@@ -1030,6 +1040,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     archiveThread,
     deleteThread,
   } = useThreadActions();
+  const withForkBotMenu = useForkBotMenu(); // fork: bots
   const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
     reportFailure: false,
   });
@@ -1402,7 +1413,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     snoozedThreads,
     settledThreads,
     snoozeNow,
-    searchableThreads,
+    searchableThreads: upstreamSearchableThreads, // fork: bots
     settledVisibleCount,
     settledCount,
     olderSettledShelf,
@@ -1413,6 +1424,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     toggleSettledShelf,
     snoozedShelfExpanded,
     toggleSnoozedShelf,
+    forkItems, // fork: bots
+    forkLayoutKey, // fork: bots
+    needsYou, // fork: bots
+    botsSection, // fork: bots
     workingShelfExpanded,
     toggleWorkingShelf,
     projectFolders,
@@ -1449,6 +1464,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     keepEmptyFolders: (group) =>
       scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
   });
+  // fork: bots
+  const searchableThreads = ForkSidebar.searchableThreads(
+    upstreamSearchableThreads,
+    optimisticDrop !== null,
+    { needsYou, botsSection },
+  );
+  const forkRow = ForkSidebar.rowProps({ botsSection, projectByKey, rowLayout }); // fork: bots
 
   const setThreadGroups = useSetThreadGroups();
   const { outlines, groupOutlines, groupOutlinesByGroup, toggleGroup, orderedThreadKeys } =
@@ -1809,7 +1831,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (readRouteThreadKey(router) !== threadKey) return null;
     const shell = threadByKeyRef.current.get(threadKey);
     const orderedKeys = orderedThreadKeysRef.current;
-    const settledKeys = settledThreadKeysRef.current;
+    const settledKeys = ForkSidebar.passedOver(
+      settledThreadKeysRef.current,
+      sectionByThreadKey,
+      threadKey,
+    ); // fork: bots
     const snoozedKeys = snoozedThreadKeysRef.current;
     const anchorKey = routeThreadKey === threadKey ? routeRowThreadKey : null;
     const currentIndex = orderedKeys.indexOf(anchorKey ?? threadKey);
@@ -2431,7 +2457,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     // Boring mode keeps a pinned open project or one the user filtered to, so it can start a thread.
     if (
       !hasProjectFolders &&
-      pinnedThreads.length +
+      forkItems.length + // fork: bots
+        pinnedThreads.length +
         activeThreads.length +
         workingThreads.length +
         snoozedThreads.length +
@@ -2440,7 +2467,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     ) {
       return [];
     }
-    const items: SidebarListItem[] = [{ kind: "marker", marker: "pinned-header" }];
+    const items: SidebarListItem[] = [...forkItems, { kind: "marker", marker: "pinned-header" }]; // fork: bots
     const pinnedRows = rowsOf(pinnedThreads, "pinned");
     items.push(...pinnedRows);
     items.push({ kind: "marker", marker: "pinned-divider" });
@@ -2513,6 +2540,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     snoozedShelfExpanded,
     settledShelfExpanded,
     showEmptyState,
+    forkLayoutKey, // fork: bots
   ].join(":");
   const previousShelfLayoutKeyRef = useRef(shelfLayoutKey);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records moved rows and updates list motion after each layout-affecting commit
@@ -3259,7 +3287,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       fromSearch = false,
     ) => {
       void (async () => {
-        const api = readLocalApi();
+        const api = withForkBotMenu(readLocalApi(), threadRef); // fork: bots
         if (!api) return;
         const threadKey = scopedThreadKey(threadRef);
         const selectionState = useThreadSelectionStore.getState();
@@ -3283,7 +3311,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           null;
         const configLoaded = serverConfigs.has(thread.environmentId);
         const isRegeneratingTitle = thread.titleRegeneration != null;
-        const isSettled = settledThreadKeysRef.current.has(threadKey);
+        const isSettled =
+          settledThreadKeysRef.current.has(threadKey) ||
+          (thread.botId !== null && thread.settledOverride === "settled"); // fork: bots
         const isSnoozed = snoozedThreadKeysRef.current.has(threadKey);
         const isPinned = thread.pinnedAt != null;
         const snoozePresets = resolveSnoozePresets(
@@ -3706,6 +3736,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               activeSearchResultIndex={activeSearchResultIndex}
               onClearSearch={clearThreadSearch}
             />
+            {/* fork: inbox */}
+            <SidebarInbox count={botsSection.inboxTotal} />
           </SidebarGroup>
         }
       >
@@ -3952,6 +3984,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           settlementSupported={serverConfigs.has(thread.environmentId)}
                           snoozeSupported={serverConfigs.has(thread.environmentId)}
                           pinningSupported={serverConfigs.has(thread.environmentId)}
+                          {...forkRow(thread, section)} // fork: bots, no-project-label
                           multiplePullRequestsSupported={serverConfigs.has(thread.environmentId)}
                           isPinned={thread.pinnedAt != null}
                           dropVerb={
@@ -4185,6 +4218,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             );
                           }
                         }
+                        continue;
+                      }
+                      // fork: bots
+                      const forkMarker = forkSectionMarker(item.marker, needsYou, {
+                        section: botsSection,
+                        onOpenThread: navigateToThread,
+                      });
+                      if (forkMarker !== null) {
+                        items.push(forkMarker);
                         continue;
                       }
                       switch (item.marker) {
