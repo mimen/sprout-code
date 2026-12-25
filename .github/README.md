@@ -299,7 +299,7 @@ With SproutCode's Model Context Protocol (MCP) tools enabled, agents use [`t3_as
 | A message reviewed  | Review, edit and send a draft with the Comma integration.    |
 | A physical task     | Mark it done, with an optional note.                         |
 | Access to a service | Complete the sign-in and let the agent resume.               |
-| A code review       | Inspect a pull request and merge it from the item.           |
+| A code review       | Inspect a pull request and merge it from the item or chat.   |
 
 #### Message drafts
 

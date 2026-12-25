@@ -522,7 +522,7 @@ function QuestionItem(
     item,
     review,
     actions,
-    onClosed: props.onClosed,
+    onClosed: () => props.onClosed(entry),
   });
   const approve = async (headSha: string) => {
     const landing = review?.target.landing;

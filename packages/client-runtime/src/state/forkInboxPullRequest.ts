@@ -80,14 +80,32 @@ export function forkInboxPullRequestTarget(input: {
 }
 
 /** A thread can have a PR request even when its owner has no bot Inbox entry. */
-export type ThreadLandingProps = {
+export type ThreadPullRequestProps = {
   readonly thread: Pick<ForkInboxEntry, "environmentId" | "threadId">;
-  readonly request: Pick<ForkInboxQuestionItem, "requestId" | "questions">;
+  readonly request: Pick<ForkInboxQuestionItem, "requestId" | "questions"> & {
+    readonly createdAt: string;
+  };
   readonly disabled: boolean;
 };
 
+/** The thread's request in the shape that closes an Inbox entry once its pull request ends. */
+export const threadPullRequestEntry = ({ thread, request }: ThreadPullRequestProps) => ({
+  entry: {
+    environmentId: thread.environmentId,
+    threadId: thread.threadId,
+    key: request.requestId,
+    title: request.questions[0]!.question,
+    createdAt: request.createdAt,
+  },
+  item: {
+    requestId: request.requestId,
+    questions: request.questions,
+    status: "waiting" as const,
+  },
+});
+
 export function threadLandingApproval(
-  { thread, request, disabled }: ThreadLandingProps,
+  { thread, request, disabled }: ThreadPullRequestProps,
   target: ForkInboxPullRequestTarget,
   actions: Pick<ForkInboxActions, "approveLanding">,
 ) {

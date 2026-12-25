@@ -1,4 +1,4 @@
-import { ThreadLanding } from "../inbox/InboxPullRequest";
+import { ThreadPullRequest } from "../inbox/InboxPullRequest";
 import { forkInboxLabel, takesReply } from "@t3tools/client-runtime/state/thread-requests";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { useGT } from "gt-react";
@@ -171,7 +171,7 @@ export function QuestionBody({
   const text = draft?.customAnswer?.trim() ?? "";
   const files = draft?.attachmentCount ?? 0;
   const ready = activePendingResolvedAnswers !== null && !draft?.attachmentsBlocked;
-  const landing = inThread && question.forkFacts?.pullRequest?.botLands;
+  const pullRequest = inThread && question.forkFacts?.pullRequest;
   const replyable = takesReply(request) && !question.forkSignInInstanceId;
   return (
     <>
@@ -231,8 +231,8 @@ export function QuestionBody({
             </span>
           )}
           <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
-            {landing && (
-              <ThreadLanding
+            {pullRequest && (
+              <ThreadPullRequest
                 key={question.id}
                 thread={threadRef}
                 request={request}
@@ -252,7 +252,7 @@ export function QuestionBody({
                   })
                 }
               />
-            ) : landing && !ready ? null : (
+            ) : pullRequest && !ready ? null : (
               <Button
                 size="sm"
                 variant={attached ? "default" : "outline"}
@@ -261,7 +261,7 @@ export function QuestionBody({
               >
                 {questions.sending.has(request.requestId)
                   ? gt`Submitting...`
-                  : landing
+                  : pullRequest
                     ? gt`Reply only`
                     : gt({ context: "verb, sends the answer to a question" })`Answer`}
               </Button>

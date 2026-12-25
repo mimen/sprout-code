@@ -1,9 +1,14 @@
+import type {
+  ForkInboxSettleEntry,
+  ForkInboxSettleItem,
+} from "@t3tools/client-runtime/state/fork-inbox-actions";
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
 import {
   type ForkInboxPullRequestTarget,
   forkInboxPullRequestTarget,
   threadLandingApproval,
-  type ThreadLandingProps,
+  threadPullRequestEntry,
+  type ThreadPullRequestProps,
   isForkInboxPullRequestUnreadable,
 } from "@t3tools/client-runtime/state/fork-inbox-pull-request";
 import type { ForkInboxQuestionItem } from "@t3tools/client-runtime/state/fork-inbox-text";
@@ -17,7 +22,9 @@ import { useProjects, useServerConfigs, useThreadShell } from "../../state/entit
 import { inboxThreadRef } from "../../state/forkInbox";
 import { pullRequestEnvironment } from "../../state/pullRequests";
 import { useEnvironmentQuery } from "../../state/query";
+import { useOpenPrLink } from "../../lib/openPullRequestLink";
 import { PullRequestDetailPanel } from "../pullRequest/PullRequestDetailPanel";
+import { Button } from "../ui/button";
 import { InboxApproveToLand } from "./InboxApproveToLand";
 import { useInboxActions, type InboxActions } from "./useInboxActions";
 
@@ -98,11 +105,11 @@ export function InboxPullRequestPanel(props: {
 
 /** Closes the entry once its pull request ends, on this page or anywhere else. */
 export function useSettleInboxPullRequest(props: {
-  entry: ForkInboxEntry;
-  item: ForkInboxQuestionItem;
+  entry: ForkInboxSettleEntry;
+  item: ForkInboxSettleItem;
   review: ReturnType<typeof useInboxPullRequest>;
   actions: Pick<InboxActions, "settlePullRequest">;
-  onClosed: (entry: ForkInboxEntry) => void;
+  onClosed?: () => void;
 }) {
   const { entry, item, review, actions } = props;
   const current = review?.current ?? null;
@@ -112,7 +119,7 @@ export function useSettleInboxPullRequest(props: {
     const named = review?.target.named === true;
     void actions
       .settlePullRequest(entry, item, pullRequest, { named, watched })
-      .then((over) => over && watched && props.onClosed(entry));
+      .then((over) => over && watched && props.onClosed?.());
   };
   const state = current?.state;
   const settleCurrent = useEffectEvent(() => current && settle(current));
@@ -123,16 +130,29 @@ export function useSettleInboxPullRequest(props: {
   return settle;
 }
 
-/** Only mounted for an explicit request to approve a particular PR in the thread. */
-export function ThreadLanding(props: ThreadLandingProps) {
+/** Only mounted for an explicit request to approve or merge a particular PR in the thread. */
+export function ThreadPullRequest(props: ThreadPullRequestProps) {
   const review = useInboxPullRequest({ ...props.thread, category: "code" }, props.request);
   const inboxActions = useInboxActions();
   const gt = useGT();
-  if (!review?.target.landing || !review.current)
+  const openPullRequest = useOpenPrLink(inboxThreadRef(props.thread));
+  useSettleInboxPullRequest({
+    ...threadPullRequestEntry(props),
+    review,
+    actions: inboxActions,
+  });
+  if (!review?.current)
     return (
       <span className="text-xs text-muted-foreground">
         {review && !review.failed ? gt`Checking pull request…` : gt`Pull request unavailable`}
       </span>
+    );
+  // Its panel merges the version on screen, with a confirm step and the stack it belongs to.
+  if (!review.target.landing)
+    return (
+      <Button size="xs" onClick={(event) => openPullRequest(event, review.target.url)}>
+        {gt`Open the PR review`}
+      </Button>
     );
   const approve = threadLandingApproval(props, review.target, inboxActions);
   return (
