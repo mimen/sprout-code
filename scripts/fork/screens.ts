@@ -394,6 +394,14 @@ const TOLERATED_PIXELS = 40;
 /** More pages at once would slow each other down until one misses its text. */
 const AT_ONCE = 4;
 
+/** The web build an app serves. Its file name changes with its content. */
+async function webBuild(app: App): Promise<string> {
+  const page = await (await fetch(app.origin)).text();
+  const [, script] = /src="([^"]+\.js)"/.exec(page) ?? [];
+  if (script === undefined) throw new Error(`${app.origin} serves no web app`);
+  return NodePath.basename(script);
+}
+
 async function main([before, after, folder]: ReadonlyArray<string>) {
   if (before === undefined || after === undefined || folder === undefined)
     throw new Error("Usage: screens.ts <before checkout> <after checkout> <folder>");
@@ -410,6 +418,9 @@ async function main([before, after, folder]: ReadonlyArray<string>) {
   let wrong = 0;
   try {
     for (const one of started) if (one.status === "rejected") throw one.reason;
+    const [was, now] = await Promise.all(apps.map(webBuild));
+    console.log(`Before serves ${was}, after serves ${now}`);
+    if (was === now) console.log("That is the same web app twice, so only the server can differ.");
     browser = await chromium.launch();
     const chrome = browser;
     const signedIn = await Promise.all(apps.map((app) => signIn(chrome, app)));
