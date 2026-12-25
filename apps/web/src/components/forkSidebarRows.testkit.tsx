@@ -137,6 +137,11 @@ it("snoozes a row until a time typed in words", async () => {
 });
 
 it("goes to Today and to the Inbox from the command palette", async () => {
+  // Both pages load on demand, and on a busy machine a first load can outlast the waits below.
+  await Promise.all([
+    import("~/components/today/TodayPage"),
+    import("~/components/inbox/InboxPage"),
+  ]);
   await using _app = await openApp([thread("current", "Open conversation")]);
   await expect.element(page.getByText("Open conversation").first()).toBeVisible();
   for (const [query, title, seen] of [
