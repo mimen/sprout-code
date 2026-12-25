@@ -41,7 +41,7 @@ it.effect(
       `);
       assert.isFalse(acceptedPlan.includes("SCAN orchestration_v2_projection_runs"), acceptedPlan);
       assert.isTrue(
-        acceptedPlan.includes("fork_runs_provider_instance_status_completed_idx"),
+        acceptedPlan.includes("fork_runs_known_provider_status_completed_idx"),
         acceptedPlan,
       );
 
