@@ -178,7 +178,10 @@ export const FEATURES: ReadonlyArray<Feature> = [
     paths:
       /ProviderRuntimeRecovery|ProviderTurnStart|RunExecution|UsageLimit|contextBoundary|testkit/,
     shared: ["server"],
-    tests: ["apps/server/stories/ForkBotLimits.story.ts"],
+    tests: [
+      `${server}/usage/forkUsageLimitSources.test.ts`,
+      "apps/server/stories/ForkBotLimits.story.ts",
+    ],
     also: [`${v2}/ForkBotRetryReactor.test.ts`],
   },
   {
@@ -229,6 +232,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${server}/mcp/toolkits/thread/forkBots.test.ts`,
     ],
     also: [
+      `${v2}/forkSqliteIndexes.test.ts`,
       `${v2}/ForkBotHubReporter.test.ts`,
       `${v2}/ForkBotInboxReactor.test.ts`,
       `${v2}/ForkBotQueue.test.ts`,
@@ -359,6 +363,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     paths:
       /server\/src\/(git|workspace)\/|Checkpoint(Capture|Rollback)Service|storageCleanup|HandoffGit|server\/src\/ws\.ts/,
     tests: [
+      `${server}/workspace/forkTaskFolderWorkspaceLease.test.ts`,
       `${server}/forkArea3ServerReliability.test.ts`,
       `${server}/peer/handoff/HandoffGit.test.ts`,
     ],
@@ -368,7 +373,10 @@ export const FEATURES: ReadonlyArray<Feature> = [
     does: "A task scheduled to run once tries again when its start fails.",
     labels: ["live-turn-guard"],
     paths: /ScheduledTaskService/,
-    tests: [`${server}/scheduledTasks/ScheduledTaskService.test.ts`],
+    tests: [
+      `${server}/scheduledTasks/forkImmediateWebhookQueue.test.ts`,
+      `${server}/scheduledTasks/ScheduledTaskService.test.ts`,
+    ],
   },
   {
     id: "stays-connected",
@@ -400,6 +408,46 @@ export const FEATURES: ReadonlyArray<Feature> = [
     labels: ["live-turn-guard"],
     paths: /^apps\/desktop\//,
     tests: ["apps/desktop/src/app/forkArea3DesktopReliability.test.ts"],
+  },
+  {
+    id: "workflows-recover",
+    does: "A workflow keeps waiting for the right thread, also when that thread moves or is deleted.",
+    labels: ["live-turn-guard"],
+    paths: /server\/src\/workflows\//,
+    tests: [`${server}/workflows/forkWorkflowReliability.test.ts`],
+  },
+  {
+    id: "old-output-expires",
+    does: "Old command output is cleared after a compaction, and nothing newer goes with it.",
+    labels: ["live-turn-guard"],
+    paths: /StepRetention|ProjectionMaintenance/,
+    tests: [`${v2}/forkStepRetention.test.ts`],
+  },
+  {
+    id: "providers-refresh",
+    does: "The provider list still refreshes after a refresh was cut off.",
+    labels: ["live-turn-guard"],
+    paths: /provider\/ProviderRegistry/,
+    tests: [`${server}/provider/forkProviderRegistryRefresh.test.ts`],
+  },
+  {
+    id: "web-keeps-work",
+    does: "Queued messages, uploads and previews on the web stay with their own thread, also through a retry.",
+    labels: ["live-turn-guard"],
+    paths:
+      /^apps\/web\/src\/(browserHistoryStore|previewStateStore|lib\/attachmentUploadQueue|components\/(preview\/|chat\/(QueuedRunsControl|chatViewSend|useComposerSend)))/,
+    tests: [
+      `${web}/chat/forkQueuedRunsThreadState.browser.test.tsx`,
+      "apps/web/src/forkPreviewStateCleanup.test.ts",
+      "apps/web/src/lib/forkAttachmentUploadRetry.test.ts",
+    ],
+  },
+  {
+    id: "subagents-reload",
+    does: "A thread opened again shows what its running subagent did meanwhile.",
+    labels: ["live-turn-guard"],
+    paths: /state\/environmentThreads/,
+    tests: [`${runtime}/state/forkLiveSubagentReload.test.ts`],
   },
   {
     id: "live-turn-guard",
