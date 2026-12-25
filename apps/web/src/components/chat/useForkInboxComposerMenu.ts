@@ -23,6 +23,7 @@ import {
   collapseExpandedComposerCursor,
   detectComposerTrigger,
   expandCollapsedComposerCursor,
+  isComposerMenuShown,
   extendReplacementRangeForTrailingSpace,
   isPathSuggestionCurrent,
   replaceTextRange,
@@ -149,8 +150,10 @@ export function useForkInboxComposerMenu(input: {
   const {
     trigger: composerTrigger,
     setTrigger: setComposerTrigger,
+    editTrigger: editComposerTrigger,
     followCaret: followComposerTrigger,
     resolveTrigger: resolveComposerTrigger,
+    settleTrigger: settleComposerTrigger,
     dismissTrigger: dismissComposerTrigger,
   } = useComposerTriggerState(() => null);
 
@@ -167,6 +170,7 @@ export function useForkInboxComposerMenu(input: {
 
   const {
     items: rawMenuItems,
+    settledTrigger,
     isLoading: isMenuLoading,
     emptyState: menuEmptyState,
   } = useComposerMenuItems({
@@ -205,7 +209,13 @@ export function useForkInboxComposerMenu(input: {
       ? rawMenuItems.filter((item) => item.type !== "slash-command")
       : rawMenuItems;
 
-  const menuOpen = !disabled && Boolean(composerTrigger);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- search results from the server decide whether text typed past a space is still a name
+  useLayoutEffect(() => {
+    if (!disabled && settledTrigger !== composerTrigger) {
+      settleComposerTrigger(composerTrigger, settledTrigger);
+    }
+  });
+  const menuOpen = !disabled && isComposerMenuShown(composerTrigger, menuItems.length);
   const menuSearchKey = composerTrigger
     ? `${suggestionListId}:${composerTrigger.kind}:${composerTrigger.query.trim().toLowerCase()}`
     : null;
@@ -239,9 +249,7 @@ export function useForkInboxComposerMenu(input: {
 
   const resolveActiveTrigger = () => {
     const snapshot = readSnapshot();
-    const trigger = resolveComposerTrigger(
-      detectComposerTrigger(snapshot.value, snapshot.expandedCursor),
-    );
+    const trigger = resolveComposerTrigger(snapshot.value, snapshot.expandedCursor);
     return { snapshot, trigger };
   };
 
@@ -498,14 +506,14 @@ export function useForkInboxComposerMenu(input: {
       promptRef.current = nextValue;
       onChange(nextValue);
     }
-    const candidate = disabled ? null : detectComposerTrigger(nextValue, expandedCursor);
     if (textChanged) {
-      setComposerTrigger(candidate);
+      editComposerTrigger(nextValue, expandedCursor, disabled);
+      const candidate = disabled ? null : detectComposerTrigger(nextValue, expandedCursor);
       if (candidate?.kind === "skill" || candidate?.kind === "slash-command") {
         refreshWorkspaceSnapshotOnTyping();
       }
     } else {
-      followComposerTrigger(candidate);
+      followComposerTrigger(nextValue, expandedCursor, disabled);
     }
   };
 

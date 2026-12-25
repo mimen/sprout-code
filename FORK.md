@@ -145,7 +145,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/desktop/src/updates/updatesTestHarness.ts` | auto-update: harness records setAutoDownload so tests can assert it |
 | `apps/desktop/src/app/DesktopEnvironment.test.ts` | identity: expects the fork's paths and name |
 | `apps/desktop/src/app/DesktopUserData.test.ts` | identity: expects the fork's profile directory |
-| `scripts/i18n-check.ts` | upstream-catalogs: checks only desktop's catalogs; web and mobile stay identical to upstream's, and fork copy renders its English source |
+| `scripts/i18n-check.ts` | upstream-catalogs: accepts every app but checks only desktop's catalogs; web and mobile stay identical to upstream's, and fork copy renders its English source |
 | `scripts/build-desktop-artifact.ts` | bundle id and nightly product name from `FORK_IDENTITY`; apple-speech-skip: skipped on a pre-26 SDK |
 | `scripts/build-desktop-artifact.test.ts` | identity: expects the fork's bundle id |
 | `apps/desktop/src/app/DesktopAppIdentity.test.ts` | identity: expects the fork's profile and name |
@@ -476,7 +476,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/mobile/src/state/threadOutboxDelivery.ts` | live-turn-guard: set `resendAfterSocketLoss: false` on outbox new-thread sends |
 | `apps/server/src/workspace/WorkspaceFileSystem.ts` | live-turn-guard: reject writes to server-internal state and secrets paths via `isServerInternalPath` |
 | `apps/server/src/workspace/TaskFolders.ts` | live-turn-guard: compare canonicalized paths in `removeWorktree` so symlinked worktree aliases clean up task folders; lease sibling repositories in `locked` via `forkTaskFolderWorkspaceLease.ts` |
-| `apps/server/src/storageCleanup.ts` | live-turn-guard: clean parent root-scope checkpoint refs inside Git submodules before erasing scope rows via `forkSubmoduleCheckpointCleanup.ts`; lease all sibling repositories in `removeTaskFolder` via `forkTaskFolderWorkspaceLease.ts` and record `taskFolder.root` when kept |
+| `apps/server/src/storageCleanup.ts` | live-turn-guard: clean parent root-scope checkpoint refs inside Git submodules before erasing scope rows via `forkSubmoduleCheckpointCleanup.ts`; lease all sibling repositories in `removeTaskFolder` and `keepAndFree` via `forkTaskFolderWorkspaceLease.ts` and record `taskFolder.root` when kept |
 | `apps/server/src/git/sharedCheckoutGuard.ts` | live-turn-guard: walk initialized Git submodules to enclosing superproject checkouts via `forkSubmoduleCheckoutGuard.ts` |
 | `apps/server/src/workspace/workspaceLease.ts` | live-turn-guard: expose `workspaceLeaseKeys` for canonicalized multi-repository rollback leasing |
 | `apps/server/src/orchestration-v2/CheckpointRollbackService.ts` | live-turn-guard: lease and reserve sibling tracked repositories in a `TaskFolder` during rollback via `forkRollbackWorkspaceLease.ts` |

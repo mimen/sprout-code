@@ -43,6 +43,7 @@ export function ForkInboxSignIn(inbox: ForkSignInTarget) {
       key={inbox.instanceId}
       provider={provider}
       inbox={inbox}
+      always
       environmentId={environmentId}
       environmentLabel={environment.label}
     />
