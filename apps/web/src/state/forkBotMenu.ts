@@ -15,18 +15,39 @@ const canOperate = (target: ScopedThreadRef) =>
   readEnvironmentScope(target.environmentId, AuthOrchestrationOperateScope);
 
 /** A thread's menu with its bot entries. */
-export const forkThreadMenuItems = (
+const forkThreadMenuItems = (
   items: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>>,
   target: ScopedThreadRef,
   thread: Pick<EnvironmentThreadShell, "botId">,
   resolve: MessageResolver,
-  place: ForkBotMenuPlace = "header",
+  place: ForkBotMenuPlace,
 ) =>
   withForkBotItems(
     items,
     readForkBotMenuState(target.environmentId, thread.botId, target.threadId),
     { canOperate: canOperate(target), place, resolve },
   );
+
+/** The header's and palette's menu, with the bot entries and what they do. */
+export function useForkHeaderMenu() {
+  const resolve = useMessages();
+  const handle = useForkBotMenuHandler();
+  return (
+    menu: {
+      readonly items: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>>;
+      readonly run: (action: ThreadActionMenuId) => Promise<void>;
+    },
+    target: ScopedThreadRef,
+    thread: Pick<EnvironmentThreadShell, "botId" | "runtimeMode" | "interactionMode">,
+  ) => ({
+    items: forkThreadMenuItems(menu.items, target, thread, resolve, "header"),
+    run: async (action: ThreadActionMenuId) => {
+      // Without permission the pick goes on to upstream's menu, which says so.
+      if (canOperate(target) && (await handle(target, thread, action))) return;
+      await menu.run(action);
+    },
+  });
+}
 
 /**
  * The sidebar row's menu. It opens through the local API, so the API it gets adds the bot entries

@@ -10,7 +10,7 @@ export interface ForkTaskClick {
 
 type Progress = PendingUserInputProgress<PendingUserInput["questions"][number]>;
 
-export function forkThreadTask(
+function forkThreadTask(
   request: PendingUserInput | null,
   progress: Progress,
   voiceBusy: boolean,
@@ -25,6 +25,8 @@ export function forkThreadTask(
       advance({ requestId: request.requestId, questionId: question.id, done }),
   };
 }
+
+export type ForkTask = ReturnType<typeof forkThreadTask>;
 
 // A keyboard submission has no click. Only the button for this revision can mark a task done.
 export function forkThreadTaskAnswers(
@@ -52,4 +54,18 @@ export function withForkTaskAnswers<
   return progress && (click || progress.activeQuestion?.forkTask)
     ? { ...draft, activePendingResolvedAnswers: forkThreadTaskAnswers(request, progress, click) }
     : draft;
+}
+
+/** The send button's state, with what a task needs beside it: its two buttons say whether it is done. */
+export function withForkTask<Action extends object>(
+  action: Action | null,
+  request: PendingUserInput | null,
+  progress: Progress | null,
+  voiceBusy: boolean,
+  advance: ((click: ForkTaskClick) => void) | undefined,
+) {
+  if (!action) return null;
+  const forkTask =
+    progress && advance ? forkThreadTask(request, progress, voiceBusy, advance) : null;
+  return { ...action, forkTask };
 }

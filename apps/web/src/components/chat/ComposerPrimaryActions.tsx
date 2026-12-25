@@ -34,11 +34,11 @@ import {
   resolveComposerDispatchMode,
 } from "@t3tools/client-runtime/state/composer-dispatch";
 
-import type { forkThreadTask } from "./forkThreadTask"; // fork: inbox
+import type { ForkTask } from "./forkThreadTask"; // fork: inbox
 import { ForkTaskActions } from "./ForkTaskActions"; // fork: inbox
 
 interface PendingActionState {
-  forkTask?: ReturnType<typeof forkThreadTask>; // fork: inbox
+  forkTask?: ForkTask; // fork: inbox
   questionIndex: number;
   isLastQuestion: boolean;
   canAdvance: boolean;

@@ -2,8 +2,9 @@ import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { T } from "gt-react";
+import { T, useGT } from "gt-react";
 import { MessagesSquareIcon } from "lucide-react";
+import { cloneElement, type ComponentProps, type ReactElement } from "react";
 
 import { useForkBot } from "../state/forkBots";
 import { environmentThreadShells } from "../state/threads";
@@ -11,8 +12,9 @@ import { textDirection } from "../textDirection";
 import { ContextChip, ContextChipLabel } from "./ContextChip";
 import { ContextChipShell } from "./contextChipParts";
 import { ForkBotIcon, SidebarBotIcon } from "./ForkBotIcon";
+import { TooltipTrigger } from "./ui/tooltip";
 
-export const selectForkBotId = (shell: EnvironmentThreadShell | null) => shell?.botId ?? null;
+const selectForkBotId = (shell: EnvironmentThreadShell | null) => shell?.botId ?? null;
 
 type BotRef = { environmentId: EnvironmentId; botId: string };
 
@@ -25,9 +27,7 @@ export function ForkComposerBotIcon({ environmentId, botId }: BotRef) {
   );
 }
 
-export function ForkBotChipContent(
-  props: BotRef & { title: string; composer?: boolean | undefined },
-) {
+function ForkBotChipContent(props: BotRef & { title: string; composer?: boolean | undefined }) {
   return (
     <>
       {props.composer ? <ForkComposerBotIcon {...props} /> : <SidebarBotIcon {...props} />}
@@ -37,6 +37,36 @@ export function ForkBotChipContent(
       </span>
     </>
   );
+}
+
+/** A thread chip's trigger. For a bot's thread the chip shows the bot instead. */
+export function ForkThreadChipTrigger({
+  chip,
+  render,
+  ...props
+}: Omit<ComponentProps<typeof TooltipTrigger>, "render"> & {
+  readonly chip: ScopedThreadRef & {
+    readonly title: string;
+    readonly composer?: boolean | undefined;
+  };
+  readonly render: ReactElement<ComponentProps<typeof ContextChip>>;
+}) {
+  const gt = useGT();
+  const { environmentId, title, composer } = chip;
+  const botId = useAtomValue(environmentThreadShells.quietThreadShellAtom(chip), selectForkBotId);
+  const shown = botId
+    ? cloneElement(
+        render,
+        { kind: "neutral", "aria-label": gt`Bot, ${{ title }}` },
+        <ForkBotChipContent
+          environmentId={environmentId}
+          botId={botId}
+          title={title}
+          composer={composer}
+        />,
+      )
+    : render;
+  return <TooltipTrigger {...props} render={shown} />;
 }
 
 export function ForkThreadPreview({ record, label }: { record: ScopedThreadRef; label: string }) {

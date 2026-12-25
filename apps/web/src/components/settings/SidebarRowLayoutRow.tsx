@@ -27,7 +27,6 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type RefObject,
-  useContext, // fork: bots
   useLayoutEffect,
   useRef,
   useState,
@@ -56,8 +55,9 @@ import { SidebarPointerSensor } from "../Sidebar.pointer";
 import { SidebarThreadRow } from "../sidebar/SidebarThreadRow";
 import {
   FORK_BOT_ITEM_ICONS,
-  type ForkRowLayoutTarget,
-  ForkRowLayoutTargetContext,
+  saveEditedForkLayout,
+  useEditedLayout,
+  useForkRowLayoutTarget,
 } from "./forkRowLayoutTarget"; // fork: bots
 import {
   previewThreads,
@@ -114,8 +114,8 @@ import {
 import { SettingResetButton, SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 
-function saveLayout(layout: SidebarRowLayout, target?: ForkRowLayoutTarget | null) {
-  if (target) return target.save(layout); // fork: bots
+function saveLayout(layout: SidebarRowLayout) {
+  if (saveEditedForkLayout(layout)) return; // fork: bots
   updateClientSettings({
     sidebarRowLayout: storedSidebarRowLayout(layout),
     sidebarRowLayoutSetAt: localSidebarRowLayoutSetAt(),
@@ -124,7 +124,7 @@ function saveLayout(layout: SidebarRowLayout, target?: ForkRowLayoutTarget | nul
 
 function useItemLabel() {
   const m = useMessages();
-  const target = useContext(ForkRowLayoutTargetContext); // fork: bots
+  const target = useForkRowLayoutTarget(); // fork: bots
   return (id: SidebarRowItemId) =>
     m(
       target?.label(id) ?? // fork: bots
@@ -211,12 +211,7 @@ export function SidebarRowLayoutEditor({
 }) {
   const gt = useGT();
   const label = useItemLabel();
-  const layoutTarget = useContext(ForkRowLayoutTargetContext); // fork: bots
-  const threadLayout = useClientSettings((settings) => settings.sidebarRowLayout);
-  const layout = resolveSidebarRowLayout(
-    layoutTarget?.stored ?? threadLayout, // fork: bots
-    layoutTarget?.defaults,
-  );
+  const { layout, Preview } = useEditedLayout(PreviewSidebar); // fork: bots
   // Nothing moves while dragging: an insertion mark shows the drop spot, and the layout changes once
   // on drop. Positions are measured when the drag starts so the mark cannot shift its own target.
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -304,10 +299,7 @@ export function SidebarRowLayoutEditor({
     const release = releaseRef.current;
     const target = current && release ? targetAt(current.key, release) : current?.target;
     if (current && target)
-      saveLayout(
-        moveSidebarRowToken(layout, current.key, target.line, target.index),
-        layoutTarget, // fork: bots
-      );
+      saveLayout(moveSidebarRowToken(layout, current.key, target.line, target.index));
     endDrag();
   };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A moved item remounts in its new line; refocus it before workspace focus recovery scrolls to an older control.
@@ -360,7 +352,7 @@ export function SidebarRowLayoutEditor({
         gt`${{ item }} moved to ${{ line: lineLabels[target.line] }}, position ${{ position: (findSidebarRowToken(next, key)?.index ?? 0) + 1 }} of ${{ count: next[target.line].length }}.`,
       );
     }
-    saveLayout(next, layoutTarget); // fork: bots
+    saveLayout(next);
   };
   const draggedToken = drag ? findSidebarRowToken(layout, drag.key)?.token : undefined;
   const lineLabels: Record<SidebarRowLine, string> = {
@@ -402,11 +394,7 @@ export function SidebarRowLayoutEditor({
           {announcement}
         </div>
         <section className="flex flex-col gap-2">
-          {layoutTarget ? (
-            <layoutTarget.Preview layout={layout} /> // fork: bots
-          ) : (
-            <PreviewSidebar layout={layout} />
-          )}
+          <Preview layout={layout} /* fork: bots */ />
         </section>
         <section className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
@@ -420,7 +408,6 @@ export function SidebarRowLayoutEditor({
               onClick={() =>
                 saveLayout(
                   insertSidebarRowSpacer(layout, "bottom", Number.POSITIVE_INFINITY).layout,
-                  layoutTarget, // fork: bots
                 )
               }
             >
@@ -588,7 +575,6 @@ function useFormLabel() {
 /** Icon only keeps a name, such as a computer's, off the sidebar; hover still shows it. */
 function ItemFormMenu(props: { layout: SidebarRowLayout; token: SidebarRowToken; name: string }) {
   const gt = useGT();
-  const target = useContext(ForkRowLayoutTargetContext); // fork: bots
   const formLabel = useFormLabel();
   return (
     <Menu>
@@ -610,7 +596,7 @@ function ItemFormMenu(props: { layout: SidebarRowLayout; token: SidebarRowToken;
           <MenuRadioGroup
             value={props.token.form}
             onValueChange={(form: SidebarRowItemForm) =>
-              saveLayout(setSidebarRowTokenForm(props.layout, props.token.key, form), target)
+              saveLayout(setSidebarRowTokenForm(props.layout, props.token.key, form))
             }
           >
             {sidebarRowItemForms(props.token.id).map((form) => (
@@ -906,12 +892,10 @@ function ItemFace(props: { token: SidebarRowToken }) {
 /** Two sketched choices: rows that fold empty lines, or rows that all keep every line. */
 function RowHeightChoice(props: { layout: SidebarRowLayout }) {
   const gt = useGT();
-  const target = useContext(ForkRowLayoutTargetContext); // fork: bots
   const fixed = props.layout.keepLines.length > 0;
   const setFixed = (kept: boolean) =>
     saveLayout(
       setSidebarRowLineKept(setSidebarRowLineKept(props.layout, "middle", kept), "bottom", kept),
-      target, // fork: bots
     );
   return (
     <section className="flex flex-col gap-2">

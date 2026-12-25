@@ -1,21 +1,38 @@
 import type { BotInboxCount } from "@t3tools/client-runtime/state/fork-bots-section";
 import {
   forkThreadOwnerIds,
+  sidebarRowStatusCompact,
   type SidebarRowLayout,
   type SidebarRowToken,
 } from "@t3tools/client-runtime/thread-row-layout";
 import type { ComponentProps, ReactNode } from "react";
 
 import type { SidebarSection } from "../Sidebar.logic";
-import type { ForkBotRowView } from "./forkBotRow";
+import { cn } from "../../lib/utils";
+import { type ForkBotRowView, forkBotRowItemClassName } from "./forkBotRow";
 import { BotInboxBadge } from "./ForkInboxBadge";
 import { ForkThreadBotMark, ForkThreadOwners } from "./ForkThreadOwnerMark";
 
 type RowThread = ComponentProps<typeof ForkThreadBotMark>["thread"] &
   Parameters<typeof forkThreadOwnerIds>[0];
 
-/** Icon only keeps a status's words for screen readers. */
-export const COMPACT_STATUS_CLASS_NAME = "[&_[data-status-text]]:sr-only";
+/** A bot row shows its own status in the thread's place, unless the bot waits on the user. */
+export const hasOwnStatus = (bot: ForkBotRowView | undefined): bot is ForkBotRowView =>
+  bot !== undefined && !bot.urgent;
+
+/** What a card's list item sets for the row inside it. */
+export const rowClassName = (
+  row: { readonly bot?: ForkBotRowView | undefined; readonly layout: SidebarRowLayout },
+  statusInSlot: boolean,
+) =>
+  cn(
+    // Icon only keeps a status's words for screen readers.
+    sidebarRowStatusCompact(row.layout) && "[&_[data-status-text]]:sr-only",
+    row.bot && [forkBotRowItemClassName(row.bot), "[--sidebar-content-inset:--spacing(1)]"],
+    // Wide enough for the time and the icon-only Settle, so hover never moves the asks badge
+    // beside the name.
+    row.bot && statusInSlot && "[&_[class~='group/sidebar-status-slot']]:min-w-10",
+  );
 
 /** The name a row draws: a bot's icon or a group lead's name before it, open Inbox items after. */
 export const rowTitle = (
