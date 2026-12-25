@@ -20,7 +20,7 @@ interface ForkRowContent {
   readonly botId: string | null | undefined;
   readonly owners: readonly ThreadId[];
   readonly ownersInteractive: boolean;
-  readonly project: EnvironmentProject | null;
+  readonly project?: EnvironmentProject | null;
 }
 
 /** A bot's own icon takes the project's place on a card, so its row never shows two. */
