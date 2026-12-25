@@ -641,6 +641,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
           text: note.text,
           attachments: [],
           mode: "steer",
+          forkOnlyRunning: true,
           createdBy: "agent",
           creationSource: "server",
         })

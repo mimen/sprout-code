@@ -459,7 +459,11 @@ export function PendingUserInputCard(props: {
                   <TextInput
                     multiline
                     defaultValue={draft?.customAnswer ?? ""}
-                    placeholder={m(msg("Or type a custom answer"))}
+                    placeholder={
+                      question.options.length === 0
+                        ? m(msg("Type your answer"))
+                        : m(msg("Or type a custom answer"))
+                    }
                     onTextChanged={(change) =>
                       setUserInputCustomAnswer(props.threadRef, request, question, change.text)
                     }
@@ -501,7 +505,9 @@ export function PendingUserInputCard(props: {
         <View layout={{ flex: 1 }}>
           {!signIn && (
             <Button
-              label={m(msg("Submit answers"))}
+              label={
+                request.questions.length === 1 ? m(msg("Submit answer")) : m(msg("Submit answers"))
+              }
               fullWidth
               tone={answers ? "primary" : "secondary"}
               disabled={!props.canOperate || disabled || answers === null}

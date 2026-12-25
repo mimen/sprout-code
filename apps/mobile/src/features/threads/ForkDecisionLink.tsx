@@ -8,7 +8,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { QuestionAnswerHistory } from "./QuestionAnswerHistory";
-import { requestThreadMessageJump } from "./threadMessageJump";
+import { requestThreadMessageJump } from "@t3tools/client-runtime/thread-message-jump";
 import { WorkLogIconSlot, WorkLogPressable } from "./work-log-layout";
 
 type Props = { row: ThreadFeedActivity; environmentId: EnvironmentId };
