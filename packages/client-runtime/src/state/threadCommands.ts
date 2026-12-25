@@ -1,4 +1,3 @@
-import { editForkOwners } from "@t3tools/contracts/forkCollab"; // fork: collab
 import {
   CommandId,
   type RunId,
@@ -52,8 +51,6 @@ import {
   linkThreadIssue,
   respondToThreadApproval,
   respondToThreadUserInput,
-  actOnThreadInbox, // fork: inbox
-  snoozeThreadUserInput, // fork: inbox
   dismissThreadUserInput,
   revertThreadCheckpoint,
   setThreadInteractionMode,
@@ -64,9 +61,6 @@ import {
   reorderPinnedThread,
   reorderActiveThread,
   setThreadAutoSettle,
-  editThreadOwner, // fork: collab
-  setThreadBot, // fork: bots
-  snoozeThreadBotItem, // fork: bots
   settleThread,
   snoozeThread,
   startThreadTurn,
@@ -82,6 +76,7 @@ import {
   withCommandDispatch,
   watchThreadPullRequest,
 } from "../operations/commands.ts";
+import * as Fork from "../operations/forkCommands.ts"; // fork: bots, collab, inbox
 import { connectionProjectionPhase } from "../connection/model.ts";
 import type { EnvironmentNotRegisteredError, EnvironmentRegistry } from "../connection/registry.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
@@ -284,9 +279,11 @@ export function createThreadEnvironmentAtoms<R, E>(
     unpin: threadCommand("unpin", unpinThread),
     reorderPin: threadCommand("reorder-pin", reorderPinnedThread),
     setAutoSettle: threadCommand("set-auto-settle", setThreadAutoSettle),
-    setBot: threadCommand("set-bot", setThreadBot), // fork: bots
-    editOwner: threadCommand("edit-owner", editThreadOwner), // fork: collab
-    snoozeBotItem: threadCommand("snooze-bot-item", snoozeThreadBotItem), // fork: bots
+    setBot: threadCommand("set-bot", Fork.setThreadBot), // fork: bots
+    editOwner: threadCommand("edit-owner", Fork.editThreadOwner), // fork: collab
+    snoozeBotItem: threadCommand("snooze-bot-item", Fork.snoozeThreadBotItem), // fork: bots
+    snoozeUserInput: threadCommand("snooze-user-input", Fork.snoozeThreadUserInput), // fork: inbox
+    actOnInbox: threadCommand("act-on-inbox", Fork.actOnThreadInbox), // fork: inbox
     reorderActive: threadCommand("reorder-active", reorderActiveThread),
     visit: threadCommand("visit", visitThread),
     markUnread: threadCommand("mark-unread", markThreadUnread),
@@ -310,8 +307,6 @@ export function createThreadEnvironmentAtoms<R, E>(
     interruptTurn: threadCommand("interrupt-turn", interruptTurn),
     respondToApproval: threadCommand("respond-to-approval", respondToThreadApproval),
     respondToUserInput: threadCommand("respond-to-user-input", respondToThreadUserInput),
-    snoozeUserInput: threadCommand("snooze-user-input", snoozeThreadUserInput), // fork: inbox
-    actOnInbox: threadCommand("act-on-inbox", actOnThreadInbox), // fork: inbox
     dismissUserInput: threadCommand("dismiss-user-input", dismissThreadUserInput),
     revertCheckpoint: threadCommand("revert-checkpoint", revertThreadCheckpoint),
     stopSession: threadCommand("stop-session", stopThreadSession),
@@ -504,7 +499,7 @@ export function createThreadEnvironmentAtoms<R, E>(
     // fork: collab
     editOwner: optimistic.wrap(commands.editOwner, (input) => (thread) => ({
       ...thread,
-      ...editForkOwners(thread, input),
+      ...Fork.editForkOwners(thread, input),
     })),
     pin: optimistic.wrap(commands.pin, ThreadShellUpdates.pin),
     unpin: optimistic.wrap(commands.unpin, () => ThreadShellUpdates.unpin),

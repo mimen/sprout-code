@@ -300,3 +300,139 @@ it.layer(SqlitePersistence.layerMemory)("ForkInboxIndex", (it) => {
     }),
   );
 });
+
+it.effect(
+  "follows reopened Today links while open and once closed, and closes declined/cancelled secrets",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const AT_LATER = "2026-12-01T12:00:00.000Z";
+      const threadRow = (id: string, botId: string, botReport?: Record<string, unknown>) =>
+        sql`INSERT INTO orchestration_v2_projection_threads (
+          thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
+          created_at, updated_at, payload_json
+        ) VALUES (
+          ${id}, 'project-1', ${id}, 'codex', 'full-access', 'default', '2026-12-01T00:00:00.000Z', ${AT_LATER},
+          ${JSON.stringify({
+            id,
+            botId,
+            ...(botReport
+              ? {
+                  botReport: {
+                    asks: 0,
+                    status: "",
+                    due: false,
+                    reportedAt: AT_LATER,
+                    ...botReport,
+                  },
+                }
+              : {}),
+          })}
+        )`;
+      const insertItem = (
+        threadId: string,
+        id: string,
+        ordinal: number,
+        type: "user_input_request" | "secret_request",
+        status: string,
+        payload: Record<string, unknown>,
+      ) =>
+        sql`INSERT INTO orchestration_v2_projection_turn_items (
+          turn_item_id, thread_id, node_id, ordinal, type, status, updated_at, payload_json
+        ) VALUES (
+          ${id}, ${threadId}, ${`node:${id}`}, ${ordinal}, ${type}, ${status}, ${AT_LATER},
+          ${JSON.stringify(payload)}
+        )`;
+      const insertRuntime = (
+        threadId: string,
+        requestId: string,
+        itemId: string,
+        status: "pending" | "resolved",
+      ) =>
+        sql`INSERT INTO orchestration_v2_projection_runtime_requests (
+          runtime_request_id, thread_id, node_id, kind, status, created_at, payload_json
+        ) VALUES (
+          ${requestId}, ${threadId}, ${`node:${itemId}`}, 'user_input', ${status}, ${AT_LATER}, '{}'
+        )`;
+
+      const tid = ThreadId.make("today-reopen-bot");
+      const link = (key: string) => ({ threadId: tid, key });
+      yield* threadRow(tid, "ops");
+      yield* threadRow("today-chief", "chief", {
+        today: {
+          day: "1970-01-01",
+          timeZone: "UTC",
+          at: "1970-01-01T00:00:00.000Z",
+          headline: "Today checks",
+          lines: [
+            {
+              id: "reopen-live",
+              title: "Reopened still open",
+              why: "Taken back",
+              section: "focus",
+              links: [link("talk:live-1")],
+            },
+            {
+              id: "reopen-done",
+              title: "Reopened then answered",
+              why: "Answered second time",
+              section: "focus",
+              links: [link("fork:inbox:done:1")],
+            },
+            {
+              id: "secrets",
+              title: "Declined and cancelled secrets",
+              why: "No longer pending",
+              section: "focus",
+              links: [link("sec:declined"), link("sec:cancelled")],
+            },
+          ],
+        },
+      });
+
+      // Reopened question whose replacement (fork:inbox:live:2) is still open in rows.
+      yield* insertItem(tid, "item:live:1", 1, "user_input_request", "completed", {
+        requestId: "fork:inbox:live:1",
+        forkTalk: { id: "talk:live-1", turns: [] },
+        forkReopenedAs: "fork:inbox:live:2",
+        questions: [{ id: "q1", header: "H", question: "Live?", options: [] }],
+      });
+      yield* insertItem(tid, "item:live:2", 2, "user_input_request", "waiting", {
+        requestId: "fork:inbox:live:2",
+        questions: [{ id: "q1", header: "H", question: "Live?", options: [] }],
+      });
+      yield* insertRuntime(tid, "fork:inbox:live:2", "item:live:2", "pending");
+
+      // Reopened question whose replacement (fork:inbox:done:2) was answered.
+      yield* insertItem(tid, "item:done:1", 3, "user_input_request", "completed", {
+        requestId: "fork:inbox:done:1",
+        forkReopenedAs: "fork:inbox:done:2",
+        questions: [{ id: "q2", header: "H", question: "Done?", options: [] }],
+      });
+      yield* insertItem(tid, "item:done:2", 4, "user_input_request", "completed", {
+        requestId: "fork:inbox:done:2",
+        questions: [{ id: "q2", header: "H", question: "Done?", options: [] }],
+      });
+
+      // Declined and cancelled secret requests.
+      yield* insertItem(tid, "sec:declined", 5, "secret_request", "completed", {
+        secretStatus: "declined",
+        label: "API key",
+      });
+      yield* insertItem(tid, "sec:cancelled", 6, "secret_request", "cancelled", {
+        secretStatus: "cancelled",
+        label: "Token",
+      });
+
+      const index = yield* makeForkInboxIndex;
+      const list = yield* index.list();
+      // Live reopened link remaps to the active replacement requestId so it is not stranded.
+      assert.deepStrictEqual(list.today?.lines[0]?.links, [link("fork:inbox:live:2")]);
+      // Answered replacement + declined/cancelled secrets all appear in closed.
+      assert.deepStrictEqual(list.today?.closed, [
+        link("fork:inbox:done:1"),
+        link("sec:declined"),
+        link("sec:cancelled"),
+      ]);
+    }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);

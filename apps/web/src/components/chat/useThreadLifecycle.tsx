@@ -520,7 +520,17 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     if (intent === undefined) {
       const open = await readLinkedThreadOpen(environmentId, threadEnvironmentId);
       if (superseded()) return;
-      if (open === "linked") {
+      // Work from there took a link from there to here, which never promised one back.
+      const detail =
+        threadDetailRef === null
+          ? null
+          : appAtomRegistry.get(environmentThreadDetails.threadAtom(threadDetailRef))?.projection;
+      const cameFromThere = [
+        activeThread?.delegatedFrom,
+        detail?.thread.launchedFrom,
+        ...(detail?.messages.map((message) => message.linkedSender) ?? []),
+      ].some((from) => from?.environmentId === threadEnvironmentId && from.threadId === threadId);
+      if (open === "linked" || (open === "unavailable" && !cameFromThere)) {
         void navigate({
           to: "/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId",
           params: linkedThreadRouteParams({ viaEnvironmentId: environmentId, ...threadRef }),
@@ -746,12 +756,6 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
         }),
       );
     };
-  const settleActiveThread = () => {
-    if (!activeThreadRef || settleAndAdvance(activeThreadRef)) return;
-    void settleThread(activeThreadRef).then(
-      toastThreadActionFailure(messages(msg("Failed to settle thread"))),
-    );
-  };
   const shortcuts = {
     "thread.toggleRead": ({ event }) => {
       if (
@@ -795,7 +799,10 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
         void handleUnsettleActiveThread();
         return;
       }
-      settleActiveThread();
+      if (settleAndAdvance(activeThreadRef)) return;
+      void settleThread(activeThreadRef).then(
+        toastThreadActionFailure(messages(msg("Failed to settle thread"))),
+      );
     },
     "thread.pin": ({ event }) => {
       if (eventDocument(event).querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR) !== null)
@@ -864,7 +871,6 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     onOpenRelatedThread,
     onOpenRelatedThreadStable,
     sendStandaloneCommand,
-    settleActiveThread,
     setBranchMismatchDismissTick,
     showBranchMismatchBanner,
     threadStatusLine,

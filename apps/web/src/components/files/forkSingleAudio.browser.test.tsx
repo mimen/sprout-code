@@ -33,13 +33,13 @@ it("pauses the playing preview, at its position, when one in another tree starts
   const a = first.container.querySelector("audio")!;
   const b = second.container.querySelector("audio")!;
 
-  await first.getByRole("slider", { name: "Seek a.wav" }).fill("12");
+  a.currentTime = 12;
   await first.getByRole("button", { name: "Play a.wav" }).click();
   await expect.element(first.getByRole("button", { name: "Pause a.wav" })).toBeVisible();
 
   await second.getByRole("button", { name: "Play b.wav" }).click();
+  await expect.poll(() => a.paused, { timeout: 5_000 }).toBe(true);
   await expect.element(first.getByRole("button", { name: "Play a.wav" })).toBeVisible();
-  expect(a.paused).toBe(true);
   expect(a.currentTime).toBeGreaterThanOrEqual(12);
   expect(b.paused).toBe(false);
 
@@ -60,8 +60,8 @@ it("holds between the file viewer's player and an inline preview", async () => {
   await expect.element(inline.getByRole("button", { name: "Pause b.wav" })).toBeVisible();
   a.currentTime = 7;
   await a.play();
+  await expect.poll(() => b.paused, { timeout: 5_000 }).toBe(true);
   await expect.element(inline.getByRole("button", { name: "Play b.wav" })).toBeVisible();
-  expect(b.paused).toBe(true);
 
   await inline.getByRole("button", { name: "Play b.wav" }).click();
   await expect.poll(() => a.paused).toBe(true);

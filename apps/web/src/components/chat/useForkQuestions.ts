@@ -213,6 +213,16 @@ export type ForkQuestions = ReturnType<typeof useForkQuestions> & {
 
 export const ForkQuestionsContext = createContext<ForkQuestions | null>(null);
 
+/** A callback that hands the composer back first, for something only a message can carry. */
+export const useReleasingReply = <Args extends ReadonlyArray<unknown>, Result>(
+  forkQuestions: Pick<ReturnType<typeof useForkQuestions>, "release">,
+  callback: (...args: Args) => Result,
+) =>
+  useStableCallback((...args: Args) => {
+    forkQuestions.release();
+    return callback(...args);
+  });
+
 interface DraftScope {
   readonly environmentId: EnvironmentId;
   readonly activeThreadId: ThreadId | null;
@@ -236,22 +246,19 @@ export function useForkCardAnswers<Scope extends DraftScope>(
 ) {
   const { environmentId, activeThreadId } = draftScope;
   return {
-    onSelectForkQuestion: useStableCallback(
-      (request: PendingUserInput, questionId: string, value: string) => {
-        if (
-          !forkQuestions.attach(request) &&
-          activeThreadId &&
-          requestHoldsText({ environmentId, threadId: activeThreadId }, request)
-        ) {
-          forkQuestions.explainHeld();
-          return false;
-        }
-        return handlers.select(questionId, value, scopeToRequest(draftScope, request));
-      },
-    ),
-    onAnswerForkQuestion: useStableCallback(
-      (request: PendingUserInput, taskClick?: ForkTaskClick) =>
-        handlers.advance(taskClick, scopeToRequest(draftScope, request)),
+    onSelect: useStableCallback((request: PendingUserInput, questionId: string, value: string) => {
+      if (
+        !forkQuestions.attach(request) &&
+        activeThreadId &&
+        requestHoldsText({ environmentId, threadId: activeThreadId }, request)
+      ) {
+        forkQuestions.explainHeld();
+        return false;
+      }
+      return handlers.select(questionId, value, scopeToRequest(draftScope, request));
+    }),
+    onAnswer: useStableCallback((request: PendingUserInput, taskClick?: ForkTaskClick) =>
+      handlers.advance(taskClick, scopeToRequest(draftScope, request)),
     ),
   };
 }

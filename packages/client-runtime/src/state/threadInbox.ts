@@ -1,4 +1,5 @@
 // oxlint-disable effecttsgo/global-timers -- Shelf placement timers run in web and native clients, outside an Effect runtime.
+import { needsUserInput } from "./threadStatus.ts"; // fork: inbox
 import { threadRuntimeIsActive, type EnvironmentThreadShell } from "./models.ts";
 import {
   activeOrderKeyAt,
@@ -7,7 +8,6 @@ import {
   toSortableTimestamp,
 } from "./threadSort.ts";
 import { effectiveSnoozed } from "./threadSettled.ts";
-import { needsUserInput } from "./threadStatus.ts"; // fork: inbox
 
 type WorkingThreadInput = Pick<
   EnvironmentThreadShell,

@@ -1,6 +1,7 @@
 import { CommandId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -72,7 +73,9 @@ const make = Effect.gen(function* () {
           AND t.deleted_at IS NULL AND json_extract(t.payload_json, '$.botId') IS NOT NULL
           AND json_extract(i.payload_json, '$.forkTalk.awaiting') IS NOT NULL
           -- A replaced draft keeps a copy. The card that replaced it has the exchange.
-          AND coalesce(json_extract(i.payload_json, '$.draftStatus'), '') <> 'superseded'`;
+          AND coalesce(json_extract(i.payload_json, '$.draftStatus'), '') <> 'superseded'`.pipe(
+        NodeSqliteClient.readOnly,
+      );
       for (const { threadId, key, messageId } of rows)
         yield* orchestrator
           .dispatch({

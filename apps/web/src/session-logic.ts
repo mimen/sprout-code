@@ -594,7 +594,7 @@ export function deriveTimelineEntriesFromVisibleTurnItems(
     return undefined;
   };
 
-  // Native answers that start a later run stay at that run’s position.
+  // An answer that started a later run stays a normal message at that run's position.
   const foldedAnswerRunIdByMessageId = new Map<string, OrchestrationV2TurnItem["runId"]>(
     input.visibleTurnItems.flatMap(({ item }) =>
       item.type === "user_input_request" && item.questionAnswer

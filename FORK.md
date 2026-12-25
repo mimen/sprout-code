@@ -150,20 +150,21 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `scripts/build-desktop-artifact.test.ts` | identity: expects the fork's bundle id |
 | `apps/desktop/src/app/DesktopAppIdentity.test.ts` | identity: expects the fork's profile and name |
 | `apps/desktop/src/app/DesktopClerk.test.ts` | identity: expects the fork's profile directory |
-| `packages/shared/package.json` | one-shot: `./forkOneShot` subpath export |
-| `apps/server/src/orchestration-v2/ProviderTurnStartService.ts` | one-shot: prepends the hidden instruction to the provider text; device-sender: carried upstream #20112, drop on merge; bots: recovery handoff passes the bot thread so scheduled fresh runs bound history; live-turn-guard: note failed delegated completion wakes on the parent's next turn via `forkUndeliveredDelegatedTasks.ts` |
+| `packages/shared/package.json` | one-shot: `./forkOneShot` subpath export; device-sender: `./forkUserDevice` subpath export |
+| `apps/server/src/orchestration-v2/ProviderTurnStartService.ts` | bots: recovery handoff passes the bot thread so scheduled fresh runs bound history; live-turn-guard: note failed delegated completion wakes on the parent's next turn via `forkUndeliveredDelegatedTasks.ts` |
+| `apps/server/src/orchestration-v2/restartSteerPrompt.ts` | one-shot: prepends the hidden instruction to the provider text; device-sender: carried upstream #20112, drop on merge |
 | `apps/server/src/serverSettings.ts` | env-name: migrates saved environment names before other migrations rewrite the settings file |
 | `apps/server/src/server.ts` | stale-picker: closes abandoned pickers; server: starts the services and jobs in `forkServer.ts`; collab: includes the collaboration reactor; crash-resume: resumes interrupted agents |
 | `packages/contracts/src/orchestratorMcp.ts` | one-shot: `settleWhenDone` on `create_threads` entries; bots: `inbox` send mode and delivery, so `runId` and `status` are optional; bots: `ownerBotThreadId` list filter, and `ownerBotThreadId` and `archived` on list items; scheduled-task-model: `modelSelection` on scheduled task list/create/update schemas; collab: `coOwnerBotThreadIds` on list items; scheduled-task-gate-script: expose optional `gateScript` on `schedule_task` and `list_scheduled_tasks` |
 | `apps/server/src/mcp/OrchestratorMcpService.ts` | one-shot: `create_threads` attaches the record; bots: `t3_thread_send` hands `mode: "inbox"` to `forkBotInboxSend`; bots: `t3_thread_list` filters by owning bot thread or lists open threads with none; list items carry `ownerBotThreadId` and `archived`; comma-drafts: thread reads summarize a `comma_draft` item; scheduled-task-model: expose and update `modelSelection` on scheduled tasks; cross-project-delegate: allow local `delegate_task` to target another local project; collab: list items carry `coOwnerBotThreadIds`; scheduled-task-gate-script: pass `gateScript` through `scheduleTask`/`listScheduledTasks` behind `requireGateScriptAccess` |
 | `apps/server/src/mcp/OrchestratorMcpService.test.ts` | bots: `t3_thread_send` results carry an optional `runId` because inbox sends start no run, so the reused-key test asserts it |
 | `apps/server/src/cli/thread.ts` | bots: `thread send --wait` follows a run only when the send names one; cli-send-mode: `--mode <auto\|queue\|inbox>` forwards directly to `t3_thread_send` without touching pending questions |
-| `apps/server/src/workflows/WorkflowAgentLinks.ts` | bots: a linked send that names no run fails the step |
+| `apps/server/src/workflows/WorkflowAgentLinks.ts` | bots: a linked send that names no run fails the step; live-turn-guard: treat `thread_not_found`/`run_not_found` as stopped in `result()` via `forkWorkflowReliability.ts` |
 | `apps/server/src/mcp/toolkits/project/tools.ts` | one-shot: `settleWhenDone` on `t3_thread_launch`; thread-project-move: `t3_thread_move_project` tool |
 | `apps/server/src/mcp/toolkits/project/handlers.ts` | one-shot: `t3_thread_launch` attaches the record; thread-project-move: `t3_thread_move_project` handler; bots: a bot thread owns the thread it launches |
 | `apps/server/src/mcp/toolkits/orchestrator/handlers.ts` | bots: a bot thread owns the threads `create_threads` starts; scheduled-task-model: forward `modelSelection` on `schedule_task` updates; scheduled-task-gate-script: forward `gateScript` on `schedule_task` |
 | `apps/web/src/components/chat/ComposerControlsBar.tsx` | one-shot: renders the draft toggle as the first resting block |
-| `apps/web/src/components/chat/useComposerSend.ts` | one-shot: send path adds the record to a first message; settle-command: runs `/settle` |
+| `apps/web/src/components/chat/useComposerSend.ts` | one-shot: send path adds the record to a first message; settle-command: runs `/settle`; live-turn-guard: offer Copy message when an attachment-only send fails after drafting new text |
 | `apps/server/src/auth/EnvironmentAuth.ts` | device-sender: carried upstream #20112, drop on merge |
 | `apps/server/src/auth/utils.ts` | device-sender: carried upstream #20112, drop on merge |
 | `apps/server/src/orchestration-v2/EffectWorker.ts` | device-sender: carried upstream #20112, drop on merge |
@@ -171,13 +172,14 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/orchestration-v2/contextBoundary.ts` | bots: scheduled fresh-context runs advance the context boundary and compaction retirement on bot threads |
 | `apps/server/src/orchestration-v2/ProviderTurnControlService.ts` | device-sender: carried upstream #20112, drop on merge |
 | `apps/server/src/orchestration-v2/ThreadLaunchService.ts` | device-sender: carried upstream #20112, drop on merge |
-| `apps/server/src/orchestration-v2/ThreadManagementService.ts` | device-sender: carried upstream #20112, drop on merge |
+| `apps/server/src/orchestration-v2/ThreadManagementService.ts` | inbox: `forkOnlyRunning` makes a steer fail instead of starting a turn, so inbox notes wait; device-sender: carried upstream #20112, drop on merge |
+| `apps/server/src/orchestration-v2/ThreadManagementService.test.ts` | inbox: an inbox note does not start a turn on an idle thread |
 | `apps/server/src/ws.ts` | device-sender: carried upstream #20112, drop on merge; bots: `fork.bots.list`, `fork.bots.queue` and `fork.bots.questions` handlers; inbox: `fork.inbox.*` handlers; comma-drafts: `fork.commaDrafts.act` and `fork.commaDrafts.history` handlers; inbox: `checksLanding` asks the host for the head before an approval to land |
 | `apps/server/src/ws.test.ts` | device-sender: carried upstream #20112, drop on merge |
 | `packages/contracts/src/orchestrationV2.ts` | device-sender: carried upstream #20112, drop on merge; bots: `botId`, `botReport`, `latestRunAgentSent`, `thread.bot.*` and its event; cross-project-delegate: optional `projectId` on `delegated_task.request`; thread-project-move: `keepWorktreePath` on `thread.project.adopt-folder`; bots: `ownerBotThreadId` and `thread.owner.set`; bots: `botReply` and `thread.bot.reply`; bots: shell fields in the shell patch; comma-drafts: `comma_draft` turn item and `comma_draft.record` internal command; inbox: decisions and authors; bots: /here sender attribution; bots: `botChatAt` on threads and shells; bots: `botLimit` on threads and shells; inbox: `forkTalk` on items, `forkInboxTalk` on messages; inbox: `forkLand` on the respond command and `forkLanding` on its item; inbox: `briefings` on `thread.bot.report`; inbox: `forkCalendar` on a question, `forkOffered` on its item, `forkOffer` on the answer (`forkCalendar.ts`); collab: `coOwnerBotThreadIds` and `thread.owner.edit`; today: publish a daily briefing with a bot report |
 | `packages/contracts/src/orchestrationV2ShellWire.ts` | bots: wire policy keeps the fork's bots shell fields; collab: `coOwnerBotThreadIds` |
 | `packages/provider-core/src/server/runtimeInstructions.test.ts` | device-sender: carried #20112 `withUserDevice` tests beside upstream's; bots: the bot section comes last |
-| `packages/provider-core/src/server/runtimeInstructions.ts` | device-sender: carried upstream #20112, drop on merge; bots: `botInstructions` as the last section |
+| `packages/provider-core/src/server/runtimeInstructions.ts` | bots: `botInstructions` as the last section |
 | `packages/provider-core/src/server/subagentProjection.ts` | bots: subagent children start with no bot or bot state; collab: a subagent drops the co-owners |
 | `apps/web/src/components/auth/PairingRouteSurface.tsx` | pairing-hash: submits a pairing token that arrives by hashchange (dada3d110b) |
 | `apps/web/src/routes/_chat.index.tsx` | bots: a launch onto the index opens the Chief of staff thread before any draft starts |
@@ -194,12 +196,9 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/mobile-nitro/src/features/home/ThreadRowLines.tsx` | bots: a bot among the threads keeps its icon; owner-item: the Owner item draws the owning bots |
 | `apps/mobile/src/features/home/HomeScreen.tsx` | inbox: `ForkInboxLink` where the Inbox has no tab, and thread counts from its list; bots-tab: `useForkBotsTabProps` filters the list to the tab it is drawn in; bots-tab: on Bots, `useForkBotsTab` swaps in the bot tree, the usual bots above it, row renderer, and the frame that indents owned rows and leads search rows with their bot; bots: `useForkNeedsYou` lifts threads waiting on the user into a section on top of Chats |
 | `apps/web/src/components/threadActionMenu.logic.ts` | bots: Bot submenu splice and menu ids |
-| `apps/server/src/mcp/toolkits/thread/tools.ts` | strict-thread-target: unknown keys must not retarget a caller-default write; bots: `set_bot` and `clear_bot` actions with a `botId` input; `t3_bot_status` in the toolkit; fleet-search: `t3_thread_search` description, `picker` source, and `author` on hits; bots: `set_owner` and `clear_owner` organize actions; inbox: register scoped decision tools; collab: `add_owner` and `remove_owner` |
+| `apps/server/src/mcp/toolkits/thread/tools.ts` | bots: `set_bot` and `clear_bot` actions with a `botId` input; `t3_bot_status` in the toolkit; fleet-search: `t3_thread_search` description, `picker` source, and `author` on hits; bots: `set_owner` and `clear_owner` organize actions; inbox: register scoped decision tools; collab: `add_owner` and `remove_owner` |
 | `apps/server/src/mcp/toolkits/core.test.ts` | strict-thread-target: merge, cancel, and model change with `threadIds` stay off the caller; fleet-search: a picker hit keeps `author` and time on the wire |
-| `apps/server/src/mcp/toolkits/orchestrator/tools.ts` | strict-thread-target: `t3_thread_update` rejects an unknown thread key; bots: `t3_thread_send` describes `inbox`; scheduled-task-gate-script: accept optional `gateScript` on `schedule_task` |
-| `apps/server/src/mcp/toolkits/attachment/tools.ts` | strict-thread-target: `t3_thread_send_attachments` rejects an unknown thread key |
-| `apps/server/src/mcp/toolkits/pullRequests/tools.ts` | strict-thread-target: link, unlink, list, and watch reject an unknown thread key |
-| `apps/server/src/mcp/toolkits/worktree/tools.ts` | strict-thread-target: `t3_worktree_list` rejects an unknown thread key |
+| `apps/server/src/mcp/toolkits/orchestrator/tools.ts` | bots: `t3_thread_send` describes `inbox`; scheduled-task-gate-script: accept optional `gateScript` on `schedule_task` |
 | `apps/web/src/hooks/useScratchProject.ts` | scratch-machine: a remembered machine wins over the primary environment for no-project threads |
 | `apps/web/src/hooks/useScratchProject.test.ts` | scratch-machine: injects the remembered machine and covers its precedence |
 | `apps/web/src/components/chat/useDraftEnvironmentRouting.ts` | scratch-machine: switching a no-project draft's machine remembers it |
@@ -259,9 +258,9 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/orchestration-v2/ThreadSearch.ts` | fleet-search: an agent's search reads archived threads, sent-in messages, question-card answers, picker answers and the messages of title-matched threads, tags each hit's author, and ranks the user's words first; inbox: include Inbox decisions in thread search |
 | `apps/server/src/orchestration-v2/ThreadSearch.test.ts` | fleet-search: an agent's search also returns a title-matched thread's message |
 | `apps/server/src/orchestration-v2/messageSearchIndex.ts` | fleet-search: the index holds messages agents send in; exports foldedMessageSearchText; fleet-search: archived threads stay in the index, and `searchableThreadCondition` takes `includeArchived` |
-| `apps/server/src/persistence/Sqlite.ts` | fleet-search: one-time index upgrade after migrations |
+| `apps/server/src/persistence/Sqlite.ts` | fleet-search: one-time index upgrade after migrations; bots: ensure fork-owned projection indexes via `forkSqliteIndexes.ts` |
 | `apps/server/src/persistence/Migrations/069_ThreadMessageSearch.test.ts` | fleet-search: expects sent-in notices indexed |
-| `apps/server/src/mcp/McpHttpServer.ts` | comma-drafts: registers the `t3_comma_draft` toolkit |
+| `apps/server/src/mcp/McpHttpServer.ts` | comma-drafts: registers the `t3_comma_draft` toolkit; strict-thread-target: `refusesUnknownKeys` marks the tools in `forkStrictTools.ts` strict as every toolkit registers |
 | `apps/server/src/orchestration-v2/runtimeLayer.ts` | comma-drafts: provides `CommaDrafts`; bots: provides `ForkBotLimits` to the orchestrator |
 | `apps/server/src/provider/AgentContextBudget.test.ts` | comma-drafts: mocks `CommaDrafts` |
 | `packages/contracts/src/clientRpcPermissions.ts` | comma-drafts: `fork.commaDrafts.act` and `fork.commaDrafts.history` need operate |
@@ -473,15 +472,15 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/stories/DelegatedTasks.story.ts` | live-turn-guard: verify failed delegated completion wakes are noted on the parent's next turn |
 | `apps/server/src/provider/acp/AntigravityProtocol.ts` | live-turn-guard: do not release deferred steers on step 1's own `tool_call` after `usage_update` |
 | `apps/server/src/orchestration-v2/Adapters/AntigravityAdapter.test.ts` | live-turn-guard: verify idle-exit `background_work.lost`, steer acceptance/step-1 tool boundary, and deferred outcome checks |
-| `apps/server/src/scheduledTasks/ScheduledTaskService.ts` | live-turn-guard: retry failed `once` scheduled tasks within a bounded window via `forkOnceRetry.ts` when no command receipt exists |
+| `apps/server/src/scheduledTasks/ScheduledTaskService.ts` | live-turn-guard: retry failed `once` scheduled tasks within a bounded window via `forkOnceRetry.ts` when no command receipt exists; persist accepted immediate webhooks in `scheduled_task_webhook_pending` via `forkImmediateWebhookQueue.ts` so restarts recover them |
 | `apps/server/src/scheduledTasks/ScheduledTaskService.test.ts` | live-turn-guard: verify transient failed `once` scheduled tasks schedule a bounded retry |
 | `apps/server/src/persistence/AuthSessions.ts` | live-turn-guard: exclude the caller's own proof-key thumbprint chain when revoking other sessions so renewed DPoP sockets stay alive |
 | `apps/server/src/requestUrl.ts` | live-turn-guard: parse comma-separated and mixed-case `x-forwarded-proto` headers |
 | `apps/mobile-nitro/src/state/threadOutbox.ts` | live-turn-guard: mint a fresh `commandId` on chat retry and set `resendAfterSocketLoss: false` on outbox sends |
 | `apps/mobile/src/state/threadOutboxDelivery.ts` | live-turn-guard: set `resendAfterSocketLoss: false` on outbox new-thread sends |
 | `apps/server/src/workspace/WorkspaceFileSystem.ts` | live-turn-guard: reject writes to server-internal state and secrets paths via `isServerInternalPath` |
-| `apps/server/src/workspace/TaskFolders.ts` | live-turn-guard: compare canonicalized paths in `removeWorktree` so symlinked worktree aliases clean up task folders |
-| `apps/server/src/storageCleanup.ts` | live-turn-guard: clean parent root-scope checkpoint refs inside Git submodules before erasing scope rows via `forkSubmoduleCheckpointCleanup.ts` |
+| `apps/server/src/workspace/TaskFolders.ts` | live-turn-guard: compare canonicalized paths in `removeWorktree` so symlinked worktree aliases clean up task folders; lease sibling repositories in `locked` via `forkTaskFolderWorkspaceLease.ts` |
+| `apps/server/src/storageCleanup.ts` | live-turn-guard: clean parent root-scope checkpoint refs inside Git submodules before erasing scope rows via `forkSubmoduleCheckpointCleanup.ts`; lease all sibling repositories in `removeTaskFolder` via `forkTaskFolderWorkspaceLease.ts` and record `taskFolder.root` when kept |
 | `apps/server/src/git/sharedCheckoutGuard.ts` | live-turn-guard: walk initialized Git submodules to enclosing superproject checkouts via `forkSubmoduleCheckoutGuard.ts` |
 | `apps/server/src/workspace/workspaceLease.ts` | live-turn-guard: expose `workspaceLeaseKeys` for canonicalized multi-repository rollback leasing |
 | `apps/server/src/orchestration-v2/CheckpointRollbackService.ts` | live-turn-guard: lease and reserve sibling tracked repositories in a `TaskFolder` during rollback via `forkRollbackWorkspaceLease.ts` |
@@ -497,5 +496,21 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/project/RepositoryIdentityResolver.ts` | fork-default-origin: default unmarked `FORK.md` checkouts to `origin` via `forkDefaultOriginIdentity.ts` |
 | `apps/server/src/pullRequest/PullRequestService.ts` | inbox: bound `serveHeld` and `summary` stale fallbacks to `STALE_DETAIL_WINDOW` and publish `stateChanges` after `runAction` via `forkPullRequestReliability.ts` |
 | `apps/server/src/terminal/Manager.ts` | live-turn-guard: interruptibly flush unpersisted history on shutdown via `forkTerminalReliability.ts` and advance `snapshotFloor` on `cleared` |
+| `apps/server/src/usage/UsageLimitSources.ts` | bots: exclude Claude `monthly_spend` and Codex `individual` from `hubPoolResetAt` and add optional origin-scoped `refreshOrigin` for `layerResetFallback` via `forkUsageLimitSources.ts` |
+| `apps/server/src/provider/ProviderRegistry.ts` | live-turn-guard: keep `refreshAll` claim-and-fork uninterruptible via `forkProviderRegistryRefresh.ts` |
+| `apps/server/src/orchestration-v2/StepRetention.ts` | live-turn-guard: track compacted output watermarks per `(thread_id, provider_thread_id)` with `(ordinal, turn_item_id)` pagination via `forkStepRetention.ts` |
+| `apps/server/src/orchestration-v2/ProjectionMaintenance.ts` | live-turn-guard: delete all per-provider-thread `expired-output` marks on purge via `forkDeleteExpiredOutputMarks` |
+| `apps/server/src/workflows/WorkflowAgentThreads.ts` | live-turn-guard: treat deleted local workflow threads as stopped and follow moved local project IDs via `forkWorkflowReliability.ts` |
+| `apps/server/src/workflows/WorkflowEngine.ts` | live-turn-guard: honor `pruneTriggers` to preserve trigger watermarks across partial loads and return idempotent `202` for pruned skipped webhooks via `forkWorkflowReliability.ts` |
+| `apps/server/src/workflows/WorkflowRuntime.ts` | live-turn-guard: disable `pruneTriggers` when workflow files are broken, held, or transiently unreadable |
+| `packages/client-runtime/src/state/environmentThreads.ts` | live-turn-guard: force a full snapshot on warm reopens and reconnects with active subagents via `forkLiveSubagentReload.ts` |
+| `packages/client-runtime/src/state/projectGrouping.ts` | no-project-label: a thread without a project gets no project name on any client |
+| `apps/web/src/lib/attachmentUploadQueue.ts` | live-turn-guard: re-upload or re-verify failed same-environment ready uploads on retry via `forkAttachmentUploadRetry.ts` |
+| `apps/web/src/previewStateStore.ts` | live-turn-guard: back `previewStateAtom` with a non-`keepAlive` sparse family and evict idle/cleared threads via `forkPreviewStateCleanup.ts` |
+| `apps/web/src/components/preview/usePreviewSession.ts` | live-turn-guard: evict idle empty preview threads when the session sync finalizer runs |
+| `apps/web/src/components/preview/agentOpenedPreviews.ts` | live-turn-guard: unsubscribe evicted threads from `followed` via `forkPruneUnfollowedPreviewThreads` |
+| `apps/web/src/browserHistoryStore.ts` | live-turn-guard: unsubscribe evicted threads from `followed` via `forkPruneUnfollowedPreviewThreads` |
+| `apps/web/src/components/chat/chatViewSend.ts` | live-turn-guard: back `draftFanoutSelectionsAtom` with a non-`keepAlive` sparse family and sweep idle `draftSendState` entries via `forkChatViewSendCache.ts` |
+| `apps/web/src/components/chat/QueuedRunsControl.tsx` | live-turn-guard: scope busy/steer/expand state per thread via `forkQueuedRunsThreadState.ts` across unkeyed thread switches |
 
 <!-- prettier-ignore-end -->

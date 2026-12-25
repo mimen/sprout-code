@@ -42,6 +42,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as HttpClient from "effect/http/HttpClient";
 
 import { observeServerTime } from "../clock.ts";
+import { forkCanResumeThreadSubscription } from "./forkLiveSubagentReload.ts"; // fork: live-turn-guard
 import * as RemoteEnvironmentAuthorization from "../authorization/service.ts";
 import { connectionProjectionPhase } from "../connection/model.ts";
 import * as EnvironmentRegistry from "../connection/registry.ts";
@@ -1875,7 +1876,12 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
           Effect.gen(function* () {
             const latest = yield* SubscriptionRef.get(state);
             const sequence = yield* SubscriptionRef.get(lastSequence);
-            const canResume = Option.isSome(latest.data) && !(yield* Ref.get(forceSnapshot));
+            // fork: live-turn-guard
+            const canResume = forkCanResumeThreadSubscription(
+              current.data,
+              latest.data,
+              yield* Ref.get(forceSnapshot),
+            );
             yield* Ref.set(resuming, canResume);
             const acceptBoundedSnapshot = yield* Ref.get(acceptsBoundedSocketSnapshots);
             const acceptTextDeltas = (yield* Ref.get(deltaResyncs)) < MAX_TEXT_DELTA_RESYNCS;

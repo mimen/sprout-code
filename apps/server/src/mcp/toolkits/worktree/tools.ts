@@ -85,7 +85,6 @@ const WorktreeListTool = Tool.make("t3_worktree_list", {
     WorktreeMcpService.WorktreeMcpService,
   ],
 })
-  .annotate(Tool.Strict, true)
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false);
 export const WorktreeToolkit = Toolkit.make(

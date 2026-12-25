@@ -20,7 +20,8 @@ export const nonPlaceholderMessageCondition = (sql: SqlClient.SqlClient, row = "
 `);
 
 // fork: fleet-search. An agent's search reads archived threads, so the index keeps them
-// (`includeArchived`) and client search drops them where it reads.
+// (`includeArchived`) and client search drops them where it reads. Comments below that count
+// archived threads among the excluded ones hold for client search only.
 const excludedThreadSql = (alias: string, includeArchived = false) => `
   ${alias}.deleted_at IS NOT NULL
   ${includeArchived ? "" : `OR ${alias}.archived_at IS NOT NULL`}
@@ -59,7 +60,7 @@ export const searchableThreadCondition = (
 
 /**
  * Exclude attachment placeholders, generated notices, and non-searchable threads
- * (subagents, remote delegates, side chats, workflow steps, departed moves, deleted).
+ * (subagents, remote delegates, side chats, workflow steps, departed moves, archived, deleted).
  * Migration triggers, backfill, rebuild and scans share this predicate; `row` may be `new`.
  */
 export const indexedMessageCondition = (sql: SqlClient.SqlClient, row = "messages") =>
@@ -287,9 +288,9 @@ export const readableSearchText = (text: string) => decodeSearchText(text).store
 /** A message's text as it reads, for thread search. */
 export const plainSearchText = (text: string) => decodeSearchText(text).plain;
 
-// fork: fleet-search exports it for its backfill
 /** What the index stores for a message, so a scan matches the folded query as the index does. */
 export const foldedMessageSearchText = (sql: SqlClient.SqlClient, row = "messages") =>
+  // fork: fleet-search
   sql.literal(foldApostrophes(readableText(row)));
 
 /**
@@ -423,7 +424,7 @@ export const createMessageSearchTriggers = Effect.fn("MessageSearchIndex.createT
         DELETE FROM orchestration_v2_message_search WHERE rowid = old.rowid;
       END
     `;
-    // Keep deleted and departed threads out of FTS5 so they never eat the candidate cap.
+    // Keep archived, deleted, and departed threads out of FTS5 so they never eat the candidate cap.
     yield* sql`
       CREATE TRIGGER orchestration_v2_message_search_thread_exclude
       AFTER UPDATE OF deleted_at, archived_at, payload_json ON orchestration_v2_projection_threads

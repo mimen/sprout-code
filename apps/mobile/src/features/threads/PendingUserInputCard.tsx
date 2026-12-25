@@ -1,5 +1,6 @@
 import { ForkFormAction, ForkFormExtras, forkFormQuestions } from "./ForkFormCard"; // fork: inbox
 import { useQuestionImages } from "./forkQuestionImages"; // fork: inbox
+import { projectPanelPath } from "@t3tools/client-runtime/project-entry-path";
 import { Button } from "../../components/ui/Button";
 import { ForkQuestionAttachments as QuestionAttachments } from "./ForkPriorAnswers"; // fork: inbox
 import type { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
@@ -114,7 +115,7 @@ export function QuestionText(props: {
       environmentId: String(props.environmentId),
       threadId: String(props.threadId),
       path: fileRoutePathSegments(
-        resolveWorkspaceRelativeFilePath(props.workspaceRoot, path) ?? path,
+        projectPanelPath(resolveWorkspaceRelativeFilePath(props.workspaceRoot, path) ?? path),
       ),
       ...(link.line ? { line: String(link.line) } : {}),
     });
@@ -394,7 +395,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
           hidden={forkSignsIn(props.pendingUserInput)} // fork: inbox
         >
           <Button
-            label={gt`Submit answers`}
+            label={count === 1 ? gt`Submit answer` : gt`Submit answers`}
             fullWidth
             tone={props.answers ? "primary" : "secondary"}
             disabled={!props.canOperateThread || responseDisabled || props.answers === null}

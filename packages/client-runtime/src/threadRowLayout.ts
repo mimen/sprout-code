@@ -1,47 +1,25 @@
 import {
-  DEFAULT_STORED_SIDEBAR_ROW_LAYOUT as UPSTREAM_DEFAULT_STORED_SIDEBAR_ROW_LAYOUT, // fork: pin-chip
-  SIDEBAR_ROW_ITEM_FORMS as UPSTREAM_SIDEBAR_ROW_ITEM_FORMS, // fork: compact-status
+  DEFAULT_STORED_SIDEBAR_ROW_LAYOUT,
+  SIDEBAR_ROW_ITEM_FORMS,
   SIDEBAR_ROW_LINES,
   type DefaultStoredSidebarRowLayout,
   type SidebarRowCollapsibleLine,
   type SidebarRowItemForm,
-  type SidebarRowItemId as UpstreamSidebarRowItemId, // fork: bots, pin-chip
+  type SidebarRowItemId,
   type SidebarRowLine,
   type StoredSidebarRowLayout,
-} from "@t3tools/shared/sidebarRowLayout";
+} from "./forkSidebarRowLayout.ts"; // fork: bots, compact-status, owner-item, pin-chip
+export * from "./forkThreadRowLayout.ts"; // fork: bots, compact-status, no-project-label, owner-item, pin-chip
+import { FORK_BOT_ROW_ITEMS, forkStoredLayout } from "./forkThreadRowLayout.ts"; // fork: bots, owner-item, pin-chip
 import type { ServerSettings } from "@t3tools/contracts/settings";
 import { msg } from "gt-i18n";
-import { FORK_BOT_ROW_ITEMS, type ForkBotRowItemId } from "./forkBotRowLayout.ts"; // fork: bots
-
-export * from "./forkBotRowLayout.ts"; // fork: bots
-export * from "./forkCompactStatus.ts"; // fork: compact-status
-import { forkPinStoredLayout } from "./forkPinChip.ts"; // fork: pin-chip
-export * from "./forkPinChip.ts"; // fork: pin-chip
-export * from "./forkNoProject.ts"; // fork: no-project-label
-import { forkOwnerStoredLayout } from "./forkOwnerItem.ts"; // fork: owner-item
-export * from "./forkOwnerItem.ts"; // fork: owner-item
 
 export type {
   SidebarRowCollapsibleLine,
   SidebarRowItemForm,
+  SidebarRowItemId,
   SidebarRowLine,
   StoredSidebarRowLayout,
-};
-
-// fork: bots, pin-chip, owner-item. Fork items stay client-side; agents arrange only upstream's items.
-export type SidebarRowItemId = UpstreamSidebarRowItemId | "pin" | "owner" | ForkBotRowItemId;
-// fork: compact-status. Time and status also takes an icon-only form.
-const SIDEBAR_ROW_ITEM_FORMS: Partial<Record<SidebarRowItemId, ReadonlyArray<SidebarRowItemForm>>> =
-  {
-    ...UPSTREAM_SIDEBAR_ROW_ITEM_FORMS,
-    time: ["wide", "compact"],
-    owner: ["compact", "wide"], // fork: owner-item
-  };
-// fork: pin-chip. The pin sits after the project icon by default.
-const DEFAULT_STORED_SIDEBAR_ROW_LAYOUT: DefaultStoredSidebarRowLayout = {
-  ...UPSTREAM_DEFAULT_STORED_SIDEBAR_ROW_LAYOUT,
-  top: ["projectIcon", "pin", "projectName", "spacer", "time"],
-  bottom: ["owner:compact", ...UPSTREAM_DEFAULT_STORED_SIDEBAR_ROW_LAYOUT.bottom], // fork: owner-item
 };
 
 export const SIDEBAR_ROW_ITEMS = [
@@ -91,8 +69,6 @@ type MutableLayout = Record<SidebarRowLine, SidebarRowToken[]> & {
   keepLines: ReadonlyArray<SidebarRowCollapsibleLine>;
 };
 
-export type DefaultStoredLayout = DefaultStoredSidebarRowLayout; // fork: bots
-
 const ITEM_IDS = new Set<string>(
   [...SIDEBAR_ROW_ITEMS, ...FORK_BOT_ROW_ITEMS].map((item) => item.id),
 ); // fork: bots
@@ -117,10 +93,10 @@ export const MOBILE_DEFAULT_STORED_LAYOUT: DefaultStoredSidebarRowLayout = {
 };
 
 export function resolveSidebarRowLayout(
-  savedLayout: StoredSidebarRowLayout, // fork: pin-chip, owner-item
+  stored: StoredSidebarRowLayout,
   defaults: DefaultStoredSidebarRowLayout = DEFAULT_STORED_SIDEBAR_ROW_LAYOUT,
 ): SidebarRowLayout {
-  const stored = forkOwnerStoredLayout(forkPinStoredLayout(savedLayout, defaults), defaults); // fork: pin-chip, owner-item
+  stored = forkStoredLayout(stored, defaults); // fork: pin-chip, owner-item
   const placed = new Set<string>();
   let spacers = 0;
   const layout: MutableLayout = {

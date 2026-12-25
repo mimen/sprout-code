@@ -815,8 +815,7 @@ export function usePendingThreadRequests(input: {
   return {
     pendingApprovals,
     pendingUserInputs,
-    forkQuestions, // fork: inbox
-    ...forkCardAnswers, // fork: inbox
+    forkQuestions: { ...forkQuestions, ...forkCardAnswers }, // fork: inbox
     activePendingApproval,
     activePendingUserInput,
     activePendingIsResponding,

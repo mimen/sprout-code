@@ -59,6 +59,8 @@ import { checkpointRefForScopeOrdinal } from "./orchestration-v2/CheckpointServi
 import { providerThreadLogPath } from "./provider/EventNdjsonLogger.ts";
 import * as PendingSettleScripts from "./orchestration-v2/PendingSettleScripts.ts";
 // fork: live-turn-guard
+import { forkWithTaskFolderWorkspaceLeases } from "./workspace/forkTaskFolderWorkspaceLease.ts";
+// fork: live-turn-guard
 import { forkCleanSubmoduleCheckpointRefs } from "./forkSubmoduleCheckpointCleanup.ts";
 import * as ThreadCommandExecutor from "./orchestration-v2/ThreadCommandExecutor.ts";
 import { threadHasQueuedTurnStart } from "./orchestration-v2/ThreadSettlementService.ts";
@@ -2106,8 +2108,10 @@ const make = Effect.gen(function* () {
         ) {
           const blockedTaskFolder = yield* blockedSinceCheck(false);
           if (blockedTaskFolder !== null) return keep(blockedTaskFolder);
-          return yield* withWorkspaceLease(
-            worktreePath,
+          // fork: live-turn-guard
+          return yield* forkWithTaskFolderWorkspaceLeases(
+            path,
+            taskFolder,
             Effect.gen(function* () {
               const blockedSinceLease = yield* blockedSinceCheck(true);
               if (blockedSinceLease !== null) return keep(blockedSinceLease);
@@ -2173,7 +2177,7 @@ const make = Effect.gen(function* () {
                   yield* noteLeftover(adminDir, { ...entry, path: keptCheckout.path });
               }
               if (result.kept.length > 0 && deleted && settings.worktreeOnDelete)
-                kept.push(worktreePath);
+                kept.push(taskFolder.root); // fork: live-turn-guard
               yield* gitManager.invalidateStatus(project.workspaceRoot);
               yield* Effect.logInfo("storage cleanup removed task folder", {
                 threadId: thread.id,
@@ -2727,8 +2731,6 @@ const make = Effect.gen(function* () {
     const scopeIdByPrefix = new Map<string, string>();
     const checkouts = new Map<string, Array<{ scopeId: string; removedWorktree: string | null }>>();
     const cleanedScopeIds = new Set<string>();
-    // fork: live-turn-guard
-    const subEnv = { fs, path, git, scopeIdByPrefix };
     for (const row of rows) {
       // Derive ownership from tombstones, never from absence in this database:
       // another T3 home can own refs in the same Git repository.
@@ -2860,15 +2862,15 @@ const make = Effect.gen(function* () {
             refCount: refs.length,
           });
         }
+        // A cut-off listing can hide refs of any scope; the next sweep lists what is left.
         // fork: live-turn-guard
         const subOk = yield* forkCleanSubmoduleCheckpointRefs(
-          subEnv,
+          { fs, path, git, scopeIdByPrefix },
           commonDir,
           prefixes,
           scopeIds,
         );
-        // A cut-off listing can hide refs of any scope; the next sweep lists what is left.
-        if (result.stdoutTruncated || !subOk) return; // fork: live-turn-guard
+        if (result.stdoutTruncated || !subOk) return;
         for (const scopeId of scopeIds) {
           if (current.has(ownerByScope.get(scopeId)!.threadId)) cleanedScopeIds.add(scopeId);
         }

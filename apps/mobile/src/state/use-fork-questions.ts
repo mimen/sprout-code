@@ -26,7 +26,7 @@ import { createContext, useEffect, useLayoutEffect, useRef } from "react";
 import { type EmitterSubscription, Keyboard } from "react-native";
 import * as Dialog from "../components/ui/Dialog";
 import type { ForkInboxBarProps } from "../features/threads/forkInboxTypes";
-import { requestThreadMessageJump } from "../features/threads/threadMessageJump";
+import { requestThreadMessageJump } from "@t3tools/client-runtime/thread-message-jump";
 import { useThreadListNow } from "../features/threads/use-thread-list-now";
 import { voiceInputAtom } from "../features/voice-input/VoiceInputProvider";
 import { scopedThreadKey } from "../lib/scopedEntities";

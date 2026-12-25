@@ -139,6 +139,24 @@ describe("an update that dropped a fork edit", () => {
     expect(repo.lost()).toContain("tidy();");
   });
 
+  const guarded = "  if (isBot(threadId)) return title;";
+  it.each([
+    ["put the edit below the code it ran before", ["  return title;", guarded]],
+    ["kept the edit twice", [guarded, guarded, "  return title;"]],
+    [
+      "narrowed when the edit applies",
+      ["  if (!title && isBot(threadId)) return title;", "  return title;"],
+    ],
+    ["changed upstream's code beside the edit", [guarded, "  return threadId;"]],
+  ])("is refused when it %s", (_, body) => {
+    using repo = new Repo();
+    const next = { "apps/b.ts": "export const other = 2;\n" };
+    repo.setUp(withLines("apps/a.ts", TRIM, guarded), next);
+    const merged = UPSTREAM["apps/a.ts"]!.replace("  return title;", body.join("\n"));
+    repo.update({ "apps/a.ts": merged, ...next });
+    expect(repo.lost()?.[0]).toBe(guarded.trim());
+  });
+
   it("is refused when the edit was added after the last release", () => {
     using repo = new Repo();
     const next = { "apps/b.ts": "export const other = 2;\n" };
@@ -167,6 +185,20 @@ describe("an update that tidied a fork edit up", () => {
     using repo = new Repo();
     repo.setUp(withLines("apps/a.ts", TRIM, ...before), next);
     repo.update({ ...withLines("apps/a.ts", TRIM, ...after), ...next });
+    expect(repo.lost()).toEqual([]);
+  });
+
+  it("passes when upstream rewrote the code around the edit and the edit moved with it", () => {
+    using repo = new Repo();
+    const upstream = UPSTREAM["apps/a.ts"]!.replace(
+      `${TRIM}\n  return title;`,
+      "  if (!threadId) return threadId;\n  return threadId.trim();",
+    );
+    repo.setUp(withLines("apps/a.ts", TRIM, "  announceBot(threadId);"), { "apps/a.ts": upstream });
+    repo.update({
+      "apps/a.ts": upstream.replace("  if (", "  announceBot(threadId);\n  if ("),
+      "apps/b.ts": UPSTREAM["apps/b.ts"]!,
+    });
     expect(repo.lost()).toEqual([]);
   });
 
@@ -253,6 +285,15 @@ describe("contributing a fork hook", () => {
     });
     expect(problems(repo)).toMatchObject([
       { where: "FORK.md, apps/a.ts", problem: expect.stringContaining("missing-feature") },
+    ]);
+  });
+
+  it("rejects a fork test that no feature names, since no release would run it", () => {
+    using repo = new Repo();
+    repo.setUp({}, {});
+    repo.commit({ "apps/forkLost.test.ts": "it('works', () => {});\n" }, "add a test");
+    expect(problems(repo)).toMatchObject([
+      { where: "apps/forkLost.test.ts", problem: expect.stringContaining("no feature names it") },
     ]);
   });
 

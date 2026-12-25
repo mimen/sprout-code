@@ -4,7 +4,7 @@ import { MessageId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
 import { scopedThreadKey } from "../../lib/scopedEntities";
-import { requestThreadMessageJump } from "../threads/threadMessageJump";
+import { requestThreadMessageJump } from "@t3tools/client-runtime/thread-message-jump";
 
 type Place = Pick<ForkInboxEntry, "environmentId" | "threadId" | "key" | "type"> & {
   readonly reported?: true | undefined;

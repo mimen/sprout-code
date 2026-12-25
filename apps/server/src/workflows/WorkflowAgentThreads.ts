@@ -15,12 +15,10 @@ import {
 import { latestRootProviderFailure } from "@t3tools/shared/orchestrationV2ThreadError";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
-import * as Digest from "effect/crypto/Digest";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Hex from "effect/encoding/Hex";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
@@ -35,7 +33,13 @@ import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as WorkflowAgentLinks from "./WorkflowAgentLinks.ts";
+// fork: live-turn-guard
 import {
+  forkMakeLocalWorkflowWaiter,
+  forkStoppedDeletedThread,
+} from "./forkWorkflowReliability.ts";
+import {
+  agentMessageId,
   isProjectPath,
   launchOnContinue,
   WorkflowAgentError,
@@ -72,7 +76,6 @@ const make = Effect.gen(function* () {
   const projects = yield* ProjectService.ProjectService;
   const providers = yield* ProviderRegistry.ProviderRegistry;
   const settings = yield* ServerSettings.ServerSettingsService;
-  const digest = yield* Digest.Digest;
   const linked = yield* WorkflowAgentLinks.make;
   const forge = yield* WorkflowForge;
   const threadIssues = yield* ThreadIssueService.ThreadIssueService;
@@ -133,15 +136,6 @@ const make = Effect.gen(function* () {
   const elsewhere = (environment: string | undefined) =>
     environment === here ? undefined : environment;
 
-  // Thread, message and command ids all derive from the step's key, so a start that is asked for
-  // again after a crash finds the turn it already started.
-  const idOf = Effect.fn("WorkflowAgentThreads.idOf")(function* (key: string) {
-    const hash = yield* digest
-      .digest(Digest.sha256, new TextEncoder().encode(key))
-      .pipe(Effect.mapError(failed("Could not derive the turn's id")));
-    return `workflow:${Hex.encode(hash)}`;
-  });
-
   const projectDefaults = Effect.fn("WorkflowAgentThreads.projectDefaults")(function* (
     projectId: ProjectId,
   ) {
@@ -172,7 +166,7 @@ const make = Effect.gen(function* () {
 
   const agents = WorkflowAgents.of({
     start: Effect.fn("WorkflowAgentThreads.start")(function* (input) {
-      const id = yield* idOf(input.key);
+      const id = agentMessageId(input.key);
       const environment = elsewhere(input.environment);
       if (environment !== undefined) return yield* linked.start(input, environment, id, here);
       const commandId = CommandId.make(id);
@@ -271,24 +265,21 @@ const make = Effect.gen(function* () {
       const shell = yield* threads
         .getThreadShell(threadId)
         .pipe(Effect.mapError(failed("Could not read the thread")));
-      if (shell === null) {
-        return yield* new WorkflowAgentError({
-          reason: `Thread ${turn.threadId} no longer exists.`,
-        });
-      }
+      // fork: live-turn-guard
+      if (shell === null) return forkStoppedDeletedThread(turn.threadId);
+      const waitLocal = forkMakeLocalWorkflowWaiter(threads, threadId, shell.projectId, failed);
       // The newest turn already seen to end without the result, so quiet is not restarted by it.
       let quietSince = -1;
       while (true) {
-        const waited = yield* threads
-          .waitForThread({
-            projectId: shell.projectId,
-            threadId,
-            runId: turn.turnId as RunId,
-            timeoutMs: Duration.toMillis(WAIT_SLICE),
-          })
-          .pipe(Effect.mapError(failed("Could not wait for the turn")));
+        // fork: live-turn-guard
+        const waitedOpt = yield* waitLocal(
+          { runId: turn.turnId as RunId, timeoutMs: Duration.toMillis(WAIT_SLICE) },
+          "Could not wait for the turn",
+        );
+        if (Option.isNone(waitedOpt)) return forkStoppedDeletedThread(turn.threadId);
+        const waited = waitedOpt.value;
+        if (waited.timedOut || waited.run === null) continue;
         let run = waited.run;
-        if (waited.timedOut || run === null) continue;
         // The agent may have ended its turn to wait for something that will wake it.
         const quiet = options?.quiet;
         const owes = (candidate: NonNullable<typeof waited.run>) =>
@@ -297,26 +288,24 @@ const make = Effect.gen(function* () {
           candidate.output === undefined;
         while (owes(run)) {
           if (quiet === undefined) break;
-          const owed: ThreadManagement.ThreadManagementWaitResult = yield* threads
-            .waitForThread({
-              projectId: shell.projectId,
-              threadId,
-              runId: run.id,
-              untilOutput: true,
-              timeoutMs: Duration.toMillis(quiet),
-            })
-            .pipe(Effect.mapError(failed("Could not wait for the turn's result")));
+          // fork: live-turn-guard
+          const owedOpt = yield* waitLocal(
+            { runId: run.id, untilOutput: true, timeoutMs: Duration.toMillis(quiet) },
+            "Could not wait for the turn's result",
+          );
+          if (Option.isNone(owedOpt)) return forkStoppedDeletedThread(turn.threadId);
+          const owed = owedOpt.value;
           if (owed.run === null) break;
           run = owed.run;
           if (!owed.timedOut) continue;
           // Quiet is counted from the thread's last turn, so one under way is waited out first.
-          const latest = yield* threads
-            .waitForThread({
-              projectId: shell.projectId,
-              threadId,
-              timeoutMs: Duration.toMillis(WAIT_SLICE),
-            })
-            .pipe(Effect.mapError(failed("Could not wait for the thread")));
+          // fork: live-turn-guard
+          const latestOpt = yield* waitLocal(
+            { timeoutMs: Duration.toMillis(WAIT_SLICE) },
+            "Could not wait for the thread",
+          );
+          if (Option.isNone(latestOpt)) return forkStoppedDeletedThread(turn.threadId);
+          const latest = latestOpt.value;
           if (latest.run === null || latest.run.id === run.id) break;
           if (!latest.timedOut && latest.run.ordinal <= quietSince) break;
           quietSince = latest.timedOut ? quietSince : latest.run.ordinal;

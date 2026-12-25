@@ -2,10 +2,10 @@ import type { ChatComposerProps } from "./ChatComposer";
 import type { PromptUltrathink } from "./TraitsPicker";
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import { type AppModelOption } from "../../modelSelection";
+import { ForkOneShotToggle } from "./ForkOneShotToggle"; // fork: one-shot
 import { useGT, useMessages } from "gt-react";
 import { CircleAlertIcon } from "lucide-react";
 import { CompactComposerControlsMenu } from "./CompactComposerControlsMenu";
-import { ForkOneShotToggle } from "./ForkOneShotToggle"; // fork: one-shot
 import { ComposerControl } from "./ComposerControl";
 import {
   ComposerFooterModeControls,
@@ -165,30 +165,30 @@ export function ComposerControlsBar(props: {
     onPromptEdit,
   });
   const effort = describeComposerEffort(traitsInput, props.effortDisplay, controlSize, m);
-  const restingBlockDefs = [
-    // fork: one-shot, first so the tail-first overflow never hides it
-    ...(routeKind === "draft" && draftId
-      ? [{ id: "one-shot", content: <ForkOneShotToggle draftId={draftId} size={controlSize} /> }]
-      : []),
-    ...(showModeBlock
-      ? [
-          {
-            id: "mode",
-            content: (
-              <ComposerFooterModeControls
-                runtimeMode={compatibleRuntimeMode}
-                runtimeModeOptions={compatibleRuntimeModeOptions}
-                size={controlSize}
-                hidden={composerControlsHidden || restingHiddenBlockCount > 0}
-                accessDisplay={accessDisplay}
-                emphasized={!accessMatchesDefault}
-                onRuntimeModeChange={handleRuntimeModeChange}
-              />
-            ),
-          },
-        ]
-      : []),
-  ];
+  const restingBlockDefs = showModeBlock
+    ? [
+        {
+          id: "mode",
+          content: (
+            <ComposerFooterModeControls
+              runtimeMode={compatibleRuntimeMode}
+              runtimeModeOptions={compatibleRuntimeModeOptions}
+              size={controlSize}
+              hidden={composerControlsHidden || restingHiddenBlockCount > 0}
+              accessDisplay={accessDisplay}
+              emphasized={!accessMatchesDefault}
+              onRuntimeModeChange={handleRuntimeModeChange}
+            />
+          ),
+        },
+      ]
+    : [];
+  // fork: one-shot, first so the tail-first overflow never hides it
+  if (routeKind === "draft" && draftId)
+    restingBlockDefs.unshift({
+      id: "one-shot",
+      content: <ForkOneShotToggle draftId={draftId} size={controlSize} />,
+    });
   // Its own element, so typing (which rebuilds the controls around it) leaves it cached.
   const composerModelPicker = (
     <ComposerModelPicker

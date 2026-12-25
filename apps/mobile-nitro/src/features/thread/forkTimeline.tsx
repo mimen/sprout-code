@@ -1,9 +1,7 @@
 import {
-  type deriveThreadFeedPresentation,
   forkFeedPassages,
   type ThreadFeedEntry,
 } from "@t3tools/client-runtime/work-log/thread-feed";
-import type { MessageId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
 import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
@@ -25,44 +23,41 @@ import { useForkDecisionJump } from "./useForkDecisionJump.ts";
 import { type ForkQuestions, ForkQuestionsContext } from "./useForkQuestions.tsx";
 
 /** What the Inbox adds to a thread's timeline: its open questions, and the decision it shows. */
-export function useForkTimeline(input: {
-  readonly threadRef: ScopedThreadRef;
-  readonly questions: ForkQuestions | null;
-  readonly forkDecisionId: string | undefined;
-  readonly items: ReadonlyArray<OrchestrationV2ProjectedTurnItem>;
-  readonly ready: boolean;
-  readonly setExpandedRows: Dispatch<SetStateAction<ReadonlySet<string>>>;
-}) {
-  const { threadRef, questions, forkDecisionId, items, ready, setExpandedRows } = input;
+export function useForkTimeline(
+  input: {
+    readonly threadRef: ScopedThreadRef;
+    readonly questions: ForkQuestions | null;
+    readonly forkDecisionId: string | undefined;
+    readonly items: ReadonlyArray<OrchestrationV2ProjectedTurnItem>;
+    readonly ready: boolean;
+  },
+  list: {
+    /** Where a jump to a message holds the list. The newest jump owns the list's one anchor. */
+    readonly jumpAnchor: object | null;
+    readonly setJumpAnchor: (anchor: null) => void;
+    readonly setExpandedRows: Dispatch<SetStateAction<ReadonlySet<string>>>;
+  },
+) {
+  const { threadRef, questions, forkDecisionId, items, ready } = input;
+  const { jumpAnchor, setJumpAnchor, setExpandedRows } = list;
   const decision = useForkDecisionJump(threadRef, forkDecisionId, items, ready, questions?.reveal);
   const { decisionKey } = decision;
   const measureQuestions = useForkQuestionPlaces(questions, threadRef, items);
   const [openedDecision, setOpenedDecision] = useState<string | null>(null);
   if (openedDecision !== decisionKey) {
     setOpenedDecision(decisionKey);
-    if (decisionKey) setExpandedRows((current) => new Set(current).add(decisionKey));
+    if (decisionKey) {
+      setJumpAnchor(null);
+      setExpandedRows((current) => new Set(current).add(decisionKey));
+    }
+  }
+  const [seenAnchor, setSeenAnchor] = useState(jumpAnchor);
+  if (seenAnchor !== jumpAnchor) {
+    setSeenAnchor(jumpAnchor);
+    if (jumpAnchor) decision.jumpDecision(undefined);
   }
   return { ...decision, threadRef, questions, measureQuestions };
 }
-
-/** `present`, with the work a decision led to kept out of the folds. */
-export const revealing =
-  (
-    present: typeof deriveThreadFeedPresentation,
-    revealedMessageId: MessageId | null,
-  ): typeof deriveThreadFeedPresentation =>
-  (feed, run, runs, groups, started, runless, cache, display, ...rest): ThreadFeedEntry[] =>
-    present(
-      feed,
-      run,
-      runs,
-      groups,
-      started,
-      runless,
-      cache,
-      display && { ...display, revealedMessageId },
-      ...rest,
-    );
 
 /** Tells each new row which question it is part of. */
 export function markForkQuestions(

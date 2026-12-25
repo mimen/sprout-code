@@ -1,4 +1,3 @@
-import { ForkBotChipContent, selectForkBotId } from "./ForkComposerBot"; // fork: bots
 import { useAtomValue } from "@effect/atom-react";
 import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
@@ -23,7 +22,8 @@ import { ContextChip, ContextChipLabel } from "./ContextChip";
 import { ProjectFavicon } from "./ProjectFavicon";
 import { ThreadChipHoverCard } from "./ThreadChipHoverCard";
 import { ThreadHoverCardPopup } from "./ThreadHoverCard";
-import { Tooltip, TooltipTrigger } from "./ui/tooltip";
+import { Tooltip } from "./ui/tooltip";
+import { ForkThreadChipTrigger } from "./ForkComposerBot"; // fork: bots
 
 const selectShellTitle = (shell: EnvironmentThreadShell | null) =>
   shell === null ? null : shell.title.trim();
@@ -41,7 +41,6 @@ export function ThreadContextChip(props: {
   const { environmentId, threadId } = props.record;
   const threadRef = { environmentId, threadId };
   const shellAtom = environmentThreadShells.quietThreadShellAtom(threadRef);
-  const botId = useAtomValue(shellAtom, selectForkBotId); // fork: bots
   const shellTitle = useAtomValue(shellAtom, selectShellTitle);
   const shellProjectId = useAtomValue(shellAtom, selectShellProjectId);
   const lookup = useEnvironmentQuery(
@@ -62,10 +61,11 @@ export function ThreadContextChip(props: {
   const view = useOwnerWindow();
   return (
     <Tooltip>
-      <TooltipTrigger
+      <ForkThreadChipTrigger
+        chip={{ environmentId, threadId, title, composer: props.composer }} // fork: bots
         render={
           <ContextChip
-            kind={botId ? "neutral" : "thread"}
+            kind="thread"
             {...(props.unreadable ? { state: "invalid" as const } : {})}
             render={
               <Link
@@ -87,18 +87,11 @@ export function ThreadContextChip(props: {
                 draggable={false}
               />
             }
-            aria-label={botId ? gt`Bot, ${{ title }}` : gt`Thread, ${{ title }}`}
+            aria-label={gt`Thread, ${{ title }}`}
             data-markdown-copy={props.copyMarkdown}
             className="no-underline"
           >
-            {botId ? (
-              <ForkBotChipContent
-                environmentId={environmentId}
-                botId={botId}
-                title={title}
-                composer={props.composer}
-              />
-            ) : project ? (
+            {project ? (
               <ProjectFavicon
                 project={project}
                 fallbackProjects={iconFallbacks}
@@ -107,7 +100,7 @@ export function ThreadContextChip(props: {
             ) : (
               <MessagesSquareIcon />
             )}
-            {!botId && <ContextChipLabel dir={textDirection(title)}>{title}</ContextChipLabel>}
+            <ContextChipLabel dir={textDirection(title)}>{title}</ContextChipLabel>
           </ContextChip>
         }
       />

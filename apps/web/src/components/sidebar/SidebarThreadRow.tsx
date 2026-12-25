@@ -161,7 +161,6 @@ import { MiddleTruncate } from "../ui/middle-truncate";
 import {
   resolveSidebarRowLines,
   sidebarRowItemFlexClassName,
-  sidebarRowStatusCompact, // fork: compact-status
   type SidebarRowItemId,
   type SidebarRowLayout,
   type SidebarRowLine,
@@ -177,7 +176,7 @@ import { useThreadIntentPrefetch } from "./useThreadIntentPrefetch";
 import type { BotInboxCount } from "@t3tools/client-runtime/state/fork-bots-section"; // fork: inbox
 import { forkShownProject } from "@t3tools/client-runtime/thread-row-layout"; // fork: no-project-label
 import { ForkSnoozeField } from "../ForkSnoozeField"; // fork: natural-snooze
-import { type ForkBotRowView, forkBotRowItemClassName } from "./forkBotRow"; // fork: bots
+import type { ForkBotRowView } from "./forkBotRow"; // fork: bots
 import { ForkBotRail } from "./ForkBotRail"; // fork: bot-rails
 import * as ForkRow from "./forkRowItems"; // fork: bots, compact-status, owner-item, pin-chip
 
@@ -1682,12 +1681,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       </SharedTooltipTrigger>
     ) : null;
   // The status takes the time's place, wherever the layout puts the time.
-  const threadStatusNode = pendingSync ? ( // fork: bots
+  const statusNode = ForkRow.hasOwnStatus(props.bot) ? ( // fork: bots
+    props.bot.status
+  ) : pendingSync ? (
     <PendingSyncLabel />
   ) : topStatus ? (
     <ThreadTopStatusLabel topStatus={topStatus} status={status} thread={thread} />
   ) : null;
-  const statusNode = props.bot && !props.bot.urgent ? props.bot.status : threadStatusNode; // fork: bots
   const itemNode = (token: SidebarRowToken): ReactNode => {
     switch (token.id) {
       case "projectIcon":
@@ -1763,12 +1763,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       case "time":
         return (
           // Inline, the status shrinks last rather than spilling, and its icon matches the line's text.
-          <span
-            className={cn(
-              "min-w-0 shrink-[0.01] truncate text-secondary-label text-xs tabular-nums [&_svg]:size-3.5",
-              token.form === "compact" && ForkRow.COMPACT_STATUS_CLASS_NAME, // fork: compact-status
-            )}
-          >
+          <span className="min-w-0 shrink-[0.01] truncate text-secondary-label text-xs tabular-nums [&_svg]:size-3.5">
             {statusNode ?? activityTime}
           </span>
         );
@@ -1892,7 +1887,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   // Read from the layout: agents folded in from another line join after it.
   const slotTime = props.layout.top.at(-1)?.id === "time" ? props.layout.top.at(-1) : undefined;
   const timeInStatusSlot = slotTime !== undefined;
-  const statusCompact = sidebarRowStatusCompact(props.layout); // fork: compact-status
   // A hidden time leaves the status in the corner, so a status never goes missing.
   const statusInSlot = timeInStatusSlot || props.layout.hidden.some((token) => token.id === "time");
   const topTokens = tokensFor("top").filter((token) => token !== slotTime);
@@ -1918,13 +1912,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   // A growing title is hinted at one line: a card that has not painted yet can be one line short.
   // Summed in px at the 16px default, then set in rem so the card grows with the interface font
   // size like its contents do.
-  const cardHeight = `${sidebarCardHeightRem({
+  const threadCardHeight = `${sidebarCardHeightRem({
+    // fork: bots
     middleFolds,
     bottomFolds,
     titleLine,
     reservesWrappedTitle: titleWraps && !titleGrows,
   })}rem`;
-  const forkCardHeight = ForkRow.cardHeight(cardHeight, props.bot); // fork: bots
+  const cardHeight = ForkRow.cardHeight(threadCardHeight, props.bot); // fork: bots
   const shows = (id: SidebarRowItemId) =>
     (id !== "projectIcon" || forkShownProject(props.project) !== null) && // fork: no-project-label
     !props.layout.hidden.some((token) => token.id === id);
@@ -2230,11 +2225,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       // that have not rendered yet, so a hint off by a pixel lands it a pixel short per row above.
       className={cn(
         "list-none py-0.5 [content-visibility:auto]",
-        props.bot && forkBotRowItemClassName(props.bot), // fork: bots
+        ForkRow.rowClassName(props, statusInSlot), // fork: bots, compact-status
         sortable?.isDragging && "relative z-20",
         props.dragInGroup && "ps-5",
       )}
-      style={{ ...sortableRootProps.style, containIntrinsicSize: `auto ${forkCardHeight}` }} // fork: bots
+      style={{ ...sortableRootProps.style, containIntrinsicSize: `auto ${cardHeight}` }}
     >
       {props.bot ? <ForkBotRail bot={props.bot} /> : null /* fork: bot-rails */}
       <ThreadHoverCardTrigger
@@ -2266,11 +2261,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             unstyled contents would overflow a fixed height onto the next card. */}
         <div
           className={cn(
-            "relative z-10 px-(--sidebar-row-content-inset)",
-            props.bot ? "py-1" : "py-(--sidebar-content-inset)", // fork: bots
+            "relative z-10 px-(--sidebar-row-content-inset) py-(--sidebar-content-inset)",
             titleGrows ? "min-h-(--sidebar-card-height)" : "h-(--sidebar-card-height)",
           )}
-          style={{ "--sidebar-card-height": forkCardHeight /* fork: bots */ } as CSSProperties}
+          style={{ "--sidebar-card-height": cardHeight } as CSSProperties}
         >
           <div
             className={cn(
@@ -2296,9 +2290,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             ) : (
               <span
                 className={cn(
-                  // fork: bots. Wide enough for the time and the icon-only Settle, so hover never
-                  // moves the asks badge beside the name.
-                  props.bot && statusInSlot && "min-w-10",
                   "group/sidebar-status-slot relative ml-auto flex h-5 shrink-0 items-stretch justify-end text-xs",
                   props.sweepAction !== null && "hidden",
                   jumpHintLabel && JUMP_HINT_SLOT_CLASS_NAME,
@@ -2316,7 +2307,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                           snoozeMenuOpen && "absolute right-0 opacity-0",
                         ),
                     "flex items-center self-center justify-self-end tabular-nums text-secondary-label",
-                    statusCompact && ForkRow.COMPACT_STATUS_CLASS_NAME, // fork: compact-status
                   )}
                 >
                   {statusInSlot && statusNode !== null ? (

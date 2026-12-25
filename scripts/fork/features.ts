@@ -17,6 +17,8 @@ export interface Feature {
   readonly shared?: ReadonlyArray<string>;
   /** Tests that must fail once every one of those edits is gone. */
   readonly tests: ReadonlyArray<string>;
+  /** Its other tests. They cover the fork's own files, so the release check runs them too. */
+  readonly also?: ReadonlyArray<string>;
 }
 
 const server = "apps/server/src";
@@ -106,6 +108,11 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${web}/ChatView.forkQuestions.browser.test.tsx`,
       `${web}/chat/ForkInboxComposer.browser.test.tsx`,
     ],
+    also: [
+      `${web}/inbox/InboxCalendar.browser.test.tsx`,
+      `${web}/inbox/inboxEntryMenu.test.ts`,
+      `${runtime}/state/threadRequests.test.ts`,
+    ],
   },
   {
     id: "inbox-phone-tab",
@@ -113,7 +120,10 @@ export const FEATURES: ReadonlyArray<Feature> = [
     labels: ["inbox"],
     paths:
       /^apps\/mobile\/(App\.tsx|src\/(App|Stack)\.tsx|modules\/.*(TabBar|ControlsModule)|src\/features\/(layout|home|settings))/,
-    tests: ["apps/mobile/src/features/layout/workspace/navigation-tab-order.test.ts"],
+    tests: [
+      "apps/mobile/src/features/layout/workspace/navigation-tab-order.test.ts",
+      "apps/mobile/src/features/layout/workspace/forkBotsTabState.test.ts",
+    ],
   },
   {
     id: "inbox-phone",
@@ -121,6 +131,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     labels: ["inbox"],
     paths: /^apps\/mobile\//,
     tests: ["apps/mobile/src/state/thread-task-permissions.test.ts"],
+    also: [`${runtime}/state/forkInboxSwipe.test.ts`],
   },
   {
     id: "inbox-next-phone",
@@ -135,9 +146,31 @@ export const FEATURES: ReadonlyArray<Feature> = [
     labels: ["inbox", "true", "request", "ask", "wait", "async", "only", "null", "false", "number"],
     shared: ["server"],
     tests: ["apps/server/stories/ForkInbox.story.ts", "apps/server/stories/ForkInboxTalk.story.ts"],
+    also: [
+      `${v2}/ForkInboxCalendar.test.ts`,
+      `${v2}/ForkInboxIndex.test.ts`,
+      `${v2}/ForkInboxTitles.test.ts`,
+      `${v2}/ForkTaskCommitment.test.ts`,
+      `${v2}/ShellStream.test.ts`,
+      `${server}/mcp/forkUpdateRatings.test.ts`,
+      "apps/server/stories/ForkInboxCalendar.story.ts",
+      `${runtime}/state/forkCalendar.test.ts`,
+      `${runtime}/state/forkInboxActions.test.ts`,
+      `${runtime}/state/forkInboxExchange.test.ts`,
+      `${runtime}/state/forkInboxList.test.ts`,
+      `${runtime}/state/forkInboxRequests.test.ts`,
+      `${runtime}/state/forkInboxSession.test.ts`,
+    ],
   },
 
   // Bots
+  {
+    id: "thread-handoff",
+    does: "A thread moves to another machine whole, and never while its work or its bot is still here.",
+    labels: ["bots"],
+    paths: /peer\/handoff\/ThreadHandoff|state\/peerLinks/,
+    tests: [`${server}/peer/handoff/ThreadHandoff.test.ts`],
+  },
   {
     id: "bots-limits",
     does: "A bot whose subscription runs out carries on with another provider.",
@@ -145,7 +178,11 @@ export const FEATURES: ReadonlyArray<Feature> = [
     paths:
       /ProviderRuntimeRecovery|ProviderTurnStart|RunExecution|UsageLimit|contextBoundary|testkit/,
     shared: ["server"],
-    tests: ["apps/server/stories/ForkBotLimits.story.ts"],
+    tests: [
+      `${server}/usage/forkUsageLimitSources.test.ts`,
+      "apps/server/stories/ForkBotLimits.story.ts",
+    ],
+    also: [`${v2}/ForkBotRetryReactor.test.ts`],
   },
   {
     id: "bots-memory",
@@ -168,6 +205,13 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${web}/threadActionMenu.forkBots.test.ts`,
       `${web}/ChatView.forkQuestions.browser.test.tsx`,
     ],
+    also: [
+      `${web}/settings/ForkBotsMap.logic.test.ts`,
+      "apps/web/src/state/forkCheckIns.test.ts",
+      `${runtime}/state/forkBots.test.ts`,
+      `${runtime}/state/forkBotsSection.test.ts`,
+      `${runtime}/state/forkLaunchBot.test.ts`,
+    ],
   },
   {
     id: "bots-phone",
@@ -186,6 +230,17 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${server}/mcp/forkBotInbox.test.ts`,
       `${server}/mcp/forkThreadOwners.test.ts`,
       `${server}/mcp/toolkits/thread/forkBots.test.ts`,
+    ],
+    also: [
+      `${v2}/forkSqliteIndexes.test.ts`,
+      `${v2}/ForkBotHubReporter.test.ts`,
+      `${v2}/ForkBotInboxReactor.test.ts`,
+      `${v2}/ForkBotQueue.test.ts`,
+      `${v2}/ForkBotReplyReactor.test.ts`,
+      `${v2}/ThreadForkService.test.ts`,
+      `${v2}/threadGroups.forkBots.test.ts`,
+      "apps/server/stories/ForkBotChat.story.ts",
+      "apps/server/stories/ForkBotSessionContinuity.story.ts",
     ],
   },
   {
@@ -230,6 +285,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${v2}/ThreadSearch.test.ts`,
       `${server}/mcp/toolkits/core.test.ts`,
     ],
+    also: [`${server}/persistence/Migrations/069_ThreadMessageSearch.test.ts`],
   },
   {
     id: "comma-drafts",
@@ -269,6 +325,129 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${v2}/ForkOneShotSettleReactor.test.ts`,
       "apps/server/stories/ForkOneShot.story.ts",
     ],
+  },
+  // Fixes to upstream's own code. They were marked live-turn-guard, which only the last one is.
+  {
+    id: "runs-recover",
+    does: "A steer, a run or a delegated task that fails midway is retried or reported, never left hanging.",
+    labels: ["live-turn-guard"],
+    paths:
+      /Adapters\/(Codex|Claude)Adapter|orchestration-v2\/(EffectWorker|DelegateLaunches|Orchestrator|ProjectionStore|ProviderSessionManager|RunExecutionService|ThreadManagementService)\.ts/,
+    tests: [
+      `${v2}/Adapters/CodexAdapter.test.ts`,
+      `${v2}/ProviderSessionManager.test.ts`,
+      `${v2}/forkDelegateQuotaRevalidate.test.ts`,
+      `${v2}/forkLimitRecoveryParentGuard.test.ts`,
+      "apps/server/stories/DelegatedTasks.story.ts",
+      "apps/server/stories/QueueAndHolds.story.ts",
+    ],
+    also: [`${v2}/forkFinalizationRetry.test.ts`],
+  },
+  {
+    id: "delegates-recover",
+    does: "An agent hears when a delegated task's result never reached it, and a restart doesn't drop a child it steered.",
+    labels: ["delegates-recover"],
+    tests: ["apps/server/stories/DelegatedTasks.story.ts", `${v2}/RestartContinuation.test.ts`],
+  },
+  {
+    id: "acp-recover",
+    does: "Antigravity says when background work was lost, and a message sent to it mid-turn is never dropped.",
+    labels: ["live-turn-guard"],
+    paths: /^packages\/provider-acp\/|acp\/AntigravityProtocol/,
+    tests: [`${v2}/Adapters/AntigravityAdapter.test.ts`],
+  },
+  {
+    id: "workspace-safety",
+    does: "Git work and rollbacks never touch a checkout another thread is using, and clean up after themselves.",
+    labels: ["live-turn-guard"],
+    paths:
+      /server\/src\/(git|workspace)\/|Checkpoint(Capture|Rollback)Service|storageCleanup|HandoffGit|server\/src\/ws\.ts/,
+    tests: [
+      `${server}/workspace/forkTaskFolderWorkspaceLease.test.ts`,
+      `${server}/forkArea3ServerReliability.test.ts`,
+      `${server}/peer/handoff/HandoffGit.test.ts`,
+    ],
+  },
+  {
+    id: "once-task-retry",
+    does: "A task scheduled to run once tries again when its start fails.",
+    labels: ["live-turn-guard"],
+    paths: /ScheduledTaskService/,
+    tests: [
+      `${server}/scheduledTasks/forkImmediateWebhookQueue.test.ts`,
+      `${server}/scheduledTasks/ScheduledTaskService.test.ts`,
+    ],
+  },
+  {
+    id: "stays-connected",
+    does: "Signing out other devices, a proxy or a bad system certificate never cuts this device off.",
+    labels: ["live-turn-guard"],
+    paths: /AuthSessions|requestUrl|outboundHttp/,
+    tests: [
+      `${server}/auth/forkAuthReliability.test.ts`,
+      `${server}/forkArea3ServerReliability.test.ts`,
+    ],
+  },
+  {
+    id: "outbox-once",
+    does: "A message sent from the phone while the connection drops arrives once.",
+    labels: ["live-turn-guard"],
+    paths: /threadOutbox/,
+    tests: ["apps/mobile/src/state/threadOutboxDelivery.permissions.test.ts"],
+  },
+  {
+    id: "terminal-history",
+    does: "A terminal keeps its last output when the server stops, and stays cleared once cleared.",
+    labels: ["live-turn-guard"],
+    paths: /terminal\/Manager/,
+    tests: [`${server}/pullRequest/forkPullRequestReliability.test.ts`],
+  },
+  {
+    id: "desktop-prompts",
+    does: "A password prompt or a sign-in never waits on a window that is gone.",
+    labels: ["live-turn-guard"],
+    paths: /^apps\/desktop\//,
+    tests: ["apps/desktop/src/app/forkArea3DesktopReliability.test.ts"],
+  },
+  {
+    id: "workflows-recover",
+    does: "A workflow keeps waiting for the right thread, also when that thread moves or is deleted.",
+    labels: ["live-turn-guard"],
+    paths: /server\/src\/workflows\//,
+    tests: [`${server}/workflows/forkWorkflowReliability.test.ts`],
+  },
+  {
+    id: "old-output-expires",
+    does: "Old command output is cleared after a compaction, and nothing newer goes with it.",
+    labels: ["live-turn-guard"],
+    paths: /StepRetention|ProjectionMaintenance/,
+    tests: [`${v2}/forkStepRetention.test.ts`],
+  },
+  {
+    id: "providers-refresh",
+    does: "The provider list still refreshes after a refresh was cut off.",
+    labels: ["live-turn-guard"],
+    paths: /provider\/ProviderRegistry/,
+    tests: [`${server}/provider/forkProviderRegistryRefresh.test.ts`],
+  },
+  {
+    id: "web-keeps-work",
+    does: "Queued messages, uploads and previews on the web stay with their own thread, also through a retry.",
+    labels: ["live-turn-guard"],
+    paths:
+      /^apps\/web\/src\/(browserHistoryStore|previewStateStore|lib\/attachmentUploadQueue|components\/(preview\/|chat\/(QueuedRunsControl|chatViewSend|useComposerSend)))/,
+    tests: [
+      `${web}/chat/forkQueuedRunsThreadState.browser.test.tsx`,
+      "apps/web/src/forkPreviewStateCleanup.test.ts",
+      "apps/web/src/lib/forkAttachmentUploadRetry.test.ts",
+    ],
+  },
+  {
+    id: "subagents-reload",
+    does: "A thread opened again shows what its running subagent did meanwhile.",
+    labels: ["live-turn-guard"],
+    paths: /state\/environmentThreads/,
+    tests: [`${runtime}/state/forkLiveSubagentReload.test.ts`],
   },
   {
     id: "live-turn-guard",
@@ -341,12 +520,17 @@ export const FEATURES: ReadonlyArray<Feature> = [
     does: "Only one audio preview plays at a time.",
     labels: ["single-audio"],
     tests: [`${web}/files/forkSingleAudio.browser.test.tsx`],
+    also: ["apps/mobile/src/lib/forkSingleAudio.test.ts"],
   },
   {
     id: "auto-update",
     does: "A downloaded update installs when the app quits.",
     labels: ["auto-update"],
     tests: ["apps/desktop/src/updates/DesktopUpdates.test.ts"],
+    also: [
+      "apps/desktop/src/electron/forkMacPrepareInstall.test.ts",
+      "apps/desktop/src/updates/forkPendingInstall.test.ts",
+    ],
   },
   {
     id: "identity",
@@ -394,6 +578,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${web}/ForkSnoozeField.browser.test.tsx`,
       `${web}/ChatView.forkQuestions.browser.test.tsx`,
     ],
+    also: [`${runtime}/state/forkNaturalSnooze.test.ts`],
   },
   {
     id: "text-generation-fallbacks",

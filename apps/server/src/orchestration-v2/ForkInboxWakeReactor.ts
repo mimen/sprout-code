@@ -1,4 +1,5 @@
 import { CommandId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -103,7 +104,7 @@ const make = Effect.gen(function* () {
         AND r.kind = 'user_input'
         AND r.runtime_request_id GLOB 'fork:inbox:*'
         AND json_type(i.payload_json, '$.questions[0].forkSnoozedUntil') = 'text'
-    `;
+    `.pipe(NodeSqliteClient.readOnly);
     yield* Effect.forEach(
       rows,
       (row) => watch(ThreadId.make(row.threadId), RuntimeRequestId.make(row.requestId)),

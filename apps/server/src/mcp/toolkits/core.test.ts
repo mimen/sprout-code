@@ -55,12 +55,12 @@ import {
 } from "../../orchestration-v2/Orchestrator.ts";
 import * as ProviderAdapterRegistry from "../../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
-import * as ThreadSearch from "../../orchestration-v2/ThreadSearch.ts";
 import * as ThreadViewers from "../../orchestration-v2/ThreadViewers.ts";
 import * as PreviewBrowser from "../../preview/PreviewBrowser.ts";
 import * as DocumentText from "../../provider/DocumentText.ts";
 import * as ScheduledTaskService from "../../scheduledTasks/ScheduledTaskService.ts";
 import * as McpHttpServer from "../McpHttpServer.ts";
+import * as ThreadSearch from "../../orchestration-v2/ThreadSearch.ts";
 import * as McpInvocationContext from "../McpInvocationContext.ts";
 import * as McpToolAccessTestkit from "../McpToolAccess.testkit.ts";
 import { dispatchFailure } from "../threadAccess.ts";
@@ -314,12 +314,13 @@ it.effect("returns an HTML render reference that Codex and Claude tool rows both
       htmlRenderFromToolItem({ toolName: "mcp__t3-code__html_render", output: result.content }),
     ).toEqual(reference);
     // Only a full-access thread may have the server read a file for it.
-    const byPath = (name: string, caller: McpInvocationContext.McpInvocationScope) =>
+    const byPath = (name: string, caller: McpInvocationContext.McpInvocationScope, html?: string) =>
       server
         .callTool({
           name,
           arguments: {
             path: "/t3-missing-dir/revenue.html",
+            ...(html === undefined ? {} : { html }),
             ...(name === "html_render" ? { title: "Revenue", height: 240 } : {}),
           },
         })
@@ -333,6 +334,9 @@ it.effect("returns an HTML render reference that Codex and Claude tool rows both
     for (const name of ["html_preview", "html_render"]) {
       expect(yield* byPath(name, scope), name).toContain("only full-access threads");
       expect(yield* byPath(name, fullAccess), name).toContain("does not exist");
+      // A blank html beside a path is not a second page.
+      expect(yield* byPath(name, fullAccess, " "), name).toContain("does not exist");
+      expect(yield* byPath(name, fullAccess, "<p>Hi</p>"), name).toContain("exactly one of");
     }
     // Inlining a local image is a read the server does for the caller as well, however the
     // reference is spelled.
@@ -614,6 +618,145 @@ it("keeps MCP preference output allowlisted and Unicode-bounded", () => {
   });
 });
 
+it.effect("search names the calling thread, so an agent can tell its own match apart", () => {
+  const layerSupport = layerCoreSupport({
+    seedThreads: [McpToolAccessTestkit.liveThreadShell(threadId)],
+  });
+  return Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    const search = (invocation: McpInvocationContext.McpInvocationScope, within: object = {}) =>
+      server
+        .callTool({ name: "t3_thread_search", arguments: { query: "release notes", ...within } })
+        .pipe(
+          Effect.provideService(McpInvocationContext.McpInvocationContext, invocation),
+          Effect.provideService(McpSchema.McpServerClient, client),
+        );
+
+    const fromThread = yield* search(scope);
+    expect(fromThread.structuredContent).toMatchObject({
+      currentThreadId: threadId,
+      matches: [
+        { threadId },
+        { threadId: "earlier-thread" },
+        // fork: fleet-search. A picker answer keeps its author and time on the wire.
+        { source: "picker", author: "user", messageCreatedAt: "2026-11-27T00:09:00.000Z" },
+      ],
+    });
+
+    const fromClient = yield* search(clientScope("auto"));
+    expect(fromClient.structuredContent).toMatchObject({ currentThreadId: null });
+
+    // fork: fleet-search. One thread is searched wherever it is, not only in the caller's project.
+    const inThread = yield* search(scope, { threadId: "thread-of-another-project" });
+    expect(inThread.structuredContent).toMatchObject({
+      matches: [{ threadId: "thread-of-another-project", projectId: "project:elsewhere" }],
+    });
+  }).pipe(
+    Effect.provide(
+      McpHttpServer.layerThreadToolkit.pipe(
+        Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+        Layer.provide(
+          Layer.effect(
+            ThreadSearch.ThreadSearch,
+            Effect.map(ThreadSearch.ThreadSearch, (real) =>
+              ThreadSearch.ThreadSearch.of({
+                ...real,
+                searchThreads: (input) =>
+                  Effect.succeed({
+                    matches: input.threadId
+                      ? [
+                          {
+                            threadId: input.threadId,
+                            projectId: ProjectId.make("project:elsewhere"),
+                            title: "Release notes",
+                            source: "title" as const,
+                            snippet: "",
+                            messageCreatedAt: null,
+                          },
+                        ].filter(({ projectId }) => (input.projectId ?? projectId) === projectId)
+                      : [
+                          ...[threadId, ThreadId.make("earlier-thread")].map((id) => ({
+                            threadId: id,
+                            projectId: ProjectId.make("project:mcp-test"),
+                            title: "Release notes",
+                            source: "title" as const,
+                            snippet: "",
+                            messageCreatedAt: null,
+                          })),
+                          // fork: fleet-search
+                          {
+                            threadId: ThreadId.make("picker-thread"),
+                            projectId: ProjectId.make("project:mcp-test"),
+                            title: "Release bot",
+                            source: "picker" as const,
+                            author: "user" as const,
+                            snippet: "Ship the release notes? Yes",
+                            messageCreatedAt: "2026-11-27T00:09:00.000Z",
+                          },
+                        ],
+                  }),
+              }),
+            ),
+          ).pipe(Layer.provide(layerSupport)),
+        ),
+        Layer.provide(layerSupport),
+      ),
+    ),
+  );
+});
+
+it.effect("rejects an unknown attachment target instead of sending to the calling thread", () => {
+  const read: Array<string> = [];
+  return Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    const outcome = yield* server
+      .callTool({
+        name: "t3_thread_send_attachments",
+        arguments: {
+          threadIds: ["other-thread"],
+          attachments: [
+            {
+              type: "image",
+              id: "owned-image",
+              name: "shot.png",
+              mimeType: "image/png",
+              sizeBytes: 4,
+            },
+          ],
+        },
+      })
+      .pipe(
+        Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+        Effect.provideService(McpSchema.McpServerClient, client),
+        Effect.result,
+      );
+    expect(read).toEqual([]);
+    expect(outcome).toMatchObject({
+      _tag: "Failure",
+      failure: { message: expect.stringContaining('Unknown argument "threadIds"') },
+    });
+  }).pipe(
+    Effect.provide(
+      McpHttpServer.layerAttachmentToolkit.pipe(
+        Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+        Layer.provide(AssetSigner.layer),
+        Layer.provide(
+          layerCoreSupport({
+            prefix: "t3-mcp-attachment-target-",
+            seedThreads: [McpToolAccessTestkit.liveThreadShell(threadId)],
+            wrapThreads: (real) => ({
+              getProjectThreadRecords: (input, fields, filter) =>
+                Effect.sync(() => {
+                  read.push(input.threadId);
+                }).pipe(Effect.andThen(real.getProjectThreadRecords(input, fields, filter))),
+            }),
+          }),
+        ),
+      ),
+    ),
+  );
+});
+
 it.effect("resolves reused attachment references from stored metadata", () =>
   Effect.gen(function* () {
     const stored = ChatImageAttachment.make({
@@ -705,93 +848,6 @@ it.effect(
     );
   },
 );
-
-it.effect("search names the calling thread, so an agent can tell its own match apart", () => {
-  const layerSupport = layerCoreSupport({
-    seedThreads: [McpToolAccessTestkit.liveThreadShell(threadId)],
-  });
-  return Effect.gen(function* () {
-    const server = yield* McpServer.McpServer;
-    const search = (invocation: McpInvocationContext.McpInvocationScope, within: object = {}) =>
-      server
-        .callTool({ name: "t3_thread_search", arguments: { query: "release notes", ...within } })
-        .pipe(
-          Effect.provideService(McpInvocationContext.McpInvocationContext, invocation),
-          Effect.provideService(McpSchema.McpServerClient, client),
-        );
-
-    const fromThread = yield* search(scope);
-    expect(fromThread.structuredContent).toMatchObject({
-      currentThreadId: threadId,
-      matches: [
-        { threadId },
-        { threadId: "earlier-thread" },
-        // fork: fleet-search. A picker answer keeps its author and time on the wire.
-        { source: "picker", author: "user", messageCreatedAt: "2026-11-27T00:09:00.000Z" },
-      ],
-    });
-
-    const fromClient = yield* search(clientScope("auto"));
-    expect(fromClient.structuredContent).toMatchObject({ currentThreadId: null });
-
-    // fork: fleet-search. One thread is searched wherever it is, not only in the caller's project.
-    const inThread = yield* search(scope, { threadId: "thread-of-another-project" });
-    expect(inThread.structuredContent).toMatchObject({
-      matches: [{ threadId: "thread-of-another-project", projectId: "project:elsewhere" }],
-    });
-  }).pipe(
-    Effect.provide(
-      McpHttpServer.layerThreadToolkit.pipe(
-        Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
-        Layer.provide(
-          Layer.effect(
-            ThreadSearch.ThreadSearch,
-            Effect.map(ThreadSearch.ThreadSearch, (real) =>
-              ThreadSearch.ThreadSearch.of({
-                ...real,
-                searchThreads: (input) =>
-                  Effect.succeed({
-                    matches: input.threadId
-                      ? [
-                          {
-                            threadId: input.threadId,
-                            projectId: ProjectId.make("project:elsewhere"),
-                            title: "Release notes",
-                            source: "title" as const,
-                            snippet: "",
-                            messageCreatedAt: null,
-                          },
-                        ].filter(({ projectId }) => (input.projectId ?? projectId) === projectId)
-                      : [
-                          ...[threadId, ThreadId.make("earlier-thread")].map((id) => ({
-                            threadId: id,
-                            projectId: ProjectId.make("project:mcp-test"),
-                            title: "Release notes",
-                            source: "title" as const,
-                            snippet: "",
-                            messageCreatedAt: null,
-                          })),
-                          // fork: fleet-search
-                          {
-                            threadId: ThreadId.make("picker-thread"),
-                            projectId: ProjectId.make("project:mcp-test"),
-                            title: "Release bot",
-                            source: "picker" as const,
-                            author: "user" as const,
-                            snippet: "Ship the release notes? Yes",
-                            messageCreatedAt: "2026-11-27T00:09:00.000Z",
-                          },
-                        ],
-                  }),
-              }),
-            ),
-          ).pipe(Layer.provide(layerSupport)),
-        ),
-        Layer.provide(layerSupport),
-      ),
-    ),
-  );
-});
 
 it.effect("a read-only client reads threads and is refused every write before it runs", () => {
   const otherThreadId = ThreadId.make("other-project-thread");
@@ -1279,58 +1335,6 @@ it.effect("only the caller that prepared a pending upload can discard it", () =>
                 activeRunId: RunId.make("run:mcp-core-attachment-2"),
               }),
             ],
-          }),
-        ),
-      ),
-    ),
-  );
-});
-
-it.effect("rejects an unknown attachment target instead of sending to the calling thread", () => {
-  const read: Array<string> = [];
-  return Effect.gen(function* () {
-    const server = yield* McpServer.McpServer;
-    const outcome = yield* server
-      .callTool({
-        name: "t3_thread_send_attachments",
-        arguments: {
-          threadIds: ["other-thread"],
-          attachments: [
-            {
-              type: "image",
-              id: "owned-image",
-              name: "shot.png",
-              mimeType: "image/png",
-              sizeBytes: 4,
-            },
-          ],
-        },
-      })
-      .pipe(
-        Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
-        Effect.provideService(McpSchema.McpServerClient, client),
-        Effect.result,
-      );
-    expect(read).toEqual([]);
-    expect(outcome).toMatchObject({
-      _tag: "Failure",
-      failure: { message: expect.stringContaining('Unknown argument "threadIds"') },
-    });
-  }).pipe(
-    Effect.provide(
-      McpHttpServer.layerAttachmentToolkit.pipe(
-        Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
-        Layer.provide(AssetSigner.layer),
-        Layer.provide(
-          layerCoreSupport({
-            prefix: "t3-mcp-attachment-target-",
-            seedThreads: [McpToolAccessTestkit.liveThreadShell(threadId)],
-            wrapThreads: (real) => ({
-              getProjectThreadRecords: (input, fields, filter) =>
-                Effect.sync(() => {
-                  read.push(input.threadId);
-                }).pipe(Effect.andThen(real.getProjectThreadRecords(input, fields, filter))),
-            }),
           }),
         ),
       ),

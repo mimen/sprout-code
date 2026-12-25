@@ -20,6 +20,7 @@ import { parse as parseYamlDocument } from "yaml";
 
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import type { HtmlRenderReference } from "@t3tools/shared/htmlRender";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 
 import { expandHomePath } from "../os-jank.ts";
 import { CODEX_ADDITIONAL_CONTEXT_VALUE_MAX_BYTES } from "../provider/CodexDeveloperInstructions.ts";
@@ -832,6 +833,7 @@ const make = Effect.gen(function* () {
           WHERE deleted_at IS NULL
             AND json_extract(payload_json, '$.botId') IS NOT NULL
         `.pipe(
+          NodeSqliteClient.readOnly,
           Effect.map((rows) => new Map(rows.map((row) => [row.threadId, row.botId]))),
           Effect.catchCause((cause) =>
             Effect.logWarning("bots: thread map read failed", { cause }).pipe(

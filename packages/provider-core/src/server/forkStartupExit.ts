@@ -10,5 +10,5 @@ export function forkStartupExit(
     sdk !== null &&
     "errorClass" in sdk &&
     sdk.errorClass === "process_killed_by_signal";
-  return { known, category, ...(killed ? { processExited: true as const } : {}) };
+  return { known, category, ...(killed ? { code: "process_exited" } : {}) };
 }

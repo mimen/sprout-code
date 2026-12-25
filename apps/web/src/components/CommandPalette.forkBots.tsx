@@ -4,11 +4,12 @@ import { T } from "gt-react";
 import { useForkBotsByKey } from "../state/forkBots";
 import type { SidebarThreadSummary } from "../types";
 import type { CommandPaletteActionItem } from "./CommandPalette.logic";
+import { useEnvironmentLookups } from "./CommandPaletteLookups";
 import { ForkBotIcon } from "./ForkBotIcon";
 import { CommandFooterAction } from "./ui/command";
 import { Kbd } from "./ui/kbd";
 
-export function useForkPaletteBotItem(runThread: (thread: SidebarThreadSummary) => Promise<void>) {
+function useBotItem(runThread: (thread: SidebarThreadSummary) => Promise<void>) {
   const bots = useForkBotsByKey();
   return (
     thread: SidebarThreadSummary,
@@ -56,6 +57,25 @@ export function useForkPaletteBotItem(runThread: (thread: SidebarThreadSummary) 
       run: () => runThread(thread),
     };
   };
+}
+
+/** The palette's thread rows, with a bot's thread shown as the bot. */
+export function useForkBotItems(
+  items: readonly CommandPaletteActionItem[],
+  threads: readonly SidebarThreadSummary[],
+  runThread: (thread: SidebarThreadSummary) => Promise<void>,
+): CommandPaletteActionItem[] {
+  const botItem = useBotItem(runThread);
+  const { projectEnvironmentLocationById } = useEnvironmentLookups();
+  const named = projectEnvironmentLocationById.size > 1;
+  const byValue = new Map(
+    threads.flatMap((thread) => {
+      const label = projectEnvironmentLocationById.get(thread.environmentId)?.label ?? null;
+      const item = botItem(thread, named ? label : undefined);
+      return item ? [[item.value, item] as const] : [];
+    }),
+  );
+  return items.map((item) => byValue.get(item.value) ?? item);
 }
 
 export function ForkBotPaletteFilter(props: { query: string; onChange: (query: string) => void }) {

@@ -23,12 +23,17 @@ describe("the fork's jobs run in a real server", () => {
     const assigner = await server.start(project, "Assign threads");
     server.updateSettings({ forkNewThreadNotifyThreadId: assigner });
     const created = await server.start(project, "Plan the trip");
-    const notice = await until("the new thread to be announced", async () => {
-      const { texts } = await server.show(assigner);
-      return texts.find((text) => text.includes(created));
-    });
+    // Once its own run has ended the server is plainly at work, and the notice was due before that.
+    await until("the new thread to finish", () =>
+      server.runs(created)[0]?.status === "completed" ? true : undefined,
+    );
+    const notice = await until(
+      "the notice",
+      async () => (await server.show(assigner)).texts.find((text) => text.includes(created)),
+      15,
+    ).catch(() => "no notice");
     expect(notice).toContain("Plan the trip");
-  }, 90_000);
+  }, 150_000);
 
   it("brings back an agent whose process is killed mid-turn", async () => {
     const before = new Set(server.agents());
@@ -48,18 +53,25 @@ describe("the fork's jobs run in a real server", () => {
     });
     expect(server.agents()).toContain(agent);
     process.kill(agent, "SIGKILL");
-    // A resume waits while the machine is swamped, and running these checks can swamp it.
-    const resumed = await until(
-      "the thread to resume",
-      () => {
-        const runs = server.runs(thread);
-        return runs[1]?.status === "running" ? runs : undefined;
-      },
-      240,
-    ).catch((error: unknown) => {
-      throw new Error([String(error), ...server.logged("crash resume")].join("\n"));
-    });
-    expect(resumed.map((run) => run.status)).toEqual(["failed", "running"]);
+    await until("the killed run to be marked failed", () =>
+      server.runs(thread)[0]?.status === "failed" ? true : undefined,
+    );
+    // A resume waits while the machine is swamped, and running these checks can swamp it. It says so.
+    const attempt = () => {
+      const runs = server.runs(thread);
+      return runs[1]?.status === "running" ? runs : undefined;
+    };
+    const waits = () => server.logged("crash resume").length > 0;
+    await until("a resume, or word of one", () => attempt() ?? (waits() || undefined)).catch(
+      () => undefined,
+    );
+    const resumed =
+      (waits() ? await until("the resume", attempt, 240).catch(() => undefined) : attempt()) ??
+      server.runs(thread);
+    expect(
+      resumed.map((run) => run.status),
+      server.logged("crash resume").join("\n"),
+    ).toEqual(["failed", "running"]);
     expect(resumed[1]!.prompt).toContain("process stopped unexpectedly");
   }, 300_000);
 });
