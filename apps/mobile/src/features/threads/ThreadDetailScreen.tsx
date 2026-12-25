@@ -2190,12 +2190,6 @@ function ThreadDetailBody(
                         />
                       </Animated.View>
                     ) : null}
-                    {/* fork: inbox */}
-                    {props.forkQuestions &&
-                    !props.activePendingApproval &&
-                    !props.activePendingUserInput ? (
-                      <ForkThreadInbox questions={props.forkQuestions} />
-                    ) : null}
                     {props.creationState?.kind === "failed" ? (
                       <Animated.View
                         className="shrink-0 px-4"
@@ -2208,6 +2202,12 @@ function ThreadDetailBody(
                           onEditTask={props.creationState.onEditTask}
                         />
                       </Animated.View>
+                    ) : null}
+                    {/* fork: inbox */}
+                    {props.forkQuestions &&
+                    !props.activePendingApproval &&
+                    !props.activePendingUserInput ? (
+                      <ForkThreadInbox questions={props.forkQuestions} />
                     ) : null}
                     <ReadAloudBar
                       environmentId={props.environmentId}
