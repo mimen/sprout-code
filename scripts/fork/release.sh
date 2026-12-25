@@ -47,10 +47,10 @@ out="$cache/out-$sha"
 # Published outputs live on GitHub, and a run killed before its EXIT trap leaves its src-* behind.
 mkdir -p "$cache"
 find "$cache" -mindepth 1 -maxdepth 1 \( -name 'src-*' -o -name 'out-*' \) ! -name "src-$sha" ! -name "out-$sha" -exec rm -rf {} +
+# A run killed while its trap removed the checkout leaves part of it, so an existing one is never reused.
+rm -rf "$work"
 git -C "$root" worktree prune
-if [[ ! -d "$work" ]]; then
-  git -C "$root" worktree add -q --detach "$work" "$sha"
-fi
+git -C "$root" worktree add -q --detach "$work" "$sha"
 trap 'git -C "$root" worktree remove --force "$work" >/dev/null 2>&1 || true' EXIT
 
 security unlock-keychain -p "$(op read "$SIGNING_ITEM/keychain_password")" "$KEYCHAIN"
