@@ -162,6 +162,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/workflows/WorkflowAgentLinks.ts` | bots: a linked send that names no run fails the step; live-turn-guard: treat `thread_not_found`/`run_not_found` as stopped in `result()` via `forkWorkflowReliability.ts` |
 | `apps/server/src/mcp/toolkits/project/tools.ts` | one-shot: `settleWhenDone` on `t3_thread_launch`; thread-project-move: `t3_thread_move_project` tool |
 | `apps/server/src/mcp/toolkits/project/handlers.ts` | one-shot: `t3_thread_launch` attaches the record; thread-project-move: `t3_thread_move_project` handler; bots: a bot thread owns the thread it launches |
+| `apps/server/src/mcp/toolkits/project/handlers.test.ts` | one-shot: a launch settles its thread when done only when asked to |
 | `apps/server/src/mcp/toolkits/orchestrator/handlers.ts` | bots: a bot thread owns the threads `create_threads` starts; scheduled-task-model: forward `modelSelection` on `schedule_task` updates; scheduled-task-gate-script: forward `gateScript` on `schedule_task` |
 | `apps/web/src/components/chat/ComposerControlsBar.tsx` | one-shot: renders the draft toggle as the first resting block |
 | `apps/web/src/components/ChatView.browser.test.tsx` | live-turn-guard: a failed message with only an image offers Copy message too |
@@ -490,6 +491,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/workflows/WorkflowEngine.ts` | live-turn-guard: honor `pruneTriggers` to preserve trigger watermarks across partial loads and return idempotent `202` for pruned skipped webhooks via `forkWorkflowReliability.ts` |
 | `apps/server/src/workflows/WorkflowRuntime.ts` | live-turn-guard: disable `pruneTriggers` when workflow files are broken, held, or transiently unreadable |
 | `packages/client-runtime/src/state/environmentThreads.ts` | live-turn-guard: force a full snapshot on warm reopens and reconnects with active subagents via `forkLiveSubagentReload.ts` |
+| `packages/client-runtime/src/state/threads-sync.test.ts` | live-turn-guard: a dropped connection reloads a thread whose subagent was running |
 | `packages/client-runtime/src/state/projectGrouping.ts` | no-project-label: a thread without a project gets no project name on any client |
 | `apps/web/src/lib/attachmentUploadQueue.ts` | live-turn-guard: re-upload or re-verify failed same-environment ready uploads on retry via `forkAttachmentUploadRetry.ts` |
 | `apps/web/src/previewStateStore.ts` | live-turn-guard: back `previewStateAtom` with a non-`keepAlive` sparse family and evict idle/cleared threads via `forkPreviewStateCleanup.ts` |

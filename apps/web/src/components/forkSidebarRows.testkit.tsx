@@ -1,7 +1,14 @@
 import { createMemoryHistory } from "@tanstack/react-router";
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import {
+  ORCHESTRATION_V2_WS_METHODS,
+  type OrchestrationV2ThreadLaunchInput,
+} from "@t3tools/contracts/orchestrationV2";
 import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@t3tools/contracts/settings";
+import { messageIsOneShot } from "@t3tools/shared/forkOneShot";
 import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -9,10 +16,13 @@ import { AppRoot } from "~/AppRoot";
 import "~/components/ChatView";
 import "~/index.css";
 import { openCommandPalette } from "~/commandPaletteBus";
+import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { getRouter } from "~/router";
 import {
   ENVIRONMENT_ID,
+  PROJECT_ID,
+  answerRpc,
   dispatchedCommands,
   installFakeEnvironment,
   threadWithHistory,
@@ -34,6 +44,7 @@ async function openApp(
   threads: ReadonlyArray<FakeThread>,
   settings: Partial<ClientSettings> = {},
   options: Parameters<typeof installFakeEnvironment>[1] = {},
+  path = `/${ENVIRONMENT_ID}/${threads[0]?.id}`,
 ) {
   await page.viewport(1400, 900);
   const environment = installFakeEnvironment(threads, { acceptCommands: true, ...options });
@@ -42,9 +53,7 @@ async function openApp(
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
     ...settings,
   });
-  const router = getRouter(
-    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${threads[0]!.id}`] }),
-  );
+  const router = getRouter(createMemoryHistory({ initialEntries: [path] }));
   await router.load();
   const app = await render(<AppRoot router={router} />, { router: false });
   return {
@@ -159,14 +168,49 @@ it("goes to Today and to the Inbox from the command palette", async () => {
 it("names no project on a thread that has none", async () => {
   await using _app = await openApp(
     [thread("scratch", "Quick question")],
-    {},
+    // The default layout drops the project's line altogether. This one keeps it.
+    {
+      sidebarRowLayout: {
+        top: ["projectIcon", "projectName", "spacer", "time"],
+        middle: ["title:wrap"],
+        bottom: [],
+        hidden: [],
+      },
+    },
     {
       extraProjects: [],
       scratchWorkspaceRoot: "/workspace/render",
     },
   );
   await expect.element(page.getByText("Quick question").first()).toBeVisible();
-  expect(rowOf("Quick question").textContent).not.toContain("render");
+  expect(rowOf("Quick question").textContent).not.toMatch(/render|No project/);
+});
+
+it("a draft sent with One-shot on starts a thread that settles by itself", async () => {
+  const launches: Array<OrchestrationV2ThreadLaunchInput> = [];
+  const draftId = DraftId.make("draft-one-shot");
+  useComposerDraftStore
+    .getState()
+    .setProjectDraftThreadId(scopeProjectRef(ENVIRONMENT_ID, PROJECT_ID), draftId, {
+      threadId: ThreadId.make("one-shot"),
+    });
+  await using _app = await openApp([], {}, {}, `/draft/${draftId}`);
+  using _launch = answerRpc(
+    ORCHESTRATION_V2_WS_METHODS.launchThread,
+    (input: OrchestrationV2ThreadLaunchInput) => {
+      launches.push(input);
+      return Effect.never;
+    },
+  );
+  const editor = page.getByTestId("composer-editor");
+  await expect.element(editor).toBeVisible();
+  const oneShot = page.getByRole("button", { name: "One-shot" });
+  await expect.element(oneShot, { timeout: 5_000 }).toBeVisible();
+  await userEvent.click(oneShot);
+  await userEvent.click(editor);
+  await userEvent.keyboard("Rename the folder{Enter}");
+  await vi.waitFor(() => expect(launches).toHaveLength(1));
+  expect(messageIsOneShot(launches[0]!.initialMessage?.context)).toBe(true);
 });
 
 it("can show a row's status as its icon alone, and still says it to a screen reader", async () => {
