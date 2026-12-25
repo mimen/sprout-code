@@ -332,6 +332,9 @@ export const FEATURES: ReadonlyArray<Feature> = [
       "packages/shared/src/forkOneShot.test.ts",
       `${v2}/ForkOneShotSettleReactor.test.ts`,
       "apps/server/stories/ForkOneShot.story.ts",
+      `${server}/mcp/toolkits/project/handlers.test.ts`,
+      `${server}/mcp/OrchestratorMcpService.test.ts`,
+      `${web}/ChatView.forkQuestions.browser.test.tsx`,
     ],
   },
   // Fixes to upstream's own code. They were marked live-turn-guard, which only the last one is.
@@ -455,7 +458,10 @@ export const FEATURES: ReadonlyArray<Feature> = [
     does: "A thread opened again shows what its running subagent did meanwhile.",
     labels: ["live-turn-guard"],
     paths: /state\/environmentThreads/,
-    tests: [`${runtime}/state/forkLiveSubagentReload.test.ts`],
+    tests: [
+      `${runtime}/state/forkLiveSubagentReload.test.ts`,
+      `${runtime}/state/threads-sync.test.ts`,
+    ],
   },
   {
     id: "live-turn-guard",
@@ -491,7 +497,10 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "thread-project-move",
     does: "A thread can move to another project.",
     labels: ["thread-project-move"],
-    tests: [`${v2}/runtimeLayer.test.ts`],
+    tests: [
+      `${v2}/runtimeLayer.test.ts`,
+      `${server}/mcp/OrchestratorMcpService.forkGateScript.test.ts`,
+    ],
   },
   {
     id: "mobile-channel",
