@@ -1,8 +1,3 @@
-import type {
-  deriveThreadFeedPresentation,
-  ThreadFeedEntry,
-} from "@t3tools/client-runtime/work-log/thread-feed";
-import type { MessageId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
 import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
@@ -30,37 +25,23 @@ export function useForkTimeline(input: {
   readonly items: ReadonlyArray<OrchestrationV2ProjectedTurnItem>;
   readonly ready: boolean;
   readonly setExpandedRows: Dispatch<SetStateAction<ReadonlySet<string>>>;
+  /** A decision opened, so an earlier message jump lets go of the list. */
+  readonly onDecision: () => void;
 }) {
-  const { threadRef, questions, forkDecisionId, items, ready, setExpandedRows } = input;
+  const { threadRef, questions, forkDecisionId, items, ready, setExpandedRows, onDecision } = input;
   const decision = useForkDecisionJump(threadRef, forkDecisionId, items, ready, questions?.reveal);
   const { decisionKey } = decision;
   const measureQuestions = useForkQuestionPlaces(questions, threadRef, items);
   const [openedDecision, setOpenedDecision] = useState<string | null>(null);
   if (openedDecision !== decisionKey) {
     setOpenedDecision(decisionKey);
-    if (decisionKey) setExpandedRows((current) => new Set(current).add(decisionKey));
+    if (decisionKey) {
+      onDecision();
+      setExpandedRows((current) => new Set(current).add(decisionKey));
+    }
   }
   return { ...decision, threadRef, questions, measureQuestions };
 }
-
-/** `present`, with the work a decision led to kept out of the folds. */
-export const revealing =
-  (
-    present: typeof deriveThreadFeedPresentation,
-    revealedMessageId: MessageId | null,
-  ): typeof deriveThreadFeedPresentation =>
-  (feed, run, runs, groups, started, runless, cache, display, ...rest): ThreadFeedEntry[] =>
-    present(
-      feed,
-      run,
-      runs,
-      groups,
-      started,
-      runless,
-      cache,
-      display && { ...display, revealedMessageId },
-      ...rest,
-    );
 
 /** Wraps the screen's list, inside its own provider, so the list and `actions` stay upstream's. */
 export function ForkTimeline(props: {
