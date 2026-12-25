@@ -307,6 +307,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${server}/auth/messageSender.test.ts`,
       "packages/provider-core/src/server/runtimeInstructions.test.ts",
       `${v2}/Adapters/ClaudeAdapter.test.ts`,
+      "apps/server/stories/ForkMessageSender.story.ts",
     ],
   },
   {
