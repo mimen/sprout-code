@@ -17,6 +17,7 @@ import {
   isGenerated,
   isSignificant,
   lostEdits,
+  readFiles,
   type Edit,
 } from "./edits.ts";
 import { BUILD_LABELS, FEATURES, forkReasons, rowLabels } from "./features.ts";
@@ -123,12 +124,19 @@ export function ruleProblems(
     oldUpstream: newUpstream,
     newUpstream,
   }).filter(({ edit }) => !isExplained(reasons, edit));
-  for (const [path, lost] of Map.groupBy(gone, ({ edit }) => edit.path))
+  // Rewriting a test is everyday work. Ending up with fewer of them needs a reason.
+  const testsAt = (ref: string, path: string) =>
+    readFiles(cwd, ref, [path])
+      .get(path)
+      ?.match(/^\s*(?:it|test)\b/gm)?.length ?? 0;
+  for (const [path, lost] of Map.groupBy(gone, ({ edit }) => edit.path)) {
+    if (isTest(path) && testsAt("HEAD", path) >= Math.max(1, testsAt(before, path))) continue;
     problems.push({
       where: path,
       problem: `no longer has ${lost.length === 1 ? "a fork edit" : `${lost.length} fork edits`} it had in ${before}, starting with: ${lost[0]!.lost[0]!.trim()}`,
       fix: `If that is on purpose, say why in a commit message:\n      Fork-Dropped: ${path} <why, in a few words>`,
     });
+  }
   return problems;
 }
 

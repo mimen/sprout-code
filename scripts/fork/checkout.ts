@@ -68,6 +68,9 @@ export interface TestRun {
   readonly passed: ReadonlySet<string>;
   readonly errors: ReadonlyArray<string>;
   readonly failed: ReadonlyArray<string>;
+  readonly skipped: ReadonlyArray<string>;
+  /** The first line of what each failed test said. */
+  readonly reasons: ReadonlyMap<string, string>;
   readonly seconds: number;
 }
 
@@ -80,6 +83,7 @@ interface JsonReport {
     readonly assertionResults: ReadonlyArray<{
       readonly status: string;
       readonly fullName: string;
+      readonly failureMessages?: ReadonlyArray<string>;
     }>;
   }>;
 }
@@ -104,6 +108,8 @@ export function runTests(cwd: string, files: ReadonlyArray<string>, workers = 2)
   try {
     const report: JsonReport = JSON.parse(NodeFS.readFileSync(output, "utf8"));
     const failed: Array<string> = [];
+    const skipped: Array<string> = [];
+    const reasons = new Map<string, string>();
     const passed = new Set<string>();
     const errors: Array<string> = [];
     if (report.numUnhandledErrors) errors.push("Unhandled errors in the test runner");
@@ -114,7 +120,11 @@ export function runTests(cwd: string, files: ReadonlyArray<string>, workers = 2)
         const key = path + " > " + test.fullName;
         if (test.status === "passed" || test.status === "failed") pending.delete(path);
         if (test.status === "passed") passed.add(key);
-        else if (test.status === "failed") failed.push(key);
+        else if (test.status === "skipped") skipped.push(key);
+        else if (test.status === "failed") {
+          failed.push(key);
+          reasons.set(key, test.failureMessages?.[0]?.trim().split("\n")[0] ?? "no reason given");
+        }
       }
       if (
         file.status === "failed" &&
@@ -129,12 +139,14 @@ export function runTests(cwd: string, files: ReadonlyArray<string>, workers = 2)
       errors.push(
         `Unexpected test runner exit: ${run.error ?? run.signal ?? run.status}. ${runnerSaid(run.stderr || run.stdout)}`,
       );
-    return { passed, failed, errors, seconds };
+    return { passed, failed, skipped, reasons, errors, seconds };
   } catch {
     // No report means the runner itself stopped, which is a failure whatever the reason.
     return {
       passed: new Set<string>(),
       failed: [],
+      skipped: [],
+      reasons: new Map(),
       errors: [`no test ran: ${(run.stderr || run.stdout).trim().slice(-300)}`],
       seconds,
     };

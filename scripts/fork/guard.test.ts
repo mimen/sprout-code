@@ -295,6 +295,20 @@ describe("contributing a fork hook", () => {
     );
     expect(problems(repo)).toEqual([]);
   });
+
+  it("lets a fork test be rewritten, and asks why when one is deleted", () => {
+    using repo = new Repo();
+    const file = "apps/a.test.ts";
+    const upstream = 'it("trims", () => {\n  expect(open(" x ")).toBe("x");\n});\n';
+    const own = (name: string, body: string) =>
+      `${upstream}it("${name}", () => {\n  ${body}\n});\n`;
+    repo.commit({ [file]: upstream }, "upstream 0");
+    repo.setUp({ [file]: own("announces the bot", "expect(announced).toEqual([bot]);") }, {});
+    repo.commit({ [file]: own("names every bot", "expect(names).toEqual(bots);") }, "rewrite it");
+    expect(problems(repo)).toEqual([]);
+    repo.commit({ [file]: upstream }, "delete it");
+    expect(problems(repo)).toMatchObject([{ where: file }]);
+  });
 });
 
 describe("independent import conflicts", () => {
