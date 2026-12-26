@@ -7,6 +7,94 @@
     "./mobile-thread-title": "./src/mobileThreadTitle.ts",
     "./read-aloud": "./src/readAloud.ts",
     "./welcome-motion": "./src/welcomeMotion.ts",
+    "./state/fork-bots": {
+      "types": "./src/state/forkBots.ts",
+      "default": "./src/state/forkBots.ts"
+    },
+    "./state/fork-bot-search": {
+      "types": "./src/state/forkBotSearch.ts",
+      "default": "./src/state/forkBotSearch.ts"
+    },
+    "./state/fork-bots-phone": {
+      "types": "./src/state/forkBotsPhone.ts",
+      "default": "./src/state/forkBotsPhone.ts"
+    },
+    "./state/fork-bots-section": {
+      "types": "./src/state/forkBotsSection.ts",
+      "default": "./src/state/forkBotsSection.ts"
+    },
+    "./state/fork-calendar": {
+      "types": "./src/state/forkCalendar.ts",
+      "default": "./src/state/forkCalendar.ts"
+    },
+    "./state/fork-calendar-text": {
+      "types": "./src/state/forkCalendarText.ts",
+      "default": "./src/state/forkCalendarText.ts"
+    },
+    "./state/fork-calendar-color": {
+      "types": "./src/state/forkCalendarColor.ts",
+      "default": "./src/state/forkCalendarColor.ts"
+    },
+    "./state/fork-times": {
+      "types": "./src/state/forkTimes.ts",
+      "default": "./src/state/forkTimes.ts"
+    },
+    "./state/fork-today": {
+      "types": "./src/state/forkToday.ts",
+      "default": "./src/state/forkToday.ts"
+    },
+    "./state/fork-inbox-briefings": {
+      "types": "./src/state/forkInboxBriefings.ts",
+      "default": "./src/state/forkInboxBriefings.ts"
+    },
+    "./state/fork-inbox-list": {
+      "types": "./src/state/forkInboxList.ts",
+      "default": "./src/state/forkInboxList.ts"
+    },
+    "./state/fork-natural-snooze": {
+      "types": "./src/state/forkNaturalSnooze.ts",
+      "default": "./src/state/forkNaturalSnooze.ts"
+    },
+    "./state/fork-inbox-actions": {
+      "types": "./src/state/forkInboxActions.ts",
+      "default": "./src/state/forkInboxActions.ts"
+    },
+    "./state/fork-inbox-atoms": {
+      "types": "./src/state/forkInboxAtoms.ts",
+      "default": "./src/state/forkInboxAtoms.ts"
+    },
+    "./state/fork-inbox-exchange": {
+      "types": "./src/state/forkInboxExchange.ts",
+      "default": "./src/state/forkInboxExchange.ts"
+    },
+    "./state/fork-inbox-pull-request": {
+      "types": "./src/state/forkInboxPullRequest.ts",
+      "default": "./src/state/forkInboxPullRequest.ts"
+    },
+    "./state/fork-inbox-phone": {
+      "types": "./src/state/forkInboxPhone.ts",
+      "default": "./src/state/forkInboxPhone.ts"
+    },
+    "./state/fork-inbox-requests": {
+      "types": "./src/state/forkInboxRequests.ts",
+      "default": "./src/state/forkInboxRequests.ts"
+    },
+    "./state/fork-inbox-session": {
+      "types": "./src/state/forkInboxSession.ts",
+      "default": "./src/state/forkInboxSession.ts"
+    },
+    "./state/fork-inbox-swipe": {
+      "types": "./src/state/forkInboxSwipe.ts",
+      "default": "./src/state/forkInboxSwipe.ts"
+    },
+    "./state/fork-inbox-text": {
+      "types": "./src/state/forkInboxText.ts",
+      "default": "./src/state/forkInboxText.ts"
+    },
+    "./work-log/fork-inbox-links": {
+      "types": "./src/work-log/forkInboxLinks.ts",
+      "default": "./src/work-log/forkInboxLinks.ts"
+    },
     "./navigation-entries": {
       "types": "./src/navigationEntries.ts",
       "default": "./src/navigationEntries.ts"
