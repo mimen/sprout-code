@@ -501,5 +501,6 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/mcp/spawnGroup.ts` | bots: a thread a bot launches joins no group of the bot's |
 | `packages/client-runtime/src/state/threads-sync.test.ts` | live-turn-guard: a thread with a running subagent loads whole after a dropped connection |
 | `apps/server/src/mcp/toolkits/project/handlers.test.ts` | one-shot: a launch settles its thread when done only when asked to |
+| `apps/mobile/src/state/threadOutboxDelivery.permissions.test.ts` | live-turn-guard: the outbox is the only one that sends a message again |
 
 <!-- prettier-ignore-end -->

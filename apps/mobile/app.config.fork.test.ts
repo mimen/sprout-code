@@ -9,7 +9,11 @@ afterEach(() => {
 it("builds the fork's iPhone app under its own name, team and update feed", async () => {
   vi.resetModules();
   vi.stubEnv("APP_VARIANT", "fork");
-  const { default: config } = await import("./app.config.ts");
+  // Upstream's config throws on a variant it doesn't know.
+  const config = await import("./app.config.ts").then(
+    (loaded) => loaded.default,
+    (cause: unknown) => String(cause),
+  );
   // Literals, so a merge that takes upstream's identity on both sides still fails.
   expect(config).toMatchObject({
     name: "SproutCode",
