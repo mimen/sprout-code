@@ -40,10 +40,7 @@ export interface Problem {
 }
 
 const knownLabels = () =>
-  new Set([
-    ...FEATURES.flatMap((feature) => [...feature.labels, ...(feature.shared ?? [])]),
-    ...BUILD_LABELS,
-  ]);
+  new Set([...FEATURES.flatMap((feature) => feature.labels), ...BUILD_LABELS]);
 
 function newEditProblems(edit: Edit, labels: ReadonlySet<string>): ReadonlyArray<Problem> {
   if (!isCode(edit.path) || isTest(edit.path) || isGenerated(edit.path)) return [];

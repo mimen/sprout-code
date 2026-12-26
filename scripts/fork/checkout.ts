@@ -298,6 +298,49 @@ export function withoutEdits(
   );
 }
 
+const JOBS = "apps/server/src/forkServer.ts";
+
+/** The fork's server file without some of the jobs it starts. */
+function withoutJobs(source: string, jobs: ReadonlyArray<string>): string {
+  const file = ts.createSourceFile(JOBS, source, ts.ScriptTarget.Latest, true);
+  const cuts: Array<readonly [number, number]> = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && node.expression.getText(file) === "Layer.mergeAll")
+      for (const job of node.arguments)
+        if (jobs.some((name) => new RegExp(`\\b${name}\\b`).test(job.getText(file))))
+          cuts.push([job.getFullStart(), job.end + (source[job.end] === "," ? 1 : 0)]);
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  if (cuts.length !== jobs.length)
+    throw new Error(`${JOBS} starts ${cuts.length} of these jobs: ${jobs.join(", ")}`);
+  return cuts.reduceRight((text, [from, to]) => text.slice(0, from) + text.slice(to), source);
+}
+
+/** Every file as it reads once `feature` is lost, and how many separate losses that is. */
+export function withoutFeature(
+  cwd: string,
+  ref: string,
+  feature: Feature,
+  owners: ReturnType<typeof featureOfEdits>,
+): { readonly files: ReadonlyMap<string, string>; readonly losses: number } {
+  const edits = withUses(cwd, ref, editsOf(feature, owners), [...owners.keys()]);
+  const files = new Map(withoutEdits(cwd, ref, edits));
+  const { jobs = [], upstream } = feature;
+  const source = (path: string) => files.get(path) ?? readFiles(cwd, ref, [path]).get(path)!;
+  if (jobs.length > 0) files.set(JOBS, withoutJobs(source(JOBS), jobs));
+  let lines = 0;
+  if (upstream !== undefined) {
+    const all = source(upstream.path).split("\n");
+    const kept = all.filter((line) => !upstream.lines.test(line));
+    lines = all.length - kept.length;
+    if (lines === 0)
+      throw new Error(`${upstream.path} no longer has the lines that do ${feature.id}`);
+    files.set(upstream.path, kept.join("\n"));
+  }
+  return { files, losses: edits.length + jobs.length + lines };
+}
+
 export function assertClean(cwd: string) {
   const changed = git(cwd, "status", "--porcelain").trim();
   if (changed !== "") throw new Error(`Commit or set aside these changes first:\n${changed}`);
