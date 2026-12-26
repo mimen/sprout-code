@@ -240,6 +240,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     labels: ["bots"],
     jobs: ["ForkBotInboxReactor", "ForkBotReplyReactor", "ForkBotHubReporter"],
     tests: [
+      `${runtime}/state/threadCommands.test.ts`,
       `${v2}/forkAgentSentRun.test.ts`,
       `${v2}/ForkBots.test.ts`,
       `${server}/mcp/forkBotInbox.test.ts`,
