@@ -11,6 +11,7 @@ import {
   offerablePromptSuggestion,
 } from "@t3tools/provider-core/server/promptSuggestion";
 import { claudeTaskOutputRoot, tailClaudeTaskOutput } from "./ClaudeTaskOutputTail.ts";
+import { forkBackgroundWorkPolicyMatches } from "./forkClaudeBackgroundPolicy.ts"; // fork: live-turn-guard
 import {
   commandDescription,
   dynamicToolTitle,
@@ -16652,9 +16653,17 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             existing.nativeThreadId === nativeThreadId &&
             !hasClaudeQueryEnded(existing) &&
             existing.queryPolicyKey !== openedQueryPolicyKey &&
-            existing.backgroundWorkPolicyKey === backgroundWorkPolicyKey &&
+            forkBackgroundWorkPolicyMatches(
+              turnInput.message.createdBy,
+              existing.backgroundWorkPolicyKey,
+              backgroundWorkPolicyKey,
+            ) && // fork: live-turn-guard
             ((yield* liveProcessRunsBackgroundWork(existing)) ||
-              (yield* owedWakeTasksForNativeThread(nativeThreadId)).length > 0)
+              (yield* owedWakeTasksForNativeThread(nativeThreadId)).length > 0 ||
+              (turnInput.message.createdBy !== "user" &&
+                (scheduledWakeupsByNativeThread.has(nativeThreadId) ||
+                  sessionCronsByNativeThread.has(nativeThreadId) ||
+                  heldTurnNotificationsByNativeThread.has(nativeThreadId)))) // fork: live-turn-guard
               ? existing.queryPolicyKey
               : openedQueryPolicyKey;
           const promptSuggestionsSetting = yield* promptSuggestionsEnabled;

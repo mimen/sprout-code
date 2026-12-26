@@ -343,6 +343,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       /Adapters\/(Codex|Claude)Adapter|orchestration-v2\/(EffectWorker|DelegateLaunches|Orchestrator|ProjectionStore|ProviderSessionManager|RunExecutionService|ThreadManagementService)\.ts/,
     tests: [
       `${v2}/Adapters/CodexAdapter.test.ts`,
+      `${v2}/Adapters/forkClaudeBackgroundPolicy.test.ts`,
       `${v2}/ProviderSessionManager.test.ts`,
       `${v2}/forkDelegateQuotaRevalidate.test.ts`,
       `${v2}/forkLimitRecoveryParentGuard.test.ts`,
