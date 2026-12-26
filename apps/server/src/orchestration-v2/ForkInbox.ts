@@ -756,6 +756,7 @@ export function inboxReplyLabel(
   question: OrchestrationV2UserInputQuestion,
   requestId: string,
   approved = false,
+  system = false,
 ) {
   if (!question.forkRevision) return question.question;
   const kind = question.forkSignInInstanceId
@@ -764,8 +765,10 @@ export function inboxReplyLabel(
       ? "Task reply"
       : approved
         ? "Approved to land"
-        : question.forkFacts?.pullRequest?.botLands
-          ? "Inbox answer, not an approval to land"
-          : "Inbox answer";
+        : system && question.forkFacts?.pullRequest
+          ? "Pull request status"
+          : question.forkFacts?.pullRequest?.botLands
+            ? "Inbox answer, not an approval to land"
+            : "Inbox answer";
   return `[${kind} · ${question.header} · v${question.forkRevision} · ${requestId}]\n${question.question}`;
 }

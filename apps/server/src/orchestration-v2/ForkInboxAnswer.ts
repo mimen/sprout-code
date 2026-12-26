@@ -57,6 +57,7 @@ export const readInboxAnswer = Effect.fn("ForkInboxAnswer.read")(function* (
           asked,
           command.requestId,
           landing !== undefined && asked.id in landing.answers,
+          command.createdBy === "system",
         ),
       })),
   };

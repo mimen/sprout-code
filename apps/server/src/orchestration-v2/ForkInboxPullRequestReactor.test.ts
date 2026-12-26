@@ -22,6 +22,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { pullRequestServiceTestLayer } from "../../testkit/PullRequestFixtures.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProjectService from "../project/ProjectService.ts";
+import { inboxReplyLabel } from "./ForkInbox.ts";
 import { LandingHeadChecked } from "./ForkInboxLanding.ts";
 import { checksLanding } from "./ForkInboxLandingCheck.ts";
 import * as ForkInboxPullRequestReactor from "./ForkInboxPullRequestReactor.ts";
@@ -273,5 +274,34 @@ it.effect("an approval to land goes on only for the head the host has now", () =
     Effect.provideService(ThreadManagementService.ThreadManagementService, {
       hasReceipt: () => Effect.succeed(receipt),
     } as unknown as ThreadManagementService.ThreadManagementService["Service"]),
+  );
+});
+
+it("labels server-closed pull requests as Pull request status instead of not an approval to land", () => {
+  const question: OrchestrationV2UserInputQuestion = {
+    id: "decision-1",
+    header: "Early interest page",
+    question: "Land #2364?",
+    options: [],
+    forkRevision: 2,
+    forkFacts: {
+      pullRequest: {
+        repository: "acme/app",
+        number: 2364,
+        botLands: true,
+      },
+    },
+  };
+  assert.match(
+    inboxReplyLabel(question, "fork:inbox:pr:0", false, true),
+    /^\[Pull request status · Early interest page · v2 · fork:inbox:pr:0\]/,
+  );
+  assert.match(
+    inboxReplyLabel(question, "fork:inbox:pr:0", false, false),
+    /^\[Inbox answer, not an approval to land · Early interest page · v2 · fork:inbox:pr:0\]/,
+  );
+  assert.match(
+    inboxReplyLabel(question, "fork:inbox:pr:0", true, false),
+    /^\[Approved to land · Early interest page · v2 · fork:inbox:pr:0\]/,
   );
 });
