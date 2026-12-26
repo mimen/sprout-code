@@ -2,7 +2,8 @@ import type { ExpoConfig } from "expo/config";
 
 import { BRAND_ASSET_PATHS } from "../../scripts/lib/brand-assets.ts";
 import { loadRepoEnv } from "../../scripts/lib/public-config.ts";
-import { FORK_MOBILE, SPROUT_ASSETS, withForkApp } from "./app.config.fork.ts"; // fork: mobile-channel
+import { FORK_MOBILE, SPROUT_ASSETS } from "./app.config.fork.ts"; // fork: mobile-channel
+import { withForkApp } from "../../scripts/fork/mobileApp.ts"; // fork: branding, mobile-channel
 
 type AppVariant = "development" | "preview" | "production" | "fork"; // fork: mobile-channel
 
