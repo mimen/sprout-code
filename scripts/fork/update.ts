@@ -27,12 +27,52 @@ export interface ThrownAway {
   readonly lines: ReadonlyArray<string>;
 }
 
-/** `Upstream-Dropped: <id or path> <why>` in a commit message, for what the fork leaves out on purpose. */
-function explained(cwd: string, before: string, after: string): ReadonlySet<string> {
+/** What `<key>: <id or path> <why>` lines in the commit messages answer for. */
+export function explained(
+  cwd: string,
+  before: string,
+  after: string,
+  key: "Upstream-Dropped" | "Rule-Checked",
+): ReadonlySet<string> {
   const messages = git(cwd, "log", "--format=%B", `${before}..${after}`);
   return new Set(
-    [...messages.matchAll(/^Upstream-Dropped: (\S+) \S.{9,}$/gm)].map((match) => match[1]!),
+    [...messages.matchAll(new RegExp(`^${key}: (\\S+) \\S.{9,}$`, "gm"))].map((match) => match[1]!),
   );
+}
+
+const isTest = (path: string) => /\.(test|story)\.[jt]sx?$|\/testkit\//.test(path);
+
+/**
+ * Code upstream has had since before the update, and the fork had too, that is gone after it. No edit
+ * and no change of the update stands there, so nothing else would point at it.
+ */
+function goneFromUpstream(
+  cwd: string,
+  options: {
+    readonly before: string;
+    readonly after: string;
+    readonly from: string;
+    readonly to: string;
+  },
+): ReadonlyArray<ThrownAway> {
+  const { before, after, from, to } = options;
+  const key = (path: string, line: string) => `${path}\0${line.trim()}`;
+  const known = new Set<string>();
+  for (const { path, removed } of forkEdits(cwd, from, before))
+    for (const line of removed) known.add(key(path, line));
+  for (const { path, added } of forkEdits(cwd, from, to))
+    for (const line of added) known.add(key(path, line));
+  return forkEdits(cwd, to, after)
+    .filter(({ path }) => !isTest(path) && !isGenerated(path))
+    .flatMap(({ id, path, line, added, removed }) => {
+      const held = wordsOf(added);
+      const lines = removed.filter(
+        (text) =>
+          isSignificant(text) && !known.has(key(path, text)) && !wordsOf([text]).isSubsetOf(held),
+      );
+      const problem = "upstream has had this since before the update, and it is gone";
+      return lines.length === 0 ? [] : [{ id, path: `${path}:${line}`, problem, lines }];
+    });
 }
 
 /**
@@ -102,8 +142,9 @@ export function thrownAway(
           reason === "old-lines-back" ? "upstream's old code is back" : "not here as written",
         lines,
       })),
+    ...goneFromUpstream(cwd, { before, after, from, to }),
   ];
-  const reasons = explained(cwd, before, after);
+  const reasons = explained(cwd, before, after, "Upstream-Dropped");
   return {
     total: rows(git(cwd, "diff", "-U0", "--no-renames", from, to)).filter((row) =>
       row.startsWith("@@ "),
