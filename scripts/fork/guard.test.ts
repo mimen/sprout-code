@@ -292,10 +292,14 @@ describe("contributing a fork hook", () => {
 
   it("rejects a fork test that no feature names, since no release would run it", () => {
     using repo = new Repo();
+    const theirs = "it('trims', () => {});\n";
+    repo.commit({ "apps/a.test.ts": theirs }, "upstream 0");
     repo.setUp({}, {});
-    repo.commit({ "apps/forkLost.test.ts": "it('works', () => {});\n" }, "add a test");
+    const own = "it('works', () => {}); // fork: bots\n";
+    repo.commit({ "apps/forkLost.test.ts": own, "apps/a.test.ts": theirs + own }, "add two tests");
     expect(problems(repo)).toMatchObject([
       { where: "apps/forkLost.test.ts", problem: expect.stringContaining("no feature names it") },
+      { where: "apps/a.test.ts", problem: expect.stringContaining("no feature names the file") },
     ]);
   });
 
@@ -341,7 +345,8 @@ describe("contributing a fork hook", () => {
 
   it("lets a fork test be rewritten, and asks why when one is deleted", () => {
     using repo = new Repo();
-    const file = "apps/a.test.ts";
+    // A feature names this file.
+    const file = "packages/provider-pi/src/server/mcpExtensionSource.test.ts";
     const upstream = 'it("trims", () => {\n  expect(open(" x ")).toBe("x");\n});\n';
     const own = (name: string, body: string) =>
       `${upstream}it("${name}", () => {\n  ${body}\n});\n`;

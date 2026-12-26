@@ -147,8 +147,13 @@ export const FEATURES: ReadonlyArray<Feature> = [
     does: "Agents and bots put questions in the Inbox, and an answer goes back to the thread that asked.",
     labels: ["inbox", "true", "request", "ask", "wait", "async", "only", "null", "false", "number"],
     jobs: ["ForkInboxExpiryReactor", "ForkInboxTalkReactor", "ForkInboxWakeReactor"],
-    tests: ["apps/server/stories/ForkInbox.story.ts", "apps/server/stories/ForkInboxTalk.story.ts"],
+    tests: [
+      `${v2}/ThreadManagementService.test.ts`,
+      "apps/server/stories/ForkInbox.story.ts",
+      "apps/server/stories/ForkInboxTalk.story.ts",
+    ],
     also: [
+      "packages/provider-pi/src/server/mcpExtensionSource.test.ts",
       `${v2}/ForkInboxCalendar.test.ts`,
       `${v2}/ForkInboxIndex.test.ts`,
       `${v2}/ForkInboxTitles.test.ts`,
@@ -235,6 +240,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     labels: ["bots"],
     jobs: ["ForkBotInboxReactor", "ForkBotReplyReactor", "ForkBotHubReporter"],
     tests: [
+      `${v2}/forkAgentSentRun.test.ts`,
       `${v2}/ForkBots.test.ts`,
       `${server}/mcp/forkBotInbox.test.ts`,
       `${server}/mcp/forkThreadOwners.test.ts`,

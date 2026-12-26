@@ -157,6 +157,20 @@ export function ruleProblems(
         problem: "is a test only the fork has, and no feature names it, so no release runs it",
         fix: "Add it in scripts/fork/features.ts: under `tests` if it fails once the feature's edits are gone, else under `also`.",
       });
+  // The desktop app's own test run covers its folder. A line that only fits upstream's test to the
+  // fork, such as a mock, has nothing to prove.
+  for (const { path, added } of forkEdits(cwd, newUpstream, "HEAD"))
+    if (
+      /\.(test|story)\.tsx?$/.test(path) &&
+      !path.startsWith("apps/desktop/") &&
+      !listed.has(path) &&
+      added.some((line) => /\b(it|test)(\.\w+)?\(/.test(line))
+    )
+      problems.push({
+        where: path,
+        problem: "has a test of the fork's, and no feature names the file, so no release runs it",
+        fix: "Name the file in scripts/fork/features.ts, or better, move the test into a file of the fork's own.",
+      });
   // An update moves every edit it touches, so scripts/fork/guard.ts judges those instead.
   if (base(before) !== newUpstream) return problems;
 
