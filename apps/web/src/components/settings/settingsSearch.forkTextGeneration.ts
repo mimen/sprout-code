@@ -7,7 +7,7 @@ export const FORK_TEXT_GENERATION_SETTINGS_SEARCH_ITEMS = [
     to: "/settings/threads",
     scope: "environment-defaults",
     searchTerms: [
-      msg("fallback backup models thread titles regenerate usage limit helium sonnet sol"),
+      msg("fallback backup models thread titles regenerate usage limit helium opus sonnet sol"),
     ],
   },
 ] as const;

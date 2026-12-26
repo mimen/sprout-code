@@ -4,6 +4,7 @@ import * as Layer from "effect/Layer";
 import type * as Scope from "effect/Scope";
 
 import * as CommaDrafts from "./forkCommaDrafts/CommaDrafts.ts";
+import * as ForkWatchRevive from "./forkWatchRevive.ts";
 import * as ForkThreadOwners from "./mcp/forkThreadOwners.ts";
 import * as ForkUpdateRatings from "./mcp/forkUpdateRatings.ts";
 import * as ForkBotHubReporter from "./orchestration-v2/ForkBotHubReporter.ts";
@@ -23,6 +24,9 @@ import * as ForkOneShotSettleReactor from "./orchestration-v2/ForkOneShotSettleR
 import * as ForkStalePickerReactor from "./orchestration-v2/ForkStalePickerReactor.ts";
 import * as ProjectionStore from "./orchestration-v2/ProjectionStore.ts";
 import * as ProcessRunner from "./processRunner.ts";
+
+// Before anything opens a watch.
+ForkWatchRevive.trackWatches();
 
 const started = <I, S extends { readonly start: () => Effect.Effect<void, never, Scope.Scope> }>(
   service: Context.Key<I, S>,
@@ -66,6 +70,7 @@ export const reactors = Layer.mergeAll(
     Layer.provide(ForkNewThreadReactor.layer),
   ),
   started(CommaDrafts.CommaDrafts),
+  ForkWatchRevive.layer,
 ).pipe(Layer.provide(ProjectionStore.layer));
 
 /** What the fork's tools and commands need wherever upstream's handlers run. */

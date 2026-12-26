@@ -10,7 +10,7 @@ export const FORK_TEXT_GENERATION_DEFAULT_FALLBACKS: ReadonlyArray<ModelSelectio
   },
   {
     instanceId: ProviderInstanceId.make("claudeAgent"),
-    model: "claude-sonnet-5-6",
+    model: "claude-opus-5-6",
     options: [{ id: "effort", value: "low" }],
   },
   {
