@@ -1,31 +1,42 @@
-# Fork-only: run scripts/fork/check.sh on trusted branches pushed to this repo
-# using the self-hosted Desktop WSL Linux runner. Never triggered by fork PRs.
+# Scratch branch only, never merged: Full check of a practice update, once, on the i9.
 name: Fork check
-
 on:
   push:
-    branches-ignore:
-      - main
-  workflow_dispatch:
-
-concurrency:
-  group: fork-check-${{ github.ref }}
-  cancel-in-progress: true
-
+    branches: [burn/i9]
 permissions:
   contents: read
-
 jobs:
   check:
-    name: Check
-    runs-on: fork-check
-    timeout-minutes: 30
+    name: Full check of a practice update
+    runs-on: i9-linux
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v5
         with:
-          # The guard compares against an earlier fork release and its upstream base.
           fetch-depth: 0
-      - name: Add upstream remote
-        run: git remote get-url upstream >/dev/null 2>&1 || git remote add upstream https://github.com/pingdotgg/t3code.git
-      - name: Check
-        run: scripts/fork/check.sh
+      - name: Set up
+        run: |
+          OUT="$RUNNER_TEMP/wide"; echo "OUT=$OUT" >> "$GITHUB_ENV"; rm -rf "$OUT"; mkdir -p "$OUT"; uptime
+          git remote get-url upstream >/dev/null 2>&1 || git remote add upstream https://github.com/pingdotgg/t3code.git
+          git fetch -q upstream main:refs/remotes/upstream/main --tags --force
+          cd "$RUNNER_TEMP"; f=node-v26.15.1-linux-x64
+          curl -fsSLO "https://nodejs.org/dist/v26.15.1/$f.tar.xz"; curl -fsSLO https://nodejs.org/dist/v26.15.1/SHASUMS256.txt
+          grep " $f.tar.xz\$" SHASUMS256.txt | sha256sum -c -; tar -xJf "$f.tar.xz"
+          cd "$GITHUB_WORKSPACE"; vp install; (cd apps/web && node_modules/.bin/playwright install --only-shell chromium)
+      - name: The full release check
+        run: |
+          # In a clone of its own, whose upstream ends where the practice folder's does. The real workspace stays as it is.
+          P="$RUNNER_TEMP/practice"; rm -rf "$P" "$P-upstream.git"; git clone -q --shared "$GITHUB_WORKSPACE" "$P"
+          git init -q --bare "$P-upstream.git"; git push -q "$P-upstream.git" 68d79568d6d845ede504bf1b4fb0bdbc8f8a8547:refs/heads/main
+          cd "$P"; git checkout -q --detach "$GITHUB_SHA"; git remote add upstream "$P-upstream.git"; git tag -f v0.1.17-nightly.20261216.99999 START_COMMIT > /dev/null
+          vp install > /dev/null 2>&1; code=0; scripts/fork/check.sh > "$OUT/check.log" 2>&1 || code=$?
+          tail -15 "$OUT/check.log"; cd "$GITHUB_WORKSPACE"; rm -rf "$P" "$P-upstream.git"; exit $code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wide
+          path: ${{ runner.temp }}/wide
+          retention-days: 3
+      - name: Clean up
+        if: always()
+        run: rm -rf "$RUNNER_TEMP"/node-v26* "$RUNNER_TEMP/SHASUMS256.txt"
