@@ -415,6 +415,15 @@ describe("an update that threw away something of upstream's", () => {
     expect(missing(repo, forkHead)).toHaveLength(1);
   });
 
+  it("names an older upstream line that went with the update", () => {
+    using repo = new Repo();
+    const { forkHead } = repo.setUp({}, next);
+    const old = "  const title = threadId.trim();\n";
+    repo.update({ ...next, "apps/a.ts": next["apps/a.ts"]!.replace(old, "") });
+    const [found] = missing(repo, forkHead);
+    expect(found).toMatchObject({ path: "apps/a.ts:2", lines: [old.trimEnd()] });
+  });
+
   it("shows a repair afterwards", () => {
     using repo = new Repo();
     using origin = new Repo();
