@@ -1,4 +1,5 @@
 // oxlint-disable t3code/no-test-timeout-or-unreasoned-skip -- A real server and its agents take longer than the unit ceiling to start.
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { startTestServer, until, type TestServer } from "./testServer.ts";
@@ -18,6 +19,17 @@ describe("the fork's jobs run in a real server", () => {
     expect(server.settings().environmentName).toBe("Studio Mac");
     expect(server.settings()).not.toHaveProperty("forkEnvironmentName");
   });
+
+  it.runIf(HostProcess.Platform.defaultValue() === "darwin")(
+    "checks that its file watches still hear",
+    async () => {
+      const [line] = await until("the check to start", () => {
+        const said = server.logged("file watches are checked");
+        return said.length > 0 ? said : undefined;
+      });
+      expect(line).toContain("file watches are checked");
+    },
+  );
 
   it("tells the assigner's thread about a new thread", async () => {
     const assigner = await server.start(project, "Assign threads");

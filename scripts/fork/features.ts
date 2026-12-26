@@ -595,6 +595,14 @@ export const FEATURES: ReadonlyArray<Feature> = [
     tests: [`${server}/textGeneration/forkTextGenerationFallbacks.test.ts`],
   },
   {
+    id: "watch-revive",
+    does: "Edits to settings, themes and workflows are still noticed after macOS restarts its file-event service.",
+    labels: [],
+    shared: ["server"],
+    tests: [realServer],
+    also: [`${server}/forkWatchRevive.test.ts`],
+  },
+  {
     id: "new-thread-notify",
     does: "The assigner bot hears about every new thread.",
     labels: ["new-thread-notify"],
